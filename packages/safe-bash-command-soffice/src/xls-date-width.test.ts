@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -16,17 +16,17 @@ for (const narrow of [false, true]) test(`BIFF dates ${narrow ? "overflow narrow
   if (narrow) new DataView(input.buffer).setUint16(22437, 8 * 256, true);
   let reference: Uint8Array | undefined;
   for (const route of ["async", "command"]) {
-    const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", input);
+    const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.xls"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "async" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+    const output = route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
     const pdf = PdfDocument.load(output);
     if (!narrow) assert.equal(pdf.pageCount, 3);
     const glyphs = pdf.getPage(1).evaluateDisplayList().glyphs;
@@ -34,7 +34,7 @@ for (const narrow of [false, true]) test(`BIFF dates ${narrow ? "overflow narrow
     for (const day of [6, 7, 8]) assert.equal(text.includes(`2016/ January ${day}/`), !narrow, text);
     assert.equal(text.includes("#"), narrow, text);
     assert.ok(glyphs.every(glyph => glyph.fontSize === 11));
-    assert.deepEqual(route === "async" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+    assert.deepEqual(route === "async" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
     if (reference) assert.deepEqual(output, reference);
     reference = output;
   }

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -24,16 +24,16 @@ it(`preserves ODS text:a ${external ? "external" : "internal"} links in ${format
   const targets = external ? ["https://example.invalid/a?x=1&y=2", "https://example.invalid/b#c"] : labels;
   const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
   const files = new Map<string, Uint8Array>([["/input.ods", source]]);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
   let stderr = "";
   const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-  const output = route === "sdk" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
-  assert.deepEqual(route === "sdk" ? files.get("/input.ods") : await fs.readFile("/input.ods"), source);
+  const output = route === "sdk" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
+  assert.deepEqual(route === "sdk" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), source);
   if (format === "xlsx") {
     const entries = readZipArchiveEntries(output);
     const xml = (path: string) => new TextDecoder().decode(entries.get(path)!);

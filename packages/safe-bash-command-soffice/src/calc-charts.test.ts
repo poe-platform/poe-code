@@ -1,4 +1,4 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { xlsxMetadata } from "./xlsx-parts.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -15,13 +15,13 @@ for (const hidden of [false, true]) it(`prints embedded ODS pie charts at their 
   });
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map([["/chart.ods", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.ods", bytes);
+    const files = new Map([["/chart.ods", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/chart.ods", bytes);
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files)
-      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf"));
     assert.ok(pdf.getPage(0).evaluateDisplayList().images.length > 0, "embedded chart must be painted");
     const picture = pdf.renderPageToPng(0, { scale: 0.5 });
     if (reference) assert.deepEqual(picture, reference);
@@ -47,23 +47,23 @@ it("prints XLSX chart data and positioned cell styles through both APIs", async 
       "xl/charts/chart1.xml": encode('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:pieChart><c:ser><c:val><c:numRef><c:f>Data!$A$1:$A$2</c:f></c:numRef></c:val></c:ser></c:pieChart></c:plotArea><c:legend/></c:chart></c:chartSpace>')
     });
     for (const route of ["bytes", "file"]) {
-      const files = new Map([["/chart.xlsx", bytes]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/chart.xlsx", bytes);
+      const files = new Map([["/chart.xlsx", bytes]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/chart.xlsx", bytes);
       const sentinel = encode("existing PDF");
       files.set("/chart.pdf", sentinel);
-      await filesystem.writeFile("/chart.pdf", sentinel);
+      await writeFuseFile(filesystem, "/chart.pdf", sentinel);
       let stderr = "";
       const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.xlsx"], files)
-        : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-      assert.deepEqual(route === "bytes" ? files.get("/chart.xlsx") : await filesystem.readFile("/chart.xlsx"), bytes);
+        : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      assert.deepEqual(route === "bytes" ? files.get("/chart.xlsx") : await readFuseFile(filesystem, "/chart.xlsx"), bytes);
       if (fails) {
         assert.equal(result.exitCode, 1);
         assert.match("stderr" in result ? result.stderr : stderr, /Missing Calc chart data/);
-        assert.deepEqual(route === "bytes" ? files.get("/chart.pdf") : await filesystem.readFile("/chart.pdf"), sentinel);
+        assert.deepEqual(route === "bytes" ? files.get("/chart.pdf") : await readFuseFile(filesystem, "/chart.pdf"), sentinel);
         continue;
       }
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+      const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf"));
       assert.equal(pdf.pageCount, 1);
       const display = pdf.getPage(0).evaluateDisplayList();
       assert.equal(display.images.length, 1);
@@ -86,13 +86,13 @@ for (const visibility of ["filter", "collapse"]) it(`excludes ${visibility} rows
       "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="col" style:family="table-column"><style:table-column-properties style:column-width="60pt"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Data"><table:table-column table:number-columns-repeated="3" table:style-name="col"/><table:shapes><draw:frame svg:x="0pt" svg:y="50pt" svg:width="300pt" svg:height="180pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes><table:table-row><table:table-cell office:value-type="string"><text:p>Visible</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="1"/><table:table-cell office:value-type="float" office:value="3"/></table:table-row><table:table-row table:visibility="${visibility}"><table:table-cell office:value-type="string"><text:p>Secret${secret}</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="${secret}"/><table:table-cell office:value-type="float" office:value="${secret}"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`),
       "Object 1/content.xml": encode(`<office:document-content ${namespaces}><office:body><office:chart><chart:chart chart:class="chart:line"><chart:plot-area svg:x="10pt" svg:y="10pt" svg:width="210pt" svg:height="150pt"><chart:series chart:values-cell-range-address="Data.B1:Data.C1" chart:label-cell-address="Data.A1"/><chart:series chart:values-cell-range-address="Data.B2:Data.C2" chart:label-cell-address="Data.A2"/></chart:plot-area><chart:legend svg:x="230pt" svg:y="30pt"/></chart:chart></office:chart></office:body></office:document-content>`)
     });
-    const files = new Map([["/chart.ods", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.ods", bytes);
+    const files = new Map([["/chart.ods", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/chart.ods", bytes);
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files)
-      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf"));
     assert.equal(pdf.pageCount, 1);
     assert.ok(pdf.extractText().includes("Visible"));
     assert.ok(!pdf.extractText().includes("Secret"));
@@ -115,14 +115,14 @@ for (const explicitPaper of [true, false]) it(`prints ODS column charts across L
   });
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map([["/columns.ods", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/columns.ods", bytes);
+    const files = new Map([["/columns.ods", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/columns.ods", bytes);
     const args = ["--convert-to", "pdf", "/columns.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "retained conversion");
-    const output = route === "bytes" ? files.get("/columns.pdf")! : await filesystem.readFile("/columns.pdf");
+    const output = route === "bytes" ? files.get("/columns.pdf")! : await readFuseFile(filesystem, "/columns.pdf");
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 2);
     for (let page = 0; page < 2; page++) {

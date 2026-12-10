@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -12,16 +12,16 @@ for (const height of [13, 26]) it(`preserves XLSX default and explicit row heigh
   });
   let expected: Uint8Array | undefined;
   for (const route of ["sync", "async", "command"]) {
-    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", source);
+    const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", source);
     const args = ["--convert-to", "html", "/input.xlsx"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
-    const output = route === "command" ? await fs.readFile("/input.html") : files.get("/input.html")!;
+    const output = route === "command" ? await readFuseFile(fs, "/input.html") : files.get("/input.html")!;
     const rows = new TextDecoder().decode(output).split("<tr").slice(1);
     assert.equal(rows.length, 5);
     assert.deepEqual(rows.map(row => row.slice(0, row.indexOf(">"))), [height, height, 39.5, height, height].map(value => ` style="height:${value}pt"`));

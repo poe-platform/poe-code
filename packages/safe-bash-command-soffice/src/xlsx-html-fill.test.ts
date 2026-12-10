@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -11,25 +11,25 @@ for (const route of ["command", "async", "sync", "file"]) it(`preserves indexed 
   const outputs: string[] = [];
   for (const name of ["indexed-fills", "indexed-fills-rgb"]) {
     const source = new Uint8Array(readFileSync(new URL(`./fixtures/${name}.xlsx`, import.meta.url)));
-    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", source);
+    const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", source);
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
     let stderr = "";
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-    const result = route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams }) : route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    const result = route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...streams }) : route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), ...streams
     });
     assert.equal(result.exitCode, 0);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const html = new TextDecoder().decode((route === "command" || route === "file") ? await fs.readFile("/input.html") : files.get("/input.html"));
+    const html = new TextDecoder().decode((route === "command" || route === "file") ? await readFuseFile(fs, "/input.html") : files.get("/input.html"));
     outputs.push(html);
     assert.equal(html.split('<table cellspacing="0">').length - 1, 2, "both sheets keep adjacent fills contiguous");
     assert.equal(html.split("background-color:#FFCC99").length - 1, 7);
     assert.equal(html.split("background-color:#CCFFCC").length - 1, 1);
     assert.ok(html.includes("font-style:italic"));
     assert.ok(html.indexOf('href="#sheet-1">Flags') < html.indexOf('href="#sheet-2">Tests'));
-    assert.deepEqual((route === "command" || route === "file") ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), source);
+    assert.deepEqual((route === "command" || route === "file") ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), source);
   }
   assert.equal(outputs[0], outputs[1], "All text, formatting and cell placement match the RGB control");
 });
@@ -56,10 +56,10 @@ it("honors custom palette slots, RGB precedence, solid foregrounds and automatic
   for (const [i, color] of ["445566", "000000", "FFCC99", "123456"].entries())
     assert.ok(html.includes(`<td style="background-color:#${color}">cell${i}</td>`));
   for (let i = 4; i < fills.length; i++) assert.ok(html.includes(`<td>cell${i}</td>`));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", source);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", source);
   const filesystem = fs;
-  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/input.html"), expected);
+  assert.deepEqual(await readFuseFile(fs, "/input.html"), expected);
 });

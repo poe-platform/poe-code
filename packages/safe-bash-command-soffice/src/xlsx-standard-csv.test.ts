@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const cases: [string, number | string, string, string][] = [
@@ -48,11 +48,11 @@ for (const route of ["sync", "async", "file"]) for (const date1904 of [false, tr
       const args = ["--headless", "--convert-to", spec, "/types.xlsx"];
       let output: Uint8Array;
       if (route === "file") {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/types.xlsx", bytes);
-        const result = await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/types.xlsx", bytes);
+        const result = await runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
-        output = await fs.readFile("/types.csv");
+        output = await readFuseFile(fs, "/types.csv");
       } else {
         const files = new Map([["/types.xlsx", bytes]]);
         const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 for (const populated of [false, true]) for (const route of ["bytes", "file"]) {
@@ -13,14 +13,14 @@ for (const populated of [false, true]) for (const route of ["bytes", "file"]) {
     if (populated) entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")!)
       .replaceAll('table:style-name="ce1"/>', 'table:style-name="ce1" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>')));
     const input = createStoredZipArchive(Object.fromEntries(entries));
-    const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     const args = ["--headless", "--convert-to", "xlsx", "/input.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
-    if (route === "file") files.set("/input.xlsx", await filesystem.readFile("/input.xlsx"));
+    if (route === "file") files.set("/input.xlsx", await readFuseFile(filesystem, "/input.xlsx"));
     const xml = new TextDecoder().decode(readZipArchiveEntries(files.get("/input.xlsx")!).get("xl/worksheets/sheet1.xml")!);
     assert.ok(xml.includes("<oddHeader>&amp;C&amp;A</oddHeader>"), xml);
     assert.ok(xml.includes("<oddFooter>&amp;CPage &amp;P</oddFooter>"), xml);
@@ -46,14 +46,14 @@ for (const route of ["bytes", "file"]) {
       "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="table" style:family="table" style:master-page-name="Default"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1" table:style-name="table"><table:table-row><table:table-cell office:value-type="string"><text:p>test</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`),
       "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin-left="1cm" fo:margin-right="3cm" fo:margin-top="2cm" fo:margin-bottom="2.5cm"/><style:header-style><style:header-footer-properties fo:min-height="0.75cm" fo:margin-bottom="0.25cm"/></style:header-style><style:footer-style><style:header-footer-properties fo:min-height="0.75cm" fo:margin-top="0.25cm"/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"><style:header><text:p><text:sheet-name/></text:p></style:header><style:footer><text:p>Page <text:page-number/></text:p></style:footer></style:master-page></office:master-styles></office:document-styles>`)
     });
-    const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     const args = ["--headless", "--convert-to", "xlsx", "/input.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
-    const bytes = route === "bytes" ? files.get("/input.xlsx")! : await filesystem.readFile("/input.xlsx");
+    const bytes = route === "bytes" ? files.get("/input.xlsx")! : await readFuseFile(filesystem, "/input.xlsx");
     const xml = parseXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("xl/worksheets/sheet1.xml")!));
     const margins = xml.children.find(node => node.localName === "pageMargins")!;
     for (const [side, cm] of Object.entries({ left: 1, right: 3, top: 2.75, bottom: 3.25, header: 2, footer: 2.5 })) {

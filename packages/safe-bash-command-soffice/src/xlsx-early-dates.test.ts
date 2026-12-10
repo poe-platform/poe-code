@@ -4,7 +4,7 @@ import * as XLSX from "@e965/xlsx";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { xlsxFormatting } from "./spreadsheet.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -44,18 +44,18 @@ for (const date1904 of [false, true]) for (const target of ["csv", "pdf"]) {
       assert.deepEqual(files.get("/dates.xlsx"), bytes);
       outputs.push(files.get(path)!);
     }
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/dates.xlsx", bytes);
-    const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/dates.xlsx", bytes);
+    const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
-    outputs.push(await filesystem.readFile(path));
+    outputs.push(await readFuseFile(filesystem, path));
     const command = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:filesystem, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(command.exitCode, 0);
-    assert.ok(Buffer.from(outputs[0]!).equals(Buffer.from(await filesystem.readFile(path))), "command/async byte parity");
+    assert.ok(Buffer.from(outputs[0]!).equals(Buffer.from(await readFuseFile(filesystem, path))), "command/async byte parity");
     if (target === "csv") assert.deepEqual(outputs[0], outputs[1]);
     for (const output of outputs) {
       const text = target === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);

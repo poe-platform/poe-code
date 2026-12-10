@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeFileCli, readZipArchiveEntries, createStoredZipArchive } from "./index.js";
 
 // LibreOffice core sc/qa/unit/data/ods/shared-formula/3d-reference.ods
@@ -20,15 +20,15 @@ it("prints the current date in a nested ODS footer field with byte/file parity",
   });
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map<string, Uint8Array>([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const files = new Map<string, Uint8Array>([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf");
+    const output = route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(filesystem, "/input.pdf");
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
     const lines = pdf.extractPages()[0]!.blocks.flatMap(block => block.lines);

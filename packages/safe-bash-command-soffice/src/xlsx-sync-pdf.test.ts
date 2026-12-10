@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -27,18 +27,18 @@ for (const fixture of ["secondary-axis", "primary-axis"]) {
   for (const route of fixture === "primary-axis" ? ["async", "command"] : []) test(`${route} preserves ${fixture} PDF behavior`, async () => {
     const previous = new TextEncoder().encode("existing PDF");
     const files = new Map([["/input.xlsx", input.slice()], ["/out/input.pdf", previous]]);
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/out");
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/out");
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
-    const output = route === "async" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+    const output = route === "async" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
     assert.equal(result.exitCode, 0);
     const pdf = PdfDocument.load(output);
     assert.ok(Array.from({ length: pdf.pageCount }, (_, index) => pdf.getPage(index).evaluateDisplayList()).some(page => page.images.length > 0), "chart is rendered");
-    assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
+    assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
   });
 
   test(`sync and async ${fixture} CSV still agree`, async () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -25,16 +25,16 @@ for (const variant of ["cached", "uncached", "hidden109", "hidden9", "range"]) f
     const args = ["--headless", "--convert-to", format, "/input.xlsx"];
     let reference: Uint8Array | undefined;
     for (const route of format === "pdf" ? ["async", "command"] : ["async", "sync", "command"]) {
-      const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
+      const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
       let stderr = "";
       const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "command" ? await fs.readFile(`/input.${format}`) : files.get(`/input.${format}`)!;
-      assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), input);
+      const output = route === "command" ? await readFuseFile(fs, `/input.${format}`) : files.get(`/input.${format}`)!;
+      assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), input);
       if (reference) assert.deepEqual(output, reference);
       reference = output;
       const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
@@ -52,14 +52,14 @@ it("preserves input and existing HTML when a required table definition is missin
   const previous = new TextEncoder().encode("existing HTML");
   const args = ["--convert-to", "html", "/input.xlsx"];
   for (const route of ["async", "sync", "command"]) {
-    const files = new Map([["/input.xlsx", input], ["/input.html", previous]]), fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const files = new Map([["/input.xlsx", input], ["/input.html", previous]]), fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 1);
     for (const [path, expected] of [["/input.xlsx", input], ["/input.html", previous]] as const)
-      assert.deepEqual(route === "command" ? await fs.readFile(path) : files.get(path), expected);
+      assert.deepEqual(route === "command" ? await readFuseFile(fs, path) : files.get(path), expected);
   }
 });

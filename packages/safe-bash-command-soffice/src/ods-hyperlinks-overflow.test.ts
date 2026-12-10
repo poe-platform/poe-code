@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -18,16 +18,16 @@ for (const format of ["ods", "xlsx"]) it(`covers the complete overflowing ${form
   const args = ["--headless", "--convert-to", "pdf", `/input.${format}`];
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile(`/input.${format}`, files.get(`/input.${format}`)!);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, `/input.${format}`, files.get(`/input.${format}`)!);
   let stderr = "";
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(command.exitCode, 0, stderr);
-  assert.deepEqual(await fs.readFile("/input.pdf"), files.get("/input.pdf"));
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), files.get("/input.pdf"));
   const display = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
   assert.equal(display.annotations.length, 2);
   for (const annotation of display.annotations) {

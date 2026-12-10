@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
 for (const route of ["sdk", "command"]) for (const dimension of ["A1:C21", "A1:C1001"]) for (const tail of ["", "text", "formula"]) {
@@ -12,16 +12,16 @@ for (const route of ["sdk", "command"]) for (const dimension of ["A1:C21", "A1:C
     const bytes = createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode(
       `<worksheet><dimension ref="${dimension}"/><sheetData>${content}${trailing}</sheetData></worksheet>`
     ) });
-    const files = new Map([["/input.xlsx", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", bytes);
+    const files = new Map([["/input.xlsx", bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", bytes);
     const args = ["--headless", "--convert-to", "csv", "/input.xlsx"];
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0);
-    const output = route === "sdk" ? files.get("/input.csv") : await fs.readFile("/input.csv");
+    const output = route === "sdk" ? files.get("/input.csv") : await readFuseFile(fs, "/input.csv");
     const expected = "value,,\n" + Array.from({ length: 20 }, (_, i) => `${i},,${i + 1}\n`).join("") +
       (tail ? ",,\n,,\n,,\n" + (tail === "text" ? "25,,\n" : ",,\n") : "");
     assert.equal(new TextDecoder().decode(output), expected);

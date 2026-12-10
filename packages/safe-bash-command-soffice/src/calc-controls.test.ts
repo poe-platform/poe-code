@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -27,38 +27,38 @@ for (const placement of ["cell", "group", "sheet", "unplaced"]) {
           </table:table></office:spreadsheet></office:body></office:document-content>`)
       });
       const previous = new TextEncoder().encode("existing PDF");
-      const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
+      const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
       if (existing) {
         files.set("/out/input.pdf", previous);
-        await fs.mkdir("/out", { recursive: true });
-        await fs.writeFile("/out/input.pdf", previous);
+        await mkdirFusePath(fs, "/out", { recursive: true });
+        await writeFuseFile(fs, "/out/input.pdf", previous);
       }
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       const diagnostic = "stderr" in result ? result.stderr : stderr;
       if (placement === "unplaced") {
         assert.equal(result.exitCode, 0, diagnostic);
-        const output = route === "async" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+        const output = route === "async" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
         assert.ok(PdfDocument.load(output).extractText().includes("Cell data"));
       } else {
         assert.notEqual(result.exitCode, 0);
         assert.match(diagnostic, /Unsupported ODS worksheet control.*Probe.*PDF export would lose controls or captions/);
         if (existing) {
           assert.deepEqual(files.get("/out/input.pdf"), previous);
-          assert.deepEqual(await fs.readFile("/out/input.pdf"), previous);
+          assert.deepEqual(await readFuseFile(fs, "/out/input.pdf"), previous);
         } else {
           assert.equal(files.has("/out/input.pdf"), false);
-          await assert.rejects(fs.readFile("/out/input.pdf"));
+          await assert.rejects(readFuseFile(fs, "/out/input.pdf"));
         }
       }
       assert.deepEqual(files.get("/input.ods"), input);
-      assert.deepEqual(await fs.readFile("/input.ods"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input.ods"), input);
     });
   }
 }

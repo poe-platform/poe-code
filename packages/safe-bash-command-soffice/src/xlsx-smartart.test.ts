@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -20,16 +20,16 @@ for (const route of ["command", "file", "async", "sync"]) for (const variant of 
       entries.set(sheetPath, encoder.encode(sheet));
       const input = variant === "original" ? original.slice() : createStoredZipArchive(Object.fromEntries(entries));
       const before = input.slice(), extension = format.split(":")[0]!, path = `/out/input.${extension}`;
-      const previous = encoder.encode("QA destination sentinel"), files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
-      await fs.mkdir("/out");
-      if (existing) { files.set(path, previous); await fs.writeFile(path, previous); }
+      const previous = encoder.encode("QA destination sentinel"), files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
+      await mkdirFusePath(fs, "/out");
+      if (existing) { files.set(path, previous); await writeFuseFile(fs, path, previous); }
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       let stderr = "", stdout = "";
       const streams = { stdout: { async write(bytes: Uint8Array) { stdout += decoder.decode(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr += decoder.decode(bytes); } } };
-      const result = route === "command" ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      const result = route === "command" ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams })
-        : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
+        : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...streams })
         : await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
       const error = "stderr" in result ? result.stderr : stderr, memory = route === "async" || route === "sync";
       const succeeds = extension === "csv" || variant === "cell-only"
@@ -37,7 +37,7 @@ for (const route of ["command", "file", "async", "sync"]) for (const variant of 
         && !(extension === "pdf" && format.includes('"value":"2"'));
       assert.equal(result.exitCode, succeeds ? 0 : 1, error);
       if (succeeds) {
-        const output = memory ? files.get(path) : await fs.readFile(path);
+        const output = memory ? files.get(path) : await readFuseFile(fs, path);
         assert.ok(output?.length);
         assert.notDeepEqual(output, previous);
         if (extension === "csv") assert.equal(decoder.decode(output), variant === "original" ? "\n" : "CELL CONTROL\n");
@@ -46,14 +46,14 @@ for (const route of ["command", "file", "async", "sync"]) for (const variant of 
         if (extension === "pdf" && route !== "sync" && variant !== "cell-only") assert.ok(error.includes("Unsupported XLSX SmartArt diagram"), error);
         assert.equal("stdout" in result ? result.stdout : stdout, "");
         if (memory) assert.deepEqual(files.get(path), existing ? previous : undefined);
-        else if (existing) assert.deepEqual(await fs.readFile(path), previous);
-        else await assert.rejects(fs.readFile(path));
+        else if (existing) assert.deepEqual(await readFuseFile(fs, path), previous);
+        else await assert.rejects(readFuseFile(fs, path));
       }
-      assert.deepEqual(memory ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), before);
+      assert.deepEqual(memory ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), before);
       if (memory) assert.deepEqual([...files.keys()].sort(), (existing || succeeds ? ["/input.xlsx", path] : ["/input.xlsx"]).sort());
       else {
-        assert.deepEqual(await fs.readdir("/out"), existing || succeeds ? [{ name: `input.${extension}`, type: "file" }] : []);
-        assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["input.xlsx", "out"]);
+        assert.deepEqual((await readFuseDirectory(fs, "/out")).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type })), existing || succeeds ? [{ name: `input.${extension}`, type: "file" }] : []);
+        assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.xlsx", "out"]);
       }
     });
   }

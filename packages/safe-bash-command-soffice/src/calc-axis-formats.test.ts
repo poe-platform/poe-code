@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -33,16 +33,16 @@ for (const kind of ["bar", "line"]) it(`formats ODS ${kind} value axes without c
     let reference: Uint8Array | undefined;
     for (const route of ["bytes", "command"]) {
       labels.length = 0;
-      const files = new Map([["/input.ods", source]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", source);
+      const files = new Map([["/input.ods", source]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", source);
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "bytes" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+      const output = route === "bytes" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
       const pdf = PdfDocument.load(output);
       assert.equal(pdf.pageCount, 2);
       for (let page = 0; page < 2; page++) assert.equal(pdf.getPage(page).evaluateDisplayList().images.length, 1);

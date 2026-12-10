@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -31,10 +31,10 @@ for (const format of ["pdf", "html"]) for (const tracing of [true, false]) {
       <office:body><office:spreadsheet><t:table t:name="Scalar"><t:table-row>
       <t:table-cell office:value-type="float" office:value="42">${tracing ? '<t:detective><t:highlighted-range t:cell-range-address="Scalar.A1" t:direction="to-another-table"/></t:detective>' : ""}</t:table-cell>
       </t:table-row></t:table></office:spreadsheet></office:body></office:document-content>`) });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/scalar.ods", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/scalar.ods", input);
     let error = "";
-    const result = await runSofficeFileCli(["--convert-to", format, "/scalar.ods"], { filesystem:fs.fuse!,
+    const result = await runSofficeFileCli(["--convert-to", format, "/scalar.ods"], { filesystem:fs,
       stdout: { async write() {} }, stderr: { async write(bytes) { error += decode(bytes); } } });
     assert.equal(result.exitCode, tracing ? 1 : 0, error);
     if (tracing) assert.ok(error.includes("formula-tracing arrows"), error);
@@ -46,19 +46,19 @@ for (const route of ["buffered", "filesystem", "command"]) for (const format of 
     const input = tracing ? original : control;
     for (const existing of [false, true]) {
       const saved = encode("existing destination"), path = `/out/input.${format}`;
-      const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
-      await fs.mkdir("/out", { recursive: true });
-      if (existing) { files.set(path, saved); await fs.writeFile(path, saved); }
+      const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
+      await mkdirFusePath(fs, "/out", { recursive: true });
+      if (existing) { files.set(path, saved); await writeFuseFile(fs, path, saved); }
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
       let error = "";
       const stdout = { async write() {} }, stderr = { async write(bytes: Uint8Array) { error += decode(bytes); } };
       const result = route === "buffered" ? await runSofficeCli(args, files)
-        : route === "filesystem" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout, stderr })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        : route === "filesystem" ? await runSofficeFileCli(args, { filesystem:fs, stdout, stderr })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
       if ("stderr" in result) error = result.stderr;
-      const output = route === "buffered" ? files.get(path) : await fs.readFile(path).catch(() => undefined);
+      const output = route === "buffered" ? files.get(path) : await readFuseFile(fs, path).catch(() => undefined);
       if (tracing) {
         assert.notEqual(result.exitCode, 0);
         assert.ok(error.includes("formula-tracing arrows"), error);
@@ -71,7 +71,7 @@ for (const route of ["buffered", "filesystem", "command"]) for (const format of 
           assert.ok(decode(output).includes("Sheet2"));
         } else assert.ok(decode(output).startsWith("%PDF-"));
       }
-      assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+      assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
     }
   });
 }

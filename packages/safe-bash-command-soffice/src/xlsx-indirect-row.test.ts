@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, createSofficeCommand } from "./index.js";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -27,16 +27,16 @@ for (const start of [5, 8]) for (const cached of [false, true]) for (const route
     const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let output: Uint8Array;
     if (route === "command") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", source);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.xlsx", source);
       let stderr = "";
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
-      output = await filesystem.readFile("/out/input.pdf");
-      assert.deepEqual(await filesystem.readFile("/input.xlsx"), source);
+      output = await readFuseFile(filesystem, "/out/input.pdf");
+      assert.deepEqual(await readFuseFile(filesystem, "/input.xlsx"), source);
     } else {
       const files = new Map([["/input.xlsx", source]]);
       const result = await runSofficeCli(args, files);

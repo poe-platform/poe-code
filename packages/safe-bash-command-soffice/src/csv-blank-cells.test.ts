@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -10,16 +10,16 @@ for (const route of ["command", "async", "sync"]) {
     const source = 'id,name,phone\n1,Alice,555-0100\n2,,\n3,Carol,\n,,\n,after,""\n0," ","0"\n'
       + (formulas ? '=ISBLANK(B3),=COUNTA(A3:C3),=COUNTBLANK(A3:C3)\n"=""""",=ISBLANK(A9),=COUNTA(A9)\n' : '');
     const bytes = new TextEncoder().encode(source), files = new Map([["/people.csv", bytes]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/people.csv", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/people.csv", bytes);
     const args = ["--headless", "--convert-to", "xlsx", "/people.csv"];
     const result = await (route === "command" ? createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
     assert.equal(result.exitCode, 0);
-    const output = route === "command" ? await fs.readFile("/people.xlsx") : files.get("/people.xlsx")!;
+    const output = route === "command" ? await readFuseFile(fs, "/people.xlsx") : files.get("/people.xlsx")!;
     const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!);
     const sheet = parseXml(xml);
     const cells = new Map(sheet.children.find(node => node.localName === "sheetData")!.children
@@ -40,6 +40,6 @@ for (const route of ["command", "async", "sync"]) {
         assert.equal(cell.children.find(node => node.localName === "v")?.text, value, address);
       }
     }
-    assert.deepEqual(route === "command" ? await fs.readFile("/people.csv") : files.get("/people.csv"), bytes);
+    assert.deepEqual(route === "command" ? await readFuseFile(fs, "/people.csv") : files.get("/people.csv"), bytes);
   });
 }

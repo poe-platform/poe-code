@@ -5,7 +5,7 @@ import { readBiff } from "@poe-code/spreadsheet-format-xls/biff";
 import { readXlsx } from "@poe-code/spreadsheet-format-xlsx/xlsx";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./index.js";
@@ -20,19 +20,19 @@ for (const route of ["buffered", "command"]) test(`BIFF default widths retain na
   const original = await readBiff(input, context);
   const values = (book: typeof original) => book.sheets.map(sheet => sheet.cells.map(({ row, column, value }) => ({ row, column, value })));
   assert.equal(original.sheets.flatMap(sheet => sheet.cells).filter(cell => cell.value.kind === "string").length, 505);
-  const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xls", input);
+  const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xls", input);
   const conversions = [["xls", "pdf"], ["xls", "xlsx"]];
   if (route === "buffered") conversions.push(["xlsx", "pdf"]);
   for (const [source, format] of conversions) {
     const args = ["--convert-to", format!, `/input.${source}`];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "buffered" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
+    const output = route === "buffered" ? files.get(`/input.${format}`)! : await readFuseFile(fs, `/input.${format}`);
     if (format === "pdf") {
       const pdf = PdfDocument.load(output);
       assert.equal(pdf.pageCount, 9);
@@ -55,7 +55,7 @@ for (const route of ["buffered", "command"]) test(`BIFF default widths retain na
       }
     }
   }
-  assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+  assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
 });
 
 // A second Normal font exercises font measurement independently of the Arial fixture.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createStoredZipArchive, readZipArchiveEntries, createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -20,15 +20,15 @@ for (const [formula, expected] of [
       <table:table-cell ${index === 0 ? `table:formula="of:=${formula}" table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="4" ${cached ? `office:value-type="float" office:value="${expected[0]}"` : ""}` : `office:value-type="float" office:value="${cached ? expected[index] : 0}"`}/></table:table-row>`).join("")}
       </table:table></office:spreadsheet></office:body></office:document-content>`) });
     for (const format of ["csv", "pdf", "html", "xlsx"]) {
-      const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
+      const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
       const args = ["--headless", "--convert-to", format, "/input.ods"];
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
-      const output = route === "async" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
+      const output = route === "async" ? files.get(`/input.${format}`)! : await readFuseFile(fs, `/input.${format}`);
       if (format === "csv") assert.equal(new TextDecoder().decode(output), [4, 8, 4, 3].map((v, i) => `${v},${expected[i]}\n`).join(""));
       else if (format === "pdf") {
         const rows = new Map<number, string>();

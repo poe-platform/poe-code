@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -19,17 +19,17 @@ for (const showValue of [true, false]) it(`prints strict/inclusive three-arrow b
   const input = workbook(showValue);
   let reference: Uint8Array | undefined;
   for (const route of ["map", "retained", "command"]) {
-    const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     const args = ["--convert-to", 'pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}', "/input.xlsx"];
     let stderr = "";
     const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "map" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...io });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "map" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+    const output = route === "map" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
     const pdf = PdfDocument.load(output), display = pdf.getPage(0).evaluateDisplayList();
     const arrows = display.paths.filter(path => path.fillColor);
     assert.equal(arrows.length, 8);
@@ -51,7 +51,7 @@ for (const showValue of [true, false]) it(`prints strict/inclusive three-arrow b
     }
     if (reference) assert.deepEqual(output, reference);
     reference = output;
-    assert.deepEqual(await fs.readFile("/input.xlsx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), input);
   }
   const files = new Map([["/input.xlsx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "xlsx", "--outdir", "/roundtrip", "/input.xlsx"], files)).exitCode, 0);

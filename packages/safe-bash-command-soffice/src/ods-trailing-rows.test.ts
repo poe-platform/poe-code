@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
@@ -21,13 +21,13 @@ const expected = [
 
 for (const retained of [false, true]) it(`exports the original million-row ODS compactly (retained=${retained})`, async () => {
   const input = await readFile(fixture), files = new Map<string, Uint8Array>([["/input.ods", input]]);
-  const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/input.ods", input);
+  const filesystem = createMemoryFuseFileSystem(); await writeFuseFile(filesystem, "/input.ods", input);
   const args = ["--headless", "--convert-to", "xlsx", "/input.ods"];
-  const result = retained ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+  const result = retained ? await runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(decode(bytes)); } }
   }) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0);
-  const output = retained ? await filesystem.readFile("/input.xlsx") : files.get("/input.xlsx")!;
+  const output = retained ? await readFuseFile(filesystem, "/input.xlsx") : files.get("/input.xlsx")!;
   const xmlBytes = readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!;
   assert.ok(xmlBytes.length < 10000);
   const xml = parseXml(decode(xmlBytes));
@@ -43,7 +43,7 @@ for (const retained of [false, true]) it(`exports the original million-row ODS c
   const book = XLSX.read(output, { type: "array" });
   assert.deepEqual(book.SheetNames, ["Sheet1"]);
   assert.deepEqual(XLSX.utils.sheet_to_json(book.Sheets.Sheet1!, { header: 1 }), expected);
-  if (retained) assert.deepEqual((await filesystem.readdir("/")).map(entry => entry.name).sort(), ["input.ods", "input.xlsx"]);
+  if (retained) assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.ods", "input.xlsx"]);
 });
 
 for (const retained of [false, true]) it(`honors timed XLSX cancellation and preserves the destination (retained=${retained})`, async () => {
@@ -56,17 +56,17 @@ for (const retained of [false, true]) it(`honors timed XLSX cancellation and pre
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
   const saved = new TextEncoder().encode("existing workbook");
   const files = new Map([["/input.ods", input], ["/input.xlsx", saved]]);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", input); await filesystem.writeFile("/input.xlsx", saved);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", input); await writeFuseFile(filesystem, "/input.xlsx", saved);
   const controller = new AbortController(), reason = new Error("timed cancellation");
   const timer = setTimeout(() => controller.abort(reason), 10);
   try {
     const args = ["--convert-to", "xlsx", "/input.ods"];
-    await assert.rejects(retained ? runSofficeFileCli(args, { filesystem:filesystem.fuse!, signal: controller.signal,
+    await assert.rejects(retained ? runSofficeFileCli(args, { filesystem:filesystem, signal: controller.signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : runSofficeCli(args, files, "/", { signal: controller.signal }), error => error === reason);
-    assert.deepEqual(retained ? await filesystem.readFile("/input.xlsx") : files.get("/input.xlsx"), saved);
-    if (retained) assert.deepEqual((await filesystem.readdir("/")).map(entry => entry.name).sort(), ["input.ods", "input.xlsx"]);
+    assert.deepEqual(retained ? await readFuseFile(filesystem, "/input.xlsx") : files.get("/input.xlsx"), saved);
+    if (retained) assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.ods", "input.xlsx"]);
   } finally { clearTimeout(timer); }
 });
 

@@ -4,7 +4,7 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -44,22 +44,22 @@ for (const precision of [2, 4]) for (const formulas of [false, true]) {
       const format = spec.split(":")[0]!, shown = spec.includes(":"), basename = shown && !spec.endsWith(",0") ? "input-Data" : "input";
       let reference: Uint8Array | undefined;
       for (const route of ["buffered", "command"]) {
-        const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ods", input);
+        const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.ods", input);
         const args = ["--headless", "--convert-to", spec, "--outdir", "/out", "/input.ods"];
         let stderr = "";
         const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-          command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+          command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         assert.equal("stderr" in result ? result.stderr : stderr, "");
-        const output = route === "buffered" ? files.get(`/out/${basename}.${format}`)! : await fs.readFile(`/out/${basename}.${format}`);
+        const output = route === "buffered" ? files.get(`/out/${basename}.${format}`)! : await readFuseFile(fs, `/out/${basename}.${format}`);
         if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
           format === "xlsx" ? readZipArchiveEntries(reference) : reference);
         reference = output;
         assert.deepEqual(input, original);
-        assert.deepEqual(await fs.readFile("/input.ods"), original);
+        assert.deepEqual(await readFuseFile(fs, "/input.ods"), original);
         if (format === "csv") assert.equal(new TextDecoder().decode(output), (shown ? expected : formats.flatMap(() => values)).join("\n") + "\n");
         else if (format === "html") assert.deepEqual(htmlCells(parse(new TextDecoder().decode(output))), expected);
         else if (format === "pdf") {

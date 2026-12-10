@@ -5,7 +5,7 @@ import { readBiff } from "@poe-code/spreadsheet-format-xls/biff";
 import { biffNode } from "@poe-code/spreadsheet-format-xls/biff-metadata";
 import { writeBiffStream } from "@poe-code/spreadsheet-format-xls/biff-write";
 import { writeCfb, BiffOutput, words } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./index.js";
 
@@ -33,13 +33,13 @@ for (const route of ["command", "async"] as const) for (const format of ["html",
   test(`XLS worksheet pictures (${route}, ${format}, pictures=${pictures}, existing=${existing})`, async () => {
     const input = await control(pictures), before = input.slice();
     const path = `/out/input.${format}`, saved = new TextEncoder().encode("existing destination");
-    const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", input); await fs.mkdir("/out");
-    if (existing) { files.set(path, saved); await fs.writeFile(path, saved); }
+    const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", input); await mkdirFusePath(fs, "/out");
+    if (existing) { files.set(path, saved); await writeFuseFile(fs, path, saved); }
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
     let stderr = "", stdout = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: context.signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -50,19 +50,19 @@ for (const route of ["command", "async"] as const) for (const format of ["html",
       assert.equal("stdout" in result ? result.stdout : stdout, "");
       if (route === "async") assert.deepEqual(files.get(path), existing ? saved : undefined);
       else {
-        assert.deepEqual(await fs.readdir("/out"), existing ? [{ name: `input.${format}`, type: "file" }] : []);
-        if (existing) assert.deepEqual(await fs.readFile(path), saved);
+        assert.deepEqual((await readFuseDirectory(fs, "/out")).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type })), existing ? [{ name: `input.${format}`, type: "file" }] : []);
+        if (existing) assert.deepEqual(await readFuseFile(fs, path), saved);
       }
     } else {
       assert.equal(diagnostic, "");
-      const output = route === "async" ? files.get(path)! : await fs.readFile(path);
+      const output = route === "async" ? files.get(path)! : await readFuseFile(fs, path);
       if (format === "xlsx") {
         const entries = readZipArchiveEntries(output);
         assert.ok([...entries.keys()].some(name => name.startsWith("xl/comments")), "comments survive XLSX conversion");
       } else assert.ok(new TextDecoder().decode(output).includes("Receipt images"));
     }
     assert.deepEqual(input, before);
-    assert.deepEqual(route === "async" ? files.get("/input.xls") : await fs.readFile("/input.xls"), before);
+    assert.deepEqual(route === "async" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), before);
   });
 }
 
@@ -79,19 +79,19 @@ test("XLS exposes four picture losses on its otherwise empty receipt sheet", asy
 for (const route of ["command", "async"] as const) test(`XLS pictures retain all four cell-only CSV sheets (${route})`, async () => {
   const outputs: Uint8Array[][] = [];
   for (const input of [await control(true), await control(false)]) {
-    const before = input.slice(), files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", input);
+    const before = input.slice(), files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", input);
     const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,-1", "/input.xls"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: context.signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const sheets = [];
     for (const name of ["EXPENSES", "EmailXpenC", "ExpenseTypes", "Receipt images"]) {
       const path = `/input-${name}.csv`;
-      sheets.push(route === "async" ? files.get(path)! : await fs.readFile(path));
+      sheets.push(route === "async" ? files.get(path)! : await readFuseFile(fs, path));
     }
     assert.deepEqual(sheets.map(bytes => new TextDecoder().decode(bytes)), ["1\n", "2\n", "3\n", "\n"]);
     assert.deepEqual(input, before);

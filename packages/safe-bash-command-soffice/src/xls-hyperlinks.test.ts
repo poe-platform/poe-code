@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -16,17 +16,17 @@ it(`preserves BIFF HLINK destination through ${route}: ${target}`, async () => {
   assert.ok(offset >= 0);
   assert.deepEqual(input.subarray(offset, offset + needle.length), needle);
   input.set(Buffer.from(target + "\0", "utf16le"), offset);
-  const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xls", input);
+  const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xls", input);
   const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xls"];
   let stderr = "";
   const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-  const output = route === "buffered" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
+  const output = route === "buffered" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
   const entries = readZipArchiveEntries(output);
   const xml = (path: string) => new TextDecoder().decode(entries.get(path)!);
   assert.ok(xml("xl/worksheets/_rels/sheet1.xml.rels").includes(`Target="${target}"`));

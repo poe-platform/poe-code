@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -25,19 +25,19 @@ function workbook(sheets: string[]): Uint8Array {
   }).map(([name, value]) => [name, encode(value)])));
 }
 async function convert(source: Uint8Array, route: string): Promise<string> {
-  const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", source);
+  const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", source);
   const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
   let stderr = "";
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   assert.equal("stderr" in result ? result.stderr : stderr, "");
-  assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), source);
-  return new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
+  assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), source);
+  return new TextDecoder().decode(route === "command" ? await readFuseFile(fs, "/input.html") : files.get("/input.html"));
 }
 for (const route of ["sync", "async", "command"]) {
   it(`preserves the twelve merged ranges across three XLSX HTML sheets (${route})`, async () => {
@@ -89,16 +89,16 @@ for (const route of ["sync", "async", "command"]) {
 
 for (const mode of ["limit", "cancel"]) it(`preserves the destination and cleans retained merge backing on ${mode}`, async () => {
   const source = workbook([`<worksheet><sheetData><row>${cell("A1", "merged")}</row></sheetData><mergeCells><mergeCell ref="A1:J3"/></mergeCells></worksheet>`]);
-  const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error("cancel merge conversion");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancel merge conversion");
   const saved = encode("existing output");
-  await fs.writeFile("/input.xlsx", source); await fs.writeFile("/input.html", saved);
+  await writeFuseFile(fs, "/input.xlsx", source); await writeFuseFile(fs, "/input.html", saved);
   const filesystem = fs;
-  const operation = runSofficeFileCli(["--convert-to", "html", "/input.xlsx"], { filesystem:filesystem.fuse!, signal: controller.signal,
+  const operation = runSofficeFileCli(["--convert-to", "html", "/input.xlsx"], { filesystem:filesystem, signal: controller.signal,
     limits: mode === "limit" ? { maxOutputBytes: 20 } : {},
     inputBudget: { check() { if (mode === "cancel") setTimeout(() => controller.abort(failure), 0); } },
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   await assert.rejects(operation, error => mode === "limit" ? error instanceof RangeError : error === failure);
-  assert.deepEqual(await fs.readFile("/input.xlsx"), source);
-  assert.deepEqual(await fs.readFile("/input.html"), saved);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["input.html", "input.xlsx"]);
+  assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), source);
+  assert.deepEqual(await readFuseFile(fs, "/input.html"), saved);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.html", "input.xlsx"]);
 });

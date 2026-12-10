@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -30,22 +30,22 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
         const args = ["--headless", "--convert-to", spec, "--outdir", "exports", name];
         let result;
         if (mode === "file" || mode === "command") {
-          const filesystem = new MemoryFileSystem();
-          await filesystem.mkdir("/work/exports", { recursive: true });
-          for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+          const filesystem = createMemoryFuseFileSystem();
+          await mkdirFusePath(filesystem, "/work/exports", { recursive: true });
+          for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
           let stdout = "", stderr = "";
           const io = {
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
           };
-          const status = mode === "file" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, cwd: "/work", ...io })
-            : await createSofficeCommand().execute({ command: "soffice", cwd: "/work", env: {}, fs:filesystem.fuse!,
+          const status = mode === "file" ? await runSofficeFileCli(args, { filesystem:filesystem, cwd: "/work", ...io })
+            : await createSofficeCommand().execute({ command: "soffice", cwd: "/work", env: {}, fs:filesystem,
               ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
           result = { ...status, stdout, stderr };
-          if (existing) assert.deepEqual(await filesystem.readFile(output), original);
-          else assert.equal(await filesystem.stat(output).catch(() => undefined), undefined);
-          assert.deepEqual(await filesystem.readFile(input), bytes);
-          assert.deepEqual((await filesystem.readdir("/work/exports")).map(entry => entry.name), existing ? [`book.${format}`] : []);
+          if (existing) assert.deepEqual(await readFuseFile(filesystem, output), original);
+          else assert.equal(await statFusePath(filesystem, output).catch(() => undefined), undefined);
+          assert.deepEqual(await readFuseFile(filesystem, input), bytes);
+          assert.deepEqual((await readFuseDirectory(filesystem, "/work/exports")).map(entry => new TextDecoder().decode(entry.name)), existing ? [`book.${format}`] : []);
         } else {
           result = await (mode === "sync" ? runSofficeCliSync : runSofficeCli)(args, files, "/work");
           assert.deepEqual(files, before);
@@ -73,18 +73,18 @@ for (const mode of ["sync", "async", "file", "command"] as const) for (const nam
     test(`${mode} accepts ${name} export to ${spec} and retains filter options`, async () => {
       const input = name.endsWith(".xls") ? new Uint8Array(readFileSync(new URL("./fixtures/SimpleWithPrintArea.xls", import.meta.url))) : encoder.encode("item,qty\nwidget,3\n");
       const files = new Map([[`/${name}`, input]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile(`/${name}`, input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, `/${name}`, input);
       const args = ["--convert-to", spec, `/${name}`];
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-        : mode === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        : mode === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const format = spec.split(":")[0]!;
-      const output = mode === "sync" || mode === "async" ? files.get(`/book.${format}`)! : await fs.readFile(`/book.${format}`);
+      const output = mode === "sync" || mode === "async" ? files.get(`/book.${format}`)! : await readFuseFile(fs, `/book.${format}`);
       if (format === "csv" && name.endsWith(".csv")) assert.equal(new TextDecoder().decode(output), spec.includes(":59") ? '"item";"qty"\n"widget";3\n' : "item,qty\nwidget,3\n");
       else if (format === "csv" || format === "html") assert.ok(output.length > 0);
       else if (format === "pdf") assert.equal(PdfDocument.load(output).pageCount, 1);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -21,16 +21,16 @@ function fixture(properties: string): Uint8Array {
 for (const route of ["command", "async"]) {
   for (const properties of ['', 'style:text-position="0% 100%"', 'fo:font-weight="normal"', 'fo:color="#ff0000"', 'fo:font-family="Arial Cyr" fo:font-size="8pt"', 'fo:font-weight="normal" fo:font-style="normal" style:text-position="0% 100%" fo:color="#ff0000"']) {
     it(`${route} paints ODS inline properties: ${properties || "unstyled"}`, async () => {
-      const bytes = fixture(properties), original = bytes.slice(), fs = new MemoryFileSystem(), files = new Map([["/input.ods", bytes]]);
-      await fs.writeFile("/input.ods", bytes);
+      const bytes = fixture(properties), original = bytes.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.ods", bytes]]);
+      await writeFuseFile(fs, "/input.ods", bytes);
       const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const pdf = PdfDocument.load(route === "async" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf"));
+      const pdf = PdfDocument.load(route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
       assert.ok(pdf.extractText().includes("ЖЯЮ"));
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       const before = glyphs.find(g => g.unicode === "Ж")!, span = glyphs.find(g => g.unicode === "Я")!, after = glyphs.find(g => g.unicode === "Ю")!;
@@ -40,22 +40,22 @@ for (const route of ["command", "async"]) {
       assert.deepEqual(span.color, properties.includes('color="#ff0000"') ? {r: 1, g: 0, b: 0} : before.color);
       assert.deepEqual(after.color, before.color);
       assert.equal(after.fontName, before.fontName);
-      assert.deepEqual(route === "async" ? files.get("/input.ods") : await fs.readFile("/input.ods"), original);
+      assert.deepEqual(route === "async" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), original);
     });
   }
   for (const properties of ['style:text-position="super 58%"', 'style:text-line-through-style="solid"', 'fo:font-weight="500"']) {
     it(`${route} rejects unsupported inline effects without replacing output: ${properties}`, async () => {
-      const saved = encode("existing PDF destination"), fs = new MemoryFileSystem(), files = new Map([["/input.ods", fixture(properties)], ["/input.pdf", saved]]);
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const saved = encode("existing PDF destination"), fs = createMemoryFuseFileSystem(), files = new Map([["/input.ods", fixture(properties)], ["/input.pdf", saved]]);
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       let stderr = "";
       const args = ["--convert-to", "pdf", "/input.ods"];
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       assert.equal(result.exitCode, 1);
       assert.ok(("stderr" in result ? result.stderr : stderr).includes(properties.includes("text-position") ? "text-position" : "PDF rich-text"));
-      assert.deepEqual(route === "async" ? files.get("/input.pdf") : await fs.readFile("/input.pdf"), saved);
+      assert.deepEqual(route === "async" ? files.get("/input.pdf") : await readFuseFile(fs, "/input.pdf"), saved);
     });
   }
 }

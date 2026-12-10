@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
@@ -28,15 +28,15 @@ for (const markersOnly of [true, false]) for (const route of ["bytes", "filesyst
       if (args[0] === "Not Linked") verticalGlyphs = this.evaluateDisplayList().glyphs
         .filter(glyph => glyph.matrix[4] < 30 && glyph.unicode.trim()).map(glyph => glyph.unicode).join("");
     });
-    const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     let stderr = "";
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/out/input.pdf")! : await filesystem.readFile("/out/input.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/out/input.pdf")! : await readFuseFile(filesystem, "/out/input.pdf"));
     assert.equal(pdf.pageCount, 2, "chart still spans two pages");
     for (let i = 0; i < 2; i++) assert.equal(pdf.getPage(i).evaluateDisplayList().images.length, 1);
     assert.equal(labels.filter(([label]) => label === "Linked To Source").length, 1);

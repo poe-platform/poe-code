@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -18,15 +18,15 @@ for (const api of ["memory", "sync", "filesystem"]) {
       const args = mode === "cat" ? ["--cat", input] : ["--convert-to", mode, "--outdir", "/out", input];
       let output: Uint8Array;
       if (api === "filesystem") {
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile(input, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, input, bytes);
         const chunks: number[] = [];
-        const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+        const result = await runSofficeFileCli(args, { filesystem:filesystem,
           stdout: { async write(chunk) { chunks.push(...chunk); } },
           stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } }
         });
         assert.equal(result.exitCode, 0);
-        output = mode === "cat" ? Uint8Array.from(chunks) : await filesystem.readFile(`/out/input.${mode}`);
+        output = mode === "cat" ? Uint8Array.from(chunks) : await readFuseFile(filesystem, `/out/input.${mode}`);
       } else {
         const files = new Map([[input, bytes]]);
         const result = api === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);

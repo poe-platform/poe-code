@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { xlsxMetadata } from "./xlsx-parts.js";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -35,11 +35,11 @@ for (const date1904 of [false, true]) for (const route of ["async", "file"]) {
     const args = ["--headless", "--convert-to", "pdf:calc_pdf_Export", "/invoice.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/invoice.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/invoice.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await filesystem.readFile("/invoice.pdf");
+      output = await readFuseFile(filesystem, "/invoice.pdf");
     } else {
       const files = new Map([["/invoice.xlsx", bytes]]);
       const result = await runSofficeCli(args, files);

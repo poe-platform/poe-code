@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 function workbook(optimal: boolean, height = "0.452cm", wrap = false, hidden = false, merged = false): Uint8Array {
@@ -17,11 +17,11 @@ for (const retained of [false, true]) for (const optimal of [false, true]) for (
   it(`honors ODS optimal row height (retained=${retained}, optimal=${optimal}, wrap=${wrap})`, async () => {
     const input = workbook(optimal, "0.452cm", wrap), files = new Map([["/input.ods", input]]);
     const args = ["--convert-to", "pdf", "/input.ods"];
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
-    const result = retained ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } }) : await runSofficeCli(args, files);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
+    const result = retained ? await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } }) : await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0);
-    const pdf = PdfDocument.load(retained ? await filesystem.readFile("/input.pdf") : files.get("/input.pdf")!);
+    const pdf = PdfDocument.load(retained ? await readFuseFile(filesystem, "/input.pdf") : files.get("/input.pdf")!);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const text = glyphs.slice(0, glyphs.findIndex(g => g.unicode === "N"));
     assert.equal(text.map(g => g.unicode).join("").split(" ").join(""), wrap ? "testtesttest" : "test");

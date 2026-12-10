@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { createXlsxWriter } from "@poe-code/spreadsheet-format-xlsx/xlsx";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -20,20 +20,20 @@ for (const variant of ["closed-br", "printable", "no-vml", "notes"]) {
       }] }, [], { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
         environment: { env: {}, locale: "C", timezone: "UTC" } }) : new Uint8Array(readFileSync(new URL(`./fixtures/vml-button-${variant}.xlsx`, import.meta.url)));
       const previous = new TextEncoder().encode("keep existing output"), path = `/out/input.${format}`;
-      const files = new Map([["/input.xlsx", input], [path, previous]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
-      await fs.mkdir("/out");
-      await fs.writeFile(path, previous);
+      const files = new Map([["/input.xlsx", input], [path, previous]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
+      await mkdirFusePath(fs, "/out");
+      await writeFuseFile(fs, path, previous);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       let stderr = "";
       const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file"
-        ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        ? await runSofficeFileCli(args, { filesystem:fs, ...streams })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
       const diagnostic = "stderr" in result ? result.stderr : stderr;
       assert.equal(result.exitCode, ["no-vml", "notes"].includes(variant) || format === "xlsx" || variant === "closed-br" && format === "pdf" ? 0 : 1, diagnostic);
-      const output = route === "bytes" ? files.get(path) : await fs.readFile(path);
+      const output = route === "bytes" ? files.get(path) : await readFuseFile(fs, path);
       if (["no-vml", "notes"].includes(variant) || format === "xlsx" || variant === "closed-br" && format === "pdf") {
         assert.notDeepEqual(output, previous);
         if (format === "xlsx" && (variant === "closed-br" || variant === "printable")) {
@@ -51,7 +51,7 @@ for (const variant of ["closed-br", "printable", "no-vml", "notes"]) {
         assert.ok(diagnostic.includes("Unsupported XLSX legacy form control"), diagnostic);
         assert.deepEqual(output, previous);
       }
-      assert.deepEqual(route === "bytes" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
+      assert.deepEqual(route === "bytes" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
     });
   }
 }

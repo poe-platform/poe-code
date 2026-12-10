@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -13,17 +13,17 @@ const input = readFileSync(new URL("./fixtures/ceil.ods", import.meta.url));
 for (const route of ["sdk", "command"]) {
   test(`Calc prints fitting negative decimals with ASCII minus (${route})`, async () => {
     const files = new Map<string, Uint8Array>([["/input.ods", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "sdk" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+    const output = route === "sdk" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
     const text = pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("");

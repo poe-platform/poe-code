@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -20,16 +20,16 @@ async function convert(input: Uint8Array, route: string, saved?: Uint8Array) {
     assert.deepEqual(files.get("/input.xlsx"), input);
     return { ...result, output: files.get("/out/input.pdf") };
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
-  await fs.mkdir("/out");
-  if (saved) await fs.writeFile("/out/input.pdf", saved);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
+  await mkdirFusePath(fs, "/out");
+  if (saved) await writeFuseFile(fs, "/out/input.pdf", saved);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  assert.equal(Buffer.compare(await fs.readFile("/input.xlsx"), input), 0);
-  return { ...result, stderr, output: await fs.readFile("/out/input.pdf") };
+  assert.equal(Buffer.compare(await readFuseFile(fs, "/input.xlsx"), input), 0);
+  return { ...result, stderr, output: await readFuseFile(fs, "/out/input.pdf") };
 }
 
 function rows(pdf: PdfDocument, page: number, header = false): string[][] {

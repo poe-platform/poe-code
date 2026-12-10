@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -23,17 +23,17 @@ for (const route of ["command", "async", "sync"]) for (const cached of [false, t
         ...Object.fromEntries(order.map(index => [paths[index]!, sheets[index]!]))
       });
       const args = ["--headless", "--convert-to", "csv", "/input.xlsx"];
-      const fs = new MemoryFileSystem(), files = new Map([["/input.xlsx", bytes]]);
-      await fs.writeFile("/input.xlsx", bytes);
+      const fs = createMemoryFuseFileSystem(), files = new Map([["/input.xlsx", bytes]]);
+      await writeFuseFile(fs, "/input.xlsx", bytes);
       let stderr = "";
       const result = await (route === "command" ? createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
       assert.equal(result.exitCode, 0);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
-      const output = route === "command" ? await fs.readFile("/input.csv") : files.get("/input.csv")!;
+      const output = route === "command" ? await readFuseFile(fs, "/input.csv") : files.get("/input.csv")!;
       assert.equal(new TextDecoder().decode(output), `11,,text,,,,\n,,,,,,\n${values.join(',')}\n`, `ZIP order: ${order}`);
     }
   });

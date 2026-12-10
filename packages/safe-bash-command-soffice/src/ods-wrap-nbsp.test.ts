@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -22,16 +22,16 @@ function fixture(text: string): Uint8Array {
 }
 
 async function convert(input: Uint8Array, command: boolean, format = "pdf") {
-  const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", input);
+  const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.ods", input);
   const args = ["--headless", "--convert-to", format, "/input.ods"];
-  const result = command ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = command ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   }) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
-  assert.deepEqual(command ? await fs.readFile("/input.ods") : files.get("/input.ods"), input);
-  return command ? fs.readFile(`/input.${format}`) : files.get(`/input.${format}`)!;
+  assert.deepEqual(command ? await readFuseFile(fs, "/input.ods") : files.get("/input.ods"), input);
+  return command ? readFuseFile(fs, `/input.${format}`) : files.get(`/input.${format}`)!;
 }
 
 it("keeps wrapped ODS trailing NBSPs out of row height and painting in both APIs", async () => {

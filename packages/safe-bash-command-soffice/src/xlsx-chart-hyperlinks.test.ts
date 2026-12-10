@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, mkdirFusePath } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -20,17 +20,17 @@ it("prints all three charts with internal and external drawing hyperlinks throug
     if (control) entries.set(name, new TextEncoder().encode(new TextDecoder().decode(entries.get(name)!)
       .replace('Target="#Sheet2!A1"', 'Target="#Sheet2!A1" TargetMode="External"')));
     const input = control ? createStoredZipArchive(Object.fromEntries(entries)) : original;
-    const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "buffered" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+    const output = route === "buffered" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 3);
     for (let page = 0; page < pdf.pageCount; page++) assert.ok(pdf.getPage(page).evaluateDisplayList().images.length > 0, "each page paints its chart");
@@ -49,22 +49,22 @@ for (const route of ["buffered", "command"]) for (const failure of ["package tar
     const input = createStoredZipArchive(Object.fromEntries(entries));
     const extension = failure === "package target" ? "pdf" : "xlsx";
     for (const existing of [false, true]) {
-      const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
+      const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
       const destination = `/out/input.${extension}`, sentinel = new TextEncoder().encode("existing destination");
-      if (existing) { files.set(destination, sentinel); await fs.mkdir("/out", { recursive: true }); await fs.writeFile(destination, sentinel); }
+      if (existing) { files.set(destination, sentinel); await mkdirFusePath(fs, "/out", { recursive: true }); await writeFuseFile(fs, destination, sentinel); }
       const args = ["--convert-to", extension, "--outdir", "/out", "/input.xlsx"];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 1);
       assert.ok(("stderr" in result ? result.stderr : stderr).includes(failure === "package target" ? "relationship escapes package" : "drawing"));
-      if (existing) assert.deepEqual(route === "buffered" ? files.get(destination) : await fs.readFile(destination), sentinel);
+      if (existing) assert.deepEqual(route === "buffered" ? files.get(destination) : await readFuseFile(fs, destination), sentinel);
       else if (route === "buffered") assert.equal(files.has(destination), false);
-      else await assert.rejects(fs.readFile(destination));
+      else await assert.rejects(readFuseFile(fs, destination));
     }
   });
 }

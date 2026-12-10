@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -20,17 +20,17 @@ for (const route of ["command", "buffered"]) it(`preserves explicit XLSX HTML li
       ...Object.fromEntries(Object.entries(parts).map(([path, xml]) => [path, new TextEncoder().encode(xml)])),
       ...Object.fromEntries([2, 3].map(n => [`xl/worksheets/sheet${n}.xml`, new TextEncoder().encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>')]))
     });
-    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", source);
+    const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", source);
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const html = new TextDecoder().decode(route === "buffered" ? files.get("/input.html")! : await fs.readFile("/input.html"));
+    const html = new TextDecoder().decode(route === "buffered" ? files.get("/input.html")! : await readFuseFile(fs, "/input.html"));
     assert.ok(html.includes(`<td><a href="${target}">Foo &amp; &lt;bar&gt;</a></td>`), html);
     assert.ok(html.includes('<td>http://poi.apache.org/</td>'));
     assert.ok(html.includes('<tr><td></td></tr>'));

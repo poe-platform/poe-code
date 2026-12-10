@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -55,15 +55,15 @@ for (const value of [1, 2, 3]) it(`prints x14 cross-sheet conditional fills for 
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map([["/conditional.xlsx", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/conditional.xlsx", input);
+    const files = new Map([["/conditional.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/conditional.xlsx", input);
     const args = ["--convert-to", "pdf", "/conditional.xlsx"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "bytes" ? files.get("/conditional.pdf")! : await filesystem.readFile("/conditional.pdf");
+    const output = route === "bytes" ? files.get("/conditional.pdf")! : await readFuseFile(filesystem, "/conditional.pdf");
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 2);
     const display = pdf.getPage(0).evaluateDisplayList();

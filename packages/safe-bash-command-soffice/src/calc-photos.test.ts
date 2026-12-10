@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -30,18 +30,18 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
     const previous = new TextEncoder().encode("existing PDF");
     let expectedError: string | undefined;
     for (const route of ["buffered", "command"]) for (const existing of [false, true]) {
-      const files = new Map<string, Uint8Array>([[`/input.${extension}`, input]]), fs = new MemoryFileSystem();
-      await fs.writeFile(`/input.${extension}`, input);
+      const files = new Map<string, Uint8Array>([[`/input.${extension}`, input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, `/input.${extension}`, input);
       if (existing) {
         files.set("/input.pdf", previous);
-        await fs.writeFile("/input.pdf", previous);
+        await writeFuseFile(fs, "/input.pdf", previous);
       }
       const args = ["--headless", "--convert-to", "pdf", `/input.${extension}`];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand({
         limits: { maxInputBytes: input.length }
       }).execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
@@ -49,7 +49,7 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
       assert.equal(result.exitCode, variant === "noimage" ? 0 : 1, error);
       if (variant === "noimage") {
         assert.equal(error, "");
-        const output = route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+        const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
         const pdf = PdfDocument.load(output);
         assert.equal(pdf.pageCount, 1);
         assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, 0);
@@ -60,14 +60,14 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
         assert.equal(error, expectedError);
         if (existing) {
           assert.deepEqual(files.get("/input.pdf"), previous);
-          assert.deepEqual(await fs.readFile("/input.pdf"), previous);
+          assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
         } else {
           assert.equal(files.has("/input.pdf"), false);
-          await assert.rejects(fs.readFile("/input.pdf"));
+          await assert.rejects(readFuseFile(fs, "/input.pdf"));
         }
       }
       assert.deepEqual(Uint8Array.from(files.get(`/input.${extension}`)!), snapshot);
-      assert.deepEqual(Uint8Array.from(await fs.readFile(`/input.${extension}`)), snapshot);
+      assert.deepEqual(Uint8Array.from(await readFuseFile(fs, `/input.${extension}`)), snapshot);
     }
   });
 }

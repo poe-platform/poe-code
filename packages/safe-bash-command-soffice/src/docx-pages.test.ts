@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeJpegImage, decodePngImage } from "@poe-code/image-ast";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -46,12 +46,12 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
     ['cy="3175"', 432, 0.25],
     ['cx="12801600" cy="6400800"', 504, 252]
   ] as const) it(`preserves DOCX picture dimensions (${mode}, ${extent})`, async () => {
-    const input = document('break', '', undefined, extent), files = new Map([['/doc.docx', input]]), fs = new MemoryFileSystem();
-    await fs.writeFile('/doc.docx', input);
+    const input = document('break', '', undefined, extent), files = new Map([['/doc.docx', input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/doc.docx', input);
     const args = ['--convert-to', 'pdf', '/doc.docx'];
-    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs.fuse!, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === 'libreoffice' ? 'libreoffice' : 'soffice', cwd: '/', env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
+    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === 'libreoffice' ? 'libreoffice' : 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
-    const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await fs.readFile('/doc.pdf'));
+    const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await readFuseFile(fs, '/doc.pdf'));
     assert.equal(pdf.pageCount, 2);
     for (let index = 0; index < 2; index++) {
       const page = pdf.getPage(index);
@@ -61,7 +61,7 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
       assert.ok(Math.abs(images[0]!.matrix[0] - width) < 0.00001);
       assert.ok(Math.abs(Math.abs(images[0]!.matrix[3]) - height) < 0.00001);
     }
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), mode === 'sync' || mode === 'async' ? ['doc.docx'] : ['doc.docx', 'doc.pdf']);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), mode === 'sync' || mode === 'async' ? ['doc.docx'] : ['doc.docx', 'doc.pdf']);
   });
   for (const [pageSize, width, height] of [
     ['w:w="12240" w:h="15840"', 612, 792],
@@ -70,12 +70,12 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
     ['', 612, 792]
   ] as const)
   for (const kind of ['break','before','inline','none','false:0','false:false','false:off']) it(`preserves DOCX ${kind} pages (${mode}, ${width}x${height})`, async () => {
-    const input = document(kind, "", pageSize), files = new Map([['/doc.docx',input]]), fs = new MemoryFileSystem();
-    await fs.writeFile('/doc.docx',input);
+    const input = document(kind, "", pageSize), files = new Map([['/doc.docx',input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/doc.docx',input);
     const args = ['--headless','--convert-to','pdf','/doc.docx'];
-    const result = mode === 'sync' ? runSofficeCliSync(args,files) : mode === 'async' ? await runSofficeCli(args,files) : mode === 'retained' ? await runSofficeFileCli(args,{filesystem:fs.fuse!,stdout:{async write(){}},stderr:{async write(){}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command:mode === 'libreoffice' ? 'libreoffice' : 'soffice',cwd:'/',env:{},fs:fs.fuse!,...createCommandArguments(args),signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
+    const result = mode === 'sync' ? runSofficeCliSync(args,files) : mode === 'async' ? await runSofficeCli(args,files) : mode === 'retained' ? await runSofficeFileCli(args,{filesystem:fs,stdout:{async write(){}},stderr:{async write(){}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command:mode === 'libreoffice' ? 'libreoffice' : 'soffice',cwd:'/',env:{},fs,...createCommandArguments(args),signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
     assert.equal(result.exitCode,0);
-    const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await fs.readFile('/doc.pdf'));
+    const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await readFuseFile(fs, '/doc.pdf'));
     const split = ['break','before','inline'].includes(kind);
     assert.equal(pdf.pageCount,split ? 2 : 1);
     for(let index=0;index<pdf.pageCount;index++) {
@@ -95,39 +95,39 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
       assert.ok(!split || index === 0 ? red >= 144 * 72 && red <= 145 * 73 : red === 0);
       assert.ok(!split || index === 1 ? blue >= 144 * 72 && blue <= 145 * 73 : blue === 0);
     }
-    assert.deepEqual(await fs.readFile('/doc.docx'), input);
-    assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name).sort(),mode === 'sync' || mode === 'async' ? ['doc.docx'] : ['doc.docx','doc.pdf']);
+    assert.deepEqual(await readFuseFile(fs, '/doc.docx'), input);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)).sort(),mode === 'sync' || mode === 'async' ? ['doc.docx'] : ['doc.docx','doc.pdf']);
   });
   for (const [twips, expectedHeight, heightPages, widthPages] of [[15840, 792, 1, 2], [12240, 612, 2, 1]] as const)
   for (const layout of ['height', 'width'] as const) it(`uses DOCX ${layout} for automatic layout (${mode}, ${expectedHeight})`, async () => {
     const body = Array.from({length: layout === 'height' ? 30 : 20}, (_, index) => `<w:p><w:r><w:t>${layout === 'height' ? 'ROW ' + index : Array(20).fill('word').join(' ')}</w:t></w:r></w:p>`).join('');
     const input = createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="${twips === 15840 ? 12240 : 15840}" w:h="${twips}"/></w:sectPr></w:body></w:document>`)});
-    const files = new Map([['/doc.docx', input]]), fs = new MemoryFileSystem();
-    await fs.writeFile('/doc.docx', input);
+    const files = new Map([['/doc.docx', input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/doc.docx', input);
     const args = ['--convert-to', 'pdf', '/doc.docx'];
-    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs.fuse!, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === 'libreoffice' ? 'libreoffice' : 'soffice', cwd: '/', env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
+    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === 'libreoffice' ? 'libreoffice' : 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
-    const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await fs.readFile('/doc.pdf'));
+    const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await readFuseFile(fs, '/doc.pdf'));
     assert.equal(pdf.pageCount, layout === 'height' ? heightPages : widthPages);
     for (let index = 0; index < pdf.pageCount; index++) assert.equal(pdf.getPage(index).height, expectedHeight);
   });
   for (const dimension of ['w', 'h'])
   for (const problem of ['missing','invalid','jpeg','jpeg-tables','size:0','size:-1','size:NaN','size:Infinity','size:288001','size:bad','size:','size:0x100','size:1.5', ...['0', '-1', 'NaN', 'Infinity', 'bad', '', '0x100', '1.5', '1e309'].map(value => 'extent:' + value)]) it(`rejects DOCX ${problem} image and preserves output (${mode}, ${dimension})`,async()=>{
-    const input=document('break',problem, problem.startsWith('size:') ? `w:${dimension}="${problem.slice(5)}"` : 'w:w="12240" w:h="15840"', problem.startsWith('extent:') ? `${dimension === 'w' ? 'cx' : 'cy'}="${problem.slice(7)}"` : undefined), previous=Uint8Array.of(1,2,3), files=new Map([['/doc.docx',input],['/doc.pdf',previous]]),fs=new MemoryFileSystem();
-    await fs.writeFile('/doc.docx',input);await fs.writeFile('/doc.pdf',previous);
+    const input=document('break',problem, problem.startsWith('size:') ? `w:${dimension}="${problem.slice(5)}"` : 'w:w="12240" w:h="15840"', problem.startsWith('extent:') ? `${dimension === 'w' ? 'cx' : 'cy'}="${problem.slice(7)}"` : undefined), previous=Uint8Array.of(1,2,3), files=new Map([['/doc.docx',input],['/doc.pdf',previous]]),fs=createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/doc.docx',input);await writeFuseFile(fs, '/doc.pdf',previous);
     const args=['--convert-to','pdf','/doc.docx'];
-    const result=mode==='sync'?runSofficeCliSync(args,files):mode==='async'?await runSofficeCli(args,files):mode==='retained'?await runSofficeFileCli(args,{filesystem:fs.fuse!,stdout:{async write(){}},stderr:{async write(){}}}):await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command:mode === 'libreoffice' ? 'libreoffice' : 'soffice',cwd:'/',env:{},fs:fs.fuse!,...createCommandArguments(args),signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
+    const result=mode==='sync'?runSofficeCliSync(args,files):mode==='async'?await runSofficeCli(args,files):mode==='retained'?await runSofficeFileCli(args,{filesystem:fs,stdout:{async write(){}},stderr:{async write(){}}}):await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command:mode === 'libreoffice' ? 'libreoffice' : 'soffice',cwd:'/',env:{},fs,...createCommandArguments(args),signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
     assert.equal(result.exitCode,1);
-    assert.deepEqual(mode==='sync'||mode==='async'?files.get('/doc.pdf'):await fs.readFile('/doc.pdf'),previous);
-    assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name).sort(),['doc.docx','doc.pdf']);
+    assert.deepEqual(mode==='sync'||mode==='async'?files.get('/doc.pdf'):await readFuseFile(fs, '/doc.pdf'),previous);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)).sort(),['doc.docx','doc.pdf']);
   });
 }
 
 for (const mode of ['write', 'finish', 'publish', 'cancel', 'budget'] as const) it(`preserves DOCX output and cleans staging on ${mode}`, async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const input = document('break', '', 'w:w="15840" w:h="12240"'), previous = Uint8Array.of(1, 2, 3);
-  await fs.writeFile('/doc.docx', input); await fs.writeFile('/doc.pdf', previous);
-  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
+  await writeFuseFile(fs, '/doc.docx', input); await writeFuseFile(fs, '/doc.pdf', previous);
+  const filesystem = new Proxy(fs, {get(target,key){if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
 if(mode==="publish")throw failure;
 const source=(async function*(){for await(const bytes of chunks){if(mode==="write")throw failure;if(mode==="cancel")controller.abort(failure);yield bytes;}if(mode==="finish")throw failure;})();
 return target.publish!(parent,name,source,options);
@@ -137,7 +137,7 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
     filesystem:filesystem, signal: controller.signal, limits: mode === 'budget' ? {maxOutputBytes: 10} : {},
     stdout: {async write() {}}, stderr: {async write() {}}
   }), error => mode === 'budget' ? error instanceof RangeError : error === failure);
-  assert.deepEqual(await fs.readFile('/doc.pdf'), previous);
-  assert.deepEqual(await fs.readFile('/doc.docx'), input);
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['doc.docx', 'doc.pdf']);
+  assert.deepEqual(await readFuseFile(fs, '/doc.pdf'), previous);
+  assert.deepEqual(await readFuseFile(fs, '/doc.docx'), input);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['doc.docx', 'doc.pdf']);
 });

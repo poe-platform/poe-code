@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { escapeXlsx } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -54,13 +54,13 @@ it("uses independent title and tick text colors from DrawingML through all async
     let reference: Uint8Array | undefined;
     for (const route of ["bytes", "file", "command"]) {
       drawText.mock.resetCalls(); rectangles.mock.resetCalls(); lines.mock.resetCalls();
-      const input = workbook(mode), files = new Map([["/input.xlsx", input]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", input);
+      const input = workbook(mode), files = new Map([["/input.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.xlsx", input);
       const args = ["--convert-to", "pdf", "/input.xlsx"];
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:filesystem, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
@@ -84,7 +84,7 @@ it("uses independent title and tick text colors from DrawingML through all async
       const text = calls.map(call => call.arguments[0]);
       if (labels) assert.deepEqual(text, labels, "paint changes preserve text content");
       labels = text;
-      const output = route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf");
+      const output = route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(filesystem, "/input.pdf");
       if (reference) assert.deepEqual(output, reference, `${mode}: all async APIs agree`);
       reference = output;
       if (mode === "rgb") {

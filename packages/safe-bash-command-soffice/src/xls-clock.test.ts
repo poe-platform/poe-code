@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { writeBiffStream } from "@poe-code/spreadsheet-format-xls/biff-write";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli, readZipArchiveEntries } from "./index.js";
@@ -29,21 +29,21 @@ for (const variant of ["TODAY", "NOW", "fixed", "invalid"] as const) {
     let reference: Uint8Array | undefined;
     for (const route of ["map", "command", "file"]) {
       const files = new Map([["/input.xls", input], ["/out/input.xlsx", saved]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xls", input);
-      await fs.mkdir("/out");
-      await fs.writeFile("/out/input.xlsx", saved);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xls", input);
+      await mkdirFusePath(fs, "/out");
+      await writeFuseFile(fs, "/out/input.xlsx", saved);
       let stderr = "";
       const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xls"];
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-        ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, variant === "invalid" ? 1 : 0, "stderr" in result ? result.stderr : stderr);
       assert.deepEqual(input, before);
-      assert.deepEqual(route === "map" ? files.get("/input.xls") : await fs.readFile("/input.xls"), before);
-      const output = route === "map" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
+      assert.deepEqual(route === "map" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), before);
+      const output = route === "map" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
       if (variant === "invalid") { assert.deepEqual(output, saved); continue; }
       if (reference) assert.deepEqual(output, reference);
       reference = output;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
@@ -20,15 +20,15 @@ function workbook(angle: number, height: number, optimal: boolean, wrap = false,
 }
 
 async function convert(input: Uint8Array, command = false) {
-  const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", input);
+  const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.ods", input);
   const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
-  const result = command ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = command ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   }) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
-  return command ? fs.readFile("/input.pdf") : files.get("/input.pdf")!;
+  return command ? readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!;
 }
 
 for (const angle of [90, -90, 45, -45]) {

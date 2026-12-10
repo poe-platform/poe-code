@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -39,13 +39,13 @@ it("exports ODS as actual CSV with embedded line breaks, quoting and typed value
 
 for (const options of ["59,34,76,1,,0,true", "59,34,76,1"]) for (const route of ["async", "file"]) {
   it(`applies StarCalc CSV text quoting to ODS (${route}, ${options})`, async () => {
-    const source = odsFixture(), files = new Map([["/source.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/source.ods", source);
+    const source = odsFixture(), files = new Map([["/source.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/source.ods", source);
     const args = ["--convert-to", `csv:Text - txt - csv (StarCalc):${options}`, "/source.ods"];
-    const result = await (route === "file" ? runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+    const result = await (route === "file" ? runSofficeFileCli(args, { filesystem:filesystem,
       stdout: { async write() {} }, stderr: { async write() {} } }) : runSofficeCli(args, files));
     assert.equal(result.exitCode, 0);
-    const output = route === "file" ? await filesystem.readFile("/source.csv") : files.get("/source.csv")!;
+    const output = route === "file" ? await readFuseFile(filesystem, "/source.csv") : files.get("/source.csv")!;
     assert.equal(decode(output), '"Name";"Amount";"Enabled"\n"Łódź, ""office""\nsecond";42.5;TRUE\n');
   });
 }
@@ -68,17 +68,17 @@ it("exports ODS as a readable XLSX workbook preserving types, sheets and column 
 });
 
 it("uses the same ODS conversion in the shell command", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/source.ods", odsFixture());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.ods", odsFixture());
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(["--headless", "--convert-to", "csv", "/source.ods"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
   });
   assert.equal(result.exitCode, 0, stderr.map(decode).join(""));
-  assert.equal(decode(await fs.readFile("/source.csv")), 'Name,Amount,Enabled\n"Łódź, ""office""\nsecond",42.5,TRUE\n');
+  assert.equal(decode(await readFuseFile(fs, "/source.csv")), 'Name,Amount,Enabled\n"Łódź, ""office""\nsecond",42.5,TRUE\n');
   assert.ok(stdout.map(decode).join("").includes("using filter : Text - txt - csv (StarCalc)"));
 });
 
@@ -112,19 +112,19 @@ it(`honors cancellation ${timing} an async ODS conversion without publishing`, a
 });
 
 for (const format of ["csv", "xlsx"]) it(`uses caller storage and streaming publication for ODS to ${format}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/source.ods", odsFixture());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.ods", odsFixture());
   const filesystem = fs;
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+    command: "soffice", cwd: "/", env: {}, fs:filesystem,
     ...createCommandArguments(["--convert-to", format, "/source.ods"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
   });
   assert.equal(result.exitCode, 0, stderr.map(decode).join(""));
-  const output = await fs.readFile(`/source.${format}`);
+  const output = await readFuseFile(fs, `/source.${format}`);
   if (format === "csv") assert.equal(decode(output), 'Name,Amount,Enabled\n"Łódź, ""office""\nsecond",42.5,TRUE\n');
   else {
     const engine = createEngine({ formats: [xlsxFormat] });
@@ -134,15 +134,15 @@ for (const format of ["csv", "xlsx"]) it(`uses caller storage and streaming publ
       assert.equal(book.sheets[1]!.cells.find(cell => cell.value.kind === "string")?.column, 27);
     } finally { await engine.dispose(); }
   }
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["source.ods", `source.${format}`].sort());
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source.ods", `source.${format}`].sort());
 });
 
 for (const mode of ["malformed", "limit", "cancel", "publish"] as const) it(`retains ODS destination and cleans backing files on ${mode}`, async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  await fs.writeFile("/source.ods", mode === "malformed" ? createStoredZipArchive({ "content.xml": encode("<broken>") }) : odsFixture());
-  await fs.writeFile("/source.csv", encode("saved"));
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  await writeFuseFile(fs, "/source.ods", mode === "malformed" ? createStoredZipArchive({ "content.xml": encode("<broken>") }) : odsFixture());
+  await writeFuseFile(fs, "/source.csv", encode("saved"));
   const scratch=new Set<unknown>();let stages = 0, closed = 0, diagnostic = "";
-  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);stages++;scratch.add(entry.fh);return entry;};
+  const filesystem = new Proxy(fs, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);stages++;scratch.add(entry.fh);return entry;};
  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratch.delete(args[1]))closed++;return target.release(...args);};
  if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
  if(mode==="publish")throw failure;
@@ -155,32 +155,32 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
     assert.equal((await execution).exitCode, 1);
     assert.match(diagnostic, /conversion failed/);
   } else await assert.rejects(execution, error => mode === "limit" ? error instanceof RangeError : error === failure);
-  assert.equal(decode(await fs.readFile("/source.csv")), "saved");
+  assert.equal(decode(await readFuseFile(fs, "/source.csv")), "saved");
   assert.equal(closed, stages);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["source.csv", "source.ods"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source.csv", "source.ods"]);
 });
 
 it("retains ODS input and CSV output larger than the adapter cache", async () => {
-  const fs = new MemoryFileSystem(), text = "abcdef".repeat(180000);
+  const fs = createMemoryFuseFileSystem(), text = "abcdef".repeat(180000);
   const source = createStoredZipArchive({ "content.xml": encode(`<office:document-content
     xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
     xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
     xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet>
     <table:table table:name="Data"><table:table-row><table:table-cell office:value-type="string"><text:p>${text}</text:p>
     </table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`) });
-  await fs.writeFile("/source.ods", source);
+  await writeFuseFile(fs, "/source.ods", source);
   const scratch=new Set<unknown>();let reads = 0, writes = 0, opened = 0, closed = 0;
-  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;};
+  const filesystem = new Proxy(fs, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;};
 if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratch.delete(args[1]))closed++;return target.release(...args);};if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads=Math.max(reads,args[3]);return target.read(...args);};
  if(key==="write")return async(...args:Parameters<NonNullable<typeof target.write>>)=>{writes=Math.max(writes,args[3].length);return target.write!(...args);};
 const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const result = await runSofficeFileCli(["--convert-to", "csv", "/source.ods"], { filesystem:filesystem,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(decode(bytes)); } } });
   assert.equal(result.exitCode, 0);
-  assert.equal(decode(await fs.readFile("/source.csv")), text + "\n");
+  assert.equal(decode(await readFuseFile(fs, "/source.csv")), text + "\n");
   assert.ok(opened > 0); assert.equal(closed, opened);
   assert.ok(reads > 0 && reads <= 16384); assert.ok(writes > 0 && writes <= 16384);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["source.csv", "source.ods"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source.csv", "source.ods"]);
 });
 
 for (const format of ['csv', 'xlsx'] as const) it(`does not retain all scalar ODS cells while exporting ${format}`, async () => {
@@ -189,7 +189,7 @@ for (const format of ['csv', 'xlsx'] as const) it(`does not retain all scalar OD
     xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Data">
     <table:table-row table:number-rows-repeated="200"><table:table-cell office:value-type="string"><text:p>record</text:p></table:table-cell></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
-  const filesystem = new MemoryFileSystem(); await filesystem.writeFile('/records.ods', source);
+  const filesystem = createMemoryFuseFileSystem(); await writeFuseFile(filesystem, '/records.ods', source);
   const push = Array.prototype.push;
   Array.prototype.push = function (...items) {
     if (this.length >= 64 && items.some(item => item && typeof item === 'object' && 'row' in item && 'column' in item && 'value' in item))
@@ -197,11 +197,11 @@ for (const format of ['csv', 'xlsx'] as const) it(`does not retain all scalar OD
     return push.apply(this, items);
   };
   try {
-    const result = await runSofficeFileCli(['--convert-to', format, '/records.ods'], {filesystem:filesystem.fuse!,
+    const result = await runSofficeFileCli(['--convert-to', format, '/records.ods'], {filesystem:filesystem,
       stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
     assert.equal(result.exitCode, 0);
   } finally {Array.prototype.push = push;}
-  const bytes = await filesystem.readFile(`/records.${format}`);
+  const bytes = await readFuseFile(filesystem, `/records.${format}`);
   if (format === 'csv') assert.equal(decode(bytes), 'record\n'.repeat(200));
   else {
     const engine = createEngine({formats: [xlsxFormat]});
@@ -219,11 +219,11 @@ for (const format of ['csv', 'xlsx'] as const) it(`recalculates ODS cached arith
     xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"><office:body><office:spreadsheet><table:table table:name="Data">
     <table:table-row><table:table-cell table:formula="of:=1+1" office:value-type="float" office:value="7"/></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
-  const filesystem = new MemoryFileSystem(); await filesystem.writeFile('/cached.ods', source);
-  const result = await runSofficeFileCli(['--convert-to', format, '/cached.ods'], {filesystem:filesystem.fuse!,
+  const filesystem = createMemoryFuseFileSystem(); await writeFuseFile(filesystem, '/cached.ods', source);
+  const result = await runSofficeFileCli(['--convert-to', format, '/cached.ods'], {filesystem:filesystem,
     stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
   assert.equal(result.exitCode, 0);
-  const bytes = await filesystem.readFile(`/cached.${format}`);
+  const bytes = await readFuseFile(filesystem, `/cached.${format}`);
   if (format === 'csv') assert.equal(decode(bytes), '2\n');
   else {
     const engine = createEngine({formats: [xlsxFormat]});

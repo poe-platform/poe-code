@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
@@ -23,15 +23,15 @@ for (const route of ["bytes", "filesystem"]) it(`preserves stored scatter regres
     paths.push(args); return drawPath.apply(this, args);
   });
   const source = createStoredZipArchive(Object.fromEntries(entries));
-  const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/chart.ods", source);
+  const files = new Map([["/chart.ods", source]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/chart.ods", source);
   let stderr = "";
   const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
   const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-  const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+  const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf"));
   assert.equal(pdf.pageCount, 2);
   for (let i = 0; i < 2; i++) assert.equal(pdf.getPage(i).evaluateDisplayList().images.length, 1);
   for (const label of ["col2_poly", "col2_linear", "col2_moving_avg"]) assert.ok(labels.includes(label), `missing ${label}`);

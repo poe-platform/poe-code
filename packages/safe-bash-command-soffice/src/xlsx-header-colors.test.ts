@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // Apache POI (Apache-2.0), test-data/spreadsheet/HeaderFooterComplexFormats.xlsx
@@ -25,14 +25,14 @@ for (const variant of ["original", "no-underline", "no-color", "plain", "escaped
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.xlsx", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.xlsx", input);
     let stderr = "";
-    const retained = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
+    const retained = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
     assert.equal(retained.exitCode, 0, stderr);
     assert.equal(stderr, "");
     const output = files.get("/out/input.pdf")!;
-    assert.deepEqual(await filesystem.readFile("/out/input.pdf"), output);
+    assert.deepEqual(await readFuseFile(filesystem, "/out/input.pdf"), output);
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
     const display = pdf.getPage(0).evaluateDisplayList();

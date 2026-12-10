@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const numbers = [
@@ -24,11 +24,11 @@ for (const route of ["sync", "async", "file"]) {
     const args = ["--headless", "--convert-to", "csv", "/numbers.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/numbers.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/numbers.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await fs.readFile("/numbers.csv");
+      output = await readFuseFile(fs, "/numbers.csv");
     } else {
       const files = new Map([["/numbers.xlsx", bytes]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

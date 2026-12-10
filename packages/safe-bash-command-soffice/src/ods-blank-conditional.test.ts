@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -27,17 +27,17 @@ for (const representation of ["original", "legacy", "calcext"]) {
       const input = createStoredZipArchive(Object.fromEntries(entries));
       let reference: Uint8Array | undefined;
       for (const route of ["async", "command"]) {
-        const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ods", input);
+        const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.ods", input);
         const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
         let stderr = "";
         const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-          command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+          command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-        const output = route === "async" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+        const output = route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
         const pdf = PdfDocument.load(output);
         assert.equal(pdf.pageCount, 1);
         const display = pdf.getPage(0).evaluateDisplayList();

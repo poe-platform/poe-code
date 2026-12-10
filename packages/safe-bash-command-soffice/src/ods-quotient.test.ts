@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -19,15 +19,15 @@ for (const format of ["csv", "pdf"]) for (const route of ["buffered", "command"]
           ${formulas.map(formula => `<table:table-row><table:table-cell table:formula="of:=${formula}"/></table:table-row>`).join("")}
         </table:table></office:spreadsheet></office:body>
       </office:document-content>`) });
-    const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
-    const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+    const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
     if (format === "csv") assert.equal(new TextDecoder().decode(output), expected.join("\n") + "\n");
     else {
       const pdf = PdfDocument.load(output), rows = new Map<number, string>();
@@ -78,17 +78,17 @@ for (const format of ["csv", "pdf"]) for (const route of ["command", "sdk"]) {
           : index === 24 ? "ERROR.TYPE([.C22])" : quotient;
         return `<table:table-row><table:table-cell office:value-type="float" office:value="${a}"/><table:table-cell office:value-type="float" office:value="${b}"/><table:table-cell table:formula="of:=${formula}"/></table:table-row>`;
       }).join("")}</table:table></office:spreadsheet></office:body></office:document-content>`) });
-    const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
     const args = ["--headless", "--convert-to", format, "/input.ods"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const output = route === "sdk" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
+    const output = route === "sdk" ? files.get(`/input.${format}`)! : await readFuseFile(fs, `/input.${format}`);
     if (format === "csv") assert.equal(new TextDecoder().decode(output), rows.map(row => row.join(",")).join("\n") + "\n");
     else {
       const pdf = PdfDocument.load(output);

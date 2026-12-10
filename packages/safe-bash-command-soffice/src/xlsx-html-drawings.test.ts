@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -23,14 +23,14 @@ for (const route of ["command", "async", "sync"]) for (const control of ["origin
     }
     const input = control === "original" && !changed ? original : createStoredZipArchive(Object.fromEntries(entries));
     const path = "/out/input.html", previous = encoder.encode("existing output");
-    const files = new Map<string, Uint8Array>([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
-    await fs.mkdir("/out");
-    if (existing) { files.set(path, previous); await fs.writeFile(path, previous); }
+    const files = new Map<string, Uint8Array>([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
+    await mkdirFusePath(fs, "/out");
+    if (existing) { files.set(path, previous); await writeFuseFile(fs, path, previous); }
     const args = ["--headless", "--convert-to", "html", "--outdir", "/out", "/input.xlsx"];
     let stderr = "", stdout = "";
     const result = route === "command" ? await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     }) : await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
@@ -38,7 +38,7 @@ for (const route of ["command", "async", "sync"]) for (const control of ["origin
     assert.equal(result.exitCode, control === "no-drawing" ? 0 : 1, error);
     if (control === "no-drawing") {
       assert.equal(error, "");
-      const html = decoder.decode(route === "command" ? await fs.readFile(path) : files.get(path)).replaceAll(";text-align:right", "");
+      const html = decoder.decode(route === "command" ? await readFuseFile(fs, path) : files.get(path)).replaceAll(";text-align:right", "");
       for (const number of [1, 2, 3]) {
         assert.ok(html.includes(`href="#sheet-${number}">Sheet${number}</a>`));
         assert.ok(html.includes(`id="sheet-${number}"`));
@@ -50,14 +50,14 @@ for (const route of ["command", "async", "sync"]) for (const control of ["origin
       assert.ok(error.includes("Unsupported worksheet drawing") && error.includes("HTML"), error);
       assert.equal("stdout" in result ? result.stdout : stdout, "");
       if (route === "command") {
-        if (existing) assert.deepEqual(await fs.readFile(path), previous);
-        else await assert.rejects(fs.readFile(path));
-        assert.deepEqual(await fs.readdir("/out"), existing ? [{ name: "input.html", type: "file" }] : []);
+        if (existing) assert.deepEqual(await readFuseFile(fs, path), previous);
+        else await assert.rejects(readFuseFile(fs, path));
+        assert.deepEqual((await readFuseDirectory(fs, "/out")).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type })), existing ? [{ name: "input.html", type: "file" }] : []);
       } else {
         assert.deepEqual(files.get(path), existing ? previous : undefined);
         assert.deepEqual([...files.keys()], existing ? ["/input.xlsx", path] : ["/input.xlsx"]);
       }
     }
-    assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), input);
+    assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), input);
   });
 }

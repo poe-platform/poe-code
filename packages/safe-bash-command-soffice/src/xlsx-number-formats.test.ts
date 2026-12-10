@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
@@ -42,11 +42,11 @@ for (const route of ["sync", "async", "file"]) {
       const extension = spec.split(":")[0]!;
       let output: Uint8Array;
       if (route === "file") {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/formats.xlsx", bytes);
-        const result = await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/formats.xlsx", bytes);
+        const result = await runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
-        output = await fs.readFile(`/formats.${extension}`);
+        output = await readFuseFile(fs, `/formats.${extension}`);
       } else {
         const files = new Map([["/formats.xlsx", bytes]]);
         const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

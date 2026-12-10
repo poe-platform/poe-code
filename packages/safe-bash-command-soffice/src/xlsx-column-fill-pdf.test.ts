@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {runSofficeCli, runSofficeFileCli} from "./index.js";
 
 it("prints inherited XLSX column fills identically through both async APIs", async () => {
@@ -12,13 +12,13 @@ it("prints inherited XLSX column fills identically through both async APIs", asy
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
   const output = files.get("/out/input.pdf")!;
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.xlsx", bytes);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.xlsx", bytes);
   let stderr = "";
-  const streamed = await runSofficeFileCli(args, {filesystem:filesystem.fuse!, stdout: {async write() {}},
+  const streamed = await runSofficeFileCli(args, {filesystem:filesystem, stdout: {async write() {}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   assert.equal(streamed.exitCode, 0, stderr);
-  assert.deepEqual(await filesystem.readFile("/out/input.pdf"), output);
+  assert.deepEqual(await readFuseFile(filesystem, "/out/input.pdf"), output);
   const pdf = PdfDocument.load(output);
   assert.equal(pdf.pageCount, 1);
   assert.ok(pdf.extractText().includes("Sheet1"));

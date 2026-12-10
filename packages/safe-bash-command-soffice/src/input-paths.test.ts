@@ -1,15 +1,15 @@
 import type { FuseInode } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { type FuseFileSystem, createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createLibreofficeCommand, createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
-function invocation(fs: MemoryFileSystem, args: string[], check: (bytes: number) => void): CommandContext {
+function invocation(fs: FuseFileSystem, args: string[], check: (bytes: number) => void): CommandContext {
   return {
-    command: "soffice", cwd: "/work", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/work", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     inputBudget: { maxBytes: 100, check }
@@ -18,12 +18,12 @@ function invocation(fs: MemoryFileSystem, args: string[], check: (bytes: number)
 
 for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
   it(`${factory.name} rejects cumulative input overflow before writing any destination`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/a.csv", encode("a,b"));
-    await fs.writeFile("/work/b.csv", encode("c,d"));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/a.csv", encode("a,b"));
+    await writeFuseFile(fs, "/work/b.csv", encode("c,d"));
     const saved = encode("saved output");
-    await fs.writeFile("/work/a.txt", saved);
+    await writeFuseFile(fs, "/work/a.txt", saved);
     const totals: number[] = [];
     const failure = new Error("input budget exceeded");
     await assert.rejects(async () => factory().execute(invocation(fs, ["--convert-to", "txt", "a.csv", "b.csv"], bytes => {
@@ -31,19 +31,18 @@ for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
       if (bytes > 3) throw failure;
     })), error => error === failure);
     assert.deepEqual(totals, [3, 6]);
-    assert.deepEqual(await fs.readFile("/work/a.txt"), saved);
-    await assert.rejects(fs.readFile("/work/b.txt"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/work/a.txt"), saved);
+    await assert.rejects(readFuseFile(fs, "/work/b.txt"), { code: "ENOENT" });
   });
 }
 
 it("reads only source operands and charges their bytes once across normalized aliases", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/data.csv", encode("a,b"));
-  for (const name of ["txt", "Text", "en-US", "pid", "data.txt"]) await fs.writeFile(`/work/${name}`, encode("not an input"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/data.csv", encode("a,b"));
+  for (const name of ["txt", "Text", "en-US", "pid", "data.txt"]) await writeFuseFile(fs, `/work/${name}`, encode("not an input"));
   const reads: string[] = [];
-  const originalRead = fs.readFile.bind(fs);
-  const core=fs.fuse!,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
+  const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
     core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
     core.open=async(...args)=>{reads.push(paths.get(args[0])!);return open(...args);};
   const totals: number[] = [];
@@ -51,16 +50,16 @@ it("reads only source operands and charges their bytes once across normalized al
   assert.equal(result.exitCode, 0);
   assert.deepEqual(reads, ["/work/data.csv"]);
   assert.deepEqual(totals, [3]);
-  assert.equal(new TextDecoder().decode(await originalRead("/work/data.txt")), "a\tb\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/data.txt")), "a\tb\n");
 });
 
 for (const outdir of [".", "./out", "../out", "/work/out/../out"]) {
   it(`normalizes command source and output paths for --outdir ${outdir}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/sub", { recursive: true });
-    await fs.writeFile("/work/data.csv", encode("a,b"));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/sub", { recursive: true });
+    await writeFuseFile(fs, "/work/data.csv", encode("a,b"));
     const observed: string[] = [];
-    const core=fs.fuse!,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
+    const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
     core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
     core.open=async(...args)=>{observed.push(paths.get(args[0])!);return open(...args);};
     const publish=core.publish!.bind(core);
@@ -83,9 +82,9 @@ for (const run of [runSofficeCli, runSofficeCliSync]) {
 
 for (const args of [["--help", "data.csv"], ["--version", "data.csv"], ["data.csv", "--outdir"]]) {
   it(`does not read files for a terminal argument result: ${args.join(" ")}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const reads: string[] = [];
-    fs.fuse!.open = async () => { reads.push("opened"); throw new Error("Unexpected input acquisition"); };
+    fs.open = async () => { reads.push("opened"); throw new Error("Unexpected input acquisition"); };
     await createSofficeCommand().execute(invocation(fs, args, () => {}));
     assert.deepEqual(reads, []);
   });
@@ -93,15 +92,15 @@ for (const args of [["--help", "data.csv"], ["--version", "data.csv"], ["data.cs
 
 for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
   it(`${factory.name} treats every token after -- as an input operand`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    for (const name of ["-data.csv", "--help", "--version"]) await fs.writeFile(`/work/${name}`, encode("a,b"));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    for (const name of ["-data.csv", "--help", "--version"]) await writeFuseFile(fs, `/work/${name}`, encode("a,b"));
     const totals: number[] = [];
     const result = await factory().execute(invocation(fs, ["--convert-to", "txt", "--", "-data.csv", "--help", "--version"], bytes => totals.push(bytes)));
     assert.equal(result.exitCode, 0);
     assert.deepEqual(totals, [3, 6, 9]);
     for (const [name, expected] of [["-data.txt", "a\tb\n"], ["--help.txt", "a,b"], ["--version.txt", "a,b"]]) {
-      assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${name}`)), expected);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${name}`)), expected);
     }
   });
 }
@@ -117,9 +116,9 @@ for (const run of [runSofficeCli, runSofficeCliSync]) {
 
 for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
   it(`${factory.name} checks the cat input budget before publishing stdout`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/a.csv", encode("é,b"));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/a.csv", encode("é,b"));
     const totals: number[] = [];
     const output: Uint8Array[] = [];
     const failure = new Error("input budget exceeded");

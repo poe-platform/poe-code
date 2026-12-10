@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -24,15 +24,15 @@ async function convert(input: Uint8Array, route: string) {
     assert.deepEqual(files.get("/input.ods"), input);
     return PdfDocument.load(files.get("/out/input.pdf")!);
   }
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", input);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);
-  assert.deepEqual(await filesystem.readFile("/input.ods"), input);
-  return PdfDocument.load(await filesystem.readFile("/out/input.pdf"));
+  assert.deepEqual(await readFuseFile(filesystem, "/input.ods"), input);
+  return PdfDocument.load(await readFuseFile(filesystem, "/out/input.pdf"));
 }
 
 for (const route of ["buffered", "retained"]) {

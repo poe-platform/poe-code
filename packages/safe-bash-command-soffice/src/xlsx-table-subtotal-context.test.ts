@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -34,16 +34,16 @@ for (const variant of ["cached", "cached-hidden", "uncached", "hidden109", "hidd
     let reference: Uint8Array | undefined;
     for (const route of ["async", "sync", "command"]) {
       const destination = `/out/input.${format}`, files = new Map([["/input.xlsx", input], [destination, existing]]);
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/out"); await fs.writeFile("/input.xlsx", input); await fs.writeFile(destination, existing);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/out"); await writeFuseFile(fs, "/input.xlsx", input); await writeFuseFile(fs, destination, existing);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       let stderr = "";
       const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode(bytes); } }
       });
-      const output = route === "command" ? await fs.readFile(destination) : files.get(destination)!;
-      assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), before);
+      const output = route === "command" ? await readFuseFile(fs, destination) : files.get(destination)!;
+      assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), before);
       if (variant === "missing-table" || route === "sync" && format === "pdf") {
         assert.equal(result.exitCode, 1, `${route}: missing table or unavailable sync PDF must fail`);
         assert.deepEqual(output, existing);

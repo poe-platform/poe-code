@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./index.js";
@@ -19,17 +19,17 @@ for (const name of ["Arial", "Times"]) test(`preserves BIFF Normal ${name} throu
   }
   let reference: Uint8Array | undefined;
   for (const route of ["buffered", "command"]) {
-    const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", input);
+    const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", input);
     const args = ["--convert-to", "xlsx", "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const output = route === "buffered" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
+    const output = route === "buffered" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
     if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference));
     reference = output;
     const root = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("xl/styles.xml")));

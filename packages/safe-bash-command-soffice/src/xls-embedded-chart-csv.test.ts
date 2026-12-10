@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readCfb, readBiffRecords } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import * as XLSX from "@e965/xlsx";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
@@ -47,20 +47,20 @@ function control(variant: string): Uint8Array {
 for (const route of ["buffered", "command"]) for (const variant of ["original", "edited", "chart-removed"]) {
   for (const selector of ["default", "0", "2", "-1", "xlsx", "pdf"]) for (const existing of [false, true]) {
     test(`embedded chart export (${route}, ${variant}, ${selector}, existing=${existing})`, async () => {
-      const input = control(variant), files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xls", input);
-      await fs.mkdir("/out");
+      const input = control(variant), files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xls", input);
+      await mkdirFusePath(fs, "/out");
       const csv = !["xlsx", "pdf"].includes(selector);
       const paths = !csv ? [`/out/input.${selector}`] : selector === "2" ? ["/out/input-Chart1.csv"] :
         selector === "-1" ? ["/out/input-Dummy.csv", "/out/input-Chart1.csv"] : ["/out/input.csv"];
       const saved = new TextEncoder().encode("existing output");
-      if (existing) for (const path of paths) { files.set(path, saved); await fs.writeFile(path, saved); }
+      if (existing) for (const path of paths) { files.set(path, saved); await writeFuseFile(fs, path, saved); }
       const format = !csv ? selector : selector === "default" ? "csv" :
         `csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,${selector}`;
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
@@ -70,10 +70,10 @@ for (const route of ["buffered", "command"]) for (const variant of ["original", 
       for (const path of paths) {
         if (rejected && !existing) {
           if (route === "buffered") assert.equal(files.has(path), false);
-          else assert.deepEqual(await fs.readdir("/out"), []);
+          else assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
           continue;
         }
-        const output = route === "buffered" ? files.get(path)! : await fs.readFile(path);
+        const output = route === "buffered" ? files.get(path)! : await readFuseFile(fs, path);
         if (rejected) assert.deepEqual(output, saved);
         else if (csv) {
           const text = new TextDecoder().decode(output);
@@ -88,7 +88,7 @@ for (const route of ["buffered", "command"]) for (const variant of ["original", 
           }
         } else assert.ok(output.length > saved.length);
       }
-      assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+      assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
     });
   }
 }

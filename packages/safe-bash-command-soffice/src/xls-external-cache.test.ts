@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, readZipArchiveEntries } from "./index.js";
 
@@ -9,14 +9,14 @@ const fixture = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures/
 for (const route of ["buffered", "command"]) test(`XLS external caches survive XLSX export (${route})`, async () => {
   for (const format of ["xlsx", "csv"]) {
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
-    const files = new Map([["/input.xls", fixture]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", fixture);
+    const files = new Map([["/input.xls", fixture]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", fixture);
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0);
-    const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+    const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
     if (format === "csv") {
       assert.equal(new TextDecoder().decode(output), "Direct,112\nSame Sheet,112\nSheet Ref,112\nFile Ref,112\nURL Ref,112\n");
       continue;

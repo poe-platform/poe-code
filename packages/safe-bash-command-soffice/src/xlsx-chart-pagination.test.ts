@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -29,16 +29,16 @@ for (const [name, width, pages] of [
   const input = createStoredZipArchive(Object.fromEntries(entries));
   let reference: Uint8Array | undefined;
   for (const route of ["buffered", "command"]) {
-    const files = new Map([["/chart.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/chart.xlsx", input);
+    const files = new Map([["/chart.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/chart.xlsx", input);
     const args = ["--headless", "--convert-to", "pdf", "/chart.xlsx"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const bytes = route === "buffered" ? files.get("/chart.pdf")! : await fs.readFile("/chart.pdf");
+    const bytes = route === "buffered" ? files.get("/chart.pdf")! : await readFuseFile(fs, "/chart.pdf");
     if (reference) assert.deepEqual(bytes, reference);
     reference = bytes;
     const pdf = PdfDocument.load(bytes);

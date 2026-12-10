@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
@@ -42,17 +42,17 @@ const part = (entries: Map<string, Uint8Array>, kind: string) => [...entries].fi
 
 async function convert(source: Uint8Array, format: string, route: string) {
   const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
-  const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", source); await fs.mkdir("/out");
+  const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", source); await mkdirFusePath(fs, "/out");
   let stderr = "";
-  const io = { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += decode(bytes); } } };
+  const io = { filesystem:fs, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += decode(bytes); } } };
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files)
     : route === "file" ? await runSofficeFileCli(args, io)
-    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: io.stdout, stderr: io.stderr });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-  assert.deepEqual(files.get("/input.xlsx"), source); assert.deepEqual(await fs.readFile("/input.xlsx"), source);
-  return route === "sync" || route === "bytes" ? files.get(`/out/input.${format}`)! : fs.readFile(`/out/input.${format}`);
+  assert.deepEqual(files.get("/input.xlsx"), source); assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), source);
+  return route === "sync" || route === "bytes" ? files.get(`/out/input.${format}`)! : readFuseFile(fs, `/out/input.${format}`);
 }
 for (const [value, refresh] of [[80, false], [80, true], [8, true]] as const)
   for (const format of ["csv", "html", "pdf"]) it(`refreshes only live XLSX pivot values (${format}, B2=${value}, refresh=${refresh})`, async () => {
@@ -105,15 +105,15 @@ for (const [address, value] of [["B2", 80], ["A2", 99]] as const) it(`preserves 
 });
 
 for (const route of ["bytes", "file"]) it(`refreshes pivots with the CSV all-sheets selector (${route})`, async () => {
-  const source = input(80, false), files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", source);
+  const source = input(80, false), files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", source);
   const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1", "/input.xlsx"];
   let stderr = "";
   const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-    filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode(bytes); } }
+    filesystem:fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-  const read = async (name: string) => decode(route === "bytes" ? files.get(name)! : await fs.readFile(name)).trimEnd().split("\n").map(row => row.split(","));
+  const read = async (name: string) => decode(route === "bytes" ? files.get(name)! : await readFuseFile(fs, name)).trimEnd().split("\n").map(row => row.split(","));
   const report = await read("/input-Sheet2.csv"), data = await read("/input-Sheet1.csv");
   assert.equal(report[13]?.[6], "98"); assert.equal(report[26]?.[6], "26"); assert.equal(data[1]?.[1], "80");
 });

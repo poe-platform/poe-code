@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createStoredZipArchive} from "@poe-code/office-package/zip-sync";
 import {xlsxMetadata} from "./xlsx-parts.js";
@@ -44,14 +44,14 @@ it("CLI and async SDK omit distant border padding while preserving both sheets a
     assert.ok(!last.includes("74"));
     assert.ok(last.includes("FALSE"));
 
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
-    const cli = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
+    const cli = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(cli.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/out/input.pdf"), output);
-    assert.deepEqual(await fs.readFile("/input.xlsx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/out/input.pdf"), output);
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), input);
   }
 });
 

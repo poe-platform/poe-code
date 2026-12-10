@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -31,14 +31,14 @@ for (const explicit of [false, true]) for (const date1904 of [false, true]) for 
         assert.deepEqual(files.get("/dates-Second.csv"), saved);
       } else {
         if (route === "command") {
-          const fs = new MemoryFileSystem();
-          for (const [path, data] of files) await fs.writeFile(path, data);
+          const fs = createMemoryFuseFileSystem();
+          for (const [path, data] of files) await writeFuseFile(fs, path, data);
           let stderr = "";
-          const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+          const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           assert.equal(result.exitCode, 0, stderr);
-          for (const path of files.keys()) files.set(path, await fs.readFile(path));
+          for (const path of files.keys()) files.set(path, await readFuseFile(fs, path));
         } else {
           const result = await runSofficeCli(args, files);
           assert.equal(result.exitCode, 0, result.stderr);

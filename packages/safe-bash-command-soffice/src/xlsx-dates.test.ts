@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { parseHtmlBlocks } from "./html.js";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -19,11 +19,11 @@ for (const date1904 of [false, true]) for (const format of ["csv", "html"]) {
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/date.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/date.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/date.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await fs.readFile(`/out/date.${format}`);
+      output = await readFuseFile(fs, `/out/date.${format}`);
     } else {
       const files = new Map([["/date.xlsx", bytes]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
@@ -65,11 +65,11 @@ for (const route of ["sync", "async", "file"]) for (const date1904 of [false, tr
       const extension = spec === "html" ? "html" : "csv";
       let output: Uint8Array;
       if (route === "file") {
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/dates.xlsx", bytes);
-        const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/dates.xlsx", bytes);
+        const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
-        output = await filesystem.readFile(`/dates.${extension}`);
+        output = await readFuseFile(filesystem, `/dates.${extension}`);
       } else {
         const files = new Map([["/dates.xlsx", bytes]]);
         const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

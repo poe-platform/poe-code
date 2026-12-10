@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
@@ -13,11 +13,11 @@ for (const retained of [false, true]) for (const format of ["csv", "html"]) {
     const args = ["--headless", "--convert-to", format, "/gaps.xlsx"];
     let output: Uint8Array;
     if (retained) {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/gaps.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/gaps.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await filesystem.readFile(`/gaps.${format}`);
+      output = await readFuseFile(filesystem, `/gaps.${format}`);
     } else {
       const files = new Map([["/gaps.xlsx", bytes]]);
       assert.equal((await runSofficeCli(args, files)).exitCode, 0);

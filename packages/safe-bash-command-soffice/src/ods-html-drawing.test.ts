@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -29,17 +29,17 @@ for (const route of ["async", "command"]) for (const chart of [true, false]) {
     const input = chart ? original : createStoredZipArchive(Object.fromEntries(entries));
     for (const existing of [false, true]) {
       const saved = encode("existing HTML"), files = new Map([["/input.ods", input]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
-      if (existing) { files.set("/input.html", saved); await fs.writeFile("/input.html", saved); }
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
+      if (existing) { files.set("/input.html", saved); await writeFuseFile(fs, "/input.html", saved); }
       const args = ["--headless", "--convert-to", "html", "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
-      const output = route === "async" ? files.get("/input.html") : await fs.readFile("/input.html").catch(() => undefined);
+      const output = route === "async" ? files.get("/input.html") : await readFuseFile(fs, "/input.html").catch(() => undefined);
       const error = "stderr" in result ? result.stderr : stderr;
       if (chart) {
         assert.notEqual(result.exitCode, 0);
@@ -71,7 +71,7 @@ for (const route of ["async", "command"]) for (const chart of [true, false]) {
         ]);
         assert.deepEqual(elements(rows[8]!, "td").map(td => td.attrs.find(a => a.name === "colspan")?.value), ["2", undefined, "5"]);
       }
-      assert.deepEqual(route === "async" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+      assert.deepEqual(route === "async" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
     }
   });
 }

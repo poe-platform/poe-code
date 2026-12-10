@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -20,20 +20,20 @@ for (const optimal of [undefined, "false", "0", "true", "1"]) for (const wrap of
         <table:table-cell office:value-type="string">${text}</table:table-cell>
       </table:table-row>`).join("")}
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
-  const original = input.slice(), files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", input);
+  const original = input.slice(), files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", input);
   const args = ["--convert-to", "xlsx", "/input.ods"];
   const buffered = await runSofficeCli(args, files);
   assert.equal(buffered.exitCode, 0, buffered.stderr);
   assert.equal(buffered.stderr, "");
   let stderr = "";
-  const command = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const command = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(command.exitCode, 0, stderr);
   assert.equal(stderr, "");
   const output = files.get("/input.xlsx")!;
-  assert.deepEqual(readZipArchiveEntries(await filesystem.readFile("/input.xlsx")), readZipArchiveEntries(output));
+  assert.deepEqual(readZipArchiveEntries(await readFuseFile(filesystem, "/input.xlsx")), readZipArchiveEntries(output));
   assert.deepEqual(input, original);
-  assert.deepEqual(await filesystem.readFile("/input.ods"), original);
+  assert.deepEqual(await readFuseFile(filesystem, "/input.ods"), original);
   const entries = readZipArchiveEntries(output);
   const xml = (name: string) => parseXml(new TextDecoder().decode(entries.get(name)!));
   const strings = xml("xl/sharedStrings.xml").children.map(item => item.children.find(n => n.localName === "t")!.text);
@@ -50,8 +50,8 @@ for (const optimal of [undefined, "false", "0", "true", "1"]) for (const wrap of
   const pdfArgs = ["--convert-to", "pdf", "/input.xlsx"];
   const rendered = await runSofficeCli(pdfArgs, files);
   assert.equal(rendered.exitCode, 0, rendered.stderr);
-  assert.equal((await runSofficeFileCli(pdfArgs, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
-  assert.deepEqual(await filesystem.readFile("/input.pdf"), files.get("/input.pdf"));
+  assert.equal((await runSofficeFileCli(pdfArgs, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
+  assert.deepEqual(await readFuseFile(filesystem, "/input.pdf"), files.get("/input.pdf"));
   const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
   const firsts = glyphs.filter(g => g.unicode === "f"), seconds = glyphs.filter(g => g.unicode === "s");
   assert.equal(firsts.length, 4);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -20,13 +20,13 @@ for (const route of ["sync", "async", "file"]) for (const option of [undefined, 
     const args = ["--headless", "--convert-to", spec, "/calc.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/calc.xlsx", source);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/calc.xlsx", source);
       const filesystem = fs;
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await fs.readFile("/calc.csv");
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["calc.csv", "calc.xlsx"]);
+      output = await readFuseFile(fs, "/calc.csv");
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["calc.csv", "calc.xlsx"]);
     } else {
       const files = new Map([["/calc.xlsx", source]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

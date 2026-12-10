@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { retainSpreadsheetConversion } from "./retained-spreadsheet-conversion.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -32,17 +32,17 @@ function workbook(prefix: string, cached = true, namespace = main): Uint8Array {
 }
 
 async function convert(input: Uint8Array, format: string): Promise<Uint8Array> {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/book.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/book.xlsx", input);
   const filesystem = fs;
   let stderr = "";
   const result = await runSofficeFileCli(["--headless", "--convert-to", format, "/book.xlsx"], {
-    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, stderr);
   const extension = format.split(":")[0]!;
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [`book.${extension}`, "book.xlsx"].sort());
-  return fs.readFile(`/book.${extension}`);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`book.${extension}`, "book.xlsx"].sort());
+  return readFuseFile(fs, `/book.${extension}`);
 }
 
 for (const prefix of ["", "ns0", "spreadsheetPrefixLongerThanSixteen"]) for (const cached of [true, false]) {
@@ -79,7 +79,7 @@ it("resolves local namespace declarations and restores shadowed prefixes", async
 });
 
 for (const prefix of ["", "ns0"]) it(`preserves namespace-aware retained PDF exports (prefix=${prefix})`, async () => {
-  const fs = new MemoryFileSystem(), context = { fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal };
+  const fs = createMemoryFuseFileSystem(), context = { fs, cwd: "/", env: {}, signal: new AbortController().signal };
   const storage = new PagedStorage(context), input = workbook(prefix);
   try {
     const source = { position: await storage.append(input), size: input.length };
@@ -89,26 +89,26 @@ for (const prefix of ["", "ns0"]) it(`preserves namespace-aware retained PDF exp
     for (const value of ["1", "2.5", "3.25", "6.75", "shared & A", "1904-01-01", "inline & text", "25%"])
       assert.ok(text.includes(value), text);
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 it("rejects undeclared prefixes without replacing an existing output", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/book.xlsx", createStoredZipArchive({
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/book.xlsx", createStoredZipArchive({
     "xl/worksheets/sheet1.xml": encode('<s:worksheet><s:row><s:c><s:v>1</s:v></s:c></s:row></s:worksheet>')
   }));
-  await filesystem.writeFile("/book.csv", encode("keep me"));
+  await writeFuseFile(filesystem, "/book.csv", encode("keep me"));
   const result = await runSofficeFileCli(["--convert-to", "csv", "/book.xlsx"], {
-    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 1);
-  assert.equal(new TextDecoder().decode(await filesystem.readFile("/book.csv")), "keep me");
-  assert.deepEqual((await filesystem.readdir("/")).map(entry => entry.name).sort(), ["book.csv", "book.xlsx"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(filesystem, "/book.csv")), "keep me");
+  assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["book.csv", "book.xlsx"]);
 });
 
 it("honors nested namespace rebinding without interpreting foreign cells", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/book.xlsx", createStoredZipArchive({
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/book.xlsx", createStoredZipArchive({
     "xl/worksheets/sheet1.xml": encode(`<x:worksheet xmlns:x="${main}"><x:sheetData><x:row>
       <x:c><x:v>1</x:v></x:c><x:c xmlns:x="urn:foreign"><x:v>99</x:v></x:c>
       <x:c><x:v>2</x:v></x:c><c xmlns="${main}"><v>3</v></c>
@@ -116,8 +116,8 @@ it("honors nested namespace rebinding without interpreting foreign cells", async
       </x:row></x:sheetData></x:worksheet>`)
   }));
   const result = await runSofficeFileCli(["--convert-to", "csv", "/book.xlsx"], {
-    filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/book.csv")), "1,2,3,4\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/book.csv")), "1,2,3,4\n");
 });

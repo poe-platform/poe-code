@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -16,14 +16,14 @@ async function control(unsupported: boolean) {
 }
 for (const route of ["bytes", "file"]) {
   it(`preserves the disjoint ODS control's differential text formatting through XLSX (${route})`, async () => {
-    const input = await control(false), files = new Map([["/control.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/control.ods", input);
+    const input = await control(false), files = new Map([["/control.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/control.ods", input);
     const result = route === "bytes" ? await runSofficeCli(["--headless", "--convert-to", "xlsx", "/control.ods"], files)
       : await runSofficeFileCli(["--headless", "--convert-to", "xlsx", "/control.ods"], {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
-    if (route === "file") files.set("/control.xlsx", await filesystem.readFile("/control.xlsx"));
+    if (route === "file") files.set("/control.xlsx", await readFuseFile(filesystem, "/control.xlsx"));
     const pdfResult = await runSofficeCli(["--convert-to", "pdf", "/control.xlsx"], files);
     assert.equal(pdfResult.exitCode, 0, pdfResult.stderr);
     const pdf = PdfDocument.load(files.get("/control.pdf")!);
@@ -35,15 +35,15 @@ for (const route of ["bytes", "file"]) {
   });
   it(`reports unsupported ODS conditional rules without replacing the XLSX destination (${route})`, async () => {
     const input = await control(true), saved = new TextEncoder().encode("saved workbook");
-    const files = new Map([["/control.ods", input], ["/control.xlsx", saved]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/control.ods", input); await filesystem.writeFile("/control.xlsx", saved);
+    const files = new Map([["/control.ods", input], ["/control.xlsx", saved]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/control.ods", input); await writeFuseFile(filesystem, "/control.xlsx", saved);
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(["--convert-to", "xlsx", "/control.ods"], files)
       : await runSofficeFileCli(["--convert-to", "xlsx", "/control.ods"], {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
     assert.equal(result.exitCode, 1);
     assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);
-    assert.deepEqual(route === "bytes" ? files.get("/control.xlsx") : await filesystem.readFile("/control.xlsx"), saved);
+    assert.deepEqual(route === "bytes" ? files.get("/control.xlsx") : await readFuseFile(filesystem, "/control.xlsx"), saved);
   });
 }

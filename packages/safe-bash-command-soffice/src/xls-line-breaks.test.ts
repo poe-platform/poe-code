@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { parseXml } from "@poe-code/safe-fs/xml";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readCfb } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
@@ -32,21 +32,21 @@ for (const fontSize of [11, 16]) for (const bothUnwrapped of [false, true]) it(`
     view.setUint16(272, fontSize * 20, true);
     input = writeCfb(streams, context);
   }
-  const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xls", input);
+  const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xls", input);
   for (const [source, format] of [["xls", "pdf"], ["xls", "csv"], ["xls", "xlsx"], ["xlsx", "pdf"], ["xlsx", "csv"]]) {
     const args = ["--convert-to", format!, `/input.${source}`];
     const buffered = await runSofficeCli(args, files);
     assert.equal(buffered.exitCode, 0, buffered.stderr);
     assert.equal(buffered.stderr, "");
     let stderr = "";
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(command.exitCode, 0, stderr);
     assert.equal(stderr, "");
     const output = files.get(`/input.${format}`)!;
-    assert.deepEqual(await fs.readFile(`/input.${format}`), output);
+    assert.deepEqual(await readFuseFile(fs, `/input.${format}`), output);
     if (format === "csv") assert.equal(new TextDecoder().decode(output), '"Line1\nLine2\nLine3"\n"Line1\nLine2\nLine3"\n');
     if (format === "xlsx") {
       const styles = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("xl/styles.xml")));
@@ -70,7 +70,7 @@ for (const fontSize of [11, 16]) for (const bothUnwrapped of [false, true]) it(`
         assert.ok(Math.abs(lines[0]!.baselineY - lines[5]!.baselineY - 45) < 0.01, "bottom-aligned second row stays in place");
     }
   }
-  assert.deepEqual(await fs.readFile("/input.xls"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.xls"), input);
 });
 
 it("preserves UTF-8 rich-text offsets when suppressing BIFF hard breaks", async () => {

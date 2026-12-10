@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -19,17 +19,17 @@ for (const horizontal of [false, true]) for (const vertical of [false, true]) fo
         <calcext:condition calcext:value="formula-is([.A1]&gt;0)" calcext:apply-style-name="Highlight" calcext:base-cell-address="Probe.A1"/>
         </calcext:conditional-format></calcext:conditional-formats></table:table></office:spreadsheet></office:body></office:document-content>`
     }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
-    const original = input.slice(), files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const original = input.slice(), files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     let stderr = "";
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:filesystem, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    assert.deepEqual(route === "bytes" ? files.get("/input.ods") : await filesystem.readFile("/input.ods"), original);
-    const output = route === "bytes" ? files.get("/out/input.xlsx")! : await filesystem.readFile("/out/input.xlsx");
+    assert.deepEqual(route === "bytes" ? files.get("/input.ods") : await readFuseFile(filesystem, "/input.ods"), original);
+    const output = route === "bytes" ? files.get("/out/input.xlsx")! : await readFuseFile(filesystem, "/out/input.xlsx");
     const entries = readZipArchiveEntries(output), decode = (name: string) => new TextDecoder().decode(entries.get(name)!);
     const styles = decode("xl/styles.xml"), dxf = styles.slice(styles.indexOf("<dxf>"), styles.indexOf("</dxf>"));
     assert.ok(dxf.includes('rgb="FF00FF00"'));

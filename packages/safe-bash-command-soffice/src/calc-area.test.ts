@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage, type PdfDisplayList } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
@@ -28,15 +28,15 @@ for (const route of ["bytes", "filesystem"]) for (const quantity of [88, 176]) {
       if (this.width > 620 && this.width < 624) labels.push(args[0]);
       return drawText.apply(this, args);
     });
-    const files = new Map([["/input.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", source);
+    const files = new Map([["/input.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", source);
     let stderr = "";
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/out/input.pdf")! : await filesystem.readFile("/out/input.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/out/input.pdf")! : await readFuseFile(filesystem, "/out/input.pdf"));
     assert.equal(pdf.pageCount, 2);
     for (let i = 0; i < 2; i++) {
       assert.equal(pdf.getPage(i).evaluateDisplayList().images.length, 1, "chart continues across both pages");

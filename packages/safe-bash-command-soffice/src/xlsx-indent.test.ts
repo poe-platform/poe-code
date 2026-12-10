@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { xlsxMetadata } from "./xlsx-parts.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -11,21 +11,21 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./i
 async function convert(input: Uint8Array) {
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "command"]) {
-    const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const output = route === "bytes" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+    const output = route === "bytes" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
     if (reference) assert.deepEqual(output, reference);
     reference = output;
-    assert.deepEqual(await fs.readFile("/input.xlsx"), new Uint8Array(input));
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), new Uint8Array(input));
   }
   return PdfDocument.load(reference!);
 }
@@ -57,19 +57,19 @@ for (const command of [false, true]) it(`keeps unsupported CJK rejection and the
   const input = readFileSync(new URL("./fixtures/tdf130104_indent.xlsx", import.meta.url));
   const sentinel = new TextEncoder().encode("existing destination");
   const files = new Map<string, Uint8Array>([["/input.xlsx", input], ["/input.pdf", sentinel]]);
-  const fs = new MemoryFileSystem();
-  for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
   const args = ["--convert-to", "pdf", "/input.xlsx"];
   let stderr = "";
   const result = command ? await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   }) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 1);
   assert.ok(("stderr" in result ? result.stderr : stderr).includes("font coverage"));
-  assert.deepEqual(command ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), command ? new Uint8Array(input) : input);
-  assert.deepEqual(command ? await fs.readFile("/input.pdf") : files.get("/input.pdf"), sentinel);
+  assert.deepEqual(command ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), command ? new Uint8Array(input) : input);
+  assert.deepEqual(command ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf"), sentinel);
 });
 
 it("reserves the three-space indent when wrapping and sizing automatic rows", async () => {

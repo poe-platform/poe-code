@@ -4,7 +4,7 @@ import { test } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { parseXml } from "@poe-code/safe-fs/xml";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -13,18 +13,18 @@ const workbook = readFileSync(new URL("../../spreadsheet-format-xls/src/fixtures
 const decoder = new TextDecoder();
 for (const route of ["map", "command"]) for (const format of ["xlsx", "pdf", "csv"]) {
   test(`XLS empty print records preserve content in ${format} (${route})`, async () => {
-    const files = new Map<string, Uint8Array>([["/input.xls", workbook]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", workbook);
+    const files = new Map<string, Uint8Array>([["/input.xls", workbook]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", workbook);
     const target = format === "csv" ? "csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,-1" : format;
     const args = ["--headless", "--convert-to", target, "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const read = async (path: string) => route === "map" ? files.get(path)! : fs.readFile(path);
+    const read = async (path: string) => route === "map" ? files.get(path)! : readFuseFile(fs, path);
     assert.deepEqual(new Uint8Array(await read("/input.xls")), new Uint8Array(workbook));
     if (format === "csv") {
       const original = XLSX.read(workbook);

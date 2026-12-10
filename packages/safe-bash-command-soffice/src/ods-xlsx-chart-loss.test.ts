@@ -4,7 +4,7 @@ import { metadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-sup
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -34,23 +34,23 @@ for (const route of ["async", "command"]) for (const chart of [true, false, "uns
       entries.set("Object 1/content.xml", new TextEncoder().encode(content.slice(0, start) + axis + content.slice(end)));
     }
     const input = createStoredZipArchive(Object.fromEntries(entries));
-    const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     for (const existing of [false, true]) {
       const previous = new TextEncoder().encode("existing XLSX");
       if (existing) {
         files.set("/out/input.xlsx", previous);
-        await fs.mkdir("/out", { recursive: true });
-        await fs.writeFile("/out/input.xlsx", previous);
+        await mkdirFusePath(fs, "/out", { recursive: true });
+        await writeFuseFile(fs, "/out/input.xlsx", previous);
       }
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
-      const output = route === "async" ? files.get("/out/input.xlsx") : await fs.readFile("/out/input.xlsx").catch(() => undefined);
+      const output = route === "async" ? files.get("/out/input.xlsx") : await readFuseFile(fs, "/out/input.xlsx").catch(() => undefined);
       if (chart === "unsupported") {
         assert.notEqual(result.exitCode, 0);
         assert.ok(("stderr" in result ? result.stderr : stderr).includes("ODF drawing"));
@@ -89,7 +89,7 @@ for (const route of ["async", "command"]) for (const chart of [true, false, "uns
         assert.ok(chartXml.includes("$E$11:$G$11"));
         assert.ok(exported.has("xl/drawings/odf1.xml"));
       }
-      assert.deepEqual(route === "async" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+      assert.deepEqual(route === "async" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
     }
   });
 }

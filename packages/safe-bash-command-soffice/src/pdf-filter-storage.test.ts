@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeFileCli } from "./index.js";
@@ -15,20 +15,20 @@ const sentinel = new TextEncoder().encode("QA destination sentinel");
 
 async function convert(route: string, input: Uint8Array, filter?: string, signal = new AbortController().signal) {
   const files = new Map([["/input.xlsx", input], ["/out/input.pdf", sentinel]]);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/out");
-  for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/out");
+  for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
   let stderr = "";
   const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
   const args = ["--headless", "--convert-to", filter === undefined ? "pdf" : `pdf:calc_pdf_Export:${filter}`, "--outdir", "/out", "/input.xlsx"];
   const result = route === "map" ? await runSofficeCli(args, files, "/", { signal }) : route === "retained" ? await runSofficeFileCli(args, {
-    filesystem:filesystem.fuse!, signal, ...io
-  }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+    filesystem:filesystem, signal, ...io
+  }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem,
     ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io });
-  assert.equal(Buffer.compare(route === "map" ? files.get("/input.xlsx")! : await filesystem.readFile("/input.xlsx"), input), 0);
-  assert.deepEqual((await filesystem.readdir("/out")).map(entry => entry.name), ["input.pdf"]);
+  assert.equal(Buffer.compare(route === "map" ? files.get("/input.xlsx")! : await readFuseFile(filesystem, "/input.xlsx"), input), 0);
+  assert.deepEqual((await readFuseDirectory(filesystem, "/out")).map(entry => new TextDecoder().decode(entry.name)), ["input.pdf"]);
   return { ...result, stderr: "stderr" in result ? result.stderr : stderr,
-    bytes: route === "map" ? files.get("/out/input.pdf")! : await filesystem.readFile("/out/input.pdf") };
+    bytes: route === "map" ? files.get("/out/input.pdf")! : await readFuseFile(filesystem, "/out/input.pdf") };
 }
 
 for (const [size, input] of [["large", large], ["small", small]] as const) {

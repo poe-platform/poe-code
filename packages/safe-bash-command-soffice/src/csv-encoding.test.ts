@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -19,12 +19,12 @@ for (const [extension, input] of Object.entries(fixtures)) {
         const path = `/input.${extension}`, args = ["--convert-to", `csv:Text - txt - csv (StarCalc):44,34,${token}`, path];
         const files = new Map([[path, input]]);
         if (mode === "file") {
-          const filesystem = new MemoryFileSystem();
-          await filesystem.writeFile(path, input);
+          const filesystem = createMemoryFuseFileSystem();
+          await writeFuseFile(filesystem, path, input);
           let stderr = "";
-          const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+          const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           assert.equal(result.exitCode, 0, stderr);
-          files.set("/input.csv", await filesystem.readFile("/input.csv"));
+          files.set("/input.csv", await readFuseFile(filesystem, "/input.csv"));
         } else {
           const result = await (mode === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
           assert.equal(result.exitCode, 0, result.stderr);
@@ -38,13 +38,13 @@ for (const [extension, input] of Object.entries(fixtures)) {
 for (const token of ["1", "12", "65535"]) test(`retained CSV encodes long quoted cells once (${token})`, async () => {
   const text = "a".repeat(4095) + "é😀" + "é".repeat(9000);
   const input = createStoredZipArchive({ "xl/worksheets/sheet1.xml": encode(`<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c><c r="B1" t="inlineStr"><is><t>tail</t></is></c></row></sheetData></worksheet>`) });
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.xlsx", input);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.xlsx", input);
   const result = await runSofficeFileCli(["--convert-to", `csv:Text - txt - csv (StarCalc):59,34,${token},1,,0,true`, "/input.xlsx"], {
-    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
   const output = '"' + text + '";"tail"\n';
   const expected = token === "65535" ? Buffer.concat([Buffer.from([255, 254]), Buffer.from(output, "utf16le")]) : Buffer.from(output.replace("😀", "?"), "latin1");
-  assert.deepEqual(await filesystem.readFile("/input.csv"), new Uint8Array(expected));
+  assert.deepEqual(await readFuseFile(filesystem, "/input.csv"), new Uint8Array(expected));
 });

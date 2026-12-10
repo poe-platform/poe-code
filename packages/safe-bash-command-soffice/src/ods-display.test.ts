@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -32,15 +32,15 @@ function fixture(): Uint8Array {
 
 for (const route of ["bytes", "file"]) for (const sheet of ["", "1", "-1"]) {
   it(`preserves ODS date, time and percentage display through ${route} CSV export with sheet ${sheet || "default"}`, async () => {
-    const bytes = fixture(), files = new Map([["/plan.ods", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/plan.ods", bytes);
+    const bytes = fixture(), files = new Map([["/plan.ods", bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/plan.ods", bytes);
     const args = ["--convert-to", sheet ? `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,${sheet}` : "csv", "/plan.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = sheet ? "/plan-Plan.csv" : "/plan.csv";
-    assert.equal(new TextDecoder().decode(route === "bytes" ? files.get(output) : await fs.readFile(output)), 'ship,2024-01-15,"01:30:00 PM",25.6%,42.5\n');
+    assert.equal(new TextDecoder().decode(route === "bytes" ? files.get(output) : await readFuseFile(fs, output)), 'ship,2024-01-15,"01:30:00 PM",25.6%,42.5\n');
   });
 }

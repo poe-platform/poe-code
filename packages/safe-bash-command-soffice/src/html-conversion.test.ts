@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseHtmlBlocks } from "./html.js";
 import { readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -18,15 +18,15 @@ for (const mode of ["sync", "async", "filesystem"]) {
     let text: string;
     let bytes: Uint8Array | undefined;
     if (mode === "filesystem") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/lists.html", files.get("/lists.html")!);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/lists.html", files.get("/lists.html")!);
       text = "";
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+      const result = await runSofficeFileCli(args, { filesystem:filesystem,
         stdout: { async write(bytes) { text += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
-      if (target !== "cat") bytes = await filesystem.readFile(`/lists.${target}`);
+      if (target !== "cat") bytes = await readFuseFile(filesystem, `/lists.${target}`);
     } else {
       const result = mode === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -46,15 +46,15 @@ for (const mode of ["sync", "async", "filesystem"]) {
     let text: string;
     let bytes: Uint8Array | undefined;
     if (mode === "filesystem") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/pre.html", files.get("/pre.html")!);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/pre.html", files.get("/pre.html")!);
       text = "";
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+      const result = await runSofficeFileCli(args, { filesystem:filesystem,
         stdout: { async write(bytes) { text += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
-      if (target !== "cat") bytes = await filesystem.readFile(`/pre.${target}`);
+      if (target !== "cat") bytes = await readFuseFile(filesystem, `/pre.${target}`);
     } else {
       const result = mode === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
       assert.equal(result.exitCode, 0, result.stderr);

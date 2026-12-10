@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // Apache POI, Apache-2.0: test-data/spreadsheet/FormatKM.xlsx at
@@ -14,14 +14,14 @@ for (const route of ["buffered", "retained"]) {
     const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
     let output: Uint8Array;
     if (route === "retained") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", bytes);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.xlsx", bytes);
       let stderr = "";
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
       assert.equal(result.exitCode, 0, stderr);
-      output = await filesystem.readFile("/input.pdf");
-      assert.deepEqual(await filesystem.readFile("/input.xlsx"), new Uint8Array(bytes));
+      output = await readFuseFile(filesystem, "/input.pdf");
+      assert.deepEqual(await readFuseFile(filesystem, "/input.xlsx"), new Uint8Array(bytes));
     } else {
       const files = new Map([["/input.xlsx", bytes as Uint8Array]]);
       const result = await runSofficeCli(args, files);

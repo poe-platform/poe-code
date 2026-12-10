@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -21,21 +21,21 @@ for (const [name, formula, input, cached, expected] of [
     <table:table-row><table:table-cell office:value-type="float" office:value="${input}"/><table:table-cell table:formula="of:=${formula}" office:value-type="float" ${cached ? 'office:value="285"' : ''}>${cached ? '<text:p>285</text:p>' : ''}</table:table-cell></table:table-row>
     <table:table-row><table:table-cell office:value-type="float" office:value="285"/></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
-  const original = bytes.slice(), files = new Map([["/input.ods", bytes]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", bytes);
+  const original = bytes.slice(), files = new Map([["/input.ods", bytes]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.ods", bytes);
   for (const target of ["csv", "pdf"]) {
     const args = ["--headless", "--convert-to", target, "/input.ods"];
     const sdk = await runSofficeCli(args, files);
     assert.equal(sdk.exitCode, 0, sdk.stderr);
     assert.equal(sdk.stderr, "");
     let stderr = "";
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
     assert.equal(command.exitCode, 0, stderr);
     assert.equal(stderr, "");
     const output = files.get(`/input.${target}`)!;
-    assert.deepEqual(await fs.readFile(`/input.${target}`), output);
+    assert.deepEqual(await readFuseFile(fs, `/input.${target}`), output);
     if (target === "csv") assert.equal(new TextDecoder().decode(output).split("\n")[1]!.trim(), `${input},${expected}`);
     else {
       const pdf = PdfDocument.load(output);
@@ -48,6 +48,6 @@ for (const [name, formula, input, cached, expected] of [
       assert.ok(!pdf.extractText().includes("#REF!"));
     }
     assert.deepEqual(files.get("/input.ods"), original);
-    assert.deepEqual(await fs.readFile("/input.ods"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), original);
   }
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
@@ -20,13 +20,13 @@ for (const route of ["async", "sync", "file"]) {
       const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
       const files = new Map([["/bool.xlsx", bytes]]);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/bool.xlsx"];
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/bool.xlsx", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/bool.xlsx", bytes);
       const result = await (route === "file"
-        ? runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
+        ? runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } })
         : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
       assert.equal(result.exitCode, 0);
-      const output = new TextDecoder().decode(route === "file" ? await fs.readFile(`/out/bool.${format}`) : files.get(`/out/bool.${format}`));
+      const output = new TextDecoder().decode(route === "file" ? await readFuseFile(fs, `/out/bool.${format}`) : files.get(`/out/bool.${format}`));
       if (format === "csv") {
         assert.equal(output, "Flag,Number,Text,Formula\nTRUE,1,1,TRUE\nFALSE,0,0,FALSE\n");
       } else {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/xlsx/hidden_sheets.xlsx at
@@ -22,14 +22,14 @@ for (const route of ["buffered", "retained"]) for (const formatted of [true, fal
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let output: Uint8Array;
     if (route === "retained") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", input);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.xlsx", input);
       let stderr = "";
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
       assert.equal(result.exitCode, 0, stderr);
-      output = await filesystem.readFile("/out/input.pdf");
-      assert.deepEqual(await filesystem.readFile("/input.xlsx"), input);
+      output = await readFuseFile(filesystem, "/out/input.pdf");
+      assert.deepEqual(await readFuseFile(filesystem, "/input.xlsx"), input);
     } else {
       const files = new Map([["/input.xlsx", input]]);
       const result = await runSofficeCli(args, files);

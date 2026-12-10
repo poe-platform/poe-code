@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
@@ -10,21 +10,21 @@ import { xlsxMetadata } from "./xlsx-parts.js";
 async function convert(input: Uint8Array) {
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "command"]) {
-    const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const output = route === "bytes" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+    const output = route === "bytes" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
     if (reference) assert.deepEqual(output, reference);
     reference = output;
-    assert.deepEqual(await fs.readFile("/input.xlsx"), new Uint8Array(input));
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), new Uint8Array(input));
   }
   return PdfDocument.load(reference!);
 }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -17,16 +17,16 @@ async function convert(input: Uint8Array, route: string) {
     assert.deepEqual(files.get("/input.xlsx"), input);
     return files.get("/out/input.pdf")!;
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
-  assert.deepEqual(await fs.readFile("/input.xlsx"), input);
-  return fs.readFile("/out/input.pdf");
+  assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), input);
+  return readFuseFile(fs, "/out/input.pdf");
 }
 
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/xlsx/formats.xlsx at

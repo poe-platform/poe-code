@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core sc/qa/unit/data/ods/colorscale.ods at
@@ -11,12 +11,12 @@ it("prints all six ODS color scales with byte/file parity", async () => {
   const input = await readFile(new URL("./fixtures/colorscale.ods", import.meta.url));
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
-    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
-    const output = route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf");
+    const output = route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(filesystem, "/input.pdf");
     if (reference) assert.deepEqual(output, reference);
     reference = output;
     const pdf = PdfDocument.load(output);

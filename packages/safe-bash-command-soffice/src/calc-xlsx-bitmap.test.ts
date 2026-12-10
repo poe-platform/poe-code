@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readXlsx } from "@poe-code/spreadsheet-format-xlsx/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -19,14 +19,14 @@ it("preserves all three XLSX bitmap series and swatches, solid fills, and API pa
   const result = await runSofficeCli(["--convert-to", "pdf", "/chart.xlsx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const output = files.get("/chart.pdf")!;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/chart.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/chart.xlsx", input);
   let stderr = "";
-  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(["--convert-to", "pdf", "/chart.xlsx"]), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(command.exitCode, 0, stderr);
-  assert.deepEqual(await fs.readFile("/chart.pdf"), output);
+  assert.deepEqual(await readFuseFile(fs, "/chart.pdf"), output);
   const pdf = PdfDocument.load(output);
   assert.equal(pdf.pageCount, 2);
   const picture = pdf.getPage(0).evaluateDisplayList().images[0]!;
@@ -146,12 +146,12 @@ it("prints all three XLSX bitmap series and swatches through both APIs", async (
     const args = ["--convert-to", "pdf", "/chart.xlsx"];
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.xlsx", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/chart.xlsx", input);
     let stderr = "";
-    const streamed = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    const streamed = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(streamed.exitCode, 0, stderr);
-    assert.deepEqual(await filesystem.readFile("/chart.pdf"), files.get("/chart.pdf"));
+    assert.deepEqual(await readFuseFile(filesystem, "/chart.pdf"), files.get("/chart.pdf"));
     const pdf = PdfDocument.load(files.get("/chart.pdf")!);
     assert.equal(pdf.pageCount, 2);
     const image = pdf.getPage(0).evaluateDisplayList().images[0]!;
@@ -206,10 +206,10 @@ it("rejects unresolved and unsupported bitmap fills without replacing output", a
     assert.match(result.stderr, /bitmap|relationship escapes package/);
     assert.deepEqual(files.get("/chart.pdf"), sentinel);
     assert.deepEqual(files.get("/chart.xlsx"), input);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.xlsx", input); await filesystem.writeFile("/chart.pdf", sentinel);
-    const streamed = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/chart.xlsx", input); await writeFuseFile(filesystem, "/chart.pdf", sentinel);
+    const streamed = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(streamed.exitCode, 1);
-    assert.deepEqual(await filesystem.readFile("/chart.pdf"), sentinel);
+    assert.deepEqual(await readFuseFile(filesystem, "/chart.pdf"), sentinel);
   }
 });

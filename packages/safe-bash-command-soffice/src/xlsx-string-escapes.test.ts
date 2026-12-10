@@ -1,7 +1,7 @@
 import { xlsxMetadata } from "./xlsx-parts.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -16,14 +16,14 @@ for (const route of ["async", "sync", "file"]) for (const format of route === "s
       "xl/sharedStrings.xml": encode(`<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>${encoded}</t></si></sst>`),
       "xl/worksheets/sheet1.xml": encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c t="s"><v>0</v></c></row><row><c t="inlineStr"><is><t>${encoded}</t></is></c></row><row><c t="str"><f>"cached"</f><v>${encoded}</v></c></row></sheetData></worksheet>`)
     });
-    const files = new Map([["/notes.xlsx", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/notes.xlsx", bytes);
+    const files = new Map([["/notes.xlsx", bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/notes.xlsx", bytes);
     const args = ["--headless", "--convert-to", format, "/notes.xlsx"];
     const result = await (route === "file"
-      ? runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
+      ? runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } })
       : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "file");
-    const output = route === "file" ? await fs.readFile(`/notes.${format}`) : files.get(`/notes.${format}`)!;
+    const output = route === "file" ? await readFuseFile(fs, `/notes.${format}`) : files.get(`/notes.${format}`)!;
     const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
     if (format === "csv") assert.equal(text, Array(3).fill(`"${expected}"\n`).join(""));
     else {
@@ -39,12 +39,12 @@ it("decodes escapes, protected underscores, CRLF and surrogate pairs across reta
   for (const value of values) for (let padding = 16368; padding < 16388; padding++) {
     const text = "a".repeat(padding) + value + "tail";
     const bytes = createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><row><c t="inlineStr"><is><t>${text}</t></is></c></row></worksheet>`) });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/notes.xlsx", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/notes.xlsx", bytes);
     const expected = await runSofficeCli(["--cat", "/notes.xlsx"], new Map([["/notes.xlsx", bytes]]));
     let stdout = "";
     const decoder = new TextDecoder();
-    const result = await runSofficeFileCli(["--cat", "/notes.xlsx"], { filesystem:fs.fuse!,
+    const result = await runSofficeFileCli(["--cat", "/notes.xlsx"], { filesystem:fs,
       stdout: { async write(bytes) { stdout += decoder.decode(bytes, { stream: true }); } }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
     assert.equal(stdout + decoder.decode(), expected.stdout, `${value} at ${padding}`);

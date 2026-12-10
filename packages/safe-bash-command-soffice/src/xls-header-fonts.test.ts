@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -21,22 +21,22 @@ for (const size of [12, 18]) it(`preserves XLS header/footer fonts through PDF a
     assert.equal(changed, 2);
   }
   const original = input.slice(), files = new Map([["/input.xls", input]]);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.xls", input);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.xls", input);
   for (const format of ["pdf", "xlsx", "csv"]) {
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     let stderr = "";
-    const retained = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+    const retained = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(retained.exitCode, 0, stderr);
     assert.equal(stderr, "");
-    assert.deepEqual(await filesystem.readFile(`/out/input.${format}`), files.get(`/out/input.${format}`));
+    assert.deepEqual(await readFuseFile(filesystem, `/out/input.${format}`), files.get(`/out/input.${format}`));
   }
   assert.deepEqual(input, original);
-  assert.deepEqual(await filesystem.readFile("/input.xls"), original);
+  assert.deepEqual(await readFuseFile(filesystem, "/input.xls"), original);
   const xml = parseXml(new TextDecoder().decode(readZipArchiveEntries(files.get("/out/input.xlsx")!).get("xl/worksheets/sheet1.xml")!));
   const headers = xml.children.find(node => node.localName === "headerFooter")!;
   assert.deepEqual(headers.children.map(node => [node.localName, node.text]), [

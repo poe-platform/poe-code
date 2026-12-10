@@ -94,7 +94,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     };
     const check = () => { signal.throwIfAborted(); if (closeRequested || Date.now() > deadline) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
-    const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(cwd, value); };
+    const path = (value: unknown) => {
+      if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
+      if (!value) throw Object.assign(new Error('No such path'), { code: 'ENOENT' });
+      return value.startsWith('/') ? value : cwd + '/' + value;
+    };
     const fs = context.fs;
     const closeFile = async (id: number, discard: boolean) => {
       const entry = files.get(id);
@@ -183,7 +187,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (selected.source !== undefined) { source = selected.source; filename = '[eval]'; }
       else if (selected.file !== '-') {
         if (inputType) throw new UsageError('--input-type can only be used with eval or stdin');
-        filename = path(selected.file); source = decoder.decode(await read(filename, true));
+        filename = resolvePath(cwd, path(selected.file)); source = decoder.decode(await read(filename, true));
       } else source = decoder.decode(await readInput(true));
       if (filename[0] === '[') sourceBytes = encoder.encode(source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');
@@ -415,7 +419,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (typeof values[0] !== 'string' || !values[0] || values[0].includes('\0') || !Array.isArray(values[1]) || !values[1].every(v => typeof v === 'string' && !v.includes('\0'))) throw new TypeError('Expected command and string argv');
               const input = new Uint8Array(values[2] as number[]);
               bound(input.length, limits.fileBytes, 'child input');
-              const cwd = path(values[3]);
+              const cwd = await realpathFusePath(fs, path(values[3]), { signal });
               const directory = await statFusePath(fs, cwd, { signal });
               if (directory.type !== 'directory') throw Object.assign(new Error('Child cwd is not a directory'), { code: 'ENOTDIR' });
               const env = values[4] as Record<string, string>;

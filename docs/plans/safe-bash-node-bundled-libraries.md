@@ -427,3 +427,14 @@ support from import-only smoke tests or substitute APIs.
   a separate TypeScript transpilation invocation. Adding the optional prepared
   TypeScript bundle brings this worker to 3,905,055 compressed bytes with five
   WASM modules. The prior nextTick CI run was superseded/canceled.
+- Realpath support was pushed as `250dd5d119`. Preparing synchronous descriptor
+  support exposed a data-path bug: lexical normalization before fs traversal
+  could read or overwrite the wrong file through symlink/.. and incorrectly
+  accept missing/../file or trailing slashes. Failing-first regressions cover
+  reads, writes, streams, stat, exists, mkdir and child cwd dispatch. Filesystem
+  calls now preserve segments for safe-fs traversal; entry and module filenames
+  retain Node's lexical resolution. Child cwd is canonicalized before dispatch.
+- Path traversal verification passes 148 unit tests, 36 integrations, scoped
+  lint/typecheck/build, and local workerd checks that read through symlink/..
+  and dispatch a child command from its physical cwd. Existing document and
+  TypeScript worker workflows continue to pass.

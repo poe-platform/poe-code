@@ -1,10 +1,11 @@
+import { createMemoryFuseFileSystem, openFuseFile } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem, openFuseFile } from '@poe-code/safe-fs/core';
+
 import { readSqliteFile, writeSqliteFile } from './file-io.js';
 
 const signal = () => new AbortController().signal;
-async function fixture(){const fs=new MemoryFileSystem().fuse!;return {...await openFuseFile(fs,'/db',{flag:'wx',access:'readwrite'}),fs};}
+async function fixture(){const fs=createMemoryFuseFileSystem();return {...await openFuseFile(fs,'/db',{flag:'wx',access:'readwrite'}),fs};}
 
 test('SQLite file I/O retries short transfers in bounded owned buffers', async () => {
   const file=await fixture(),fs=file.fs;

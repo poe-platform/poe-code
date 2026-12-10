@@ -1,11 +1,13 @@
+import { symlinkFusePath, renameFusePath } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem, readFuseFile, writeFuseFile} from '@poe-code/safe-fs/core';
+
 import {acquireSqliteSources} from './sqlite-sources.js';
 
 const signal = new AbortController().signal;
 test('native SQLite source set retains bytes and guards absent recovery files', async () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/db', new Uint8Array([1,2,3]));
   const sources = await acquireSqliteSources(fs, '/db', signal);
   try {
@@ -18,20 +20,20 @@ test('native SQLite source set retains bytes and guards absent recovery files', 
 });
 
 test('native SQLite source guards cover aliases and final inode changes', async () => {
-  const memory = new MemoryFileSystem(), fs = memory.fuse!;
-  await memory.mkdir('/real'); await memory.writeFile('/real/db', new Uint8Array([1]));
-  await memory.symlink('/real/db', '/alias');
+  const memory = createMemoryFuseFileSystem(), fs = memory;
+  await mkdirFusePath(memory, '/real'); await writeFuseFile(memory, '/real/db', new Uint8Array([1]));
+  await symlinkFusePath(memory, '/real/db', '/alias');
   const sources = await acquireSqliteSources(fs, '/alias', signal, {followFinalSymlink:true});
   try {
     assert.equal(sources.path, '/real/db');
-    await memory.rename('/real/db', '/retained');
-    await memory.writeFile('/real/db', new Uint8Array([1]));
+    await renameFusePath(memory, '/real/db', '/retained');
+    await writeFuseFile(memory, '/real/db', new Uint8Array([1]));
     await assert.rejects(sources.validate(), {code:'EAGAIN'});
     assert.deepEqual(await readFuseFile(fs, '/retained'), new Uint8Array([1]));
   } finally { await sources.close(); }
 });
 
 test('SQLite source acquisition refuses cores without atomic entry-set guards', async () => {
-  const fs = {...new MemoryFileSystem().fuse!}; delete fs.checkEntries;
+  const fs = {...createMemoryFuseFileSystem()}; delete fs.checkEntries;
   await assert.rejects(acquireSqliteSources(fs, '/db', signal), {code:'ENOTSUP'});
 });

@@ -1,10 +1,11 @@
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+
 import { readSqliteFile, writeSqliteFile } from './file-io.js';
 
 test('SQLite native I/O preserves offsets beyond the JavaScript integer range', async () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const created = await fs.create!(fs.root, new TextEncoder().encode('db'), { flag: 'wx', access: 'readwrite' });
   const start = 9007199254740997n, reads: bigint[] = [], writes: bigint[] = [];
   const native = { ...fs,

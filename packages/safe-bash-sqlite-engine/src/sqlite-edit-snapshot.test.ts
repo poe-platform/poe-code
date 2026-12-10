@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseDirectory, type FuseFileSystem } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+
 import {transactSqlite} from './sqlite-transaction.js';
 import {withSqliteStatement} from './sqlite-statement.js';
 import {readSqliteRecord} from './sqlite-record-read.js';
@@ -8,9 +9,9 @@ import type {SqliteEditSnapshot} from './sqlite-edit-snapshot.js';
 import type {ByteSource} from 'safe-bash-contracts';
 
 const signal=new AbortController().signal;
-const options=(fs:MemoryFileSystem)=>({fs:fs.fuse!,path:'/data.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16});
+const options=(fs:FuseFileSystem)=>({fs:fs,path:'/data.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16});
 test('edit snapshot preserves source records across native target mutations and expires streams',async()=>{
- const fs=new MemoryFileSystem();let root=0,escaped:SqliteEditSnapshot|undefined,bytes:ByteSource|undefined;
+ const fs=createMemoryFuseFileSystem();let root=0,escaped:SqliteEditSnapshot|undefined,bytes:ByteSource|undefined;
  await transactSqlite({...options(fs),async finalize(editor){
   await editor.withSnapshot(async(source,target)=>{
    escaped=source;
@@ -30,18 +31,18 @@ test('edit snapshot preserves source records across native target mutations and 
    for await(const [page]of query.rows([],['integer']))root=Number(page);
   });
  });
- assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['data.db']);
+ assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)).sort(),['data.db']);
  await transactSqlite(options(fs),async session=>withSqliteStatement(session.module,{...session,signal,sql:'SELECT value FROM sample'},async query=>{
   for await(const [value]of query.rows([],['text']))assert.equal(value,'new');
  }));
 });
 
 test('caught snapshot read errors poison publication and remove scratch copies',async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  await assert.rejects(transactSqlite({...options(fs),async finalize(editor){
   await editor.withSnapshot(async source=>{
    await assert.rejects(source.findRecord(0,1n),{code:'EIO'});
   });
  }},async session=>session.execute('CREATE TABLE sample(value)')),{code:'EIO'});
- assert.deepEqual(await fs.readdir('/'),[]);
+ assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });

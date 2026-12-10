@@ -64,6 +64,11 @@ export function resolvePrivateCommandBuild(rootDir, profiles, workspaces, { alia
       entryPoints[workspace.dir + "/" + runtime.slice(2, -3)] = path.join(rootDir, "packages", workspace.dir, input);
     }
   }
+  if (portable && entryPoints["safe-bash-command-python/dist/index"]) {
+    // Node-only executors retain this relative import. Emit the same class
+    // used by the portable command so executor failures retain their category.
+    entryPoints["safe-bash-command-python/dist/diagnostics"] = path.join(rootDir, "packages/safe-bash-command-python/src/diagnostics.ts");
+  }
   if (portable && entryPoints["safe-bash-command-mcp/dist/index.browser"]) {
     // Separate the full SDK, OAuth and transport so a named import from /mcp
     // doesn't execute the shell and filesystem initialization of the command bundle.

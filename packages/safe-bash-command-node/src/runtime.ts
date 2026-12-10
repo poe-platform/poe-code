@@ -90,6 +90,27 @@ const fileEncoding = options => {
 const fs = {
   readFileSync(path, enc) { enc = fileEncoding(enc); const bytes = Buffer.from(call('read', path)); return enc ? bytes.toString(enc) : bytes; },
   writeFileSync(path, data, enc) { enc = fileEncoding(enc); call('write', path, Array.from(Buffer.from(data, typeof data === 'string' ? enc : undefined))); },
+  readFile(path, options, callback) {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    const enc = fileEncoding(options);
+    setImmediate(() => {
+      let data;
+      try { data = fs.readFileSync(path, enc); }
+      catch (error) { return callback(error); }
+      return callback(null, data);
+    });
+  },
+  writeFile(path, data, options, callback) {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    const enc = fileEncoding(options);
+    setImmediate(() => {
+      try { fs.writeFileSync(path, data, enc); }
+      catch (error) { return callback(error); }
+      return callback(null);
+    });
+  },
   existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
   statSync(path) { const stat = call('stat', path); return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'}; },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },

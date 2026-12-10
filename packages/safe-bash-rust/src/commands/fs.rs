@@ -1334,6 +1334,10 @@ fn copy_error(error: &str, op: &str, path: &str) -> String {
     }
     let reason = if error.starts_with("ENOENT:") || error.ends_with("(os error 2)") {
         "ENOENT: no such file or directory"
+    } else if error.starts_with("ENOTDIR:") {
+        "ENOTDIR: not a directory"
+    } else if error.starts_with("EACCES:") {
+        "EACCES: permission denied"
     } else if error.starts_with("ELOOP:") {
         return format!("ELOOP: too many symbolic links encountered '{path}'");
     } else {

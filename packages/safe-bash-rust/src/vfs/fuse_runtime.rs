@@ -238,6 +238,50 @@ fn walk_fuse_path<'a>(
     options: &ResolveFusePathOptions<'_>,
     mode: WalkMode,
 ) -> Result<Resolution<'a>, String> {
+    walk_with_prefix(fs, path, options, mode, None)
+}
+
+pub(super) fn confirm_owning_layer(
+    fs: &dyn FuseFileSystem, proof: &FuseFollowConfirmation, root: FuseInode,
+    owner_link: &FuseAncestorBinding, controls: &FuseOptions<'_>,
+) -> Result<(), String> {
+    let options = ResolveFusePathOptions {
+        operation: controls.clone(),
+        root: (proof.confined || root != fs.root()).then_some(root),
+        follow_final: proof.follow_final,
+        ..Default::default()
+    };
+    let mode = if proof.allow_missing { WalkMode::Target } else { WalkMode::Path };
+    let mut result = walk_with_prefix(fs, &proof.operand, &options, mode, proof.absolute_prefix.as_deref())
+        .map_err(|error| {
+            if error.starts_with("ENOENT:") {
+                let diagnostic = format!("ENOENT: no such file or directory, realpath '{}'", String::from_utf8_lossy(&proof.operand));
+                match error.split_once("; lookup cleanup also failed: ") {
+                    Some((_, cleanup)) => format!("{diagnostic}; lookup cleanup also failed: {cleanup}"),
+                    None => diagnostic,
+                }
+            } else { error }
+        })?;
+    let (path, ancestors, references) = match &mut result {
+        Resolution::Path(path) => (&path.canonical_path, &path.ancestors, &mut path.references),
+        Resolution::Target(target) => (&target.canonical_path, &target.ancestors, &mut target.references),
+        Resolution::Missing(_) => unreachable!(),
+    };
+    let status = controls.check().and_then(|()| {
+        if !ancestors.contains(owner_link) { return Err("EAGAIN: backing symlink changed binding".into()); }
+        if *path != proof.canonical { return Err("ENOTSUP: backing filesystem cannot confirm the overlay symlink namespace".into()); }
+        Ok(())
+    });
+    io::combine_cleanup(status, references.forget())
+}
+
+fn walk_with_prefix<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &ResolveFusePathOptions<'_>,
+    mode: WalkMode,
+    absolute_prefix: Option<&[u8]>,
+) -> Result<Resolution<'a>, String> {
     let target = mode == WalkMode::Target;
     let controls = &options.operation;
     controls.check()?;
@@ -385,12 +429,22 @@ fn walk_fuse_path<'a>(
                     confined: options.root.is_some() || boundary.is_some(),
                     follow_final: options.follow_final || require_directory || pending.is_empty(),
                     allow_missing,
+                    absolute_prefix: absolute_prefix.map(<[u8]>::to_vec),
                 }));
                 let target = fs.readlink(entry.ino, controls)?;
                 controls.check()?;
                 if target.contains(&0) {
                     return Err("EIO: invalid symlink target".into());
                 }
+                let target = match absolute_prefix {
+                    Some(prefix) if target.first() == Some(&b'/') && !prefix.is_empty() => {
+                        let relative = target.strip_prefix(prefix).ok_or("EACCES: symlink leaves rooted view")?;
+                        if relative.is_empty() { b"/".as_slice() }
+                        else if relative[0] == b'/' { relative }
+                        else { return Err("EACCES: symlink leaves rooted view".into()); }
+                    }
+                    _ => target.as_slice(),
+                };
                 if target.is_empty() {
                     return Err("ENOENT: empty symlink target".into());
                 }
@@ -401,7 +455,7 @@ fn walk_fuse_path<'a>(
                     chain.truncate(boundary_index.unwrap_or(0) + 1);
                     names.truncate(chain.len() - 1);
                 }
-                let next: Vec<_> = components(&target).collect();
+                let next: Vec<_> = components(target).collect();
                 path_bytes = path_bytes
                     .checked_add(target.len())
                     .ok_or("ENAMETOOLONG: expanded path overflow")?;

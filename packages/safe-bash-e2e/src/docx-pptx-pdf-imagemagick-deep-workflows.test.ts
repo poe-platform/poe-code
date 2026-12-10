@@ -1,4 +1,4 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -8,12 +8,11 @@ import {
   type DocxCommandRequest,
 } from "@poe-platform/safe-bash/commands/docx";
 import {
-  createPptxCommands,
   pptxCommands,
   type PptxCommandEngine,
 } from "@poe-platform/safe-bash/commands/pptx";
 import { htmlToMarkdownCommands } from "@poe-platform/safe-bash";
-import { createNodeFsBridge } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createNodeFsBridge, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import { sb, withE2EHarness } from "./harness.js";
 
 const encoder = new TextEncoder();
@@ -285,14 +284,14 @@ cat /workspace/docs/report.docx
 
   it("5. pptxCommands publishOutput detects stale-input on concurrent mutation and publication-unsupported on read-only mounts", async () => {
     let mutateBeforePublish = false;
-    const memFs = new sb.MemoryFileSystem();
+    const memFs = createMemoryFuseFileSystem();
 
     const engine: PptxCommandEngine = {
       async execute({ args, readInput, publishOutput }) {
         const target = decoder.decode(args[0]!);
         const originalBytes = await readInput(target, 65536);
         if (mutateBeforePublish) {
-          await memFs.writeFile(
+          await writeFuseFile(memFs,
             "/workspace/concurrent.pptx",
             encoder.encode("CONCURRENTLY_MODIFIED_BYTES"),
           );
@@ -323,8 +322,8 @@ cat /workspace/docs/report.docx
       },
     };
 
-    await memFs.mkdir("/workspace", { recursive: true });
-    await memFs.writeFile("/workspace/concurrent.pptx", encoder.encode("INITIAL_DECK"));
+    await mkdirFusePath(memFs, "/workspace", { recursive: true });
+    await writeFuseFile(memFs, "/workspace/concurrent.pptx", encoder.encode("INITIAL_DECK"));
 
     await withE2EHarness(
       {
@@ -339,7 +338,7 @@ cat /workspace/docs/report.docx
       },
     );
 
-    const roFs = new sb.ReadOnlyFileSystem(memFs);
+    const roFs = createReadOnlyFuseFileSystem(memFs);
     await withE2EHarness(
       {
         fs: roFs,
@@ -380,7 +379,7 @@ cat /workspace/docs/report.docx
             };
           },
           {
-            fs: h.fs.fuse!,
+            fs: h.fs,
             signal: controller.signal,
             replayPolicy: "read-side-effect",
             declareHostOperation(op, policy) {

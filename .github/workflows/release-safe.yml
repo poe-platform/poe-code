@@ -11,11 +11,16 @@ on:
         description: Publish a fresh build without running validation checks
         type: boolean
         default: false
+      rescue_f206:
+        description: Publish the completed f206 build with corrected dependency ranges (requires build_only)
+        type: boolean
+        default: false
 permissions:
   contents: write
   id-token: write
 env:
   POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
+  BUILT_SOURCE: ${{ inputs.rescue_f206 && 'f206b307867465173b0af73b5252cbe9fa393063' || github.sha }}
 jobs:
   publish:
     # Python 3.9.25 has a published setup-python build for this runner.
@@ -31,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.BUILT_SOURCE }}
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
@@ -40,9 +45,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "$RESCUE" = true ] && [ "$BUILD_ONLY" != true ]; then
+            echo 'The f206 rescue requires build_only=true.' >&2
+            exit 1
+          fi
           git fetch --filter=blob:none origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "Commit $GITHUB_SHA is not an ancestor of origin/main." >&2
+          if ! git merge-base --is-ancestor "$BUILT_SOURCE" origin/main; then
+            echo "Commit $BUILT_SOURCE is not an ancestor of origin/main." >&2
             exit 1
           fi
           # The record branch contains no source tree or workflow files.
@@ -56,25 +65,29 @@ jobs:
               echo "version=$(git show FETCH_HEAD:version)" >> "$GITHUB_OUTPUT"
             fi
             git cat-file -e "$remote_head^{commit}"
-            if [ "$remote_head" = "$GITHUB_SHA" ] || git merge-base --is-ancestor "$GITHUB_SHA" "$remote_head"; then
-              echo "::notice::Safe-bash publication already completed at or beyond $GITHUB_SHA ($remote_head); skipping."
-              echo "Safe-bash publication already completed at or beyond $GITHUB_SHA ($remote_head); skipping." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$remote_head" = "$BUILT_SOURCE" ] || git merge-base --is-ancestor "$BUILT_SOURCE" "$remote_head"; then
+              echo "::notice::Safe-bash publication already completed at or beyond $BUILT_SOURCE ($remote_head); skipping."
+              echo "Safe-bash publication already completed at or beyond $BUILT_SOURCE ($remote_head); skipping." >> "$GITHUB_STEP_SUMMARY"
               echo "publish=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
+        env:
+          RESCUE: ${{ inputs.rescue_f206 }}
+          BUILD_ONLY: ${{ inputs.build_only }}
       - name: Restore check cache
         id: check-cache
         if: steps.queue-check.outputs.publish == 'true'
         uses: actions/cache/restore@v4
         with:
           path: .turbo/ci-cache
-          key: safe-release-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'turbo.json') }}-${{ github.sha }}
-          restore-keys: |
-            safe-release-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'turbo.json') }}-
-            ${{ runner.os }}-${{ runner.arch }}-build-v1-${{ hashFiles('package-lock.json') }}-
-            safe-release-checks-v2-${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ inputs.rescue_f206 && 'safe-release-checks-v2-Linux-X64-3b31d7a8eec928b6b062b9b93eb69ec092ee726c5e7bc0a9b6778b519d0e9f58-f206b307867465173b0af73b5252cbe9fa393063' || format('safe-release-checks-v2-{0}-{1}-{2}-{3}', runner.os, runner.arch, hashFiles('package-lock.json', 'turbo.json'), github.sha) }}
+          restore-keys: |-
+            ${{ !inputs.rescue_f206 && format('safe-release-checks-v2-{0}-{1}-{2}-
+            {0}-{1}-build-v1-{3}-
+            safe-release-checks-v2-{0}-{1}-', runner.os, runner.arch, hashFiles('package-lock.json', 'turbo.json'), hashFiles('package-lock.json')) || '' }}
+          fail-on-cache-miss: ${{ inputs.rescue_f206 }}
       - uses: actions/setup-node@v4
         if: steps.queue-check.outputs.publish == 'true'
         with:
@@ -164,20 +177,47 @@ jobs:
           }
           NODE
       - name: Install Linux FUSE build headers
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.rescue_f206
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
       - name: Install Rust WebAssembly target
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.rescue_f206
         run: rustup target add wasm32-unknown-unknown
+      - name: Restore completed f206 build outputs
+        if: steps.queue-check.outputs.publish == 'true' && inputs.rescue_f206
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync, writeFileSync, statSync, readdirSync, appendFileSync } from "node:fs";
+          import { createWorkspaceBuildPlan } from "./scripts/build-workspaces.mjs";
+          import { prepareBuildCache } from "./scripts/check-cache.mjs";
+          const plan = createWorkspaceBuildPlan(process.cwd());
+          const cache = prepareBuildCache(plan, plan.stages, { environment: process.env });
+          for (const stage of plan.stages) if (cache.restore(stage)) console.log("Restored " + stage.name);
+          console.log(JSON.stringify(cache.stats));
+          for (const entry of ["safe-fs/dist/index.js", "safe-js/dist/index.js", "safe-bash/dist/index.js", "safe-bash-rust/dist/workerd.js", "safe-playwright-cloudflare/dist/index.js"]) {
+            assert.ok(statSync("packages/" + entry).size > 0, "Missing published output: " + entry);
+          }
+          assert.ok(readdirSync("packages/safe-bash-rust/dist", { recursive: true }).some(file => file.endsWith(".wasm")), "Missing native WebAssembly output");
+          // Restore fingerprints before applying these packaging-only range corrections.
+          const root = JSON.parse(readFileSync("package.json", "utf8"));
+          assert.equal(root.devDependencies["tiny-stdio-mcp-server"], "*");
+          assert.equal(root.devDependencies.toolcraft, "*");
+          root.devDependencies["tiny-stdio-mcp-server"] = "^0.1.0";
+          root.devDependencies.toolcraft = "^1.0.0";
+          writeFileSync("package.json", JSON.stringify(root, null, 2) + "\n");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "Built source: " + process.env.BUILT_SOURCE + ". Restored existing outputs without compilation; packaging changes only: tiny-stdio-mcp-server ^0.1.0 and toolcraft ^1.0.0.\n");
+          NODE
       - run: |
           npm run build:workspaces -- --workspace=@poe-platform/safe-bash
           npm run build:workspaces -- --workspace=@poe-code/safe-playwright-cloudflare
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.rescue_f206
         name: Build published safe packages
       - name: Save check cache
-        if: always() && steps.queue-check.outputs.publish == 'true' && steps.check-cache.outputs.cache-hit != 'true'
+        if: always() && steps.queue-check.outputs.publish == 'true' && steps.check-cache.outputs.cache-hit != 'true' && !inputs.rescue_f206
         uses: actions/cache/save@v4
         with:
           path: .turbo/ci-cache
@@ -364,19 +404,19 @@ jobs:
           gh auth setup-git
           publication_ref=refs/heads/safe-publication-record
           record_head=$(git ls-remote --heads origin "$publication_ref" | cut -f1)
-          commit_args=(-m "Publish safe packages $VERSION from $GITHUB_SHA")
+          commit_args=(-m "Publish safe packages $VERSION from $BUILT_SOURCE")
           if [ -n "$record_head" ]; then
             git fetch --filter=blob:none origin "$publication_ref"
             commit_args+=(-p "$(git rev-parse FETCH_HEAD)")
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          blob=$(printf '%s\n' "$GITHUB_SHA" | git hash-object -w --stdin)
+          blob=$(printf '%s\n' "$BUILT_SOURCE" | git hash-object -w --stdin)
           version_blob=$(printf '%s\n' "$VERSION" | git hash-object -w --stdin)
           tree=$(printf '100644 blob %s\tsource-sha\n100644 blob %s\tversion\n' "$blob" "$version_blob" | git mktree)
           commit=$(git commit-tree "$tree" "${commit_args[@]}")
           git push origin "$commit:$publication_ref"
-          printf 'Published safe-fs, safe-js and [safe-bash@%s](https://www.npmjs.com/package/@poe-platform/safe-bash/v/%s) from %s (record %s)\n' "$VERSION" "$VERSION" "$GITHUB_SHA" "$commit" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published safe-fs, safe-js and [safe-bash@%s](https://www.npmjs.com/package/@poe-platform/safe-bash/v/%s) from %s (record %s)\n' "$VERSION" "$VERSION" "$BUILT_SOURCE" "$commit" >> "$GITHUB_STEP_SUMMARY"
         shell: bash
   verify-publication:
     needs: publish
@@ -398,6 +438,7 @@ jobs:
         env:
           VERSION: ${{ needs.publish.outputs.version }}
           SOURCE: ${{ github.sha }}
+          BUILT_SOURCE: ${{ env.BUILT_SOURCE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -416,7 +457,7 @@ jobs:
                 const bytes = await readRegistry(metadata.dist.tarball, { maxBytes: 67_108_864, signal, onChunk: chunk => hash.update(chunk) });
                 const integrity = "sha512-" + hash.digest("base64");
                 if (integrity !== metadata.dist.integrity) throw new Error("Published archive integrity mismatch: " + name);
-                console.log(JSON.stringify({ name, version: metadata.version, workflowSource: process.env.SOURCE, tarball: metadata.dist.tarball, integrity, bytes }));
+                console.log(JSON.stringify({ name, version: metadata.version, workflowSource: process.env.SOURCE, builtSource: process.env.BUILT_SOURCE, tarball: metadata.dist.tarball, integrity, bytes }));
                 break;
               } catch (error) {
                 if (!String(error.message).endsWith(": HTTP 404") || signal.aborted) throw error;

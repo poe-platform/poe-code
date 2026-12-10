@@ -1,15 +1,15 @@
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem, createReadOnlyFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Shell, agentCommands, pythonCommands } from 'poe-code/safe-bash';
-import { createNodePythonWorker } from 'poe-code/safe-bash/commands/python/node';
-import { MemoryFileSystem, MountFileSystem, ReadOnlyFileSystem, withFileSystemQuota } from 'poe-code/safe-fs/core';
+import { Shell, agentCommands, pythonCommands } from "@poe-platform/safe-bash";
+import { createNodePythonWorker } from "@poe-platform/safe-bash/commands/python/node";
 import { createWorker, runtimeModuleURL, delayedFileSystem, createOfflineCache } from './public-runtime-fixture.mjs';
 
 const quote = value => "'" + value.split("'").join("'\\''") + "'";
 const encode = value => new TextEncoder().encode(value);
 
 test('built public Python finalization preserves atexit ordering, binary files and buffered shutdown output', { timeout: 30000 }, async t => {
-  const tracked = delayedFileSystem(new MemoryFileSystem(), 1);
+  const tracked = delayedFileSystem(createMemoryFuseFileSystem(), 1);
   const shell = new Shell({ fs: tracked.fs }).use(pythonCommands({ createWorker }));
   t.after(() => shell.dispose());
   for (const status of [0, 7]) {
@@ -30,14 +30,14 @@ sys.exit(${status})
     assert.equal(result.exitCode, status, result.stderr);
     assert.equal(result.stdout, 'body\nsecond\nfirst\n');
     assert.equal(result.stderr, '');
-    assert.deepEqual(await tracked.fs.readFile('/shutdown'), Uint8Array.from({ length: 256 }, (_, index) => index));
+    assert.deepEqual(await readFuseFile(tracked.fs, '/shutdown'), Uint8Array.from({ length: 256 }, (_, index) => index));
     assert.equal(tracked.handles.size, 0);
   }
 });
 
 for (const mode of ['CPU loop', 'stdin']) {
   test(`built public Python cancellation interrupts atexit ${mode} and permits recovery`, { timeout: 15000 }, async t => {
-    const tracked = delayedFileSystem(new MemoryFileSystem(), 1);
+    const tracked = delayedFileSystem(createMemoryFuseFileSystem(), 1);
     const shell = new Shell({ fs: tracked.fs }).use(pythonCommands({ createWorker, maxConcurrentWorkers: 1 }));
     t.after(() => shell.dispose());
     const controller = new AbortController();
@@ -75,7 +75,7 @@ atexit.register(shutdown)
     await rejected;
     assert.ok(performance.now() - started < 2000, 'termination interrupts finalization');
     assert.equal(tracked.handles.size, 0);
-    assert.deepEqual(await tracked.fs.readFile('/held'), encode('before abort'));
+    assert.deepEqual(await readFuseFile(tracked.fs, '/held'), encode('before abort'));
     assert.deepEqual(writes, [encode('shutdown')]);
     const recovered = await shell.exec(`python3 -c 'print("recovered")'`);
     assert.equal(recovered.exitCode, 0, recovered.stderr);
@@ -87,8 +87,8 @@ atexit.register(shutdown)
 
 test('built public Python absolute directory symlinks and interleaved retained append handles', { timeout: 30000 }, async t => {
   for (const delay of [0, 1]) await t.test(delay ? 'delayed backend' : 'memory backend', async context => {
-    const storage = new MemoryFileSystem();
-    await storage.mkdir('/work'); await storage.mkdir('/tmp');
+    const storage = createMemoryFuseFileSystem();
+    await mkdirFusePath(storage, '/work'); await mkdirFusePath(storage, '/tmp');
     const tracked = delayedFileSystem(storage, delay);
     const shell = new Shell({ fs: tracked.fs, cwd: '/work' }).use(pythonCommands({ createWorker }));
     context.after(() => shell.dispose());
@@ -115,18 +115,18 @@ with open(path, 'a+b', buffering=0) as first, open(path, 'ab', buffering=0) as s
 assert path.read_bytes() == b'replacement'
 `));
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await storage.readFile('/tmp/shared café'), encode('replacement'));
+    assert.deepEqual(await readFuseFile(storage, '/tmp/shared café'), encode('replacement'));
     assert.equal(tracked.handles.size, 0);
   });
 });
 
 test('built public Python retained metadata refuses mutation of replacement pathnames', { timeout: 30000 }, async t => {
   for (const delay of [0, 1]) await t.test(delay ? 'delayed backend' : 'memory backend', async context => {
-    const storage = new MemoryFileSystem();
+    const storage = createMemoryFuseFileSystem();
     const tracked = delayedFileSystem(storage, delay);
     const shell = new Shell({ fs: tracked.fs }).use(pythonCommands({ createWorker }));
     context.after(() => shell.dispose());
-    await storage.writeFile('/held', encode('original'), { mode: 0o600 });
+    await writeFuseFile(storage, '/held', encode('original'), { mode: 0o600 });
     const result = await shell.exec('python -c ' + quote(`
 import os, errno
 with open('/held', 'r+b', buffering=0) as stream:
@@ -143,29 +143,26 @@ with open('/held', 'r+b', buffering=0) as stream:
  assert stream.read() == b'ori'
 `));
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await storage.stat('/held')).mode & 0o777, 0o600);
-    assert.equal((await storage.stat('/renamed')).mode & 0o777, 0o600);
-    assert.deepEqual(await storage.readFile('/held'), encode('replacement'));
-    assert.deepEqual(await storage.readFile('/renamed'), encode('ori'));
+    assert.equal((await statFusePath(storage, '/held')).mode & 0o777, 0o600);
+    assert.equal((await statFusePath(storage, '/renamed')).mode & 0o777, 0o600);
+    assert.deepEqual(await readFuseFile(storage, '/held'), encode('replacement'));
+    assert.deepEqual(await readFuseFile(storage, '/renamed'), encode('ori'));
     assert.equal(tracked.handles.size, 0);
   });
 });
 
 test('built public Python canonical immediate/delayed composed authority and bidirectional effects', { timeout: 60000 }, async t => {
   for (const delayed of [false, true]) await t.test(delayed ? 'delayed backend' : 'memory backend', async context => {
-    const root = new MemoryFileSystem(), writable = new MemoryFileSystem(), protectedStorage = new MemoryFileSystem();
-    await root.mkdir('/work'); await root.mkdir('/tmp');
-    await protectedStorage.mkdir('/empty');
-    await protectedStorage.writeFile('/kept', encode('host protected'));
-    await writable.writeFile('/input', encode('host input'));
-    const composed = new MountFileSystem({ root, mounts: {
-      '/data': writable,
-      '/protected': new ReadOnlyFileSystem(protectedStorage),
-    } });
+    const root = createMemoryFuseFileSystem(), writable = createMemoryFuseFileSystem(), protectedStorage = createMemoryFuseFileSystem();
+    await mkdirFusePath(root, '/work'); await mkdirFusePath(root, '/tmp');
+    await mkdirFusePath(protectedStorage, '/empty');
+    await writeFuseFile(protectedStorage, '/kept', encode('host protected'));
+    await writeFuseFile(writable, '/input', encode('host input'));
+    const composed = createMountFuseFileSystem([{ path: '/', core: root, readOnly: false }, { path: '/data', core: writable, readOnly: false }, { path: '/protected', core: createReadOnlyFuseFileSystem(protectedStorage), readOnly: false }]);
     const tracked = delayedFileSystem(composed, delayed ? 1 : 0);
     const shell = new Shell({ fs: tracked.fs, cwd: '/work' }).use(agentCommands()).use(pythonCommands({ createWorker }));
     context.after(() => shell.dispose());
-    await root.writeFile('/work/effects.py', encode(`
+    await writeFuseFile(root, '/work/effects.py', encode(`
 import os, errno, tempfile
 from pathlib import Path
 assert Path('/data/input').read_text() == 'host input'
@@ -207,23 +204,23 @@ print('effects passed')
 `));
     const first = await shell.exec('python effects.py');
     assert.equal(first.exitCode, 0, first.stderr); assert.equal(first.stdout, 'effects passed\n');
-    assert.deepEqual(await writable.readFile('/output'), encode('abXYef'));
-    assert.deepEqual(await protectedStorage.readFile('/kept'), encode('host protected'));
-    assert.deepEqual(await root.readdir('/tmp'), []);
-    await writable.writeFile('/input', encode('host changed'));
+    assert.deepEqual(await readFuseFile(writable, '/output'), encode('abXYef'));
+    assert.deepEqual(await readFuseFile(protectedStorage, '/kept'), encode('host protected'));
+    assert.deepEqual(await readFuseDirectory(root, '/tmp'), []);
+    await writeFuseFile(writable, '/input', encode('host changed'));
     const second = await shell.exec(`python3 -c ${quote("from pathlib import Path; assert Path('/data/input').read_text() == 'host changed'; Path('/data/output').write_bytes(b'reopened')")} ; cat /data/output`);
     assert.equal(second.exitCode, 0, second.stderr); assert.equal(second.stdout, 'reopened');
-    assert.deepEqual(await writable.readFile('/output'), encode('reopened'));
+    assert.deepEqual(await readFuseFile(writable, '/output'), encode('reopened'));
     assert.equal(tracked.handles.size, 0); assert.ok(tracked.operations() > 30);
   });
 });
 
 test('built public Python quota admission preserves memory/delayed composed storage and interpreter reuse', { timeout: 30000 }, async t => {
   for (const delay of [0, 1]) await t.test(delay ? 'delayed backend' : 'memory backend', async context => {
-    const storage = new MemoryFileSystem(), root = new MemoryFileSystem();
-    await storage.writeFile('/kept', encode('original'));
-    const quota = withFileSystemQuota(storage, { maxBytes: 8 });
-    const tracked = delayedFileSystem(new MountFileSystem({ root, mounts: { '/quota': quota, '/readonly': new ReadOnlyFileSystem(quota) } }), delay);
+    const storage = createMemoryFuseFileSystem(), root = createMemoryFuseFileSystem();
+    await writeFuseFile(storage, '/kept', encode('original'));
+    const quota = createQuotaFuseFileSystem(storage, { maxBytes: 8 });
+    const tracked = delayedFileSystem(createMountFuseFileSystem([{ path: '/', core: root, readOnly: false }, { path: '/quota', core: quota, readOnly: false }, { path: '/readonly', core: createReadOnlyFuseFileSystem(quota), readOnly: false }]), delay);
     const shell = new Shell({ fs: tracked.fs }).use(pythonCommands({ createWorker }));
     context.after(() => shell.dispose());
     const result = await shell.exec('python -c ' + quote(`
@@ -241,17 +238,17 @@ Path('/recovered').write_text('successful')
 print('refusals preserved')
 `));
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, 'refusals preserved\n');
-    assert.deepEqual(await storage.readFile('/kept'), encode('original'));
-    assert.deepEqual((await storage.readdir('/')).map(entry => entry.name), ['kept']);
-    assert.deepEqual(await root.readFile('/recovered'), encode('successful'));
+    assert.deepEqual(await readFuseFile(storage, '/kept'), encode('original'));
+    assert.deepEqual((await readFuseDirectory(storage, '/')).map(entry => new TextDecoder().decode(entry.name)), ['kept']);
+    assert.deepEqual(await readFuseFile(root, '/recovered'), encode('successful'));
     assert.equal(tracked.handles.size, 0);
   });
 });
 
 test('required Python quota mount supports reads, bounded writes and recovery', { timeout: 30000 }, async t => {
-  const root = new MemoryFileSystem(), storage = new MemoryFileSystem();
-  await storage.writeFile('/input', encode('host input'));
-  const fs = new MountFileSystem({ root, mounts: { '/quota': withFileSystemQuota(storage, { maxBytes: 32 }) } });
+  const root = createMemoryFuseFileSystem(), storage = createMemoryFuseFileSystem();
+  await writeFuseFile(storage, '/input', encode('host input'));
+  const fs = createMountFuseFileSystem([{ path: '/', core: root, readOnly: false }, { path: '/quota', core: createQuotaFuseFileSystem(storage, { maxBytes: 32 }), readOnly: false }]);
   const shell = new Shell({ fs }).use(pythonCommands({ createWorker }));
   t.after(() => shell.dispose());
   const result = await shell.exec('python -c ' + quote(`
@@ -267,12 +264,14 @@ assert Path('/quota/output').read_bytes() == b'bounded'
 Path('/quota/output').write_bytes(b'recovered')
 `));
   assert.equal(result.exitCode, 0, 'Required quota workflow remains incomplete:\n' + result.stderr);
-  assert.deepEqual(await storage.readFile('/output'), encode('recovered'));
+  assert.deepEqual(await readFuseFile(storage, '/output'), encode('recovered'));
 });
 
 test('built public Python setup failure releases capacity for a successful subsequent interpreter', { timeout: 30000 }, async t => {
   let attempts = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ maxConcurrentWorkers: 1,
+  const diagnostics = [];
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ maxConcurrentWorkers: 1,
+    onDiagnostic: event => diagnostics.push(event),
     createWorker() {
       attempts++;
       return createNodePythonWorker({ trustedPython: true, runtimeModuleURL: attempts === 1
@@ -281,13 +280,16 @@ test('built public Python setup failure releases capacity for a successful subse
   }));
   t.after(() => shell.dispose());
   const failed = await shell.exec(`python -c 'print("must not execute")'`);
-  assert.notEqual(failed.exitCode, 0); assert.ok(failed.stderr.includes('missing-runtime')); assert.equal(failed.stdout, '');
+  assert.notEqual(failed.exitCode, 0);
+  assert.equal(failed.stderr, 'python: Python runtime or package assets could not be loaded.\n');
+  assert.equal(failed.stdout, '');
+  assert.ok(diagnostics.some(event => String(event.cause).includes('missing-runtime')));
   const success = await shell.exec(`python3 -c 'print(42)'`);
   assert.equal(success.exitCode, 0, success.stderr); assert.equal(success.stdout, '42\n');
 });
 
 test('built public Python cancellation and output exhaustion retire descriptors and permit reuse', { timeout: 45000 }, async t => {
-  const tracked = delayedFileSystem(new MemoryFileSystem());
+  const tracked = delayedFileSystem(createMemoryFuseFileSystem());
   const shell = new Shell({ fs: tracked.fs }).use(pythonCommands({ createWorker, maxConcurrentWorkers: 1 }));
   t.after(() => shell.dispose());
   const controller = new AbortController();
@@ -301,7 +303,7 @@ test('built public Python cancellation and output exhaustion retire descriptors 
   t.after(async () => { controller.abort(reason); await Promise.allSettled([running]); });
   const rejected = assert.rejects(running, error => error === reason);
   await ready; assert.equal(tracked.handles.size, 1); controller.abort(reason); await rejected;
-  assert.equal(tracked.handles.size, 0); assert.deepEqual(await tracked.fs.readFile('/held'), encode('persisted'));
+  assert.equal(tracked.handles.size, 0); assert.deepEqual(await readFuseFile(tracked.fs, '/held'), encode('persisted'));
   await assert.rejects(shell.exec(`python -c 'held=open("/exhausted","wb"); print("x" * 10000)'`, { limits: { maxOutputBytes: 16 } }), error => error.limit === 'maxOutputBytes');
   assert.equal(tracked.handles.size, 0);
   const recovered = await shell.exec(`python3 -c 'print("recovered")'`);
@@ -309,12 +311,12 @@ test('built public Python cancellation and output exhaustion retire descriptors 
 });
 
 test('built public package offline miss, corrupt local install, integrity failure and subsequent reuse', { timeout: 60000 }, async t => {
-  const fs = new MemoryFileSystem(); await fs.mkdir('/work'); await fs.mkdir('/tmp');
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/work'); await mkdirFusePath(fs, '/tmp');
   const cache = await createOfflineCache(); let requests = 0;
   const provisioning = { cache, offline: true, transport: async () => { requests++; throw new Error('offline transport invoked'); } };
   const shell = new Shell({ fs, cwd: '/work' }).use(pythonCommands({ createWorker, packageProfile: 'documents', provisioning }));
   t.after(() => shell.dispose());
-  await fs.writeFile('/work/broken_fixture-1.0-py3-none-any.whl', encode('not a zip archive'));
+  await writeFuseFile(fs, '/work/broken_fixture-1.0-py3-none-any.whl', encode('not a zip archive'));
   for (const command of ['python -m pip install ./broken_fixture-1.0-py3-none-any.whl', 'python -m pip install safe-bash-unavailable-qualification==1.0']) {
     const result = await shell.exec(command); assert.notEqual(result.exitCode, 0, command); assert.notEqual(result.stderr, '');
   }
@@ -327,10 +329,15 @@ test('built public package offline miss, corrupt local install, integrity failur
   const corrupt = await createOfflineCache();
   const artifact = [...corrupt.entries].find(([key]) => key.includes('-sha256-'));
   assert.ok(artifact); const damaged = artifact[1].slice(); damaged[0] ^= 1; await corrupt.set(artifact[0], damaged);
-  const tampered = new Shell({ fs, cwd: '/work' }).use(pythonCommands({ createWorker, packageProfile: 'documents', provisioning: { ...provisioning, cache: corrupt } }));
+  const diagnostics = [];
+  const tampered = new Shell({ fs, cwd: '/work' }).use(pythonCommands({ createWorker, packageProfile: 'documents',
+    onDiagnostic: event => diagnostics.push(event), provisioning: { ...provisioning, cache: corrupt } }));
   t.after(() => tampered.dispose());
   const failure = await tampered.exec(`python -c 'print("must not execute")'`);
-  assert.notEqual(failure.exitCode, 0); assert.ok(failure.stderr.toLowerCase().includes('integrity'), failure.stderr); assert.equal(failure.stdout, '');
+  assert.notEqual(failure.exitCode, 0);
+  assert.equal(failure.stderr, 'python: Python runtime or package assets could not be loaded.\n');
+  assert.equal(failure.stdout, '');
+  assert.ok(diagnostics.some(event => event.failure.category === 'runtime-assets' && String(event.cause).toLowerCase().includes('integrity')));
   const final = await fresh.exec(`python -c 'import pypdf; print("still ready")'`);
   assert.equal(final.exitCode, 0, final.stderr); assert.equal(final.stdout, 'still ready\n'); assert.equal(requests, 0);
 });
@@ -342,7 +349,7 @@ test('built public package installation cancellation preserves cached environmen
   let reached, release, interrupted = false;
   const ready = new Promise(resolve => { reached = resolve; });
   const gate = new Promise(resolve => { release = resolve; });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createWorker,
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createWorker,
     packageProfile: 'documents', provisioning: { offline: true, cache: {
       async get(key) {
         if (!interrupted && key.includes('-sha256-')) {

@@ -1817,6 +1817,30 @@ mod tests {
     }
 
     #[test]
+    fn replacing_a_lower_file_checks_logical_upper_bytes_after_the_source_closes() {
+        let lower = MemoryVfs::new();
+        let upper = MemoryVfs::new();
+        seed_file(&lower, "/d/f", b"ab").unwrap();
+        upper.set_max_total_bytes(2);
+        let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+        let mut target = resolve_fuse_publication_target(&fs, b"/d/f", &Default::default()).unwrap();
+        let result = run_fuse_future(fs.publish(
+            target.parent, &target.name,
+            Box::new(StagedMetadata { bytes: Some(b"ab"), close: Some(|| seed_file(&upper, "/other", b"x")) }),
+            &FusePublicationOptions {
+                expected: target.expected_revision().unwrap(),
+                mutation: FuseMutationOptions { ancestors: &target.ancestors, ..Default::default() },
+                ..Default::default()
+            },
+        ));
+        assert!(result.err().unwrap().starts_with("ENOSPC:"));
+        target.forget().unwrap();
+        assert_eq!(contents(&upper, "/other").unwrap(), b"x");
+        assert_eq!(contents(&lower, "/d/f").unwrap(), b"ab");
+        assert!(stat_fuse_path(&upper.fuse(), b"/d/f", &Default::default()).is_err());
+    }
+
+    #[test]
     fn overlay_metadata_publication_charges_staged_bytes_and_releases_on_refusal() {
         let lower = MemoryVfs::new();
         let upper = MemoryVfs::new();
@@ -1831,6 +1855,7 @@ mod tests {
             },
             expected: target.expected_revision().unwrap(),
             mode: Some(0o700),
+            preserve_identity: true,
             ..Default::default()
         };
         for (bytes, file_bytes, code) in [(1, 2, "ENOSPC"), (2, 1, "EFBIG")] {
@@ -1915,6 +1940,7 @@ mod tests {
                 },
                 expected: target.expected_revision().unwrap(),
                 mode: Some(0o700),
+                preserve_identity: true,
                 ..Default::default()
             },
         ))

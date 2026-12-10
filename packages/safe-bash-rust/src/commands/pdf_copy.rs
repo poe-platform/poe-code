@@ -209,6 +209,10 @@ impl<'a> Objects<'a> {
         catalog: &Value<'a>,
         reserved: usize,
     ) -> Option<(Vec<ObjectId>, PageTree<'a>)> {
+        if self.qpdf {
+            let (pages, tree, _) = self.repair_pages(root, reserved, "")?;
+            return Some((pages, tree));
+        }
         let mut pending: Vec<_> = catalog.get(b"Pages").cloned().into_iter().collect();
         let mut tree = BTreeMap::from([(root, None)]);
         let mut pages = Vec::new();
@@ -276,6 +280,22 @@ impl<'a> Objects<'a> {
 }
 
 impl<'a> PageSource<'a> {
+    pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str) -> Result<Self, &'static str> {
+        let (mut objects, trailer) = index(bytes, password, true)?;
+        let catalog = trailer.get(b"Root").and_then(Value::reference)
+            .and_then(|id| objects.object(id)).ok_or(super::NO_ROOT)?.0;
+        objects.require_page_tree(&catalog)?;
+        Ok(Self {
+            objects,
+            fonts: BTreeMap::new(),
+            pages: Vec::new(),
+            tree: BTreeMap::new(),
+            info: Value::Dict(Vec::new()),
+            catalog,
+            trailer,
+        })
+    }
+
     pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<Self, &'static str> {
         const INVALID: &str = "invalid PDF object graph";
         let (mut objects, trailer) = index(bytes,password,qpdf)?;
@@ -596,13 +616,18 @@ impl PageOutput {
         }
         let mut output = Self::new(limits.max_output_bytes);
         let base_source = PageSource::open(base,edits.password, edits.qpdf).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
-        output
-            .set_info(&base_source, &[b"Title", b"Author"])
-            .ok_or("invalid PDF metadata")?;
+        if edits.qpdf {
+            // Copy the primary metadata graph after page references are mapped.
+            output.bodies[2] = b"null".to_vec();
+        } else {
+            output
+                .set_info(&base_source, &[b"Title", b"Author"])
+                .ok_or("invalid PDF metadata")?;
+        }
         let mut base_source = Some(base_source);
         let mut sources = BTreeMap::new();
         if let Some(name) = primary.filter(|_|base_is_input) {
-            sources.insert((name,edits.password), base_source.take().unwrap());
+            sources.insert((name, if edits.qpdf { "" } else { edits.password }), base_source.take().unwrap());
         }
         let mut primary_pages = BTreeMap::new();
         let mut groups = Vec::new();
@@ -610,14 +635,16 @@ impl PageOutput {
         let batch = collate.filter(|_| specs.len() > 1);
         for (name, range, password) in specs {
             let key = filename(name).ok_or_else(|| format!("cannot open {name}"))?;
-            let identity = (key,password.unwrap_or(edits.password));
+            // qpdf opens each filename once, using its first supplied password.
+            let supplied = password.unwrap_or(edits.password);
+            let identity = (key, if edits.qpdf { "" } else { supplied });
             let source = match sources.entry(identity) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     let bytes = inputs[key]
                         .as_deref()
                         .ok_or_else(|| format!("cannot open {key}"))?;
-                    entry.insert(PageSource::open(bytes,identity.1, false).map_err(|_| "invalid page selection")?)
+                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf).map_err(|_| "invalid page selection")?)
                 }
             };
             let mut indices = Vec::new();
@@ -685,7 +712,7 @@ impl PageOutput {
         }
         if edits.qpdf {
             let source = base_source.as_mut().or_else(|| {
-                sources.get_mut(&(primary?, edits.password))
+                sources.get_mut(&(primary?, ""))
             }).ok_or("missing primary PDF")?;
             // Copy catalog navigation after all groups so destinations resolve to
             // the selected primary pages, including collated and repeated inputs.
@@ -696,6 +723,15 @@ impl PageOutput {
                 output: &mut output,
                 cairo: None,
             };
+            if let Some(value) = source.trailer.get(b"Info") {
+                if let Some(id) = value.reference() { copy.ids.insert(id, 3); }
+                let info = copy.objects.resolve(value).ok_or("invalid PDF metadata")?;
+                let mut body = Vec::new();
+                copy.value(&info, &mut body, 0).ok_or("could not copy primary PDF metadata")?;
+                copy.output.remaining = copy.output.remaining.checked_sub(body.len())
+                    .ok_or("PDF output byte limit exceeded")?;
+                copy.output.bodies[2] = body;
+            }
             for key in [b"Names".as_slice(), b"Dests", b"Outlines"] {
                 if let Some(value) = source.catalog.get(key) {
                     let mut body = vec![b'/'];
@@ -1091,6 +1127,10 @@ pub(super) fn write_objects(bodies: &[Vec<u8>], limit: usize) -> Option<Vec<u8>>
     let mut xref = format!("xref\n0 {}\n0000000000 65535 f \n", bodies.len() + 1);
     for (i, body) in bodies.iter().enumerate() {
         use std::fmt::Write;
+        if i == 2 && body == b"null" {
+            xref.push_str("0000000000 65535 f \n");
+            continue;
+        }
         writeln!(xref, "{:010} 00000 n ", out.len()).ok()?;
         writeln!(out, "{} 0 obj", i + 1).ok()?;
         if body.len() > limit.checked_sub(out.len() + xref.len())? {
@@ -1100,7 +1140,7 @@ pub(super) fn write_objects(bodies: &[Vec<u8>], limit: usize) -> Option<Vec<u8>>
         out.extend_from_slice(b"\nendobj\n\n");
     }
     let offset = out.len();
-    let info = if bodies.get(2).is_some_and(|body| body == b"<<\n>>") { "" } else { "/Info 3 0 R\n" };
+    let info = if bodies.get(2).is_none_or(|body| body == b"<<\n>>" || body == b"null") { "" } else { "/Info 3 0 R\n" };
     write!(
         out,
         "{xref}trailer\n<<\n/Size {}\n/Root 1 0 R\n{info}>>\n\nstartxref\n{offset}\n%%EOF",
@@ -1198,6 +1238,9 @@ impl<'a> Copy<'_, 'a> {
             self.output.remaining = self.output.remaining.checked_sub(body.len())?;
             self.output.bodies[self.ids[&id] - 1] = body;
         }
+        // Widget /P references belong to the duplicate, but ordinary page
+        // references still point to the first selected instance, as in qpdf.
+        if let Some(previous) = saved[0].1 { self.ids.insert(id, previous); }
         let mut body = Vec::new();
         self.value(&page, &mut body, 0)?;
         self.output.remaining = self.output.remaining.checked_sub(body.len())?;

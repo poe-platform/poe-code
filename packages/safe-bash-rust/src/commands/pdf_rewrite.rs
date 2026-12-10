@@ -95,7 +95,6 @@ pub(in super::super) fn empty_pdf(limit: usize) -> Option<Vec<u8>> {
         &[
             b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
             b"<<\n/Type /Pages\n/Count 0\n/Kids [ ]\n>>".to_vec(),
-            b"<<\n/Producer (@poe-code/pdf-ast)\n>>".to_vec(),
         ],
         limit,
     )
@@ -627,11 +626,12 @@ pub(in super::super) fn rewrite(
     let mut out = b"%PDF-".to_vec();
     out.extend_from_slice(if generate && super::super::parse_float_prefix(&version) < 1.5 { b"1.5" } else { version.as_bytes() });
     out.extend_from_slice(b"\n%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n");
-    if next > limit / 20 {
+    if !edits.qdf && next > limit / 20 {
         return Err(TOO_LARGE.into());
     }
-    let mut rows = vec![(0u8, 0usize, 65535usize); next];
-    for (n, row) in rows.iter_mut().enumerate().skip(1) {
+    let ids = objects.xref.keys().chain(changed.keys()).filter(|id| retained(id)).map(|id| id.0).collect::<BTreeSet<_>>();
+    let mut rows = BTreeMap::new();
+    for n in ids {
         let original = objects
             .xref
             .range((n, 0)..=(n, usize::MAX))
@@ -642,7 +642,7 @@ pub(in super::super) fn rewrite(
             continue;
         }
         let start = out.len();
-        *row = (1, start, id.1);
+        rows.insert(n, (1, start, id.1));
         writeln!(out, "{n} {} obj", id.1).unwrap();
         let body_start = out.len();
         if let Some(mut body) = changed.remove(&id) {
@@ -676,11 +676,12 @@ pub(in super::super) fn rewrite(
             cursor.skip();
             if cursor.0.starts_with(b"stream") {
                 let normalize = content_streams.contains(&id);
-                // Retained rewrites classify compression before consuming Crypt filters.
-                // Explicit stream edits preserve alias entries from the source dictionary.
+                // QPDF classifies filters after consuming Crypt; PDFtk retains its
+                // source dictionary ordering for explicit stream edits.
                 let mode = if normalize { Some(false) } else { edits.compress_streams.or_else(|| (edits.compress_unfiltered && dict.get(b"Filter").is_none()).then_some(true)) };
-                let original_dict = mode.is_some().then(|| dict.clone());
+                let original_dict = (!edits.qpdf && mode.is_some()).then(|| dict.clone());
                 let mut data=objects.raw_stream(id,&mut dict,cursor).ok_or(INVALID)?;
+                let mode = if edits.qpdf && !objects.generalized_filters(&dict).ok_or(INVALID)? { None } else { mode };
                 if mode.is_some() { data=objects.decode(&dict,data).ok_or(INVALID)?; }
                 if let Some(original) = original_dict { dict = original; }
                 if normalize { data = normalize_content(&data, &mut objects.tokens)?.into(); }
@@ -699,7 +700,7 @@ pub(in super::super) fn rewrite(
             && id.1 == 0
             && let Some(ordinal) = p.append(n, &out[body_start..], &mut objects.tokens, limit)?
         {
-            *row = (2, next, ordinal);
+            rows.insert(n, (2, next, ordinal));
             out.truncate(start);
             continue;
         }
@@ -729,15 +730,18 @@ pub(in super::super) fn rewrite(
         encode(value, &mut trailer_entries)?;
         trailer_entries.push(b'\n');
     }
+    if edits.qdf && !edits.linearize {
+        return pdf_qdf::finish(out, rows, &trailer_entries, limit);
+    }
+    if next > limit / 20 { return Err(TOO_LARGE.into()); }
+    let mut dense_rows = vec![(0u8, 0usize, 65535usize); next];
+    for (id, row) in rows { dense_rows[id] = row; }
     if let Some(p) = packed
         && p.count != 0
     {
-        return p.finish(out, rows, &trailer_entries, limit);
+        return p.finish(out, dense_rows, &trailer_entries, limit);
     }
-    if edits.qdf && !edits.linearize && edits.split_pages.is_none() {
-        return pdf_qdf::finish(out, rows, &trailer_entries, limit);
-    }
-    finish_classic(out, rows, &trailer_entries, root.0, generate && !edits.normalize_content, limit)
+    finish_classic(out, dense_rows, &trailer_entries, root.0, generate && !edits.normalize_content, limit, None)
 }
 
 #[path = "pdf_qdf.rs"]
@@ -869,6 +873,37 @@ impl Packed {
 mod pruning_tests {
     use super::{AddAttachment, PageEdits, index, rewrite, write_xref};
     use std::io::Write;
+
+    #[test]
+    fn qdf_sparse_object_numbers_use_the_compact_output_budget() {
+        let mut bytes = b"%PDF-1.4\n".to_vec();
+        let mut rows = vec![(0, 0, 65535); 1001];
+        for (id, body) in [
+            (10, b"<< /Type /Catalog /Pages 20 0 R >>".as_slice()),
+            (20, b"<< /Type /Pages /Count 1 /Kids [30 0 R] >>"),
+            (30, b"<< /Type /Page /Parent 20 0 R /MediaBox [0 0 10 20] /Resources << >> /Contents 1000 0 R >>"),
+            (1000, b"<< /Length 3 >>\nstream\nq Q\nendstream"),
+        ] {
+            rows[id] = (1, bytes.len(), 0);
+            writeln!(bytes, "{id} 0 obj").unwrap();
+            bytes.extend_from_slice(body);
+            bytes.extend_from_slice(b"\nendobj\n");
+        }
+        let input = write_xref(bytes, rows, b"/Root 10 0 R\n", 1 << 20).unwrap();
+        for split_pages in [None, Some(1)] {
+            let edits = PageEdits { qpdf: true, qdf: true, split_pages, ..Default::default() };
+            let expected = rewrite(&input, &edits, &[], &[], &[], |_| None, 1 << 20).unwrap();
+            assert!(expected.len() < 2048);
+            let output = rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len()).unwrap();
+            assert_eq!(output, expected);
+            assert!(rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len() - 1).is_err());
+            let (mut objects, _) = index(&output, "", true).unwrap();
+            assert!(objects.xref.len() < 10);
+            let ids = objects.xref.keys().copied().collect::<Vec<_>>();
+            let streams = ids.into_iter().filter_map(|id| objects.decoded_stream(id).map(|data| data.into_owned())).collect::<Vec<_>>();
+            assert_eq!(streams, vec![b"q Q".to_vec()]);
+        }
+    }
 
     fn fixture(shared: bool, trailer_root: bool) -> Vec<u8> {
         let catalog = format!("<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(two) 5 0 R] >> >> {} >>",

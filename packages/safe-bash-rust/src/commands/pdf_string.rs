@@ -64,6 +64,10 @@ pub(super) fn encode(value: &str) -> Value<'static> {
 }
 
 pub(super) fn name(raw: &[u8]) -> String {
+    String::from_utf8_lossy(&name_bytes(raw)).into_owned()
+}
+
+pub(super) fn name_bytes(raw: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() {
@@ -78,5 +82,16 @@ pub(super) fn name(raw: &[u8]) -> String {
             i += 1;
         }
     }
-    String::from_utf8_lossy(&bytes).into_owned()
+    bytes
+}
+
+// qpdf preserves BOM-marked UTF-8 bytes, even malformed ones. Lone low
+// surrogates carry those bytes only inside the JSON value until serialization.
+pub(super) fn raw_json_units(bytes: &[u8]) -> Vec<u16> {
+    let mut units = Vec::new();
+    for chunk in bytes.utf8_chunks() {
+        units.extend(chunk.valid().encode_utf16());
+        units.extend(chunk.invalid().iter().map(|b| 0xdc00 + u16::from(*b)));
+    }
+    units
 }

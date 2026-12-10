@@ -56,10 +56,11 @@ fn qpdf_distinguishes_repaired_object_offsets_from_rebuilt_cross_references() {
         let result = shell.exec(&format!("qpdf in {option}")).unwrap();
         assert_eq!(
             (result.exit_code, result.stderr.as_str()),
-            (
-                3,
-                "WARNING: in: Recovered object 3 from damaged cross-reference data\nqpdf: operation succeeded with warnings\n"
-            ),
+            match option {
+                "--show-xref" => (0, ""),
+                "out" => (3, "WARNING: in: file is damaged\nWARNING: in (object 3 0, offset 1): expected n n obj\nWARNING: in: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"),
+                _ => (3, "WARNING: in: file is damaged\nWARNING: in (object 3 0, offset 1): expected n n obj\nWARNING: in: Attempting to reconstruct cross-reference table\nWARNING: in, object 3 0 at offset 125: kid 0 (from 0) Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"),
+            },
             "{option}"
         );
         if option == "--show-xref" {
@@ -112,7 +113,7 @@ fn qpdf_does_not_replace_an_explicit_invalid_catalog_with_an_unreferenced_catalo
                 result.stdout.as_str(),
                 result.stderr.as_str()
             ),
-            (2, "", "qpdf: in: unable to find page tree\n"),
+            (2, "", "WARNING: in: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in: unable to find page tree\n"),
             "{option}"
         );
         assert_eq!(
@@ -169,7 +170,7 @@ fn qpdf_reconstructed_object_stream_members_report_their_recovered_value_types()
         (result.exit_code, result.stderr.as_str()),
         (
             3,
-            "WARNING: in: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+            "WARNING: in: file is damaged\nWARNING: in: can't find startxref\nWARNING: in: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
         )
     );
     assert_eq!(
@@ -179,13 +180,11 @@ fn qpdf_reconstructed_object_stream_members_report_their_recovered_value_types()
 }
 
 #[test]
-fn qpdf_decryption_rewrites_alias_filters_using_the_original_dictionary() {
+fn qpdf_decryption_prunes_unreferenced_alias_streams() {
     let fs = Arc::new(MemoryVfs::new());
-    // Independent JavaScript command output: ASCIIHexDecode, Crypt and FlateDecode
-    // through /F and /DP aliases. Default compression retains alias entries while
-    // adding the canonical Filter that describes the rewritten stream.
+    // The incremental update contains an unreferenced stream with /F and /DP
+    // aliases. A normal qpdf rewrite keeps the page and prunes that stream.
     let input = include_bytes!("fixtures/qpdf-crypt-chain.pdf");
-    let expected = include_bytes!("fixtures/qpdf-crypt-chain-decrypted.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
@@ -211,9 +210,15 @@ fn qpdf_decryption_rewrites_alias_filters_using_the_original_dictionary() {
         ),
         (0, "", "")
     );
-    let actual = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
-    assert_eq!(actual.len(), expected.len());
-    assert_eq!(actual.iter().zip(expected).position(|(a, b)| a != b), None);
+    for (command, status, stdout) in [
+        ("qpdf out --show-object=4 --filtered-stream-data", 0, ""),
+        ("qpdf out --show-object=6", 0, "null\n"),
+        ("qpdf out --show-npages", 0, "1\n"),
+        ("qpdf out --is-encrypted", 2, ""),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (status, stdout, ""), "{command}");
+    }
     assert_eq!(
         run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
         input

@@ -19,6 +19,163 @@ impl<'a> Bits<'a>{
     }
 }
 
+fn warning(out:&mut String,input:&str,message:&str)->Option<()> {
+    let size=input.len().checked_add(message.len())?.checked_add(12)?;
+    if size>crate::budget::ShellLimits::default().max_output_bytes.saturating_sub(out.len()){return None;}
+    writeln!(out,"WARNING: {input}: {message}").ok()
+}
+
+// Lengths in the hints describe physical objects, including their trailing
+// whitespace. They are independent of the dependency-based part assignments.
+fn object_spans(source:&mut PageSource<'_>,header:usize)->Option<BTreeMap<usize,(usize,usize,usize)>> {
+    use super::super::super::Cursor;
+    let mut spans=BTreeMap::new();
+    for id in source.objects.xref.keys().copied().collect::<Vec<_>>() {
+        let Location::File(start)=source.objects.xref[&id].0 else{continue;};
+        let (node,mut cursor)=source.objects.stored_object(id)?;
+        cursor.skip();
+        if cursor.0.starts_with(b"stream") {
+            let data=source.objects.stream(&node,cursor)?;
+            let end=(data.as_ptr() as usize).checked_sub(source.objects.bytes.as_ptr() as usize)?.checked_add(data.len())?;
+            cursor=Cursor(source.objects.bytes.get(end..)?);
+            cursor.skip();
+            if !cursor.eat(b"endstream"){return None;}
+        }
+        cursor.skip();
+        if !cursor.eat(b"endobj"){return None;}
+        let end=source.objects.bytes.len().checked_sub(cursor.0.len())?.checked_sub(header)?;
+        cursor.skip();
+        let after=source.objects.bytes.len().checked_sub(cursor.0.len())?.checked_sub(header)?;
+        spans.insert(id.0,(start.checked_sub(header)?,end,after));
+    }
+    Some(spans)
+}
+
+fn length_next(source:&mut PageSource<'_>,spans:&BTreeMap<usize,(usize,usize,usize)>,first:usize,count:usize,input:&str,warnings:&mut String)->Option<usize> {
+    source.objects.tokens=source.objects.tokens.checked_sub(count)?;
+    let mut length=0usize;
+    for number in first..first.checked_add(count)? {
+        if let Some(&(start,_,end))=spans.get(&number){length=length.checked_add(end.checked_sub(start)?)?;}
+        else{warning(warnings,input,&format!("no xref table entry for {number} 0"))?;}
+    }
+    Some(length)
+}
+
+pub(super) fn check<'a>(source:&mut PageSource<'a>,input:&str,dict:&Value<'a>,show:bool,warnings:&mut String)->Option<()> {
+    use super::super::super::Cursor;
+    let number=|key:&[u8]|dict.get(key).and_then(Value::number).filter(|n|n.is_finite()&&*n>=0.&&n.fract()==0.&&*n<usize::MAX as f64).map(|n|n as usize);
+    let header=source.objects.bytes[..source.objects.bytes.len().min(1024)].windows(5).position(|w|w==b"%PDF-")?;
+    let Value::Array(hints)=dict.get(b"H")? else{return None;};
+    let ho=hints.first()?.number()? as usize;
+    let hl=hints.get(1)?.number()? as usize;
+    let first=source.pages.first()?.0;
+    if number(b"O")!=Some(first){warning(warnings,input,"first page object (/O) mismatch")?;}
+    if number(b"N")!=Some(source.pages.len()){warning(warnings,input,"page count (/N) mismatch")?;}
+    for (i,id) in source.pages.iter().enumerate(){if matches!(source.objects.xref.get(id)?.0,Location::Member{..}){warning(warnings,input,&format!("page dictionary for page {i} is compressed"))?;}}
+    let main=source.trailer.get(b"Prev").and_then(Value::number).map(|n|n as usize).or_else(||super::super::super::last_xref(source.objects.bytes))?;
+    let mut xref=Cursor(source.objects.bytes.get(main.checked_add(header)?..)?);
+    let computed=if xref.eat(b"xref") {
+        xref.skip();if xref.word()?!=b"0"{return None;}
+        xref.skip();xref.word()?;xref.skip();source.objects.bytes.len()-xref.0.len()-header
+    }else{main};
+    let declared=number(b"T")?;
+    let mut at=declared.checked_add(header)?;
+    while source.objects.bytes.get(at).is_some_and(|&b|matches!(b,b' '|b'\r'|b'\n')){at+=1;}
+    let at=at.checked_sub(header)?;
+    if at!=computed{warning(warnings,input,&format!("space before first xref item (/T) mismatch (computed = {computed}; file = {at}"))?;}
+    let layout=assignments(source,None)?;
+    let spans=object_spans(source,header)?;
+    let min=layout.first.iter().filter_map(|id|spans.get(id).map(|v|v.1)).max()?;
+    let max=layout.first.iter().filter_map(|id|spans.get(id).map(|v|v.2)).max()?;
+    let end=number(b"E")?;
+    if end<min||end>max{warning(warnings,input,&format!("end of first page section (/E) mismatch: /E = {end}; computed = {min}..{max}"))?;}
+    let hint_id=source.objects.xref.iter().find_map(|(id,(loc,_))|match loc{Location::File(offset) if *offset==ho.checked_add(header)?=>Some(*id),_=>None})?;
+    let (node,cursor)=source.objects.object(hint_id)?;
+    let shared_offset=node.get(b"S")?.number()? as usize;
+    let outline_offset=node.get(b"O").and_then(Value::number).map(|n|n as usize);
+    let data=source.objects.stream(&node,cursor)?;
+    let data=source.objects.decode(&node,data.into())?;
+    let adjusted=|offset:usize|if offset>=ho{offset.checked_add(hl)}else{Some(offset)};
+    let n=source.pages.len();
+    let mut bits=Bits::new(&data,0)?;
+    let mut fields=Vec::new();
+    for width in [32,32,16,32,16,32,16,32,16,16,16,16,16]{fields.push(bits.read(width)?);}
+    let f=&fields;
+    let mut objects=bits.column(n,f[2])?;let mut lengths=bits.column(n,f[4])?;let mut counts=bits.column(n,f[9])?;
+    let mut scan=counts;let mut total=0usize;for _ in 0..n{total=total.checked_add(scan.read(f[9])?)?;}
+    if total>source.objects.bytes.len(){return None;}
+    let mut identifiers=bits.column(total,f[10])?;bits.column(total,f[11])?;bits.column(n,f[6])?;bits.column(n,f[8])?;
+    let mut shared=Bits::new(&data,shared_offset)?;
+    let mut shared_fields=Vec::new();
+    for width in [32,32,32,32,16,32,16]{shared_fields.push(shared.read(width)?);}
+    let s=&shared_fields;let groups=s[3];
+    if groups>source.objects.bytes.len(){return None;}
+    let mut group_lengths=shared.column(groups,s[6])?;let mut signatures=shared.column(groups,1)?;
+    for _ in 0..groups{if signatures.read(1)?!=0{shared.column(4,32)?;}}
+    let mut group_counts=shared.column(groups,s[4])?;
+    let mut group_objects=Vec::new();
+    if groups<s[2]{warning(warnings,input,"shared object hint table: ntotal < nfirst_page")?;}
+    else {
+        let mut current=first;
+        for i in 0..groups {
+            if i==s[2] {
+                if let Some(expected)=layout.other_shared.first(){
+                    if *expected!=s[0]{warning(warnings,input,&format!("first shared object number mismatch: hint table = {}; computed = {expected}",s[0]))?;}
+                }else{warning(warnings,input,"part 8 is empty but nshared_total > nshared_first_page")?;}
+                current=s[0];
+                let offset=spans.get(&current)?.0;let hinted=adjusted(s[1])?;
+                if offset!=hinted{warning(warnings,input,&format!("first shared object offset mismatch: hint table = {hinted}; computed = {offset}"))?;}
+            }
+            group_objects.push(current);
+            let count=group_counts.read(s[4])?.checked_add(1)?;
+            let length=length_next(source,&spans,current,count,input,warnings)?;
+            let hinted=s[5].checked_add(group_lengths.read(s[6])?)?;
+            if length!=hinted{warning(warnings,input,&format!("shared object {i} length mismatch: hint table = {hinted}; computed = {length}"))?;}
+            current=current.checked_add(count)?;
+        }
+    }
+    if adjusted(f[1])?!=spans.get(&first)?.0{warning(warnings,input,"first page object offset mismatch")?;}
+    for i in 0..n {
+        let count=f[0].checked_add(objects.read(f[2])?)?;
+        let computed=layout.pages[i].len();
+        if count!=computed{warning(warnings,input,&format!("object count mismatch for page {i}: hint table = {count}; computed = {computed}"))?;}
+        let first=source.pages[i].0;
+        let offset=spans.get(&first)?.0;
+        let length=length_next(source,&spans,first,count,input,warnings)?;
+        let hinted=f[3].checked_add(lengths.read(f[4])?)?;
+        if length!=hinted{warning(warnings,input,&format!("page length mismatch for page {i}: hint table = {hinted}; computed length = {length} (offset = {offset})"))?;}
+        let count=counts.read(f[9])?;
+        if i==0&&count!=0{warning(warnings,input,"page 0 has shared identifier entries")?;}
+        let mut hinted=BTreeSet::new();
+        for _ in 0..count {
+            let id=identifiers.read(f[10])?;
+            let Some(number)=group_objects.get(id) else{
+                let message=format!("{input}: unable to get object {id} for item in shared objects hint table");
+                warning(warnings,input,&if show{message}else{format!("error encountered while checking linearization data: {message}")})?;
+                return Some(());
+            };
+            hinted.insert(*number);
+        }
+        for number in &hinted{if !layout.shared[i].contains(number){warning(warnings,input,&format!("page {i}: shared object {number}: in hint table but not computed list"))?;}}
+        for number in &layout.shared[i]{if !hinted.contains(number){warning(warnings,input,&format!("page {i}: shared object {number}: in computed list but not hint table"))?;}}
+    }
+    let outline=if let Some(offset)=outline_offset{
+        let mut bits=Bits::new(&data,offset)?;[bits.read(32)?,bits.read(32)?,bits.read(32)?,bits.read(32)?]
+    }else{[0;4]};
+    if outline[2]!=layout.outlines.len(){warning(warnings,input,"incorrect object count in outline hint table")?;}
+    else if outline[2]!=0 {
+        if layout.outlines.first()!=Some(&outline[0]){warning(warnings,input,"incorrect first object number in outline hints table.")?;}
+        else {
+            let offset=spans.get(&outline[0])?.0;
+            let end=layout.outlines.iter().filter_map(|id|spans.get(id).map(|v|v.2)).max()?;
+            let length=end.checked_sub(offset)?;let hinted=adjusted(outline[1])?;
+            if offset!=hinted{warning(warnings,input,&format!("incorrect offset in outlines table: hint table = {hinted}; computed = {offset}"))?;}
+            if length!=outline[3]{warning(warnings,input,&format!("incorrect length in outlines table: hint table = {}; computed = {length}",outline[3]))?;}
+        }
+    }
+    Some(())
+}
+
 pub(super) fn report<'a>(source:&mut PageSource<'a>,input:&str,dict:&Value<'a>)->Option<String>{
     let number=|source:&mut PageSource<'a>,key:&[u8]|dict.get(key).and_then(|v|source.objects.resolve(v)).and_then(|v|v.number()).unwrap_or(0.);
     let hints=dict.get(b"H").and_then(|v|source.objects.resolve(v));
@@ -76,13 +233,13 @@ pub(super) fn report<'a>(source:&mut PageSource<'a>,input:&str,dict:&Value<'a>)-
         let first=bits.read(32)?;let offset=bits.read(32)?;let count=bits.read(32)?;let length=bits.read(32)?;
         if count!=0{writeln!(out,"\nOutlines Hint Table\n\nfirst_object: {first}\nfirst_object_offset: {}\nnobjects: {count}\ngroup_length: {length}",adjusted(offset)).ok()?;}
     }
-    assignments(source,&mut out)?;
+    assignments(source,Some(&mut out))?;
     (out.len()<=limit).then_some(out)
 }
 
 #[derive(Clone,Copy,PartialEq,Eq,PartialOrd,Ord)]
 enum Category{Root,Open,FirstShared,FirstPrivate,Shared,Private,ThumbShared,ThumbPrivate,Pages,OutlinesRoot,Outlines,Other}
-struct Placement{usage:BTreeMap<usize,(Category,isize)>,pages:Vec<usize>,thumbs:BTreeMap<isize,usize>}
+struct Placement{usage:BTreeMap<usize,(Category,isize)>,pages:Vec<usize>,thumbs:BTreeMap<isize,usize>,dependencies:Vec<BTreeSet<usize>>}
 impl Placement{
     fn assign(&mut self,id:usize,category:Category,page:isize){
         use Category::*;
@@ -105,6 +262,7 @@ impl Placement{
                 node=if top{page_dict.as_ref().unwrap_or(&object).clone()}else{object};
                 let ty=node.get(b"Type").and_then(Value::word);is_page=ty==Some(b"/Page");
                 if is_page&&!top || page>=0&&category!=ThumbPrivate&&ty==Some(b"/Pages"){continue;}
+                if page>=0&&kind!=ThumbPrivate{self.dependencies[page as usize].insert(number);}
                 self.assign(number,if top&&kind==Outlines{OutlinesRoot}else{kind},page);
                 if top&&is_page&&page>=0{self.pages[page as usize]=number;}
                 if kind==ThumbPrivate{self.thumbs.entry(page).or_insert(number);}
@@ -120,9 +278,11 @@ impl Placement{
     fn select(&self,category:Category,page:Option<isize>)->Vec<usize>{self.usage.iter().filter(|(_,v)|v.0==category&&page.is_none_or(|p|p==v.1)).map(|(&id,_)|id).collect()}
 }
 
-fn assignments(source:&mut PageSource<'_>,out:&mut String)->Option<()>{
+struct Layout { first:Vec<usize>, pages:Vec<Vec<usize>>, shared:Vec<Vec<usize>>, other_shared:Vec<usize>, outlines:Vec<usize> }
+
+fn assignments(source:&mut PageSource<'_>,out:Option<&mut String>)->Option<Layout>{
     use Category::*;
-    let mut state=Placement{usage:BTreeMap::new(),pages:vec![0;source.pages.len()],thumbs:BTreeMap::new()};
+    let mut state=Placement{usage:BTreeMap::new(),pages:vec![0;source.pages.len()],thumbs:BTreeMap::new(),dependencies:vec![BTreeSet::new();source.pages.len()]};
     for (i,id) in source.pages.clone().into_iter().enumerate(){
         let mut page=source.objects.page_dict(id,&source.tree)?;
         for key in [b"Resources".as_slice(),b"MediaBox",b"CropBox",b"Rotate"]{
@@ -152,8 +312,16 @@ fn assignments(source:&mut PageSource<'_>,out:&mut String)->Option<()>{
         ("6 (first page)",first(state.select(FirstPrivate,None),state.pages.first().copied().unwrap_or(0)).into_iter().chain(state.select(FirstShared,None)).chain(if show{outlines.clone()}else{vec![]}).collect()),
         ("7 (other pages, private)",state.pages.iter().enumerate().flat_map(|(i,id)|first(state.select(Private,Some(i as isize)),*id)).collect()),
         ("8 (other pages, shared)",state.select(Shared,None)),
-        ("9 (everything else)",state.select(Pages,None).into_iter().chain(state.pages.iter().enumerate().flat_map(|(i,_)|first(state.select(ThumbPrivate,Some(i as isize)),*state.thumbs.get(&(i as isize)).unwrap_or(&0)))).chain(state.select(ThumbShared,None)).chain(if show{vec![]}else{outlines}).chain(state.select(Other,None)).collect()),
+        ("9 (everything else)",state.select(Pages,None).into_iter().chain(state.pages.iter().enumerate().flat_map(|(i,_)|first(state.select(ThumbPrivate,Some(i as isize)),*state.thumbs.get(&(i as isize)).unwrap_or(&0)))).chain(state.select(ThumbShared,None)).chain(if show{vec![]}else{outlines.clone()}).chain(state.select(Other,None)).collect()),
     ];
+    let shared:BTreeSet<_>=parts[1].1.iter().chain(&parts[3].1).copied().collect();
+    let layout=Layout{
+        first:parts[1].1.clone(),
+        pages:state.pages.iter().enumerate().map(|(i,_)|if i==0{parts[1].1.clone()}else{state.select(Private,Some(i as isize))}).collect(),
+        shared:state.dependencies.iter().enumerate().map(|(i,ids)|if i==0{vec![]}else{ids.intersection(&shared).copied().collect()}).collect(),
+        other_shared:parts[3].1.clone(),outlines,
+    };
+    let Some(out)=out else{return Some(layout);};
     out.push_str("\nComputed Linearization Part Assignments\n\n");
     for (label,ids) in parts{
         write!(out,"part {label}:").ok()?;if ids.is_empty(){out.push_str(" none\n");continue;}
@@ -163,5 +331,5 @@ fn assignments(source:&mut PageSource<'_>,out:&mut String)->Option<()>{
         }
         out.push('\n');
     }
-    Some(())
+    Some(layout)
 }

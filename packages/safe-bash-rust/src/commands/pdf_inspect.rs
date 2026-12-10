@@ -37,7 +37,8 @@ fn display(value: &Value<'_>, out: &mut String) {
             out.push(if hex { '>' } else { ')' });
         }
         Value::Array(items) => {
-            out.push_str("[ ");
+            out.push('[');
+            if !items.is_empty() { out.push(' '); }
             for (i, v) in items.iter().enumerate() {
                 if i > 0 {
                     out.push(' ');
@@ -49,7 +50,8 @@ fn display(value: &Value<'_>, out: &mut String) {
         Value::Dict(items) => {
             let mut entries: Vec<_> = items.iter().map(|(k, v)| (super::super::pdf_string::name(k), v)).collect();
             entries.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-            out.push_str("<< ");
+            out.push_str("<<");
+            if !entries.is_empty() { out.push(' '); }
             for (i, (k, v)) in entries.iter().enumerate() {
                 if i > 0 {
                     out.push(' ');
@@ -96,36 +98,40 @@ impl<'a> PageSource<'a> {
                 first = Some((order, node));
             }
         }
-        Some(first.map(|(_, node)| node))
+        let header = self.objects.bytes[..self.objects.bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-")?;
+        Some(first.map(|(_, node)| node).filter(|node| {
+            node.get(b"Linearized").and_then(Value::number).is_some_and(|n| n.floor() == 1.)
+                && node.get(b"L").and_then(Value::number) == Some((self.objects.bytes.len() - header) as f64)
+        }))
+    }
+
+    pub(in crate::commands::archive) fn qpdf_linearization(
+        &mut self, input: &str, show: bool, warnings: &mut String,
+    ) -> Option<String> {
+        let Some(dict) = self.validate_objects()? else { return Some(format!("{input} is not linearized\n")); };
+        let before = warnings.len();
+        linearization_report::check(self, input, &dict, show, warnings)?;
+        if show { linearization_report::report(self, input, &dict) }
+        else { Some(if warnings.len() == before { format!("{input}: no linearization errors\n") } else { String::new() }) }
     }
 
     pub(in crate::commands::archive) fn qpdf_summary(
         &mut self,
         input: &str,
         check: bool,
-        linearization: bool,
+        warnings: &mut String,
     ) -> Option<String> {
+        if !check {
+            let pages = self.catalog.get(b"Pages").and_then(|v| self.objects.resolve(v))?;
+            let count = pages.get(b"Count").and_then(|v| self.objects.resolve(v))?.number()?;
+            return Some(format!("{count}\n"));
+        }
         let dict = self.validate_objects()?;
         let count = self.len();
-        if linearization {
-            let Some(values) = dict.or_else(|| {
-                self.pages
-                    .iter()
-                    .filter(|id| !self.objects.xref.contains_key(id))
-                    .find_map(|id| {
-                        self.tree
-                            .get(id)?
-                            .as_ref()
-                            .filter(|p| p.get(b"Linearized").is_some())
-                            .cloned()
-                    })
-            }) else {
-                return Some(format!("{input} is not linearized\n"));
-            };
-            return linearization_report::report(self, input, &values);
-        }
+        let before = warnings.len();
+        if let Some(values) = &dict { linearization_report::check(self, input, values, false, warnings)?; }
         if check {
-            let mut version = super::super::header_version(self.objects.bytes)?;
+            let mut version = if input.is_empty() { "1.3".to_string() } else { super::super::header_version(self.objects.bytes)? };
             let mut level = Some(self.catalog.clone());
             for key in [b"Extensions".as_slice(), b"ADBE", b"ExtensionLevel"] {
                 level = level.and_then(|v| v.get(key).cloned()).and_then(|v| self.objects.resolve(&v));
@@ -133,14 +139,12 @@ impl<'a> PageSource<'a> {
             if let Some(level) = level.and_then(|v| v.number()).filter(|v| *v != 0.) {
                 write!(version, " extension level {level}").unwrap();
             }
-            let state = if count == 0 {
-                "empty"
-            } else if dict.is_some() {
+            let state = if dict.is_some() {
                 "linearized"
             } else {
                 "not linearized"
             };
-            let clean = if self.objects.recovered_trailer.is_some() || !self.objects.recovered_objects.is_empty() || !self.objects.recovered_streams.is_empty() { "" }
+            let clean = if warnings.len() != before || count == 0 || self.objects.recovered_trailer.is_some() || !self.objects.recovered_objects.is_empty() || !self.objects.recovered_streams.is_empty() || !self.objects.recovery_diagnostics.is_empty() { "" }
                 else { "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n" };
             return Some(format!(
                 "checking {input}\nPDF Version: {version}\n{}File is {state}\n{clean}", self.encryption_description()
@@ -154,6 +158,8 @@ impl<'a> PageSource<'a> {
         selector: &str,
         raw: bool,
         filtered: bool,
+        input: &str,
+        warnings: &mut String,
     ) -> Option<(String, bool)> {
         if selector == "trailer" {
             // The merged security/catalog trailer omits xref-stream fields.
@@ -165,8 +171,10 @@ impl<'a> PageSource<'a> {
                     self.objects.xref_revision(offset.checked_add(header)?, &mut |_, _| {})
                 })
             });
+            let mut trailer = original.unwrap_or_else(|| self.trailer.clone());
+            self.objects.normalize_json_value(&mut trailer)?;
             let mut text = String::new();
-            display(original.as_ref().unwrap_or(&self.trailer), &mut text);
+            display(&trailer, &mut text);
             text.push('\n');
             return Some((text, false));
         }
@@ -191,11 +199,25 @@ impl<'a> PageSource<'a> {
         cursor.skip();
         let mut out = String::new();
         if cursor.0.starts_with(b"stream") {
+            if !raw && !filtered {
+                self.objects.normalize_json_value(&mut node)?;
+                out.push_str("Object is stream.  Dictionary:\n");
+                display(&node, &mut out);
+                out.push('\n');
+                return Some((out, false));
+            }
+            let offset = self.objects.stream_offset(cursor)?;
             let bytes = self.objects.raw_stream(id, &mut node, cursor)?;
             if filtered {
-                return Some((crate::vfs::bytes_to_stream_string(
-                    &self.objects.decode(&node, bytes)?,
-                ), true));
+                let data = match self.objects.decode(&node, bytes) {
+                    Some(data) => data,
+                    None => {
+                        let error = self.objects.decode_error.take()?;
+                        warnings.push_str(&format!("WARNING: {input} (offset {offset}): error decoding stream data for object {} {}: {error}\n", id.0, id.1));
+                        return Some((String::new(), true));
+                    }
+                };
+                return Some((crate::vfs::bytes_to_stream_string(&data), true));
             }
             if raw {
                 return Some((crate::vfs::bytes_to_stream_string(&bytes), true));
@@ -203,6 +225,7 @@ impl<'a> PageSource<'a> {
             out.push_str("Object is stream.  Dictionary:\n");
             display(&node, &mut out);
         } else {
+            self.objects.normalize_json_value(&mut node)?;
             display(&node, &mut out);
         }
         out.push('\n');
@@ -214,11 +237,12 @@ impl<'a> PageSource<'a> {
         let bytes = self.objects.bytes;
         let header = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-")?;
         for id in self.objects.xref.keys().copied().collect::<Vec<_>>() {
-            let (node, _) = self.objects.object(id)?;
             match self.objects.xref[&id].0 {
+                super::super::Location::Missing => (),
                 super::super::Location::File(offset) => writeln!(out,
                     "{}/{}: uncompressed; offset = {}", id.0, id.1, offset.checked_sub(header)?).ok()?,
                 super::super::Location::Member { .. } if self.objects.recovered_trailer.is_some() => {
+                    let (node, _) = self.objects.object(id)?;
                     let kind = match &node {
                         Value::Dict(_) => "dict", Value::Array(_) => "array",
                         Value::String { .. } => "string", Value::Ref(_) => "ref",
@@ -329,4 +353,36 @@ fn image_lines<'a>(
         }
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mcp_protocol_rust::json::{self, Value as J};
+
+    #[test]
+    fn qpdf_lazy_inspections_do_not_repair_unused_objects() {
+        let fixture = json::parse(include_bytes!("../../tests/fixtures/recovered-offsets.json"), json::Limits::default()).unwrap();
+        let J::Object(cases) = fixture.get("cases").unwrap() else { panic!() };
+        for (name, case) in cases {
+            let J::String(pdf) = case.get("pdf").unwrap() else { panic!() };
+            let bytes = crate::commands::archive::base64_decode(&String::from_utf16_lossy(pdf)).unwrap();
+            let reports = case.get("reports").unwrap();
+            for flags in ["--show-npages", "--show-xref", "--show-object=3", "--show-encryption"] {
+                let Some(report) = reports.get(flags) else { continue; };
+                if report.get("status") != Some(&J::Number(0.)) { continue; }
+                let J::String(expected) = report.get("stdout").unwrap() else { panic!() };
+                let expected = crate::commands::archive::base64_decode(&String::from_utf16_lossy(expected)).unwrap();
+                let mut source = PageSource::qpdf_inspection(&bytes, "").unwrap();
+                let actual = match flags {
+                    "--show-npages" => source.qpdf_summary("in.pdf", false, &mut String::new()).unwrap(),
+                    "--show-xref" => source.qpdf_xref().unwrap(),
+                    "--show-object=3" => source.qpdf_object("3", false, false, "in.pdf", &mut String::new()).unwrap().0,
+                    _ => source.encryption_description(),
+                };
+                assert_eq!(actual.as_bytes(), expected, "{name:?}/{flags}");
+                assert!(source.objects.recovered_trailer.is_none(), "{name:?}/{flags}");
+            }
+        }
+    }
 }

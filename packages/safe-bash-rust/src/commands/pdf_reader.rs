@@ -68,7 +68,7 @@ mod pdf_string;
 
 #[path = "pdf_encrypt.rs"]
 mod pdf_encrypt;
-pub(super) use pdf_encrypt::encrypt_document;
+pub(super) use pdf_encrypt::{PreservedEncryption, encrypt_document};
 
 #[path = "pdf_security.rs"]
 mod pdf_security;
@@ -487,6 +487,7 @@ fn content_text(bytes: &[u8], tokens: &mut usize) -> Option<String> {
 #[derive(Clone, Copy)]
 enum Location {
     File(usize),
+    Missing,
     Member { container: usize, ordinal: usize },
 }
 
@@ -498,12 +499,15 @@ struct ObjectStream<'a> {
 enum OffsetRepair {
     Strict,
     OnError,
-    Scanned(BTreeMap<ObjectId, usize>),
+    Scanned,
 }
 
 struct Objects<'a> {
     bytes: &'a [u8],
+    qpdf: bool,
+    repaired: BTreeMap<ObjectId, Value<'a>>,
     security: Option<pdf_security::Security>,
+    authentication_attempts: usize,
     offset_repair: OffsetRepair,
     xref: BTreeMap<ObjectId, (Location, usize)>, // location and newest-revision traversal order
     streams: BTreeMap<usize, ObjectStream<'a>>,
@@ -511,8 +515,11 @@ struct Objects<'a> {
     tokens: usize,
     remaining_bytes: usize,
     preserve_hex: bool,
+    decode_error: Option<String>,
     recovered_trailer: Option<Value<'a>>,
     recovered_objects: BTreeSet<usize>,
+    recovery_diagnostics: Vec<(String, String)>,
+    warned_objects: BTreeSet<ObjectId>,
     recovered_streams: BTreeSet<usize>,
 }
 
@@ -520,7 +527,10 @@ impl<'a> Objects<'a> {
     fn new(bytes: &'a [u8]) -> Self {
         Self {
             bytes,
+            qpdf: false,
+            repaired: BTreeMap::new(),
             security: None,
+            authentication_attempts: 0,
             offset_repair: OffsetRepair::Strict,
             xref: BTreeMap::new(),
             streams: BTreeMap::new(),
@@ -528,8 +538,11 @@ impl<'a> Objects<'a> {
             tokens: 1_000_000,
             remaining_bytes: crate::budget::ShellLimits::default().max_input_bytes,
             preserve_hex: false,
+            decode_error: None,
             recovered_trailer: None,
             recovered_objects: BTreeSet::new(),
+            recovery_diagnostics: Vec::new(),
+            warned_objects: BTreeSet::new(),
             recovered_streams: BTreeSet::new(),
         }
     }
@@ -572,6 +585,10 @@ impl<'a> Objects<'a> {
     }
 
     fn object(&mut self, id: ObjectId) -> Option<(Value<'a>, Cursor<'a>)> {
+        if let Some(value) = self.repaired.get(&id) {
+            self.tokens = self.tokens.checked_sub(1)?;
+            return Some((value.clone(), Cursor(b"endobj")));
+        }
         let (mut v, c) = self.stored_object(id)?;
         // Compressed members have already been decrypted with their container's key.
         if let Some(security) = &self.security
@@ -582,9 +599,23 @@ impl<'a> Objects<'a> {
         Some((v, c))
     }
 
+    fn recovery_warning(&mut self, id: ObjectId, context: String, message: String) -> Option<()> {
+        if !self.warned_objects.contains(&id) {
+            self.tokens = self.tokens.checked_sub(1)?;
+            self.remaining_bytes = self.remaining_bytes.checked_sub(context.len() + message.len() + std::mem::size_of::<(ObjectId, String, String)>() * 2)?;
+            self.warned_objects.insert(id);
+            self.recovery_diagnostics.push((context, message));
+        }
+        Some(())
+    }
+
     fn stored_object(&mut self, id: ObjectId) -> Option<(Value<'a>, Cursor<'a>)> {
         let offset = match self.xref.get(&id)?.0 {
             Location::File(pos) => pos,
+            Location::Missing => {
+                self.recovery_warning(id, String::new(), format!("object {} {} not found in file after regenerating cross reference table", id.0, id.1))?;
+                return Some((Value::Word(b"null".as_slice().into()), Cursor(b"endobj")));
+            }
             Location::Member { container, ordinal } => {
                 if !self.streams.contains_key(&container) {
                     if self.loading.len() >= 64 || !self.loading.insert(container) {
@@ -620,34 +651,51 @@ impl<'a> Objects<'a> {
             }
             Some((c.value(0, tokens, preserve_hex)?, c))
         };
+        if offset == 0 && !matches!(self.offset_repair, OffsetRepair::Strict) {
+            self.recovery_warning(id, format!(" (object {} {})", id.0, id.1),
+                "object has offset 0 - a common error handled correctly by qpdf and most other applications".into())?;
+            return Some((Value::Word(b"null".as_slice().into()), Cursor(b"endobj")));
+        }
         if let Some(object) = parse(offset, &mut self.tokens) {
             return Some(object);
         }
+        let header = bytes.get(offset..).and_then(|b| Cursor(b).object_header());
+        if header == Some(id) { return None; }
         if matches!(self.offset_repair, OffsetRepair::OnError) {
-            // The xref is authoritative for membership and order. Repair only
-            // the bad location, matching both object number and generation.
-            let mut offsets = BTreeMap::new();
+            let expected = if header.is_some() {
+                format!("expected {} {} obj", id.0, id.1)
+            } else { "expected n n obj".into() };
+            self.recovery_diagnostics.extend([
+                (String::new(), "file is damaged".into()),
+                (format!(" (object {} {}, offset {offset})", id.0, id.1), expected),
+                (String::new(), "Attempting to reconstruct cross-reference table".into()),
+            ]);
+            let mut rows = BTreeMap::new();
             let mut scanner = Objects::new(bytes);
             scanner.tokens = self.tokens;
             scanner.remaining_bytes = self.remaining_bytes;
-            let scanned = pdf_repair::scan(&mut scanner, |key, at| {
-                if self.xref.contains_key(&key) {
-                    offsets.insert(key, at);
-                }
-            });
+            let scanned = pdf_repair::scan(&mut scanner, self.qpdf, |(number, generation), at| { rows.insert(number, (generation, at)); });
             self.tokens = scanner.tokens;
             self.remaining_bytes = scanner.remaining_bytes;
             self.offset_repair = OffsetRepair::Strict;
             scanned?;
-            self.offset_repair = OffsetRepair::Scanned(offsets);
+            // A damaged row invalidates the complete table. Keep old missing
+            // entries as null, and include objects discovered in the file.
+            let offsets: BTreeMap<_, _> = rows.into_iter().map(|(number, (generation, at))| ((number, generation), at)).collect();
+            for (&key, &at) in &offsets {
+                let order = self.xref.len();
+                self.xref.entry(key).or_insert((Location::File(at), order)).0 = Location::File(at);
+            }
+            for (&key, (location, _)) in &mut self.xref {
+                if matches!(location, Location::File(_)) && !offsets.contains_key(&key) {
+                    *location = Location::Missing;
+                }
+            }
+            self.offset_repair = OffsetRepair::Scanned;
+            self.recovered_objects.insert(id.0);
+            return self.stored_object(id);
         }
-        let OffsetRepair::Scanned(offsets) = &self.offset_repair else {
-            return None;
-        };
-        let fixed = *offsets.get(&id)?;
-        let object = parse(fixed, &mut self.tokens)?;
-        self.recovered_objects.insert(id.0);
-        Some(object)
+        None
     }
 
     // Return the terminal (non-stream) value and its owner while preserving
@@ -913,18 +961,22 @@ fn last_xref(bytes: &[u8]) -> Option<usize> {
 
 #[path = "pdf_repair.rs"]
 mod pdf_repair;
+#[path = "pdf_page_repair.rs"]
+mod pdf_page_repair;
 
 pub(super) const NO_PAGE_TREE: &str = "unable to find page tree";
 pub(super) const NO_CATALOG: &str = "Unable to repair PDF: no /Type /Catalog object found";
 pub(super) const NO_ROOT: &str = "unable to find /Root dictionary";
+pub(super) const NO_TRAILER: &str = "unable to find trailer dictionary while recovering damaged file";
 pub(super) fn encryption_status(bytes: &[u8], password: &str) -> Result<bool, &'static str> {
     header_version(bytes).ok_or("Invalid PDF header: missing %PDF- signature")?;
-    let (objects, _) = index(bytes, password, false)?;
+    let (objects, _) = index(bytes, password, true)?;
     Ok(objects.security.is_some())
 }
 
 fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>, Value<'a>), &'static str> {
     if let Some((mut objects, trailer)) = strict_index(bytes) {
+        objects.qpdf = qpdf;
         objects.authenticate(&trailer, password)?;
         objects.offset_repair = OffsetRepair::OnError;
         let root = trailer.get(b"Root").and_then(Value::reference);
@@ -935,11 +987,11 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>
         {
             return Ok((objects, trailer));
         }
-        if root.is_some() {
+        if root.is_some() || qpdf {
             return Err(NO_ROOT);
         }
     }
-    let (mut objects, trailer) = pdf_repair::recover(bytes, password, qpdf)?;
+    let (mut objects, trailer) = pdf_repair::recover(bytes, Some(password), qpdf)?;
     let root = trailer
         .get(b"Root")
         .and_then(Value::reference)
@@ -950,47 +1002,99 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>
     Ok((objects, trailer))
 }
 
-pub(super) fn recovery_warnings(bytes: &[u8], password: &str) -> Vec<String> {
-    let Ok((mut objects, trailer)) = index(bytes, password, true) else {
-        return Vec::new();
-    };
-    let Some((catalog, _)) = trailer
-        .get(b"Root")
-        .and_then(Value::reference)
-        .and_then(|id| objects.object(id))
-    else {
-        return Vec::new();
-    };
-    if objects.require_page_tree(&catalog).is_err() {
-        return Vec::new();
+fn unauthenticated_index(bytes: &[u8]) -> Result<(Objects<'_>, Value<'_>), &'static str> {
+    if let Some((mut objects, trailer)) = strict_index(bytes) {
+        objects.qpdf = true;
+        objects.offset_repair = OffsetRepair::OnError;
+        Ok((objects, trailer))
+    } else {
+        pdf_repair::recover(bytes, None, true)
     }
-    let ids: Vec<_> = objects.xref.keys().copied().collect();
-    for id in ids {
-        let Some((node, mut cursor)) = objects.object(id) else {
-            continue;
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum RecoveryInspection<'a> {
+    Index,
+    Object(&'a str),
+    Pages,
+    All { pages: bool },
+}
+
+pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspection: RecoveryInspection<'_>) -> String {
+    let indexed = unauthenticated_index(bytes);
+    let mut reconstruction: Vec<(String, String)> = Vec::new();
+    if indexed.as_ref().is_ok_and(|(objects, _)| objects.recovered_trailer.is_some()) || matches!(indexed, Err(NO_TRAILER)) {
+        let cause = bytes.windows(9).rposition(|w| w == b"startxref")
+            .and_then(|at| Cursor(&bytes[at + 9..]).word())
+            .and_then(uint);
+        reconstruction.extend([
+            (String::new(), "file is damaged".into()),
+            match cause {
+                Some(offset) => (format!(" (offset {offset})"), "xref not found".into()),
+                None => (String::new(), "can't find startxref".into()),
+            },
+            (String::new(), "Attempting to reconstruct cross-reference table".into()),
+        ]);
+    }
+    let reconstruction = reconstruction.iter().map(|(context, message)| format!("WARNING: {input}{context}: {message}\n")).collect::<String>();
+    let Ok((mut objects, trailer)) = indexed else {
+        if reconstruction.is_empty() { return reconstruction; }
+        // qpdf retries parse failures with each password encoding, then retries
+        // the original password to report its final error. Reuse the bounded
+        // candidate set without rescanning the damaged file for each encoding.
+        let candidates = pdf_security::password_encodings::candidates(&crate::vfs::stream_string_to_bytes(password)).len();
+        return reconstruction.repeat(candidates + usize::from(candidates > 1));
+    };
+    let authenticated = objects.authenticate(&trailer, password).is_ok();
+    let mut page_warnings = String::new();
+    if authenticated {
+        let catalog = trailer.get(b"Root").and_then(Value::reference).and_then(|id| objects.object(id)).map(|v| v.0);
+        if catalog.as_ref().is_some_and(|value| matches!(value, Value::Dict(_)) && value.get(b"Type").and_then(Value::word) != Some(b"/Catalog")) {
+            let warning = format!("WARNING: {input}: Catalog: setting missing or invalid /Type entry to /Catalog\n");
+            if let Some(left) = objects.remaining_bytes.checked_sub(warning.len()) {
+                objects.remaining_bytes = left;
+                page_warnings.push_str(&warning);
+            }
+        }
+        // Stop inspection at a missing page-tree root, matching qpdf's fatal
+        // initialization error. Valid roots expand only for page operations.
+        let valid_page_tree = catalog.as_ref().is_some_and(|catalog| objects.require_page_tree(catalog).is_ok());
+        if valid_page_tree && matches!(inspection, RecoveryInspection::Pages | RecoveryInspection::All { pages: true }) {
+            if let Some(root) = trailer.get(b"Root").and_then(Value::reference)
+                && let Some((_, _, warnings)) = objects.repair_pages(root, 0, input) {
+                page_warnings.push_str(&warnings);
+            }
+        }
+
+        let mut ids: BTreeSet<_> = match inspection {
+            _ if !valid_page_tree => BTreeSet::new(),
+            RecoveryInspection::Object("trailer") => {
+                [b"Root".as_slice(), b"Info", b"Encrypt"].iter().filter_map(|key| trailer.get(key).and_then(Value::reference)).collect()
+            }
+            RecoveryInspection::Object(spec) => {
+                let mut parts = spec.split([',', ' ']);
+                parts.next().and_then(|v| v.parse().ok()).map(|number| (number, parts.next().and_then(|v| v.parse().ok()).unwrap_or(0))).into_iter().collect()
+            }
+            RecoveryInspection::All { .. } => objects.xref.keys().copied().collect(),
+            _ => BTreeSet::new(),
         };
-        cursor.skip();
-        if cursor.0.starts_with(b"stream") {
-            // Only inspect encoded framing. Bad unused filters must remain inspectable.
-            objects.stream(&node, cursor);
+        let mut visited = BTreeSet::new();
+        while let Some(id) = ids.pop_first() {
+            visited.insert(id);
+            let count = objects.xref.len();
+            if let Some((node, mut cursor)) = objects.object(id) {
+                cursor.skip();
+                if cursor.0.starts_with(b"stream") { objects.stream(&node, cursor); }
+            }
+            if matches!(inspection, RecoveryInspection::All { .. }) && objects.xref.len() != count {
+                ids.extend(objects.xref.keys().filter(|id| !visited.contains(*id)).copied());
+            }
         }
     }
-    let mut warnings = Vec::new();
-    if objects.recovered_trailer.is_some() {
-        warnings.push("Damaged cross-reference data; reconstructing cross-reference table".into());
-    }
-    warnings.extend(
-        objects
-            .recovered_objects
-            .into_iter()
-            .map(|id| format!("Recovered object {id} from damaged cross-reference data")),
-    );
-    warnings.extend(
-        objects
-            .recovered_streams
-            .into_iter()
-            .map(|offset| format!("Recovered stream length at byte offset {offset}")),
-    );
+    let mut warnings = reconstruction.repeat(objects.authentication_attempts.max(1));
+    warnings.extend(objects.recovery_diagnostics.iter().map(|(context, message)| format!("WARNING: {input}{context}: {message}\n")));
+    warnings.push_str(&page_warnings);
+    warnings.extend(objects.recovered_streams.into_iter().map(|offset| format!("WARNING: {input}: Recovered stream length at byte offset {offset}\n")));
     warnings
 }
 
@@ -1027,15 +1131,18 @@ fn strict_index(bytes: &[u8]) -> Option<(Objects<'_>, Value<'_>)> {
         let prev = trailer
             .get(b"Prev")
             .map(|v| uint(v.word()?)?.checked_add(header));
-        for trailer in std::iter::once(trailer).chain(supplement) {
+        for (position, trailer) in std::iter::once(trailer).chain(supplement).enumerate() {
             let Value::Dict(entries) = trailer else {
                 return None;
             };
             for (key, value) in entries {
-                if matches!(
+                // Keep application roots and the physical trailer's fields.
+                // Older revisions and hybrid supplements only fill inherited
+                // document references, not unrelated stream dictionary keys.
+                if (revisions.len() == 1 && position == 0 || matches!(
                     key.as_ref(),
                     b"Root" | b"Info" | b"ID" | b"Size" | b"Encrypt"
-                ) && !latest.iter().any(|(k, _)| *k == key)
+                )) && !latest.iter().any(|(k, _)| *k == key)
                 {
                     latest.push((key, value));
                 }
@@ -1234,6 +1341,84 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qpdf_reconstruction_discovers_headers_inside_stream_payloads() {
+        use mcp_protocol_rust::json::{self, Value as Json};
+        let fixture = json::parse(include_bytes!("../../tests/fixtures/recovered-offsets.json"), json::Limits::default()).unwrap();
+        let Json::String(pdf) = fixture.get("cases").unwrap().get("bad-row.pdf").unwrap().get("pdf").unwrap() else { panic!() };
+        let bytes = crate::commands::archive::base64_decode(&String::from_utf16_lossy(pdf)).unwrap();
+        for qpdf in [false, true] {
+            let (mut objects, _) = index(&bytes, "", qpdf).unwrap();
+            assert!(objects.object((8, 0)).is_some());
+            assert_eq!(objects.xref.contains_key(&(99, 0)), qpdf);
+            if qpdf {
+                assert!(matches!(objects.xref[&(99, 0)].0, Location::File(825)));
+            }
+        }
+    }
+
+    #[test]
+    fn qpdf_distinguishes_missing_root_from_missing_recovery_trailer() {
+        let mut bytes = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n".to_vec();
+        let pages = bytes.len();
+        bytes.extend_from_slice(b"2 0 obj << /Type /Pages /Count 0 /Kids [] >> endobj\n");
+        let xref = bytes.len();
+        bytes.extend_from_slice(format!("xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n{pages:010} 00000 n \ntrailer << /Size 3 >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+        assert!(index(&bytes, "", false).is_ok(), "non-qpdf repair still discovers the catalog");
+        assert_eq!(index(&bytes, "", true).err(), Some(NO_ROOT));
+        assert_eq!(encryption_status(&bytes, ""), Err(NO_ROOT));
+        assert_eq!(recovery_warnings(&bytes, "", "in.pdf", RecoveryInspection::Index), "");
+        let damaged = b"%PDF-1.4\ngarbage";
+        assert_eq!(index(damaged, "", false).err(), Some(NO_CATALOG));
+        assert_eq!(index(damaged, "", true).err(), Some(NO_TRAILER));
+    }
+
+    #[test]
+    fn recovery_diagnostics_match_native_qpdf_access_patterns() {
+        use mcp_protocol_rust::json::{self, Value as Json};
+        let fixture = json::parse(include_bytes!("../../tests/fixtures/recovered-offsets.json"), json::Limits::default()).unwrap();
+        let Json::Object(cases) = fixture.get("cases").unwrap() else { panic!() };
+        for (name, case) in cases {
+            let Json::String(pdf) = case.get("pdf").unwrap() else { panic!() };
+            let bytes = crate::commands::archive::base64_decode(&String::from_utf16_lossy(pdf)).unwrap();
+            let Json::Object(reports) = case.get("reports").unwrap() else { panic!() };
+            for (flags, report) in reports {
+                let flags = String::from_utf16_lossy(flags);
+                let mode = if let Some(spec) = flags.strip_prefix("--show-object=") {
+                    RecoveryInspection::Object(spec)
+                } else if flags.starts_with("--check") || flags.starts_with("--pages") {
+                    RecoveryInspection::All { pages: true }
+                } else if flags == "--json --json-key=pages" || flags == "--show-pages" {
+                    RecoveryInspection::Pages
+                } else if flags == "out.pdf" {
+                    RecoveryInspection::All { pages: false }
+                } else { RecoveryInspection::Index };
+                let Json::String(stderr) = report.get("stderr").unwrap() else { panic!() };
+                let expected = String::from_utf16_lossy(stderr).split_inclusive('\n').filter(|line| line.starts_with("WARNING:")).collect::<String>();
+                assert_eq!(recovery_warnings(&bytes, "", "in.pdf", mode), expected, "{name:?}/{flags}");
+            }
+        }
+    }
+
+    #[test]
+    fn repairing_one_offset_reconstructs_membership_but_zero_offsets_stay_null() {
+        let bytes = b"%PDF-1.7\n8 0 obj << /Type /Page >> endobj\n99 0 obj << /Type /Catalog >> endobj\n";
+        let mut objects = Objects::new(bytes);
+        objects.qpdf = true;
+        objects.offset_repair = OffsetRepair::OnError;
+        objects.xref.insert((8, 0), (Location::File(1), 0));
+        objects.xref.insert((10, 0), (Location::File(2), 1));
+        assert!(matches!(objects.object((8, 0)), Some((Value::Dict(_), _))));
+        assert!(objects.xref.contains_key(&(99, 0)));
+        assert!(matches!(objects.object((10, 0)), Some((Value::Word(v), _)) if v.as_ref() == b"null"));
+        let mut objects = Objects::new(bytes);
+        objects.qpdf = true;
+        objects.offset_repair = OffsetRepair::OnError;
+        objects.xref.insert((8, 0), (Location::File(0), 0));
+        assert!(matches!(objects.object((8, 0)), Some((Value::Word(v), _)) if v.as_ref() == b"null"));
+        assert!(!objects.xref.contains_key(&(99, 0)));
+    }
 
     #[test]
     fn prefixed_pdfs_use_their_xref_instead_of_reconstructing_objects() {

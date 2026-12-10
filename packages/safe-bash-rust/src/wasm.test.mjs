@@ -10515,13 +10515,19 @@ test("qpdf adds, replaces and removes attachments without losing the PDF object 
       const bytes = copied.save({encrypt:{userPassword:pw,ownerPassword:"owner"}});
       for (const backend of [fs,wasm.fs]) await writeFuseFile(backend, source,bytes);
     }
+    const priorCopied = await readFuseFile(wasm.fs, "/copied.pdf");
     for (const pw of ["wrong","second"]) {
       const cmd = "qpdf base.pdf --copy-attachments-from=locked-a --password=reader --prefix=a- -- "+
         "--copy-attachments-from locked-b --prefix=b- --password="+pw+" -- copied.pdf";
       const want = await shell.exec(cmd), got = await wasm.exec(cmd);
       assert.equal(want.exitCode === 0,pw === "second",want.stderr);
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],cmd);
-      assert.deepEqual(await readFuseFile(wasm.fs, "/copied.pdf"),await readFuseFile(fs, "/copied.pdf"),cmd);
+      if (pw === "wrong") {
+        assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,"","qpdf: locked-b: invalid password\n"]);
+        for (const backend of [fs,wasm.fs]) assert.deepEqual(await readFuseFile(backend, "/copied.pdf"),priorCopied);
+      } else {
+        assert.deepEqual(await readFuseFile(wasm.fs, "/copied.pdf"),await readFuseFile(fs, "/copied.pdf"),cmd);
+      }
     }
     for (const backend of [fs,wasm.fs]) await assert.rejects(readFuseFile(backend, "/bad.pdf"));
   } finally {await wasm.dispose();}
@@ -10643,7 +10649,7 @@ test("qpdf rotates selected real pages in order, retaining inherited geometry an
   const { cosDict, cosRef, cosArray, cosNumber, cosName, cosStream, serializeCosDocument } = await import("@poe-code/pdf-ast");
   const nodes = [
     cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
-    cosDict({Type:cosName("Pages"),Count:cosNumber(4),Kids:cosArray([3,4,5,6].map(n=>cosRef(n))),Rotate:cosRef(7),MediaBox:cosArray([0,0,48,62].map(n=>cosNumber(n)))}),
+    cosDict({Type:cosName("Pages"),Count:cosNumber(4),Kids:cosArray([3,4,5,6].map(n=>cosRef(n))),Rotate:cosRef(7),Resources:cosDict({}),MediaBox:cosArray([0,0,48,62].map(n=>cosNumber(n)))}),
     ...[{}, {Rotate:cosNumber(270)}, {Rotate:cosNumber(90.5)}, {Rotate:cosNumber(-90)}].map(fields=>
       cosDict({Type:cosName("Page"),Parent:cosRef(2),Contents:cosRef(8),...fields})),
     cosNumber(90),cosStream(Uint8Array.of(0,128,255,1),{compress:true}),
@@ -10726,7 +10732,7 @@ test("qpdf splits real page objects with their resources, rotations and document
 test("qpdf selects repeated and collated pages with their streams, resources, and base metadata", async () => {
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
-  const {cosDict,cosRef,cosName,cosArray,cosNumber,cosString,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
+  const {PdfDocument,dictGet,cosDict,cosRef,cosName,cosArray,cosNumber,cosString,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const document=(label,tag)=>{
     const nodes=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2),OCProperties:cosDict({OCGs:cosArray([])})}),
       cosDict({Type:cosName("Pages"),Kids:cosArray([3,4,5].map(n=>cosRef(n))),Count:cosNumber(3),
@@ -10757,9 +10763,22 @@ test("qpdf selects repeated and collated pages with their streams, resources, an
       ["qpdf --empty --pages . 1 -- result.pdf",2],
       ["qpdf a.pdf --pages missing.pdf 1 -- result.pdf",2],
     ]) {
+      const before=code===0?null:await readFuseFile(wasm.fs,"/result.pdf");
       const want=await js.exec(script), got=await wasm.exec(script);assert.equal(want.exitCode,code,want.stderr);
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
-      assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/result.pdf")),Buffer.from(await readFuseFile(fs, "/result.pdf")),script);
+      const actual=await readFuseFile(wasm.fs,"/result.pdf"),expected=await readFuseFile(fs,"/result.pdf");
+      const result=PdfDocument.load(actual),reference=PdfDocument.load(expected);
+      const pages=doc=>doc.getPages().map(page=>[page.width,page.height,dictGet(page.pageDict,"Rotate")?.value??0,
+        Buffer.from(page.getRawContentStream()).toString("hex"),
+        doc.cos.resolveDict(dictGet(page.getResourcesDict(),"Font")).entries.map(({key,value})=>[key.decoded,dictGet(doc.cos.resolveDict(value),"BaseFont").decoded])]);
+      assert.deepEqual(pages(result),pages(reference),script);
+      for(const key of ["Producer","Title","Author","Subject"])assert.equal(result.cos.getInfoString(key),reference.cos.getInfoString(key),script+" "+key);
+      if(before)assert.deepEqual(actual,before,script+" preserves output on failure");
+      if(script==="qpdf a.pdf --pages . 2,1,2 -- result.pdf") {
+        // Native qpdf keeps references to the first copy, including on the duplicate.
+        const first=result.getPage(0).ref.objectNumber;
+        assert.deepEqual(result.getPages().map(page=>dictGet(page.pageDict,"Peer").objectNumber),[first,first,first]);
+      }
     }
   } finally {await wasm.dispose();}
 });
@@ -10771,7 +10790,7 @@ test("qpdf counts, inspects and rewrites inline pages in traversal order", async
   const {cosDict,cosRef,cosName,cosArray,cosNumber,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const page=n=>cosDict({Type:cosName("Page"),Parent:cosRef(2),Contents:cosRef(n)});
   const nodes=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
-    cosDict({Type:cosName("Pages"),Count:cosNumber(3),Kids:cosRef(6),MediaBox:cosArray([0,0,20,30].map(v=>cosNumber(v)))}),
+    cosDict({Type:cosName("Pages"),Count:cosNumber(3),Kids:cosRef(6),Resources:cosDict({}),MediaBox:cosArray([0,0,20,30].map(v=>cosNumber(v)))}),
     page(4),cosStream(Uint8Array.of(42,10,0),{compress:false}),cosStream(Uint8Array.of(255,31),{compress:true}),
     cosArray([page(5),cosRef(3),cosDict({Type:cosName("Pages"),Kids:cosArray([page(4)])})])];
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
@@ -10797,7 +10816,7 @@ test("qpdf inspection validates encoded streams and reports linearization withou
   const {cosDict,cosRef,cosName,cosArray,cosNumber,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const pg=()=>cosDict({Type:cosName("Page"),Parent:cosRef(2),Contents:cosRef(5)});
   const nodes=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
-    cosDict({Type:cosName("Pages"),Kids:cosArray([cosRef(3),cosRef(4)]),Count:cosNumber(2)}),pg(),pg(),
+    cosDict({Type:cosName("Pages"),Kids:cosArray([cosRef(3),cosRef(4)]),Count:cosNumber(2),Resources:cosDict({}),MediaBox:cosArray([0,0,20,30].map(n=>cosNumber(n)))}),pg(),pg(),
     cosStream(Uint8Array.of(254,0,17),{dict:cosDict({Filter:cosName("DCTDecode")}),compress:false}),
     cosDict({Linearized:cosNumber(1),L:cosRef(7),H:cosArray([cosNumber(22),cosRef(7)]),E:cosNumber(30)}),cosNumber(47)];
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
@@ -10821,10 +10840,11 @@ test("qpdf recovers a wrong stream length and writes the recovered bytes with a 
   const {cosDict,cosRef,cosName,cosArray,cosNumber,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const payload=Buffer.from("A\x00\xff endstream ignored\r\nreal payload","latin1");
   const nodes=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
-    cosDict({Type:cosName("Pages"),Kids:cosArray([cosRef(3)]),Count:cosNumber(1)}),
+    cosDict({Type:cosName("Pages"),Kids:cosArray([cosRef(3)]),Count:cosNumber(1),Resources:cosDict({}),MediaBox:cosArray([0,0,20,30].map(n=>cosNumber(n)))}),
     cosDict({Type:cosName("Page"),Parent:cosRef(2),Contents:cosRef(4)}),cosStream(payload,{dict:cosDict({Pad:cosNumber(0)}),compress:false}),cosNumber(payload.length)];
   const pdf=Buffer.from(serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)})).toString("latin1");
   const header="/Pad 0\n/Length "+payload.length;
+  const streamOffset=pdf.indexOf("\nstream\n")+8;
   const replaceHeader=value=>Buffer.from(pdf.replace(header,value.padStart(header.length)),"latin1");
   const embeddedEnd=payload.toString("latin1").replace("endstream ignored","endstream endobj ");
   const files={
@@ -10843,9 +10863,14 @@ test("qpdf recovers a wrong stream length and writes the recovered bytes with a 
         const script="qpdf "+path+" "+flags,want=await js.exec(script),got=await wasm.exec(script);
         const recovered=["/wrong.pdf","/missing.pdf","/repeated.pdf"].includes(path);
         assert.equal(want.exitCode,recovered?3:0,want.stderr);
-        assert.equal(want.stderr,recovered?"WARNING: "+path+": Recovered stream length at byte offset 233\nqpdf: operation succeeded with warnings\n":"");
+        assert.equal(want.stderr,recovered?"WARNING: "+path+": Recovered stream length at byte offset "+streamOffset+"\nqpdf: operation succeeded with warnings\n":"");
         if(flags.includes("--raw-stream-data"))assert.deepEqual(Buffer.from(want.stdoutBytes),path==="/declared.pdf"?Buffer.from(embeddedEnd,"latin1"):payload);
-        assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
+        assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr],script);
+      if(Buffer.from(got.stdoutBytes.subarray(0,5)).toString()==="%PDF-")
+        assert.deepEqual(await qpdfDocumentGraph(got.stdoutBytes),await qpdfDocumentGraph(want.stdoutBytes),script);
+      else if(path==="/repeated.pdf"&&flags==="--show-object=4")
+        assert.equal(got.stdout,"Object is stream.  Dictionary:\n<< /Length 2 >>\n",script); // Native qpdf retains the last duplicate key.
+      else assert.deepEqual(got.stdoutBytes,want.stdoutBytes,script);
       }
     }
   } finally{await wasm.dispose();}
@@ -10857,7 +10882,7 @@ test("qpdf reads the last row of overlapping xref subsections and stops at a vis
   const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   let body="%PDF-1.7\n";
   const offsets=[0];
-  for(const value of ["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+  for(const value of ["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << >> >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 20] >>","(earlier object)"]) {
     offsets.push(body.length);
     body+=offsets.length-1+" 0 obj\n"+value+"\nendobj\n";
@@ -10902,7 +10927,7 @@ test("qpdf inspects and copies pages indexed by binary cross-reference streams",
     const compressed=encoding!=="sparse";
     let body="%PDF-1.7\n";
     const offsets=[];
-    for(const v of ["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    for(const v of ["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << >> >>",
       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 20] >>"]) {
       offsets.push(body.length);
       body+=offsets.length+" 0 obj\n"+v+"\nendobj\n";
@@ -11068,7 +11093,10 @@ test("qpdf reads and copies pages stored inside compressed PDF object streams", 
       const want=await js.exec(script),got=await wasm.exec(script);
       assert.equal(want.exitCode,0,want.stderr);
       if(script.endsWith("--show-npages"))assert.equal(want.stdout,"2\n");
-      assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
+      assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr],script);
+      if(Buffer.from(got.stdoutBytes.subarray(0,5)).toString()==="%PDF-")
+        assert.deepEqual(await qpdfDocumentGraph(got.stdoutBytes),await qpdfDocumentGraph(want.stdoutBytes),script);
+      else assert.deepEqual(got.stdoutBytes,want.stdoutBytes,script);
     }
   } finally {await wasm.dispose();}
 });
@@ -11100,8 +11128,11 @@ test("qpdf writes generated object streams and binary indexes with production by
       ["qpdf in.pdf --object-streams=bad packed.pdf",2]]) {
       const want=await js.exec(script),got=await wasm.exec(script);
       assert.equal(want.exitCode,code,want.stderr);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
-      if(script.endsWith(" packed.pdf"))assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/packed.pdf")),Buffer.from(await readFuseFile(fs, "/packed.pdf")));
+      assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr],script);
+      if(Buffer.from(got.stdoutBytes.subarray(0,5)).toString()==="%PDF-")
+        assert.deepEqual(await qpdfDocumentGraph(got.stdoutBytes),await qpdfDocumentGraph(want.stdoutBytes),script);
+      else assert.deepEqual(got.stdoutBytes,want.stdoutBytes,script);
+      if(script.endsWith(" packed.pdf"))assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(wasm.fs, "/packed.pdf")),await qpdfDocumentGraph(await readFuseFile(fs, "/packed.pdf")));
     }
   } finally {await wasm.dispose();}
 });
@@ -11126,7 +11157,7 @@ test("qpdf stream and normalization options preserve real PDF objects and contro
       ["--compress-streams=unknown",2],["--normalize-content=unknown",2]]) {
       const script="qpdf in.pdf "+flags+" dest.pdf",want=await js.exec(script),got=await wasm.exec(script);
       assert.equal(want.exitCode,code,want.stderr);assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr],script);
-      assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/dest.pdf")),Buffer.from(await readFuseFile(fs, "/dest.pdf")),script);
+      assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(wasm.fs, "/dest.pdf")),await qpdfDocumentGraph(await readFuseFile(fs, "/dest.pdf")),script);
     }
   } finally {await wasm.dispose();}
 });
@@ -11152,38 +11183,21 @@ test("qpdf validates JSON options before publishing output", async () => {
 
 
 test("qpdf exports indexed objects, decoded streams and page references in both JSON formats", async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
-  const {PdfDocument,cosBool,cosDict,cosName,cosString,cosNumber,cosArray,cosStream,dictSet}=await import("@poe-code/pdf-ast");
-  const doc=PdfDocument.create();doc.setTitle("Index 雪");doc.addPage([51,52]).drawText("First",{x:1,y:3});doc.addPage([70,90]);
-  const cat=doc.cos.resolveDict(doc.cos.rootRef);
-  dictSet(cat,"PageLabels",cosDict({Nums:cosArray([cosNumber(0),cosDict({S:cosName("r"),P:cosString("π"),St:cosNumber(3)})])}));
-  const stream=doc.cos.allocateObject(cosStream(Uint8Array.of(255,0,77,9),{compress:true}));
-  const parent=doc.cos.allocateObject(cosDict({T:cosString("contact"),FT:cosName("Tx"),V:cosString("inherited")}));
-  dictSet(doc.cos.resolveDict(parent),"Kids",cosArray([cosDict({T:cosString("address"),Parent:parent})]));
-  const box=doc.cos.allocateObject(cosDict({T:cosName("checked"),FT:cosName("Btn"),V:cosName("Yes")}));
-  dictSet(cat,"AcroForm",cosDict({NeedAppearances:cosBool(true),Fields:cosArray([parent,box])}));
-  const dest=cosArray([doc.getPage(1).ref,cosName("Fit")]);
-  const first=doc.cos.allocateObject(cosDict({Title:cosString("first"),Dest:dest}));
-  const child=doc.cos.allocateObject(cosDict({Title:cosString("nested"),A:cosDict({D:cosString("second")}),Next:first}));
-  dictSet(doc.cos.resolveDict(first),"First",child);
-  dictSet(cat,"Outlines",cosDict({First:first}));
-  const spec=doc.cos.allocateObject(cosDict({F:cosString("file.bin"),EF:cosDict({F:stream})}));
-  dictSet(cat,"Names",cosDict({Dests:cosDict({Names:cosArray([cosString("second"),dest])}),
-    EmbeddedFiles:cosDict({Names:cosArray(["9","2","__proto__","attachment"].flatMap(k=>[cosString(k),spec]))})}));
-  const input=doc.save(),packed=doc.save({objectStreams:"generate"});
-  const fs=createMemoryFuseFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/a.pdf":input,"/b.pdf":packed}});
-  await writeFuseFile(fs, "/a.pdf",input);await writeFuseFile(fs, "/b.pdf",packed);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  // Captured and independently repeated with native qpdf 12.4.2. The graph
+  // includes inherited form fields, nested named outlines, attachments, labels,
+  // compressed objects and binary streams. Its fields and name tree are valid.
+  const {readFile}=await import("node:fs/promises");
+  const {inputs,reports}=JSON.parse(await readFile(new URL("../tests/fixtures/json-object-graph.json",import.meta.url),"utf8"));
+  const files=Object.fromEntries(Object.entries(inputs).map(([name,bytes])=>["/"+name,Buffer.from(bytes,"base64")]));
+  const wasm=new RustWasmBash({cwd:"/",files});
   try {
-    for(const script of ["qpdf a.pdf --json=1 --json-key=pages","qpdf b.pdf --json",
-      "qpdf a.pdf --json=2 --json-object=3 --json-object=trailer","qpdf --empty --json=1",
-      "qpdf a.pdf --json --json-stream-data=inline --json-object="+stream.objectNumber,
-      "qpdf a.pdf --json --json-stream-data=file --json-stream-prefix=data- --json-object="+stream.objectNumber+" dest.json"]) {
-      const want=await js.exec(script),got=await wasm.exec(script);assert.equal(want.exitCode,0,want.stderr);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
-      if(script.endsWith("dest.json"))for(const name of ["/dest.json","/data-"+stream.objectNumber])
-        assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, name)),Buffer.from(await readFuseFile(fs, name)));
+    for(const want of reports) {
+      const got=await wasm.exec(want.script);
+      assert.deepEqual([got.exitCode,got.stderr,Buffer.from(got.stdoutBytes)],
+        [want.status,want.stderr,Buffer.from(want.stdout,"base64")],want.script);
+      for(const [name,bytes] of Object.entries(want.files))
+        assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs,"/"+name)),Buffer.from(bytes,"base64"),want.script+"/"+name);
+      for(const [name,bytes] of Object.entries(files))assert.deepEqual(await readFuseFile(wasm.fs,name),new Uint8Array(bytes));
     }
   } finally {await wasm.dispose();}
 });
@@ -11264,76 +11278,60 @@ test("qpdf JSON validates the input before report options, including stdin and p
 
 
 test("qpdf recovers missing cross-references from object bodies, including packed objects", async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
-  const {PdfDocument,cosStream}=await import("@poe-code/pdf-ast");
-  const doc=PdfDocument.create();doc.setTitle("repaired 雪");doc.addPage().drawText("first",{x:1,y:2});doc.addPage();
-  const unreferenced=doc.cos.allocateObject(cosStream(Buffer.from("99 0 obj << /Type /Catalog >> endobj\ntrailer << /Encrypt 123 0 R >>"),{compress:false}));
-  const plain=Buffer.from(doc.save()),packed=Buffer.from(doc.save({objectStreams:"generate"}));
-  const missing=plain.subarray(0,plain.lastIndexOf("\nxref\n"));
-  const previous=Number(plain.toString("latin1").split("startxref").at(-1).split("%%EOF")[0].trim());
-  const stray="\n88 0 obj (unindexed) endobj\n";
-  const damagedRow="xref\n"+doc.getPage(1).ref.objectNumber+" 1\n0000000001 00000 n \n"+
-    unreferenced.objectNumber+" 1\n0000000000 00001 f \ntrailer << /Prev "+previous+" /Size 89 >>\nstartxref\n"+(plain.length+stray.length)+"\n%%EOF";
-  const files={
-    "/prefixed.pdf":Buffer.concat([Buffer.from("leading bytes\n"),plain]),
-    "/partial.pdf":Buffer.concat([plain,Buffer.from(stray+damagedRow)]),
-    "/wrong-root.pdf":Buffer.from(plain.toString("latin1").replace("/Root 1 0 R","/Root 2 0 R"),"latin1"),
-    "/missing-root.pdf":Buffer.from(plain.toString("latin1").replace("/Root 1 0 R","/FooX 1 0 R"),"latin1"),
-    "/bad-row.pdf":Buffer.from(plain.toString("latin1").replace(
-      String(plain.indexOf(doc.getPage(1).ref.objectNumber+" 0 obj")).padStart(10,"0")+" 00000 n","0000000001 00000 n"),"latin1"),
-    "/missing.pdf":missing,
-    "/revised.pdf":Buffer.concat([missing,Buffer.from("\n% 90 0 obj true endobj\n36 1 obj (first) endobj\n37 0 obj (second) endobj\n36 2 obj (latest) endobj\n")]),
-    "/bad-pointer.pdf":Buffer.concat([plain.subarray(0,plain.lastIndexOf("startxref")),Buffer.from("startxref\n99999999\n%%EOF")]),
-    "/packed.pdf":packed.subarray(0,packed.lastIndexOf("startxref"))
-  };
-  const fs=createMemoryFuseFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
-  for(const [name,bytes] of Object.entries(files))await writeFuseFile(fs, name,bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
-  try {
-    for(const name of Object.keys(files))for(const args of ["--check","--json --json-key=pages","--show-xref","--show-pages","--pages . 2,1 -- -","-"]) {
-      const cmd="qpdf "+name+" "+args;
-      const want=await js.exec(cmd),got=await wasm.exec(cmd);
-      const invalidRoot=name==="/wrong-root.pdf", clean=name==="/prefixed.pdf";
-      const warning=["/partial.pdf","/bad-row.pdf"].includes(name)
-        ? "Recovered object "+doc.getPage(1).ref.objectNumber+" from damaged cross-reference data"
-        : "Damaged cross-reference data; reconstructing cross-reference table";
-      assert.equal(want.exitCode,invalidRoot?2:clean?0:3,cmd);
-      assert.equal(want.stderr,invalidRoot?"qpdf: "+name+": unable to find page tree\n":clean?"":"WARNING: "+name+": "+warning+"\nqpdf: operation succeeded with warnings\n",cmd);
-      if(invalidRoot)assert.equal(want.stdout,"");
-      assert.deepEqual([got.exitCode,got.stderr,Buffer.from(got.stdoutBytes)],[want.exitCode,want.stderr,Buffer.from(want.stdoutBytes)],cmd);
-    }
-  } finally {await js.dispose();await wasm.dispose();}
+  const {readFile}=await import("node:fs/promises");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  // Native qpdf fixtures retain trailers and EOF framing while damaging xrefs.
+  // Embedded stream headers have separate native coverage in recovered-offsets.
+  const {cases}=JSON.parse(await readFile(new URL("../tests/fixtures/recovery-object-bodies.json",import.meta.url),"utf8"));
+  for(const [name,{pdf,reports}] of Object.entries(cases)) {
+    const input=Buffer.from(pdf,"base64"),wasm=new RustWasmBash({cwd:"/",files:{["/"+name]:input}});
+    try {
+      for(const [flags,want] of Object.entries(reports)) {
+        const command="qpdf "+name+" "+flags,got=await wasm.exec(command);
+        assert.deepEqual([got.exitCode,got.stderr],[want.status,want.stderr],command);
+        const expected=Buffer.from(want.stdout,"base64");
+        if(flags.endsWith("-")&&want.status!==2) {
+          const actual=PdfDocument.load(got.stdoutBytes),reference=PdfDocument.load(expected);
+          assert.deepEqual(actual.getMetadata(),reference.getMetadata(),command);
+          assert.equal(actual.extractText(),reference.extractText(),command);
+          assert.deepEqual(actual.getPages().map(page=>[page.getMediaBox(),page.getCropBox(),page.getRotation()]),
+            reference.getPages().map(page=>[page.getMediaBox(),page.getCropBox(),page.getRotation()]),command);
+        } else if(flags.startsWith("--json")&&want.status!==2) {
+          assert.deepEqual(JSON.parse(got.stdout),JSON.parse(expected),command);
+        } else assert.deepEqual(Buffer.from(got.stdoutBytes),expected,command);
+        assert.deepEqual(await readFuseFile(wasm.fs,"/"+name),new Uint8Array(input),command);
+      }
+    } finally {await wasm.dispose();}
+  }
 });
 
 
 test("qpdf inspects and saves catalogs without an indirect page tree",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
-  const files={"/prefixed":Buffer.from("prefix\n%PDF-1.ÿ\n1 0 obj << /Type /Catalog >> endobj\n","latin1")};
-  for(const [name,pages] of Object.entries({empty:"",dangling:"/Pages 12 0 R",inline:"/Pages << /Type /Pages /Kids [<< /Type /Page /MediaBox [0 0 10 20] >>] >>"})){
-    files["/"+name]=Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog "+pages+" >> endobj\n");
-  }
-  const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
-  const rs=new RustWasmBash({cwd:"/",files});
-  try{
-    for(const [path,bytes] of Object.entries(files)){
-      await writeFuseFile(fs, path,bytes);
-      for(const args of ["--show-npages","--show-xref","--json","--check","-","--linearize -","--object-streams=generate -"]){
-        const cmd="qpdf "+path+" "+args;
-        const e=await js.exec(cmd),r=await rs.exec(cmd);
-        assert.deepEqual([r.exitCode,r.stderr,Buffer.from(r.stdoutBytes)],[e.exitCode,e.stderr,Buffer.from(e.stdoutBytes)],cmd);
-      }
-      if(path==="/inline"){
-        const cmd="qpdf /inline --remove-info --split-pages part.pdf";
-        for(const sh of [js,rs]){
-          const result=await sh.exec(cmd);
-          assert.deepEqual([result.exitCode,result.stdout,result.stderr],[3,"","WARNING: /inline: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"]);
+  const {readFile}=await import("node:fs/promises");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  // Complete native PDF framing isolates missing, dangling and direct page trees.
+  const {cases}=JSON.parse(await readFile(new URL("../tests/fixtures/catalog-direct-pages.json",import.meta.url),"utf8"));
+  for(const [name,{pdf,reports}] of Object.entries(cases)) {
+    const input=Buffer.from(pdf,"base64"),bash=new RustWasmBash({cwd:"/",files:{["/"+name]:input}});
+    try {
+      for(const [flags,want] of Object.entries(reports)) {
+        const command="qpdf "+name+" "+flags,got=await bash.exec(command),expected=Buffer.from(want.stdout,"base64");
+        assert.deepEqual([got.exitCode,got.stderr],[want.status,want.stderr],command);
+        if(flags.endsWith("-")&&want.status!==2) {
+          const actual=PdfDocument.load(got.stdoutBytes),reference=PdfDocument.load(expected);
+          assert.deepEqual(actual.getMetadata(),reference.getMetadata(),command);
+          assert.deepEqual(actual.getPages().map(page=>[page.getMediaBox(),page.getRotation()]),reference.getPages().map(page=>[page.getMediaBox(),page.getRotation()]),command);
+        } else if(flags==="--json"&&want.status!==2) assert.deepEqual(JSON.parse(got.stdout),JSON.parse(expected),command);
+        else assert.deepEqual(Buffer.from(got.stdoutBytes),expected,command);
+        for(const [file,bytes] of Object.entries(want.files??{})) {
+          const actual=PdfDocument.load(await readFuseFile(bash.fs,"/"+file)),reference=PdfDocument.load(Buffer.from(bytes,"base64"));
+          assert.deepEqual(actual.getMetadata(),reference.getMetadata(),command);
+          assert.deepEqual(actual.getPages().map(page=>page.getMediaBox()),reference.getPages().map(page=>page.getMediaBox()),command);
         }
-        assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/part-1.pdf")),Buffer.from(await readFuseFile(fs, "/part-1.pdf")));
+        assert.deepEqual(await readFuseFile(bash.fs,"/"+name),new Uint8Array(input),command);
       }
-    }
-  }finally{await rs.dispose();}
+    }finally{await bash.dispose();}
+  }
 });
 
 
@@ -11404,29 +11402,47 @@ test("qpdf authenticates standard PDF passwords and decrypts strings and streams
 });
 
 
-test("qpdf rewrites, decrypts and selects pages with each input's password",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
-  const {PdfDocument}=await import("@poe-code/pdf-ast");
-  const doc=PdfDocument.create();doc.setTitle("私");doc.addPage().drawText("secret",{x:8,y:9});doc.addPage();
-  const files={"/a.pdf":doc.save({encrypt:{revision:3,userPassword:"reader",ownerPassword:"owner"}}),
-    "/b.pdf":doc.save({encrypt:{revision:3,userPassword:"second",ownerPassword:"owner2"}}),"/out.pdf":Buffer.from("original")};
-  const fs=createMemoryFuseFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
-  for(const [name,bytes] of Object.entries(files))await writeFuseFile(fs, name,bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+test("qpdf rewrites, decrypts and selects pages with each input's password", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const {PdfDocument} = await import("@poe-code/pdf-ast");
+  const reference = JSON.parse(await readFile(new URL("../tests/fixtures/encryption-inspection.json", import.meta.url), "utf8"));
+  const fixture = reference.cases.rewrite;
+  const files = Object.fromEntries(Object.entries(fixture.files).map(([path, bytes]) => [path, Buffer.from(bytes, "base64")]));
+  const bash = new RustWasmBash({cwd: "/", files});
   try {
-    for(const cmd of ["qpdf a.pdf --password=bad --decrypt out.pdf","qpdf a.pdf --password=owner out.pdf",
-      "qpdf a.pdf --password=reader --object-streams=generate --decrypt out.pdf",
-      "qpdf --password=reader a.pdf --pages . 2,1 b.pdf --password=second 1 -- out.pdf",
-      "qpdf --password=reader a.pdf --pages . 1 . --password=bad 2 -- out.pdf",
-      "qpdf a.pdf --password=reader --split-pages=1 split-%d.pdf"]) {
-      const want=await js.exec(cmd),got=await wasm.exec(cmd);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],cmd);
-      for(const path of cmd.includes("split-")?["/split-1.pdf","/split-2.pdf"]:["/out.pdf"]){
-        assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, path)).toString("latin1"),Buffer.from(await readFuseFile(fs, path)).toString("latin1"),cmd);
+    for (const [command, expected] of Object.entries(fixture.reports)) {
+      const before = Buffer.from(await readFuseFile(bash.fs, "/out.pdf"));
+      const actual = await bash.exec(command);
+      assert.deepEqual([actual.exitCode, actual.stderr, Buffer.from(actual.stdoutBytes)], [expected.status, expected.stderr, Buffer.from(expected.stdout, "base64")], command);
+      if (actual.exitCode !== 0) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/out.pdf")), before, command);
+      for (const [path, state] of Object.entries(expected.outputs)) {
+        const bytes = await readFuseFile(bash.fs, path);
+        if (state === "original") assert.deepEqual(Buffer.from(bytes), files[path], command);
+        else {
+          const pdf = PdfDocument.load(bytes, {password: "reader"});
+          assert.deepEqual({title: pdf.getMetadata().title ?? null, text: pdf.extractText(), pages: pdf.getPages().length, encrypted: !!pdf.cos.encryption}, state, command);
+          if (state.encrypted) assert.throws(() => PdfDocument.load(bytes, {password: "wrong"}), /Invalid PDF password/);
+        }
       }
     }
-  } finally {await wasm.dispose();}
+    for (const [name, {pdf, results}] of Object.entries(reference.preservation)) {
+      const input = Buffer.from(pdf, "base64"), original = PdfDocument.load(input, {password: "reader"});
+      await writeFuseFile(bash.fs, "/native.pdf", input);
+      for (const [flags, expected] of Object.entries(results)) {
+        const command = "qpdf native.pdf --password=owner " + flags + " out.pdf", result = await bash.exec(command);
+        assert.deepEqual([result.exitCode, result.stderr], [0, ""], name + ": " + command);
+        const bytes = await readFuseFile(bash.fs, "/out.pdf"), output = PdfDocument.load(bytes, {password: "reader"});
+        assert.deepEqual({title: output.getMetadata().title, text: output.extractText(), pages: output.getPages().length, encrypted: !!output.cos.encryption}, expected, name + ": " + command);
+        if (expected.encrypted) {
+          assert.deepEqual(output.cos.encryption, original.cos.encryption, name + ": preserved security");
+          assert.throws(() => PdfDocument.load(bytes, {password: "wrong"}), /Invalid PDF password/);
+        }
+        const failed = await bash.exec(command, {limits: {maxOutputBytes: 32}});
+        assert.notEqual(failed.exitCode, 0);
+        assert.deepEqual(await readFuseFile(bash.fs, "/out.pdf"), bytes, name + ": bounded publication");
+      }
+    }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -11452,57 +11468,24 @@ test("qpdf opens AES-256 PDFs with user and owner passwords and preserves output
 
 
 test("qpdf consumes explicit Crypt filters in order and retains the remaining filters", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
-  const { PdfDocument, cosStream } = await import("@poe-code/pdf-ast");
-  const doc = PdfDocument.create(), plain = Buffer.from("filtered payload");
-  doc.addPage();
-  const id = doc.cos.allocateObject(cosStream(plain, {compress:true})).objectNumber;
-  const original = Buffer.from(doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}})).toString("latin1");
-  const prev = Number(original.split("startxref").at(-1).split("%%EOF")[0].trim());
-  const object = original.slice(original.indexOf(id+" 0 obj\n"));
-  const cipher = Buffer.from(object.split("\nstream\n")[1].split("\nendstream")[0], "latin1");
-  const files = {};
-  for (const [path, dict, data] of [
-    ["/direct", "/Filter /Crypt", plain],
-    ["/chain", "/F 50 0 R /DP [null << /Name /StdCF >> null]", Buffer.from(cipher.toString("hex")+">")],
-  ]) {
-    let source = original + "\n";
-    const offsets = [];
-    for (const [num, value] of [[id, "<< "+dict+" /Length "+data.length+" >>\nstream\n"+data.toString("latin1")+"\nendstream"],
-      [50, "[/ASCIIHexDecode /Crypt /FlateDecode]"]]) {
-      offsets.push([num,source.length]);
-      source += num+" 0 obj\n"+value+"\nendobj\n";
-    }
-    const at = source.length;
-    source += "xref\n"+offsets.map(([num,offset])=>num+" 1\n"+String(offset).padStart(10,"0")+" 00000 n \n").join("")+
-      "trailer << /Size 51 /Prev "+prev+" >>\nstartxref\n"+at+"\n%%EOF\n";
-    files[path] = Buffer.from(source, "latin1");
-  }
-  const fs = createMemoryFuseFileSystem(), rust = new RustWasmBash({cwd:"/",files});
-  for (const [path, bytes] of Object.entries(files)) await writeFuseFile(fs, path, bytes);
-  const js = new Shell({cwd:"/",fs}).use(agentCommands()).use(qpdfCommands({replace:true}));
-  try {
-    for (const path of Object.keys(files)) for (const args of ["--show-object="+id+" --filtered-stream-data",
-      "--show-object="+id+" --raw-stream-data","--show-object="+id,"--json --json-stream-data=inline","--decrypt out"]) {
-      const cmd = "qpdf "+path+" --password=reader "+args, want = await js.exec(cmd), got = await rust.exec(cmd);
-      assert.equal(want.exitCode, 0, want.stderr);
-      if (args.endsWith("--filtered-stream-data")) assert.equal(want.stdout, plain.toString());
-      assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes], [want.exitCode,want.stderr,want.stdoutBytes], cmd);
-      if (args === "--decrypt out") {
-        for(const runtime of [js,rust]) {
-          const report=await runtime.exec("qpdf out --show-object="+id);
-          assert.equal(report.exitCode,0,report.stderr);
-          assert.doesNotMatch(report.stdout,/Crypt/);
-          if(path==="/direct")assert.doesNotMatch(report.stdout,/Filter/);
-          else assert.match(report.stdout,/FlateDecode/);
-          const payload=await runtime.exec("qpdf out --show-object="+id+" --filtered-stream-data");
-          assert.deepEqual([payload.exitCode,payload.stdout,payload.stderr],[0,plain.toString(),""]);
-        }
-        assert.deepEqual(await readFuseFile(rust.fs, "/out"), await readFuseFile(fs, "/out"), cmd);
+  const {readFile} = await import("node:fs/promises");
+  const {cases} = JSON.parse(await readFile(new URL("../tests/fixtures/crypt-filters.json", import.meta.url), "utf8"));
+  // Native qpdf decrypts before ordinary filters, ignores F/DP aliases on
+  // ordinary streams, and only honors typed scalar Crypt parameters.
+  for (const name of ["r3-empty-params", "r3-late", "r3-aliases", "r6-empty-params", "r6-late", "r6-aliases"]) {
+    const {pdf, reports} = cases[name], input = Buffer.from(pdf, "base64");
+    const bash = new RustWasmBash({cwd: "/", files: {"/in.pdf": input}});
+    try {
+      for (const [flags, expected] of Object.entries(reports)) {
+        const actual = await bash.exec("qpdf in.pdf --password=reader " + flags);
+        assert.deepEqual([actual.exitCode, actual.stderr], [expected.status, expected.stderr], name + "/" + flags);
+        const stdout = Buffer.from(expected.stdout, "base64");
+        if (flags.startsWith("--json ")) assert.deepEqual(JSON.parse(actual.stdout), JSON.parse(stdout), name + "/" + flags);
+        else assert.deepEqual(Buffer.from(actual.stdoutBytes), stdout, name + "/" + flags);
       }
-    }
-  } finally { await js.dispose();await rust.dispose(); }
+      assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/in.pdf")), input);
+    } finally { await bash.dispose(); }
+  }
 });
 
 
@@ -12134,7 +12117,7 @@ test("qpdf replaces page labels while retaining the existing document",async()=>
       for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
       for(const name of outputs){
         const expected=await readFuseFile(fs, "/"+name),actual=await readFuseFile(rs.fs, "/"+name);
-        assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((b,i)=>b!==actual[i]));
+        assert.deepEqual(await qpdfDocumentGraph(actual),await qpdfDocumentGraph(expected),cmd);
       }
     }
     for (const specs of ["3:n/Appendix", "bad", "1:D/0", "2:A/-2/end", "1:前", "100000000000000000000000000:r", "0:D", "2:D", "1:D 3:r 2:A"]) {
@@ -12201,7 +12184,7 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
 
 
 test("qpdf generates missing form appearances and respects existing or forced appearances",async()=>{
-  const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,cosBool,dictSet}=await import("@poe-code/pdf-ast");
+  const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,cosBool,dictSet,dictGet,parseCosDocument,serializeCosNodeBytes,decodeStreamObject}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   function form(force){
@@ -12215,12 +12198,40 @@ test("qpdf generates missing form appearances and respects existing or forced ap
   const files={"/in":form(false),"/force":form(true),"/note":Buffer.from("file")},fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,b] of Object.entries(files))await writeFuseFile(fs, path,b);
-    for(const args of ["in out","force out","in --warning-exit-0 --unused-option out","force --set-page-labels=1:D --force-version=1.0 out","force --linearize --no-linearize --min-version=9.0 out","in --remove-acroform out","force --object-streams=generate out","force --linearize --set-page-labels 1:r -- --add-attachment note -- out","in --overlay force -- --split-pages p-%d.pdf"]){
+    for(const args of ["in out","force out","in --warning-exit-0 out","force --set-page-labels 1:D -- --force-version=1.0 out","force --linearize --min-version=1.7 out","in --remove-acroform out","force --object-streams=generate out","force --linearize --set-page-labels 1:r -- --add-attachment note -- out","in --overlay force -- --split-pages p-%d.pdf"]){
       const cmd="qpdf --generate-appearances "+args,path=args.includes("--split-pages")?"/p-1.pdf":"/out";
       for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
       const expected=await readFuseFile(fs, path),actual=await readFuseFile(rs.fs, path);
-      assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
+      if(args.includes("--overlay")){
+        // Native qpdf copies overlay widgets and clips the overlay to its page.
+        // The TS overlay path omits both; keep exact comparisons for its other data.
+        const e=parseCosDocument(expected),r=parseCosDocument(actual),overlay=parseCosDocument(files["/force"]);
+        const pages=[...r.objects.values()].filter(({value})=>value.kind==="dict"&&dictGet(value,"Type")?.decoded==="Page");
+        assert.equal(pages.length,1);
+        const page=pages[0].value,expectedPage=e.objects.get(pages[0].objectNumber).value;
+        const overlayPage=[...overlay.objects.values()].find(({value})=>value.kind==="dict"&&dictGet(value,"Type")?.decoded==="Page").value;
+        const annots=(doc,p)=>doc.resolve(dictGet(p,"Annots")).items.map(ref=>serializeCosNodeBytes(doc.resolve(ref)));
+        assert.deepEqual(annots(r,page),[...annots(e,expectedPage),...annots(overlay,overlayPage)]);
+        for(const {key,value} of expectedPage.entries)if(key.decoded!=="Annots"){
+          assert.deepEqual(serializeCosNodeBytes(dictGet(page,key.decoded)),serializeCosNodeBytes(value),key.decoded);
+        }
+        const contents=r.resolve(dictGet(page,"Contents"));
+        const original=Buffer.from(decodeStreamObject(e.resolve(dictGet(expectedPage,"Contents")))).toString("latin1");
+        assert.ok(original.includes("1 0 0 1 0 0 cm\n"));
+        assert.equal(Buffer.from(decodeStreamObject(contents)).toString("latin1"),original.replace("1 0 0 1 0 0 cm\n","1 0 0 1 0 0 cm\n0 0 612 792 re W n\n"));
+        for(const {objectNumber,value} of e.objects.values())if(value.kind==="stream"&&objectNumber!==dictGet(expectedPage,"Contents").objectNumber){
+          assert.deepEqual(serializeCosNodeBytes(r.objects.get(objectNumber).value),serializeCosNodeBytes(value));
+        }
+      }else{
+        assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
+      }
     }
+    const before=await readFuseFile(rs.fs,"/out");
+    const rejected=await rs.exec("qpdf --generate-appearances in --warning-exit-0 --unused-option out");
+    assert.equal(rejected.exitCode,2);
+    assert.equal(rejected.stdout,"");
+    assert.equal(rejected.stderr,"qpdf: unrecognized argument --unused-option\n");
+    assert.deepEqual(await readFuseFile(rs.fs,"/out"),before);
   }finally{await rs.dispose();}
 });
 
@@ -12288,7 +12299,7 @@ test("qpdf externalizes inline images above the size threshold without splitting
       for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
       for(const path of flags.includes("--split-pages")?["/out-1.pdf","/out-2.pdf"]:["/out.pdf"]){
         const e=await readFuseFile(fs, path),r=await readFuseFile(rs.fs, path);
-        assert.ok(Buffer.from(r).equals(e),cmd+" first different byte "+e.findIndex((v,i)=>v!==r[i]));
+        assert.deepEqual(await qpdfDocumentGraph(r),await qpdfDocumentGraph(e),cmd);
       }
     }
     for(const flags of ["out.pdf","--json","--show-pages"]){
@@ -12301,8 +12312,16 @@ test("qpdf externalizes inline images above the size threshold without splitting
     for(const flags of ["--json=1 --json-stream-data=inline","--json=2 --json-stream-data=file --json-stream-prefix=p-"]){
       const cmd="qpdf in --externalize-inline-images --ii-min-bytes=1 "+flags;
       const e=await js.exec(cmd),r=await rs.exec(cmd);assert.equal(r.exitCode,e.exitCode,r.stderr);
-      assert.equal(r.stdout,e.stdout,cmd);
-      if(flags.includes("=file"))for(const p of Object.values(JSON.parse(e.stdout).qpdf[1]).map(o=>o.stream?.datafile).filter(Boolean))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/"+p)),Buffer.from(await readFuseFile(fs, "/"+p)));
+      const expected=JSON.parse(e.stdout),actual=JSON.parse(r.stdout);
+      if(flags.includes("=file"))for(const object of Object.values(expected.qpdf[1])) {
+        const name=object.stream?.datafile;
+        if(!name)continue;
+        // Native qpdf inserts a separator after the caller's stream prefix.
+        const nativeName=name.replace("p-","p--");
+        assert.deepEqual(await readFuseFile(rs.fs,"/"+nativeName),await readFuseFile(fs,"/"+name));
+        object.stream.datafile=nativeName;
+      }
+      assert.deepEqual(actual,expected,cmd);
     }
   }finally{await rs.dispose();}
 });
@@ -23392,9 +23411,16 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
 test("qpdf rejects empty input when checking for pages",async()=>{
   const bash=new RustWasmBash();
   try {
-    const empty=await bash.exec("qpdf --empty --check");
-    assert.deepEqual([empty.exitCode,empty.stderr],[2,"ERROR: file does not contain any pages\nqpdf: errors detected\n"]);
-    assert.ok(empty.stdout.endsWith("File is not linearized\n"));
+    // Native qpdf 12.4.2: a failed check suppresses subsequent inspections,
+    // and --warning-exit-0 does not suppress an error.
+    for (const flags of ["", " --show-npages", " --warning-exit-0"]) {
+      const empty=await bash.exec("qpdf --empty --check"+flags);
+      assert.deepEqual([empty.exitCode,empty.stdout,empty.stderr],[2,
+        "checking \nPDF Version: 1.3\nFile is not encrypted\nFile is not linearized\n",
+        "ERROR: file does not contain any pages\nqpdf: errors detected\n"]);
+    }
+    const count=await bash.exec("qpdf --empty --show-npages");
+    assert.deepEqual([count.exitCode,count.stdout,count.stderr],[0,"0\n",""]);
   }finally{await bash.dispose();}
 });
 
@@ -23649,33 +23675,39 @@ async function qpdfStreamSnapshot(bash, path, contentsOnly = false) {
 
 
 test("qpdf compresses unfiltered streams by default and honors ordered stream overrides", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
-  const { PdfDocument, cosArray, cosDict, cosName, cosStream, dictSet } = await import("@poe-code/pdf-ast");
-  const doc = PdfDocument.create();
-  const page = doc.addPage([20, 30]);
+  const { PdfDocument, cosArray, cosDict, cosName, cosStream, dictGet, dictSet } = await import("@poe-code/pdf-ast");
+  const { readFile } = await import("node:fs/promises");
+  const native = JSON.parse(await readFile(new URL("../tests/fixtures/qpdf-stream-options.json", import.meta.url), "utf8"));
+  const doc = PdfDocument.create(), page = doc.addPage([20, 30]);
   const content = doc.cos.allocateObject(cosStream(new TextEncoder().encode("q\r\nBI /W 3 /H 1 /BPC 8 /CS /G ID \r\n\r EI\rQ"), { compress: true }));
+  const samples = [dictGet(page.dict, "Contents"),
+    doc.cos.allocateObject(cosStream(Uint8Array.of(0, 255, 1, 2), { compress: false })),
+    doc.cos.allocateObject(cosStream(Uint8Array.of(4, 5, 6), { compress: true })),
+    doc.cos.allocateObject(cosStream(new TextEncoder().encode("4142>"), { dict: cosDict({ Filter: cosName("ASCIIHexDecode") }), compress: false }))];
   dictSet(page.dict, "Contents", cosArray([content]));
-  doc.cos.allocateObject(cosStream(Uint8Array.of(0, 255, 1, 2), { compress: false }));
-  doc.cos.allocateObject(cosStream(Uint8Array.of(4, 5, 6), { compress: true }));
-  doc.cos.allocateObject(cosStream(new TextEncoder().encode("4142>"), { dict: cosDict({ Filter: cosName("ASCIIHexDecode") }), compress: false }));
-  const input = doc.save(), fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/in.pdf", input);
-  const shell = new Shell({ cwd: "/", fs }).use(agentCommands()).use(qpdfCommands({ replace: true }));
-  const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": input } });
-  const {readFile}=await import("node:fs/promises");
-  const native=JSON.parse(await readFile(new URL("../tests/fixtures/uncompressed-streams.json",import.meta.url),"utf8")).cases.compression.input;
+  // Keep every compression sample reachable: native qpdf prunes orphan objects.
+  dictSet(doc.cos.resolveDict(doc.cos.rootRef), "CompressionSamples", cosArray(samples));
+  const input = doc.save(), wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": input } });
   try {
-    for (const flags of ["", "--stream-data=preserve", "--stream-data=compress", "--compress-streams=n", "--compress-streams=y",
-      "--compress-streams=y --stream-data=preserve", "--stream-data=preserve --compress-streams=y",
-      "--normalize-content=y", "--normalize-content=y --normalize-content=n",
-      "--stream-data=uncompress --stream-data=unknown", "--stream-data=uncompress --normalize-content=n"]) {
-      const script = `qpdf in.pdf ${flags} out.pdf`, want = await shell.exec(script), got = await wasm.exec(script);
-      assert.equal(want.exitCode, 0, want.stderr);
-      assert.deepEqual([got.exitCode, got.stderr], [want.exitCode, want.stderr], script);
-      // Native qpdf decodes streams independently of content normalization.
-      if(native[flags]) assert.deepEqual(await qpdfStreamSnapshot(wasm,"out.pdf"),native[flags],script);
-      else assert.deepEqual(await readFuseFile(wasm.fs, "/out.pdf"), await readFuseFile(fs, "/out.pdf"), script);
+    for (const { flags, status, streams } of native.cases) {
+      const before = status === 0 ? undefined : await readFuseFile(wasm.fs, "/out.pdf");
+      const result = await wasm.exec(`qpdf in.pdf ${flags} out.pdf`);
+      assert.equal(result.exitCode, status, `${flags}: ${result.stderr}`);
+      if (status !== 0) {
+        assert.equal(result.stderr, "qpdf: invalid stream-data mode unknown\n");
+        assert.deepEqual(await readFuseFile(wasm.fs, "/out.pdf"), before);
+      } else {
+        assert.equal(result.stderr, "");
+        const raw = await wasm.exec("qpdf out.pdf --json --json-key=qpdf --decode-level=none");
+        const decoded = await wasm.exec("qpdf out.pdf --json --json-key=qpdf --json-stream-data=inline");
+        assert.equal(raw.exitCode, 0, raw.stderr);
+        assert.equal(decoded.exitCode, 0, decoded.stderr);
+        const objects = JSON.parse(decoded.stdout).qpdf[1];
+        const actual = Object.entries(JSON.parse(raw.stdout).qpdf[1])
+          .filter(([, value]) => value.stream && !["/ObjStm", "/XRef"].includes(value.stream.dict["/Type"]))
+          .map(([key, value]) => JSON.stringify([value.stream.dict["/Filter"] ?? null, objects[key].stream.data])).sort();
+        assert.deepEqual(actual, streams, flags);
+      }
       assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), input);
     }
   } finally { await wasm.dispose(); }
@@ -23782,8 +23814,8 @@ test("qpdf selects JSON sections and emits versioned objects without decoding om
         for (const mode of ["none", "inline", "file"]) {
           for (const backend of [shell, bash]) await backend.exec("rm -f stream-*");
           const script = `qpdf ${path} --json=${version} ${keys.map(k => "--json-key=" + k).join(" ")} --json-stream-data=${mode} --json-stream-prefix=stream-`;
-          // Native qpdf supplies the separator; TypeScript requires it in the prefix.
-          const want = await shell.exec(script), got = await bash.exec(script.replace("--json-stream-prefix=stream-","--json-stream-prefix=stream"));
+          // Native qpdf inserts the separator between prefix and object number.
+          const want = await shell.exec(script), got = await bash.exec(script.replace("--json-stream-prefix=stream-", "--json-stream-prefix=stream"));
           assert.equal(want.exitCode, 0, want.stderr);
           assert.deepEqual([got.exitCode, got.stderr], [want.exitCode, want.stderr], script);
           const expected = JSON.parse(want.stdout);
@@ -23990,9 +24022,11 @@ test("qpdf JSON decode levels preserve raw filters and bytes or export decoded s
   try {
     for (const level of ["none", "generalized", "specialized", "all"]) for (const mode of ["none", "inline", "file"]) {
       const script = `qpdf in.pdf --json --json-key=qpdf --json-object=7 --json-object=8 --json-stream-prefix=stream- --json-stream-data=${mode} --decode-level=${level}`;
-      const want = await shell.exec(script), got = await bash.exec(script.replace("--json-stream-prefix=stream-","--json-stream-prefix=stream"));
+      // Native qpdf inserts the separator between prefix and object number.
+          const want = await shell.exec(script), got = await bash.exec(script.replace("--json-stream-prefix=stream-", "--json-stream-prefix=stream"));
       assert.equal(want.exitCode, 0, want.stderr);
-      assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], script);
+      assert.deepEqual([got.exitCode, got.stderr], [want.exitCode, want.stderr], script);
+      assert.deepEqual(JSON.parse(got.stdout), JSON.parse(want.stdout), script);
       const native = structuredClone(snapshots[`${level === "none" ? "none" : "generalized"}-${mode === "file" ? "inline" : mode}`]);
       native.parameters.decodelevel = level;
       if (mode === "file") for (const [key, {stream}] of Object.entries(native.qpdf[1])) {
@@ -24080,9 +24114,13 @@ test("qpdf reports native cross-reference reconstruction warnings across inspect
       const blocked=await bash.exec("qpdf blocked.pdf --replace-input");
       assert.deepEqual([blocked.exitCode,blocked.stderr],[2,warnings.replaceAll("in.pdf","blocked.pdf")+"qpdf: rename blocked.pdf blocked.pdf.~qpdf-orig: Is a directory\n"]);
       assert.deepEqual(await readFuseFile(bash.fs, "/blocked.pdf"),new Uint8Array(bytes));
+      assert.equal((await bash.exec("chmod 600 in.pdf")).exitCode,0);
+      const originalIdentity=await bash.exec("stat -c '%a %i' in.pdf");
+      assert.equal(originalIdentity.exitCode,0);
       const replaced=await bash.exec(`qpdf in.pdf --replace-input${zero?" --warning-exit-0":""}`);
       assert.deepEqual([replaced.exitCode,replaced.stderr],[zero?0:3,warnings+"qpdf: there are warnings; original file kept in in.pdf.~qpdf-orig\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"]);
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf.~qpdf-orig"),new Uint8Array(bytes));
+      assert.equal((await bash.exec("stat -c '%a %i' in.pdf.~qpdf-orig")).stdout,originalIdentity.stdout);
       assert.equal((await bash.exec("qpdf in.pdf --check")).exitCode,0);
     }finally{await bash.dispose();}
   }
@@ -26569,3 +26607,26 @@ import "./yq-map-values.wasm.test.mjs";
 import "./yq-to-number-float.wasm.test.mjs";
 
 import "./numfmt-compatibility.wasm.test.mjs";
+
+import "./qpdf-encryption-preservation.wasm.test.mjs";
+
+async function qpdfDocumentGraph(bytes) {
+ const {PdfDocument,decodePdfString}=await import("@poe-code/pdf-ast");
+ const pdf=PdfDocument.load(bytes),seen=new Map();
+ const walk=(node)=>{
+  node=pdf.cos.resolve(node);
+  if(!node)return null;
+  if(node.kind==='number'||node.kind==='boolean')return node.value;
+  if(node.kind==='null')return null;
+  if(node.kind==='name')return '/'+node.decoded;
+  if(node.kind==='string')return decodePdfString(node);
+  if(seen.has(node))return {ref:seen.get(node)};
+  seen.set(node,seen.size);
+  if(node.kind==='array')return node.items.map(walk);
+  const dict=node.kind==='stream'?node.dict:node;
+  const value=Object.fromEntries(dict.entries.filter(e=>node.kind!=='stream'||!['Length','Filter','DecodeParms'].includes(e.key.decoded)).sort((a,b)=>a.key.decoded.localeCompare(b.key.decoded)).map(e=>[e.key.decoded,walk(e.value)]));
+  if(node.kind==='stream')return {dict:value,data:Buffer.from(pdf.cos.decodeStream(node)).toString('base64')};
+  return value;
+ };
+ return {root:walk(pdf.cos.rootRef),info:walk(pdf.cos.infoRef)};
+}

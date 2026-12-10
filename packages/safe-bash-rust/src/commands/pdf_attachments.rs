@@ -88,7 +88,13 @@ impl CopyAttachments {
         bytes: &[u8],
         mut visit: impl FnMut(String, String, &[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
-        let (mut src, trailer) = index(bytes, &self.password, false).map_err(|_| INVALID_SOURCE)?;
+        let (mut src, trailer) = index(bytes, &self.password, false).map_err(|error| {
+            if error == super::PASSWORD {
+                format!("{}: invalid password", self.path)
+            } else {
+                INVALID_SOURCE.to_string()
+            }
+        })?;
         let catalog = src
             .resolve(trailer.get(b"Root").ok_or(INVALID)?)
             .ok_or(INVALID)?;

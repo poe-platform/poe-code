@@ -59,7 +59,7 @@ fn append(out: &mut Vec<u8>, data: &[u8], limit: usize) -> Result<(),String> {
     out.extend_from_slice(data); Ok(())
 }
 
-pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, trailer:&[u8], root:usize, generate:bool, limit:usize) -> Result<Vec<u8>,String> {
+pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, trailer:&[u8], root:usize, generate:bool, limit:usize, mut encrypt:Option<&mut super::super::pdf_encrypt::EncryptObject<'_>>) -> Result<Vec<u8>,String> {
     if !out.windows(11).any(|w|w==b"/Linearized") { return write_xref(out,rows,trailer,limit); }
     let mut objects=BTreeMap::new(); let mut tokens=1_000_000;
     let mut reader=Objects::new(&out); let mut marker=false;
@@ -73,7 +73,12 @@ pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, 
         if stream.is_none() && value.get(b"Linearized").is_some() { marker=true; }
         objects.insert(id,Object{value,stream});
     }
-    if !marker { return write_xref(out,rows,trailer,limit); }
+    if !marker {
+        // A deferred encryption callback must never be bypassed by malformed
+        // layout metadata, leaving plaintext under an encryption dictionary.
+        if encrypt.is_some() { return Err(INVALID.into()); }
+        return write_xref(out,rows,trailer,limit);
+    }
     let mut wrapper=b"<<\n".to_vec(); wrapper.extend_from_slice(trailer); wrapper.extend_from_slice(b">>");
     let trailer=Cursor(&wrapper).value(0,&mut tokens,true).ok_or(INVALID)?;
     let catalog=&objects.get(&root).ok_or(INVALID)?.value;
@@ -147,8 +152,15 @@ pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, 
     let mut bodies=BTreeMap::new(); let mut lengths=BTreeMap::new(); let mut retained=0usize;
     for &id in &order {
         let object=&objects[&id]; let mut body=Vec::new();
-        encode(&remap(inherited.get(&id).unwrap_or(&object.value),&numbers,0)?,&mut body)?;
-        if let Some(data)=object.stream { append(&mut body,b"\nstream\n",limit)?;append(&mut body,data,limit)?;append(&mut body,b"\nendstream",limit)?; }
+        let mut value=remap(inherited.get(&id).unwrap_or(&object.value),&numbers,0)?;
+        let encrypted=if let Some(encrypt)=encrypt.as_mut()
+            && trailer.get(b"Encrypt").and_then(Value::reference).map(|entry|entry.0)!=Some(id) {
+            encrypt((numbers[&id],0),&mut value,object.stream,limit.saturating_sub(retained))?
+        } else {None};
+        let stream=encrypted.as_deref().or(object.stream);
+        if let Some(data)=stream { value.set_stream_length(data.len()).ok_or(INVALID)?; }
+        encode(&value,&mut body)?;
+        if let Some(data)=stream { append(&mut body,b"\nstream\n",limit)?;append(&mut body,data,limit)?;append(&mut body,b"\nendstream",limit)?; }
         if packed.contains_key(&id){
             let head=format!("{} 0\n",numbers[&id]);let mut data=head.as_bytes().to_vec();data.extend_from_slice(&body);
             body=format!("<<\n/Type /ObjStm\n/N 1\n/First {}\n/Length {}\n>>\nstream\n",head.len(),data.len()).into_bytes();
@@ -174,11 +186,15 @@ pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, 
     let outline_offset=page_hint_size+24+shared.len()*4+shared.len().div_ceil(8);
     let hint_size=outline_offset+usize::from(!outline_group.is_empty())*16;
     if hint_size>limit {return Err(TOO_LARGE.into());}
-    let mut hint_dict=format!("<<\n/Type /Hint\n/Length {hint_size}\n/S {page_hint_size}\n");
+    let mut hint_value=Value::Dict(vec![(b"Type".as_slice().into(),Value::Word(b"/Hint".as_slice().into()))]);
+    let stored_hint_size=if let Some(encrypt)=encrypt.as_mut() {
+        encrypt((2,0),&mut hint_value,Some(&vec![0;hint_size]),limit)?.ok_or(INVALID)?.len()
+    } else {hint_size};
+    let mut hint_dict=format!("<<\n/Type /Hint\n/Length {stored_hint_size}\n/S {page_hint_size}\n");
     if !outline_group.is_empty(){writeln!(hint_dict,"/O {outline_offset}").unwrap();}
-    if encrypted { hint_dict.push_str("/Filter /Crypt\n/DecodeParms <<\n/Type /CryptFilterDecodeParms\n/Name /Identity\n>>\n"); }
+    if encrypted && encrypt.is_none() { hint_dict.push_str("/Filter /Crypt\n/DecodeParms <<\n/Type /CryptFilterDecodeParms\n/Name /Identity\n>>\n"); }
     hint_dict.push_str(">>");
-    let hint_len=8+hint_dict.len()+8+hint_size+10+9;
+    let hint_len=8+hint_dict.len()+8+stored_hint_size+10+9;
     let xref=|offsets:&BTreeMap<usize,usize>,ho:usize,main:usize,front:bool|->Result<Vec<u8>,String>{
         let mut fields=format!("<<\n/Size {size}\n").into_bytes();
         for (key,value) in &trailer_fields {fields.push(b'/');fields.extend_from_slice(key);fields.push(b' ');encode(value,&mut fields)?;fields.push(b'\n');}
@@ -227,6 +243,10 @@ pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, 
     for (v,w) in [(other_shared.first().map_or(0,|id|numbers[id]),4),(other_shared.first().map_or(0,|id|adjusted(offsets[id])),4),(groups[0].len(),4),(shared.len(),4),(0,2),(min_shared,4),(32,2)]{number(&mut hints,&mut at,v,w)?;}
     for id in &shared{number(&mut hints,&mut at,lengths[id]-min_shared,4)?;}
     if let Some(first)=outline_group.first(){at=outline_offset;for value in [numbers[first],adjusted(offsets[first]),outline_group.len(),outline_group.iter().map(|id|lengths[id]).sum()]{number(&mut hints,&mut at,value,4)?;}}
+    if let Some(encrypt)=encrypt.as_mut() {
+        hints=encrypt((2,0),&mut hint_value,Some(&hints),limit)?.ok_or(INVALID)?;
+        if hints.len()!=stored_hint_size {return Err(INVALID.into());}
+    }
     let mut result=header.clone();
     append(&mut result,b"1 0 obj\n",limit)?;append(&mut result,&linear(total,hint_offset,hint_len,first_end,main_xref),limit)?;append(&mut result,b"\nendobj\n\n",limit)?;
     append(&mut result,&xref(&offsets,hint_offset,main_xref,true)?,limit)?;

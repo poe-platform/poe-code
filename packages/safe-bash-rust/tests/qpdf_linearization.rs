@@ -3,6 +3,54 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn linearization_check_and_show_match_native_hint_diagnostics() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::commands::archive::base64_decode;
+    let fixture = json::parse(include_bytes!("fixtures/linearization-hints.json"), Default::default()).unwrap();
+    let text = |v: &Value| { let Value::String(s) = v else { panic!() }; String::from_utf16(s).unwrap() };
+    let original = base64_decode(&text(fixture.get("source").unwrap())).unwrap();
+    let Value::Array(cases) = fixture.get("cases").unwrap() else { panic!() };
+    for case in cases {
+        let name = text(case.get("name").unwrap());
+        let mut bytes = original.clone();
+        let Value::Array(changes) = case.get("changes").unwrap() else { panic!() };
+        for change in changes {
+            let Value::Array(pair) = change else { panic!() };
+            let (Value::Number(offset), Value::Number(value)) = (&pair[0], &pair[1]) else { panic!() };
+            bytes[*offset as usize] = *value as u8;
+        }
+        let fs = Arc::new(MemoryVfs::new());
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &bytes, &Default::default())).unwrap();
+        let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
+        let Value::Number(status) = case.get("exitCode").unwrap() else { panic!() };
+        for flag in ["--check-linearization", "--show-linearization"] {
+            let stderr = text(case.get(if flag == "--show-linearization" && case.get("showStderr").is_some() { "showStderr" } else { "stderr" }).unwrap());
+            for zero in [false, true] {
+                let result = shell.exec(&format!("qpdf in.pdf {flag}{}", if zero { " --warning-exit-0" } else { "" })).unwrap();
+                assert_eq!((result.exit_code, result.stderr.as_str()), (if zero { 0 } else { *status as i32 }, stderr.as_str()), "{name}/{flag}/{zero}");
+                if flag == "--check-linearization" {
+                    assert_eq!(result.stdout, if *status == 0. { "in.pdf: no linearization errors\n" } else { "" }, "{name}");
+                } else { assert!(result.stdout.starts_with("in.pdf: linearization data:\n"), "{name}"); }
+            }
+        }
+        assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn linearization_check_is_distinct_from_show_and_general_check() {
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", include_bytes!("../../safe-bash-command-qpdf/src/fixtures/linearized.pdf"), &Default::default())).unwrap();
+    let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
+    for flags in ["--check-linearization", "--check-linearization --show-linearization", "--show-linearization --check-linearization", "--check --check-linearization"] {
+        let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""), "{flags}");
+        assert_eq!(result.stdout.contains("linearization data:"), flags.contains("--show-linearization"));
+        assert_eq!(result.stdout.matches("in.pdf: no linearization errors\n").count(), 1);
+    }
+}
+
+#[test]
 fn linearization_writes_real_page_and_shared_hints_with_two_xrefs() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
@@ -40,15 +88,12 @@ fn linearization_writes_real_page_and_shared_hints_with_two_xrefs() {
     assert_eq!(report.stdout, include_str!("fixtures/linearize-report.txt"));
     let repeated = shell.exec("qpdf out.pdf --linearize again.pdf").unwrap();
     assert_eq!((repeated.exit_code, repeated.stderr.as_str()), (0, ""));
-    assert_eq!(
-        run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/again.pdf",
-            &Default::default()
-        ))
-        .unwrap(),
-        bytes
-    );
+    let repeated = shell.exec("qpdf again.pdf --check-linearization").unwrap();
+    assert_eq!((repeated.exit_code, repeated.stderr.as_str()), (0, ""));
+    let original = shell.exec("qpdf out.pdf --json --json-stream-data=inline").unwrap();
+    let repeated = shell.exec("qpdf again.pdf --json --json-stream-data=inline").unwrap();
+    assert_eq!((original.exit_code, repeated.exit_code), (0, 0));
+    assert_eq!(repeated.stdout, original.stdout);
 }
 
 #[test]

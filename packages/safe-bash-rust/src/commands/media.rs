@@ -7013,11 +7013,15 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         Ok(expanded) => expanded,
         Err(e) => return err_out(&e, 2),
     };
-    let publish = |operand: &str, bytes: &[u8]| {
+    let warning_output_bytes = std::cell::Cell::new(0usize);
+    let publish = |operand: &str, bytes: &[u8], backup: bool| {
+        if bytes.len().saturating_add(warning_output_bytes.get()) > budget.remaining_output_bytes() {
+            return Err(err_out("qpdf: output byte limit exceeded\n", 2));
+        }
         let path = crate::vfs::path::absolute_operand(cwd, operand);
         budget.fuse_path_options(&crate::vfs::dirname_posix_path(&path)).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(&path)), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: Some(0o755) }))).map(|_| ())
             .and_then(|()| {
-                use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+                use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions, FusePublicationBackup};
                 use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
                 let mut resolution = budget.fuse_path_options(&path)?;
                 resolution.follow_final = false;
@@ -7025,9 +7029,25 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
                     return crate::vfs::fuse_runtime::combine_cleanup(Err("EINVAL: invalid argument".into()), target.forget());
                 }
-                budget.add_output_bytes(bytes.len())?;
+                let mut backup_target = if backup {
+                    match resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&format!("{path}.~qpdf-orig")), &resolution) {
+                        Ok(target) => Some(target),
+                        Err(error) => return crate::vfs::fuse_runtime::combine_cleanup(Err(error), target.forget()),
+                    }
+                } else { None };
+                if let Err(error) = budget.add_output_bytes(bytes.len()) {
+                    let cleanup = target.forget();
+                    let backup_cleanup = backup_target.as_mut().map_or(Ok(()), |target| target.forget());
+                    return crate::vfs::fuse_runtime::combine_cleanup(crate::vfs::fuse_runtime::combine_cleanup(Err(error), cleanup), backup_cleanup);
+                }
                 let options = FusePublicationOptions {
-                    mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
+                    mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                    backup: backup_target.as_ref().map(|target| FusePublicationBackup {
+                        rename: true,
+                        mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                        parent: target.parent, name: target.name.clone(),
+                        expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                    }),
                     expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
                     mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
                     max_bytes: Some(budget.limits.max_output_bytes as u64),
@@ -7036,7 +7056,8 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 let result = run_fuse_future(fs.publish(target.parent, &target.name,
                     Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
                 let cleanup = target.forget();
-                result.and(cleanup)
+                let backup_cleanup = backup_target.as_mut().map_or(Ok(()), |target| target.forget());
+                result.and(cleanup).and(backup_cleanup)
             })
             .map_err(|error| {
                 let code = error.split(':').next().unwrap_or(&error);
@@ -7058,6 +7079,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut is_enc = false;
     let mut req_pw = false;
     let mut show_lin = false;
+    let mut check_lin = false;
     let mut show_xref = false;
     let mut show_pages = false;
     let mut with_images = false;
@@ -7068,6 +7090,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut json_keys: Vec<String> = Vec::new();
     let mut json_objects: Vec<Option<(usize, usize)>> = Vec::new();
     let mut json_stream_prefix = None;
+    let mut decode_level = "generalized";
     let mut json_stream_data = "none".to_string();
     let mut json_input = false;
     let mut update_from_json = Vec::new();
@@ -7137,7 +7160,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     uncompress = false;
                     compress_unfiltered = false;
                 }
-                _ => {}
+                _ => return err_out(&format!("qpdf: invalid stream-data mode {mode}\n"), 2),
             }
             i += 1;
             continue;
@@ -7192,7 +7215,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             continue;
         }
         if a == "--show-linearization" || a == "--check-linearization" {
-            show_lin = true;
+            if a == "--show-linearization" { show_lin = true; } else { check_lin = true; }
             i += 1;
             continue;
         }
@@ -7279,6 +7302,14 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 return err_out(&format!("qpdf: invalid json-stream-data mode {m}\n"), 2);
             }
             json_stream_data = m.to_string();
+            i += 1;
+            continue;
+        }
+        if let Some(level) = a.strip_prefix("--decode-level=") {
+            if !matches!(level, "none" | "generalized" | "specialized" | "all") {
+                return err_out(&format!("qpdf: invalid decode-level {level}\n"), 2);
+            }
+            decode_level = level;
             i += 1;
             continue;
         }
@@ -7596,6 +7627,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             "--remove-metadata" => edits.metadata = true,
             "--remove-structure" => edits.structure = true,
             "--remove-acroform" => edits.acroform = true,
+            _ if a.starts_with('-') && a != "-" => {
+                return err_out(&format!("qpdf: unrecognized argument {a}\n"), 2);
+            }
             _ => {}
         }
         if !a.starts_with('-') || a == "-" {
@@ -7605,9 +7639,10 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     }
 
     edits.inline_images = externalize_inline.then_some((ii_min_bytes, !uncompress));
-    edits.normalize_content = normalize_content.unwrap_or(qdf_mode || uncompress);
+    edits.normalize_content = normalize_content.unwrap_or(qdf_mode);
     edits.qdf = qdf_mode;
-    edits.compress_unfiltered = compress_unfiltered && !edits.normalize_content;
+    edits.compress_streams = if uncompress { Some(false) } else { compress_unfiltered.then_some(true) };
+    edits.compress_unfiltered = compress_unfiltered;
 
     let read = |name: &str| {
         if name == "-" {
@@ -7695,28 +7730,70 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 ok_out("")
             };
         }
-        return match pdf_reader::encryption_status(&bytes, password.as_deref().unwrap_or("")) {
+        let mut outcome = match pdf_reader::encryption_status(&bytes, password.as_deref().unwrap_or("")) {
             Ok(false) => err_out("", 2),
             Ok(true) => err_out("", if is_enc { 0 } else { 3 }),
             Err(pdf_reader::PASSWORD) => ok_out(""),
             Err(error) => err_out(&format!("qpdf: {f}: {error}\n"), 2),
         };
+        let warnings = pdf_reader::recovery_warnings(&bytes, password.as_deref().unwrap_or(""), f, pdf_reader::RecoveryInspection::Index);
+        outcome.stderr.insert_str(0, &warnings);
+        return outcome;
     }
-    let mut warnings = Vec::new();
-    let mut original = || {
-        let bytes = if empty_input {
-            pdf_reader::empty_pdf(budget.limits.max_output_bytes)
-        } else {
-            primary_arg.as_deref().and_then(read)
-        };
-        if let Some(bytes) = &bytes
-            && !json_input
-            && !is_legacy_pdf(bytes)
-        {
-            warnings = pdf_reader::recovery_warnings(bytes, password.as_deref().unwrap_or(""));
-        }
-        bytes
+    let inspection = if check_mode || show_lin || check_lin {
+        pdf_reader::RecoveryInspection::All { pages: true }
+    } else if show_pages {
+        pdf_reader::RecoveryInspection::Pages
+    } else if json_version.is_some() && (json_keys.is_empty() || json_keys.iter().any(|key| key == "pages")) {
+        if json_keys.is_empty() || json_keys.iter().any(|key| matches!(key.as_str(), "qpdf" | "objects" | "objectinfo")) {
+            pdf_reader::RecoveryInspection::All { pages: true }
+        } else { pdf_reader::RecoveryInspection::Pages }
+    } else if let Some(spec) = show_object.as_deref() {
+        pdf_reader::RecoveryInspection::Object(spec)
+    } else if show_npages || show_xref || show_enc || json_version.is_some() && json_keys.iter().all(|key| key == "encrypt") {
+        pdf_reader::RecoveryInspection::Index
+    } else {
+        pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() }
     };
+    let mut original_bytes = if empty_input { pdf_reader::empty_pdf(budget.limits.max_output_bytes) }
+        else { primary_arg.as_deref().and_then(read) };
+    let mut warnings = String::new();
+    if !empty_input && !json_input {
+        if let Some(input) = primary_arg.as_deref() && let Some(bytes) = &original_bytes && !is_legacy_pdf(bytes) {
+            warnings = pdf_reader::recovery_warnings(bytes, password.as_deref().unwrap_or(""), input, inspection);
+        }
+    }
+    let primary_warnings = !warnings.is_empty();
+    let mut secondary_warnings = false;
+    let mut sources = std::collections::BTreeMap::new();
+    for (path, _, password) in &edits.selections {
+        if path != "." { sources.insert(path.as_str(), (password.unwrap_or(edits.password), true)); }
+    }
+    for attachment in &copy_atts { sources.insert(attachment.path.as_str(), (attachment.password.as_str(), true)); }
+    for layer in &edits.layers { sources.entry(layer.path).or_insert((layer.password.unwrap_or(edits.password), false)); }
+    for (input, (password, affects_status)) in sources {
+        if Some(input) == primary_arg.as_deref() { continue; }
+        if let Some(bytes) = read(input) {
+            let diagnostic = pdf_reader::recovery_warnings(&bytes, password, input, pdf_reader::RecoveryInspection::All { pages: true });
+            secondary_warnings |= affects_status && !diagnostic.is_empty();
+            warnings.push_str(&diagnostic);
+        }
+    }
+    let mut warning_status = primary_warnings || secondary_warnings;
+    let initial_warnings_len = warnings.len();
+    let named_output = replace_input || pos_files.get(usize::from(!empty_input)).is_some_and(|name| name != "-");
+    let summary = if named_output { "qpdf: operation succeeded with warnings; resulting file may have some problems\n" }
+        else { "qpdf: operation succeeded with warnings\n" };
+    let backup_notice = if replace_input && warning_status {
+        format!("qpdf: there are warnings; original file kept in {}.~qpdf-orig\n", primary_arg.as_deref().unwrap_or("empty"))
+    } else { String::new() };
+    warning_output_bytes.set(warnings.len() + if warning_status { summary.len() + backup_notice.len() } else { 0 });
+    if warning_output_bytes.get() > budget.remaining_output_bytes() {
+        return err_out("qpdf: output byte limit exceeded\n", 2);
+    }
+    let mut backup_kept = false;
+    let mut original = || original_bytes.take();
+    let mut public_encryption_report = false;
     let mut result = (|| {
         let mut rebuilt = if json_input && !empty_input || !update_from_json.is_empty() {
             let name = primary_arg.as_deref().unwrap_or("empty");
@@ -7805,7 +7882,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         };
         let base_is_input = rebuilt.is_none();
         let mut primary = || rebuilt.take().or_else(&mut original);
-        if show_lin
+        if show_lin || check_lin
             || check_mode
             || show_npages
             || show_pages
@@ -7815,14 +7892,18 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             || list_att
             || show_att.is_some()
         {
-            let input = primary_arg.as_deref().unwrap_or("empty");
+            let input = primary_arg.as_deref().unwrap_or("");
             let bytes = primary();
             if let Some(bytes) = bytes {
-                let source =
-                    pdf_reader::PageSource::open(&bytes, password.as_deref().unwrap_or(""), true);
+                let source = if check_mode || show_lin || check_lin || show_pages || list_att || show_att.is_some() {
+                    pdf_reader::PageSource::open(&bytes, password.as_deref().unwrap_or(""), true)
+                } else {
+                    pdf_reader::PageSource::qpdf_inspection(&bytes, password.as_deref().unwrap_or(""))
+                };
                 if let Err(
                     e @ (pdf_reader::NO_ROOT
                     | pdf_reader::NO_CATALOG
+                    | pdf_reader::NO_TRAILER
                     | pdf_reader::NO_PAGE_TREE
                     | pdf_reader::PASSWORD
                     | pdf_reader::UNSUPPORTED),
@@ -7831,13 +7912,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 {
                     if e == pdf_reader::PASSWORD
                         && show_enc
-                        && !check_mode
-                        && !show_npages
                         && let Some(report) = pdf_reader::qpdf_password_report(
                             &bytes,
                             password.as_deref().unwrap_or(""),
                         )
                     {
+                        public_encryption_report = true;
                         return ok_out(&report);
                     }
                     return err_out(
@@ -7857,13 +7937,21 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     let mut binary_output = show_att.is_some();
                     let complete = (|| {
                         let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
-                        if check_mode { text.push_str(&source.qpdf_summary(input, true, false)?); }
-                        if show_npages { text.push_str(&source.qpdf_summary(input, false, false)?); }
+                        if check_mode {
+                            text.push_str(&source.qpdf_summary(input, true, &mut warnings)?);
+                            if source.len() == 0 {
+                                out.stderr.push_str("ERROR: file does not contain any pages\nqpdf: errors detected\n");
+                                out.exit_code = 2;
+                                return Some(());
+                            }
+                        }
+                        if show_npages { text.push_str(&source.qpdf_summary(input, false, &mut warnings)?); }
                         if show_enc { text.push_str(&source.encryption_description()); }
-                        if show_lin { text.push_str(&source.qpdf_summary(input, false, true)?); }
+                        if check_lin { text.push_str(&source.qpdf_linearization(input, false, &mut warnings)?); }
+                        if show_lin { text.push_str(&source.qpdf_linearization(input, true, &mut warnings)?); }
                         if show_xref { text.push_str(&source.qpdf_xref()?); }
                         if let Some(spec) = &show_object {
-                            let (report, stream) = source.qpdf_object(spec, raw_stream_data, filtered_stream_data)?;
+                            let (report, stream) = source.qpdf_object(spec, raw_stream_data, filtered_stream_data, input, &mut warnings)?;
                             if stream {
                                 if !binary_output && !out.stdout.is_empty() {
                                     out.stderr.push_str("qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n");
@@ -7919,7 +8007,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             }
             return ok_out("File is not encrypted\n");
         }
-        if show_lin {
+        if show_lin || check_lin {
             let Some(f) = primary_arg.as_deref() else {
                 return err_out("qpdf: an input file is required\n", 2);
             };
@@ -8155,7 +8243,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     2,
                 );
             }
-            let source = pdf_reader::PageSource::open(&input, password.as_deref().unwrap_or(""), true);
+            let source = pdf_reader::PageSource::qpdf_inspection(&input, password.as_deref().unwrap_or(""));
             if let Err(e) = source
                 && !is_legacy_pdf(&input)
             {
@@ -8181,11 +8269,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 }
             }
             let stream_prefix = json_stream_prefix
+                .filter(|prefix| !prefix.is_empty())
                 .or_else(|| {
                     out_file
                         .as_ref()
                         .filter(|of| *of != "-")
-                        .map(|of| format!("{of}-"))
+                        .cloned()
                 })
                 .unwrap_or_default();
             if json_stream_data == "file" && stream_prefix.is_empty() {
@@ -8195,38 +8284,47 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 );
             }
             if let Ok(mut source) = source {
-                let (json, files) = match source.qpdf_json(
+                let (json, files, stream_warnings) = match source.qpdf_json(
                     jv,
                     edits.inline_images,
                     &json_keys,
                     &json_objects,
-                    &json_stream_data,
+                    (&json_stream_data, decode_level),
                     (&stream_prefix, out_file.as_deref()),
                     budget.limits.max_output_bytes,
                 ) {
                     Ok(result) => result,
                     Err(e) => return err_out(e, 1),
                 };
+                for warning in stream_warnings {
+                    warnings.push_str(&format!("WARNING: {} {warning}", primary_arg.as_deref().unwrap_or("")));
+                }
+                warning_output_bytes.set(warnings.len() + if warnings.is_empty() { 0 } else { summary.len() });
                 let destination = out_file.as_deref().filter(|of| *of != "-");
+                let output_bytes = files.iter().filter(|(name, _)| destination != Some(name.as_str()))
+                    .fold(json.len().saturating_add(warning_output_bytes.get()), |total, (_, data)| total.saturating_add(data.len()));
+                if output_bytes > budget.remaining_output_bytes() {
+                    return err_out("qpdf: output byte limit exceeded\n", 2);
+                }
                 let mut published = false;
                 for (name, data) in files {
                     let bytes = if destination == Some(&name) {
                         published = true;
-                        json.as_bytes()
+                        json.as_slice()
                     } else {
                         &data
                     };
-                    if let Err(e) = publish(&name, bytes) {
+                    if let Err(e) = publish(&name, bytes, false) {
                         return e;
                     }
                 }
                 if let Some(of) = destination {
-                    if !published && let Err(e) = publish(of, json.as_bytes()) {
+                    if !published && let Err(e) = publish(of, json.as_slice(), false) {
                         return e;
                     }
                     return ok_out("");
                 }
-                return ok_out(&json);
+                return ok_out(&crate::vfs::bytes_to_stream_string(&json));
             }
             let doc = PdfDoc::parse(&input);
             let esc_json = |s: &str| -> String {
@@ -8291,7 +8389,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             stream_fields.push(format!("          \"data\": \"{b64}\""));
                         } else if json_stream_data == "file" {
                             let sf_rel = format!("{stream_prefix}{content_obj}");
-                            if let Err(e) = publish(&sf_rel, raw_str.as_bytes()) {
+                            if let Err(e) = publish(&sf_rel, raw_str.as_bytes(), false) {
                                 return e;
                             }
                             stream_fields
@@ -8327,7 +8425,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             if let Some(of) = out_file
                 && of != "-"
             {
-                if let Err(e) = publish(&of, rendered.as_bytes()) {
+                if let Err(e) = publish(&of, rendered.as_bytes(), false) {
                     return e;
                 }
                 return ok_out("");
@@ -8374,6 +8472,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         remaining = left;
                     }
                 }
+                let preserved_encryption = if !edits.decrypt && !edits.qdf && !edits.normalize_content && encryption.is_none() {
+                    match pdf_reader::PreservedEncryption::read(&bytes, edits.password) {
+                        Ok(security) => security,
+                        Err(error) => return err_out(&format!("qpdf: {}: {}\n", primary_arg.as_deref().unwrap_or("empty"), if error == pdf_reader::PASSWORD { "invalid password" } else { &error }), 2),
+                    }
+                } else { None };
                 let selected = if edits.selections.is_empty() {
                     Some(bytes)
                 } else {
@@ -8426,6 +8530,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                 e.as_str(),
                                 pdf_reader::NO_ROOT
                                     | pdf_reader::NO_CATALOG
+                                    | pdf_reader::NO_TRAILER
                                     | pdf_reader::NO_PAGE_TREE
                                     | pdf_reader::PASSWORD
                                     | pdf_reader::UNSUPPORTED
@@ -8541,11 +8646,22 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                     Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
                                 };
                             }
+                            if !edits.decrypt && let Some((user, owner, mask)) = encryption {
+                                part = match pdf_reader::encrypt_document(&part, user, owner, mask, remaining) {
+                                    Ok(bytes) => bytes,
+                                    Err(error) => return err_out(&format!("qpdf: {error}\n"), 2),
+                                };
+                            } else if let Some(security) = &preserved_encryption {
+                                part = match security.encrypt(&part, remaining) {
+                                    Ok(bytes) => bytes,
+                                    Err(error) => return err_out(&format!("qpdf: {error}\n"), 2),
+                                };
+                            }
                             remaining -= part.len();
                             outputs.push((name, part));
                         }
                         for (name, part) in outputs {
-                            if let Err(e) = publish(&name, &part) {
+                            if let Err(e) = publish(&name, &part, false) {
                                 return e;
                             }
                         }
@@ -8563,11 +8679,26 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                 Ok(v) => v,
                                 Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
                             };
+                    } else if let Some(security) = &preserved_encryption {
+                        output = match security.encrypt(&output, limit) {
+                            Ok(bytes) => bytes,
+                            Err(error) => return err_out(&format!("qpdf: {error}\n"), 2),
+                        };
                     }
                     if dst_arg == "-" {
                         return ok_out(&crate::vfs::bytes_to_stream_string(&output));
                     }
-                    return publish(dst_arg, &output).map_or_else(|e| e, |()| ok_out(""));
+                    if replace_input && warning_status {
+                        let backup = format!("{dst_arg}.~qpdf-orig");
+                        if crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd, &backup), false)
+                            .is_ok_and(|stat| stat.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+                            return err_out(&format!("qpdf: rename {dst_arg} {backup}: Is a directory\n"), 2);
+                        }
+                    }
+                    return publish(dst_arg, &output, replace_input && warning_status).map_or_else(|e| e, |()| {
+                        backup_kept = replace_input && warning_status;
+                        ok_out("")
+                    });
                 }
             }
         }
@@ -8601,7 +8732,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 sub.page_h = doc.page_h;
                 sub.pages = doc.pages[(start - 1)..end].to_vec();
                 let fname = format_qpdf_split_name(pat, total, group_sz, start, end);
-                if let Err(e) = publish(&fname, &sub.serialize()) {
+                if let Err(e) = publish(&fname, &sub.serialize(), false) {
                     return e;
                 }
                 start = end + 1;
@@ -8885,28 +9016,25 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         if dst_arg == "-" {
             ok_out(&crate::vfs::bytes_to_stream_string(&serialized))
         } else {
-            publish(&dst_arg, &serialized).map_or_else(|e| e, |()| ok_out(""))
+            publish(&dst_arg, &serialized, false).map_or_else(|e| e, |()| ok_out(""))
         }
     })();
-    // JavaScript page-range exceptions bypass recovery-warning finalization.
-    if !warnings.is_empty()
-        && !(result.exit_code == 2
-            && result.stderr.starts_with("qpdf: parsing numeric range for "))
-    {
-        let input = primary_arg.as_deref().unwrap_or("empty");
-        let mut diagnostics = warnings
-            .iter()
-            .map(|warning| format!("WARNING: {input}: {warning}\n"))
-            .collect::<String>();
-        diagnostics.push_str(&result.stderr);
-        if result.exit_code != 2 {
-            diagnostics.push_str("qpdf: operation succeeded with warnings\n");
+    warning_status |= warnings.len() != initial_warnings_len;
+    if !warnings.is_empty() {
+        warnings.push_str(&result.stderr);
+        if backup_kept { warnings.push_str(&backup_notice); }
+        if result.exit_code != 2 && warning_status && !public_encryption_report {
+            warnings.push_str(summary);
         }
-        result.stderr = diagnostics;
-        if result.exit_code == 0 && !warning_exit_zero {
+        result.stderr = warnings;
+        if result.exit_code == 0 && !warning_exit_zero && warning_status && !public_encryption_report {
             result.exit_code = 3;
         }
     }
+    if crate::vfs::stream_byte_len(&result.stdout).saturating_add(crate::vfs::stream_byte_len(&result.stderr)) > budget.remaining_output_bytes() {
+        return err_out("qpdf: output byte limit exceeded\n", 2);
+    }
+
     result
 }
 
@@ -17547,6 +17675,47 @@ mod media_real_tests;
 
 #[cfg(test)]
 mod media_unit_tests {
+    #[test]
+    fn qpdf_drops_unusable_appearances_and_flattens_link_and_popup_appearances() {
+        use mcp_protocol_rust::json::{self, Value as J};
+        // Native qpdf 12.4.2 distinguishes absent/null AP from an AP dictionary
+        // without a selected stream, and does not exempt Link or Popup.
+        for (appearance, subtype, retained, painted) in [
+            ("", "Square", true, false),
+            ("/AP null", "Square", true, false),
+            ("/AP << >>", "Square", false, false),
+            ("/AP << /N << >> >>", "Square", false, false),
+            ("/AP << /N 1 >>", "Square", false, false),
+            ("/AP << /N << /Yes 5 0 R >> >> /AS /Off", "Square", false, false),
+            ("/AP << /N << /Yes 5 0 R >> >>", "Square", false, false),
+            ("/AP << /N 5 0 R >>", "Link", false, true),
+            ("/AP << /N 5 0 R >>", "Popup", false, true),
+        ] {
+            let annotation = format!("<< /Subtype /{subtype} /Rect [20 40 220 90] {appearance} >>");
+            let paint = "0.1 0.2 0.3 rg";
+            let stream = format!("<< /Type /XObject /Subtype /Form /BBox [0 0 20 10] /Length {} >>\nstream\n{paint}\nendstream", paint.len());
+            let pdf = classic_pdf(&[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 200] >>",
+                "<< /Type /Page /Parent 2 0 R /Resources << >> /Annots [4 0 R] >>",
+                &annotation, &stream,
+            ], "");
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+            let result = cmd_media_doc("qpdf", &media_args(&["/in.pdf", "--flatten-annotations=all", "/out.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let result = cmd_media_doc("qpdf", &media_args(&["/out.pdf", "--json=2", "--json-key=qpdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let report = json::parse(result.stdout.as_bytes(), json::Limits::default()).unwrap();
+            let J::Array(sections) = report.get("qpdf").unwrap() else { panic!() };
+            let J::Object(objects) = &sections[1] else { panic!() };
+            let page = objects.iter().filter_map(|(_, object)| object.get("value"))
+                .find(|v| v.get("/Type") == Some(&J::String("/Page".encode_utf16().collect()))).unwrap();
+            assert_eq!(page.get("/Annots").is_some(), retained, "{appearance}/{subtype}");
+            assert_eq!(page.get("/Contents").is_some(), painted, "{appearance}/{subtype}");
+        }
+    }
+
     use crate::vfs::fuse_runtime as fuse_io;
     use crate::vfs::stream_string_to_bytes as path_bytes;
 
@@ -24612,6 +24781,47 @@ mod media_unit_tests {
     }
 
     #[test]
+    fn qpdf_empty_check_reports_an_error_before_other_inspections() {
+        let fs = MemoryVfs::new().fuse();
+        for extra in [None, Some("--show-npages"), Some("--warning-exit-0")] {
+            let mut args = vec!["--empty", "--check"];
+            args.extend(extra);
+            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (2, "checking \nPDF Version: 1.3\nFile is not encrypted\nFile is not linearized\n",
+                 "ERROR: file does not contain any pages\nqpdf: errors detected\n"));
+        }
+        let result = cmd_media_doc("qpdf", &media_args(&["--empty", "--show-npages"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "0\n", ""));
+        let bytes = pdf_reader::empty_pdf(1024 * 1024).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/empty.pdf", &bytes, &Default::default())).unwrap();
+        let result = cmd_media_doc("qpdf", &media_args(&["empty.pdf", "--check", "--show-npages"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+            (2, "checking empty.pdf\nPDF Version: 1.7\nFile is not encrypted\nFile is not linearized\n",
+             "ERROR: file does not contain any pages\nqpdf: errors detected\n"));
+    }
+
+    #[test]
+    fn qpdf_page_selection_preserves_absent_information() {
+        let fs = MemoryVfs::new().fuse();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        let result = cmd_media_doc("qpdf", &media_args(&["in.pdf", "--pages", ".", "1", "--", "out.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pdf", &Default::default())).unwrap();
+        let result = String::from_utf8_lossy(&bytes);
+        assert!(!result.contains("/Info"));
+        assert!(!result.contains("/Producer"));
+        assert!(!result.contains("3 0 obj"));
+        assert_eq!(PdfDoc::parse(&bytes).pages.len(), 1);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/in.pdf", &Default::default())).unwrap(), pdf.as_bytes());
+    }
+
+    #[test]
     fn qpdf_preserves_destination_mode_without_modifying_its_other_links() {
         for mode in [0o444, 0o640, 0o4750] {
             let fs = MemoryVfs::new().fuse();
@@ -24989,6 +25199,38 @@ mod media_unit_tests {
     }
 
     #[test]
+    fn qpdf_json_reserves_decoder_warnings_before_publishing_any_files() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let fs = shell.fs().clone();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Count 0 /Kids [] >>",
+            "<< /Filter /ASCIIHexDecode /Length 1 >>\nstream\nz\nendstream",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        let command = "qpdf in.pdf --json --json-key=qpdf --json-object=3 --json-stream-data=file --json-stream-prefix=stream out.json";
+        let first = shell.exec(command).unwrap();
+        assert_eq!(first.exit_code, 3, "{}", first.stderr);
+        let report = fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/out.json", &Default::default())).unwrap();
+        let stream = fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/stream-3", &Default::default())).unwrap();
+        assert_eq!(stream, b"z");
+        let total = report.len() + stream.len() + first.stderr.len();
+        for (limit, status) in [(total, 3), (total - 1, 2)] {
+            for path in [b"/out.json".as_slice(), b"/stream-3"] {
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), path, b"preserved", &Default::default())).unwrap();
+            }
+            shell.set_limits(crate::budget::ShellLimits { max_output_bytes: limit, ..Default::default() });
+            let result = shell.exec(command).unwrap();
+            assert_eq!(result.exit_code, status, "{}", result.stderr);
+            for (path, expected) in [(b"/out.json".as_slice(), report.as_slice()), (b"/stream-3", stream.as_slice())] {
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), path, &Default::default())).unwrap();
+                assert_eq!(actual, if status == 2 { b"preserved".as_slice() } else { expected });
+            }
+        }
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/in.pdf", &Default::default())).unwrap(), pdf.as_bytes());
+    }
+
+    #[test]
     fn qpdf_encryption_predicates_parse_security_instead_of_literal_markers() {
         let fs = MemoryVfs::new().fuse();
         let plain = classic_pdf(
@@ -25152,7 +25394,7 @@ mod media_unit_tests {
     }
 
     #[test]
-    fn qpdf_compresses_only_unfiltered_streams_by_default() {
+    fn qpdf_compresses_decoded_streams_by_default() {
         let fs = MemoryVfs::new().fuse();
         let input = classic_pdf(
             &[
@@ -25171,7 +25413,7 @@ mod media_unit_tests {
             (vec!["--stream-data=compress"], true),
             (vec!["--compress-streams=y"], true),
             (vec!["--compress-streams=n"], false),
-            (vec!["--normalize-content=y"], false),
+            (vec!["--normalize-content=y"], true),
             (vec!["--qdf", "--normalize-content=n"], false),
             (
                 vec!["--stream-data=uncompress", "--stream-data=compress"],
@@ -25222,12 +25464,12 @@ mod media_unit_tests {
             assert_eq!(data.stdout, "payload", "{flags:?}");
             let data = cmd_media_doc(
                 "qpdf",
-                &media_args(&["out.pdf", &encoded, "--raw-stream-data"]),
+                &media_args(&["out.pdf", &encoded, "--filtered-stream-data"]),
                 "",
                 "/",
                 &fs, &crate::ExecutionBudget::default(),
             );
-            assert_eq!(data.stdout, "7061796c6f6164>", "{flags:?}");
+            assert_eq!(data.stdout, "payload", "{flags:?}");
         }
         for (mode, compressed) in [
             ("--stream-data=compress", true),
@@ -25244,7 +25486,7 @@ mod media_unit_tests {
             let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/part-1.pdf", &Default::default())).unwrap();
             let mut source = pdf_reader::PageSource::open(&bytes, "", false).unwrap();
             let raw = (1..10)
-                .filter_map(|n| source.qpdf_object(&n.to_string(), true, false).map(|(text, _)| text))
+                .filter_map(|n| source.qpdf_object(&n.to_string(), true, false, "in.pdf", &mut String::new()).map(|(text, _)| text))
                 .collect::<Vec<_>>();
             assert_eq!(
                 raw.iter().any(|value| value == "payload"),
@@ -25253,7 +25495,7 @@ mod media_unit_tests {
             );
             assert!(raw.iter().any(|value| value == "7061796c6f6164>"), "{mode}");
             let decoded = (1..10)
-                .filter_map(|n| source.qpdf_object(&n.to_string(), false, true).map(|(text, _)| text))
+                .filter_map(|n| source.qpdf_object(&n.to_string(), false, true, "in.pdf", &mut String::new()).map(|(text, _)| text))
                 .filter(|v| v == "payload")
                 .count();
             assert_eq!(decoded, 2, "{mode}");
@@ -25324,6 +25566,26 @@ mod media_unit_tests {
                 (2, "", "qpdf: in.pdf: invalid password\n")
             );
             assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
+        }
+    }
+
+    #[test]
+    fn qpdf_rejects_attachment_passwords_without_publishing_output() {
+        let fs = MemoryVfs::new().fuse();
+        let plain = pdf_reader::empty_pdf(1024 * 1024).unwrap();
+        let locked = pdf_reader::encrypt_document(&plain, "reader", "owner", -1028, 1024 * 1024).unwrap();
+        for (name, bytes) in [(b"/base.pdf".as_slice(), plain.as_slice()), (b"/locked.pdf", locked.as_slice()), (b"/out", b"preserved")] {
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, name, bytes, &Default::default())).unwrap();
+        }
+        for credential in [None, Some("--password=wrong")] {
+            let mut args = vec!["base.pdf", "--copy-attachments-from", "locked.pdf"];
+            args.extend(credential);
+            args.extend(["--", "out"]);
+            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (2, "", "qpdf: locked.pdf: invalid password\n"));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/locked.pdf", &Default::default())).unwrap(), locked);
         }
     }
 
@@ -27903,61 +28165,48 @@ mod media_unit_tests {
     }
 
     #[test]
-    fn qpdf_annotation_fallback_fonts_have_explicit_metrics() {
+    fn qpdf_retains_annotations_without_appearances_without_painting_fallback_text() {
         use mcp_protocol_rust::json::{self, Value as J};
-        for resources in [
-            "",
-            "/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >>",
-        ] {
-            let page = format!("<< /Type /Page /Parent 2 0 R {resources} /Annots [4 0 R] >>");
-            let pdf = classic_pdf(
-                &[
-                    "<< /Type /Catalog /Pages 2 0 R >>",
-                    "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 200] >>",
-                    &page,
-                    "<< /Subtype /Square /Rect [20 40 220 90] /F 4 /Contents (Fallback) >>",
-                ],
-                "",
-            );
-            let fs = MemoryVfs::new().fuse();
-            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
-            let result = cmd_media_doc(
-                "qpdf",
-                &media_args(&["/in.pdf", "/out.pdf", "--flatten-annotations=all"]),
-                "",
-                "/",
-                &fs, &crate::ExecutionBudget::default(),
-            );
-            assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let result = cmd_media_doc(
-                "qpdf",
-                &media_args(&["/out.pdf", "--json=2", "--json-key=qpdf"]),
-                "",
-                "/",
-                &fs, &crate::ExecutionBudget::default(),
-            );
-            assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let report = json::parse(result.stdout.as_bytes(), json::Limits::default()).unwrap();
-            let J::Array(sections) = report.get("qpdf").unwrap() else {
-                panic!()
-            };
-            let J::Object(objects) = &sections[1] else {
-                panic!()
-            };
-            let font = objects
-                .iter()
-                .filter_map(|(_, object)| object.get("value"))
-                .find(|v| {
-                    v.get("/BaseFont") == Some(&J::String("/Helvetica".encode_utf16().collect()))
-                })
-                .unwrap();
-            assert_eq!(font.get("/FirstChar"), Some(&J::Number(32.)));
-            assert_eq!(font.get("/LastChar"), Some(&J::Number(255.)));
-            let J::Array(widths) = font.get("/Widths").unwrap() else {
-                panic!()
-            };
-            assert_eq!(widths.len(), 224);
-            assert_eq!(widths[128 - 32], J::Number(556.));
+        // Native qpdf 12.4.2 retains every no-appearance annotation, including
+        // hidden and nonprinting entries, without generating text or fonts.
+        for mode in ["all", "print", "screen"] {
+            for flag in [0, 2, 4, 32, 36] {
+                let annotation = format!("<< /Subtype /Square /Rect [20 40 220 90] /F {flag} /Contents (Fallback) >>");
+                let pdf = classic_pdf(
+                    &[
+                        "<< /Type /Catalog /Pages 2 0 R >>",
+                        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 200] >>",
+                        "<< /Type /Page /Parent 2 0 R /Resources << >> /Annots [4 0 R] >>",
+                        &annotation,
+                    ],
+                    "",
+                );
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+                let result = cmd_media_doc(
+                    "qpdf", &media_args(&["/in.pdf", "/out.pdf", &format!("--flatten-annotations={mode}")]),
+                    "", "/", &fs, &crate::ExecutionBudget::default(),
+                );
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                let result = cmd_media_doc(
+                    "qpdf", &media_args(&["/out.pdf", "--json=2", "--json-key=qpdf"]),
+                    "", "/", &fs, &crate::ExecutionBudget::default(),
+                );
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                let report = json::parse(result.stdout.as_bytes(), json::Limits::default()).unwrap();
+                let J::Array(sections) = report.get("qpdf").unwrap() else { panic!() };
+                let J::Object(objects) = &sections[1] else { panic!() };
+                let page = objects.iter().filter_map(|(_, object)| object.get("value"))
+                    .find(|v| v.get("/Type") == Some(&J::String("/Page".encode_utf16().collect()))).unwrap();
+                let J::Array(annotations) = page.get("/Annots").unwrap() else { panic!() };
+                assert_eq!(annotations.len(), 1, "{mode}/{flag}");
+                assert_eq!(page.get("/Resources"), Some(&J::Object(vec![])));
+                assert!(objects.iter().all(|(_, object)| object.get("stream").is_none()));
+                let kept = objects.iter().filter_map(|(_, object)| object.get("value"))
+                    .find(|v| v.get("/Subtype") == Some(&J::String("/Square".encode_utf16().collect()))).unwrap();
+                assert_eq!(kept.get("/F"), Some(&J::Number(f64::from(flag))));
+                assert_eq!(kept.get("/Contents"), Some(&J::String("u:Fallback".encode_utf16().collect())));
+            }
         }
     }
 

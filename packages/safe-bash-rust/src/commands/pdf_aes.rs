@@ -11,7 +11,8 @@ pub(super) fn decrypt(key: &[u8], data: &mut Vec<u8>) {
         return;
     }
     let mut iv = data[..16].try_into().unwrap();
-    let end = data.len() / 16 * 16;
+    let end = data.len().next_multiple_of(16);
+    data.resize(end, 0);
     data.copy_within(16..end, 0);
     data.truncate(end - 16);
     Aes::new(key).unwrap().decrypt_cbc(data, &mut iv);
@@ -44,12 +45,12 @@ fn hash(pw: &[u8], salt: &[u8], user: &[u8], r: usize) -> [u8; 32] {
     }
     k[..32].try_into().unwrap()
 }
-pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Vec<u8>, bool, bool, String)> {
+pub(super) fn file_key(dict: &Value<'_>, password: &[u8], r: usize) -> Option<(Vec<u8>, bool, bool, Vec<u8>)> {
     let string = |name: &[u8]| match dict.get(name)? {
         Value::String { bytes, .. } => Some(bytes.as_slice()),
         _ => None,
     };
-    let raw = &password.as_bytes()[..password.len().min(127)];
+    let raw = &password[..password.len().min(127)];
     let u = string(b"U")?.get(..48)?;
     let o = string(b"O")?.get(..48)?;
     let authenticate = |pw: &[u8]| {
@@ -59,7 +60,7 @@ pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Ve
             else if owner { (o, u, b"OE") } else { return None; };
         let mut file = string(wrapped)?.get(..32)?.to_vec();
         Aes::new(&hash(pw, &stored[40..48], salt, r)).unwrap().decrypt_cbc(&mut file, &mut [0; 16]);
-        Some((file, user, owner, if user { String::from_utf8_lossy(pw).into_owned() } else { String::new() }))
+        Some((file, user, owner, if user { pw.to_vec() } else { Vec::new() }))
     };
     if password.is_ascii() {
         return authenticate(raw);
@@ -69,7 +70,8 @@ pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Ve
     {
         return Some(key);
     }
-    let prepared = pdf_password::prepared(password);
+    let Ok(text) = std::str::from_utf8(password) else { return authenticate(raw); };
+    let prepared = pdf_password::prepared(text);
     if r == 5 {
         (prepared != raw).then(|| authenticate(&prepared)).flatten()
     } else {
@@ -136,7 +138,7 @@ pub(in super::super) fn encryption(
 }
 
 pub(in super::super) fn encrypt(
-    key: &[u8; 32],
+    key: &[u8],
     data: &[u8],
     limit: usize,
 ) -> Result<Vec<u8>, String> {

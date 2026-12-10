@@ -1,0 +1,173 @@
+{
+  "source": "qpdf 12.4.2",
+  "cases": {
+    "prefixed": {
+      "pdf": "cHJlZml4CiVQREYtMS43CjEgMCBvYmogPDwgL1R5cGUgL0NhdGFsb2cgID4+IGVuZG9iagp4cmVmCjAgMgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKdHJhaWxlciA8PCAvUm9vdCAxIDAgUiAvU2l6ZSAyID4+CnN0YXJ0eHJlZgo0NgolJUVPRgo=",
+      "reports": {
+        "--show-npages": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--show-xref": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--json": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--check": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        },
+        "-": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--linearize -": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--object-streams=generate -": {
+          "status": 2,
+          "stderr": "qpdf: prefixed: unable to find page tree\n",
+          "stdout": ""
+        }
+      }
+    },
+    "empty": {
+      "pdf": "JVBERi0xLjcKMSAwIG9iaiA8PCAvVHlwZSAvQ2F0YWxvZyAgPj4gZW5kb2JqCnhyZWYKMCAyCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAp0cmFpbGVyIDw8IC9Sb290IDEgMCBSIC9TaXplIDIgPj4Kc3RhcnR4cmVmCjQ2CiUlRU9GCg==",
+      "reports": {
+        "--show-npages": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--show-xref": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--json": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--check": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        },
+        "-": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--linearize -": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--object-streams=generate -": {
+          "status": 2,
+          "stderr": "qpdf: empty: unable to find page tree\n",
+          "stdout": ""
+        }
+      }
+    },
+    "dangling": {
+      "pdf": "JVBERi0xLjcKMSAwIG9iaiA8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMTIgMCBSID4+IGVuZG9iagp4cmVmCjAgMgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKdHJhaWxlciA8PCAvUm9vdCAxIDAgUiAvU2l6ZSAyID4+CnN0YXJ0eHJlZgo1OQolJUVPRgo=",
+      "reports": {
+        "--show-npages": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--show-xref": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--json": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--check": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        },
+        "-": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--linearize -": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        },
+        "--object-streams=generate -": {
+          "status": 2,
+          "stderr": "qpdf: dangling: unable to find page tree\n",
+          "stdout": ""
+        }
+      }
+    },
+    "inline": {
+      "pdf": "JVBERi0xLjcKMSAwIG9iaiA8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgPDwgL1R5cGUgL1BhZ2VzIC9Db3VudCAxIC9LaWRzIFs8PCAvVHlwZSAvUGFnZSAvTWVkaWFCb3ggWzAgMCAxMCAyMF0gL1Jlc291cmNlcyA8PD4+ID4+XSA+PiA+PiBlbmRvYmoKeHJlZgowIDIKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCnRyYWlsZXIgPDwgL1Jvb3QgMSAwIFIgL1NpemUgMiA+PgpzdGFydHhyZWYKMTQ0CiUlRU9GCg==",
+      "reports": {
+        "--show-npages": {
+          "status": 0,
+          "stderr": "",
+          "stdout": "MQo="
+        },
+        "--show-xref": {
+          "status": 0,
+          "stderr": "",
+          "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkK"
+        },
+        "--json": {
+          "status": 3,
+          "stderr": "WARNING: inline, object 1 0 at offset 44: kid 0 (from 0) is direct; converting to indirect\nqpdf: operation succeeded with warnings\n",
+          "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIyIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0sCiAgInBhZ2VsYWJlbHMiOiBbXSwKICAiYWNyb2Zvcm0iOiB7CiAgICAiZmllbGRzIjogW10sCiAgICAiaGFzYWNyb2Zvcm0iOiBmYWxzZSwKICAgICJuZWVkYXBwZWFyYW5jZXMiOiBmYWxzZQogIH0sCiAgImF0dGFjaG1lbnRzIjoge30sCiAgImVuY3J5cHQiOiB7CiAgICAiY2FwYWJpbGl0aWVzIjogewogICAgICAiYWNjZXNzaWJpbGl0eSI6IHRydWUsCiAgICAgICJleHRyYWN0IjogdHJ1ZSwKICAgICAgIm1vZGlmeSI6IHRydWUsCiAgICAgICJtb2RpZnlhbm5vdGF0aW9ucyI6IHRydWUsCiAgICAgICJtb2RpZnlhc3NlbWJseSI6IHRydWUsCiAgICAgICJtb2RpZnlmb3JtcyI6IHRydWUsCiAgICAgICJtb2RpZnlvdGhlciI6IHRydWUsCiAgICAgICJwcmludGhpZ2giOiB0cnVlLAogICAgICAicHJpbnRsb3ciOiB0cnVlCiAgICB9LAogICAgImVuY3J5cHRlZCI6IGZhbHNlLAogICAgIm93bmVycGFzc3dvcmRtYXRjaGVkIjogZmFsc2UsCiAgICAicGFyYW1ldGVycyI6IHsKICAgICAgIlAiOiAwLAogICAgICAiUiI6IDAsCiAgICAgICJWIjogMCwKICAgICAgImJpdHMiOiAwLAogICAgICAiZmlsZW1ldGhvZCI6ICJub25lIiwKICAgICAgImtleSI6IG51bGwsCiAgICAgICJtZXRob2QiOiAibm9uZSIsCiAgICAgICJzdHJlYW1tZXRob2QiOiAibm9uZSIsCiAgICAgICJzdHJpbmdtZXRob2QiOiAibm9uZSIKICAgIH0sCiAgICAicmVjb3ZlcmVkdXNlcnBhc3N3b3JkIjogbnVsbCwKICAgICJ1c2VycGFzc3dvcmRtYXRjaGVkIjogZmFsc2UKICB9LAogICJvdXRsaW5lcyI6IFtdLAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjciLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiB0cnVlLAogICAgICAibWF4b2JqZWN0aWQiOiAyCiAgICB9LAogICAgewogICAgICAib2JqOjEgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvUGFnZXMiOiB7CiAgICAgICAgICAgICIvQ291bnQiOiAxLAogICAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICAgIjIgMCBSIgogICAgICAgICAgICBdLAogICAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2VzIgogICAgICAgICAgfSwKICAgICAgICAgICIvVHlwZSI6ICIvQ2F0YWxvZyIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdLAogICAgICAgICAgIi9SZXNvdXJjZXMiOiB7fSwKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZSIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJ0cmFpbGVyIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvUm9vdCI6ICIxIDAgUiIsCiAgICAgICAgICAiL1NpemUiOiAyCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg=="
+        },
+        "--check": {
+          "status": 3,
+          "stderr": "WARNING: inline, object 1 0 at offset 44: kid 0 (from 0) is direct; converting to indirect\nqpdf: operation succeeded with warnings\n",
+          "stdout": "Y2hlY2tpbmcgaW5saW5lClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK"
+        },
+        "-": {
+          "status": 0,
+          "stderr": "",
+          "stdout": "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvUGFnZXMgPDwgL0NvdW50IDEgL0tpZHMgWyA8PCAvTWVkaWFCb3ggWyAwIDAgMTAgMjAgXSAvUmVzb3VyY2VzIDw8ID4+IC9UeXBlIC9QYWdlID4+IF0gL1R5cGUgL1BhZ2VzID4+IC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagp4cmVmCjAgMgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKdHJhaWxlciA8PCAvUm9vdCAxIDAgUiAvU2l6ZSAyIC9JRCBbPGUyOWQxNzVjNzJiYmYwYjIxZThkNDY4MWMzZTdiOTg0PjxlMjlkMTc1YzcyYmJmMGIyMWU4ZDQ2ODFjM2U3Yjk4ND5dID4+CnN0YXJ0eHJlZgoxNTUKJSVFT0YK"
+        },
+        "--linearize -": {
+          "status": 3,
+          "stderr": "WARNING: inline, object 1 0 at offset 44: kid 0 (from 0) is direct; converting to indirect\nqpdf: operation succeeded with warnings\n",
+          "stdout": "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTGluZWFyaXplZCAxIC9MIDg3OCAvSCBbIDU0NyAxMTEgXSAvTyA0IC9FIDczMiAvTiAxIC9UIDc0MCA+PgplbmRvYmoKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKeHJlZgoxIDQKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwNDYwIDAwMDAwIG4gCjAwMDAwMDA1NDcgMDAwMDAgbiAKMDAwMDAwMDY1OCAwMDAwMCBuIAp0cmFpbGVyIDw8IC9Sb290IDIgMCBSIC9TaXplIDUgL1ByZXYgNzMyICAgICAgICAgICAgICAgICAgIC9JRCBbPGUyOWQxNzVjNzJiYmYwYjIxZThkNDY4MWMzZTdiOTg0PjxlMjlkMTc1YzcyYmJmMGIyMWU4ZDQ2ODFjM2U3Yjk4ND5dID4+CnN0YXJ0eHJlZgowCiUlRU9GCjIgMCBvYmoKPDwgL1BhZ2VzIDw8IC9Db3VudCAxIC9LaWRzIFsgNCAwIFIgXSAvVHlwZSAvUGFnZXMgPj4gL1R5cGUgL0NhdGFsb2cgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL1MgMzYgL0xlbmd0aCAzNCA+PgpzdHJlYW0KeJxjYGBgZGBgUmYAAS8GBICwgXIMLEiijFAMkQcAIlUBDAplbmRzdHJlYW0KZW5kb2JqCjQgMCBvYmoKPDwgL01lZGlhQm94IFsgMCAwIDEwIDIwIF0gL1Jlc291cmNlcyA8PCA+PiAvVHlwZSAvUGFnZSA+PgplbmRvYmoKeHJlZgowIDEKMDAwMDAwMDAwMCA2NTUzNSBmIAp0cmFpbGVyIDw8IC9TaXplIDEgL0lEIFs8ZTI5ZDE3NWM3MmJiZjBiMjFlOGQ0NjgxYzNlN2I5ODQ+PGUyOWQxNzVjNzJiYmYwYjIxZThkNDY4MWMzZTdiOTg0Pl0gPj4Kc3RhcnR4cmVmCjIxNgolJUVPRgo="
+        },
+        "--object-streams=generate -": {
+          "status": 0,
+          "stderr": "",
+          "stdout": "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvVHlwZSAvT2JqU3RtIC9MZW5ndGggOTggL0ZpbHRlciAvRmxhdGVEZWNvZGUgL04gMSAvRmlyc3QgNCA+PgpzdHJlYW0KeJwzUjDgsrFR0A9ITE8tVgCxnPNL80oUDBX0vTNTihWiwWK+qSmZiU75FUCuARAaGigYGSjEKugHpRbnlxYlQ3Ta2Snoh1QWpEIMA3FjkQWKkRQ4J5Yk5uSnA0W4ANYpI+ZlbmRzdHJlYW0KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1hSZWYgL0xlbmd0aCAyMCAvRmlsdGVyIC9GbGF0ZURlY29kZSAvRGVjb2RlUGFybXMgPDwgL0NvbHVtbnMgMiAvUHJlZGljdG9yIDEyID4+IC9XIFsgMSAxIDAgXSAvUm9vdCAyIDAgUiAvU2l6ZSA0IC9JRCBbPGUyOWQxNzVjNzJiYmYwYjIxZThkNDY4MWMzZTdiOTg0PjxlMjlkMTc1YzcyYmJmMGIyMWU4ZDQ2ODFjM2U3Yjk4ND5dID4+CnN0cmVhbQp4nGNiYGBi5Gdi/MT0/xIAB1YC3QplbmRzdHJlYW0KZW5kb2JqCnN0YXJ0eHJlZgoyMTEKJSVFT0YK"
+        },
+        "--remove-info --split-pages part.pdf": {
+          "status": 3,
+          "stderr": "WARNING: inline, object 1 0 at offset 44: kid 0 (from 0) is direct; converting to indirect\nqpdf: operation succeeded with warnings; resulting file may have some problems\n",
+          "stdout": "",
+          "files": {
+            "part-1.pdf": "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvUGFnZXMgMiAwIFIgL1R5cGUgL0NhdGFsb2cgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyAzIDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKMyAwIG9iago8PCAvTWVkaWFCb3ggWyAwIDAgMTAgMjAgXSAvUGFyZW50IDIgMCBSIC9SZXNvdXJjZXMgPDwgPj4gL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCnhyZWYKMCA0CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY0IDAwMDAwIG4gCjAwMDAwMDAxMjMgMDAwMDAgbiAKdHJhaWxlciA8PCAvUm9vdCAxIDAgUiAvU2l6ZSA0IC9JRCBbPGFhOWUzNDUyMmE1ODZlZmY3YTZkZjkxZjE2MGI5MmNmPjxhYTllMzQ1MjJhNTg2ZWZmN2E2ZGY5MWYxNjBiOTJjZj5dID4+CnN0YXJ0eHJlZgoyMTEKJSVFT0YK"
+          }
+        }
+      }
+    }
+  }
+}

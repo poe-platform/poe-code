@@ -6,6 +6,14 @@ use safe_bash_byte_codec_engine::{Status as CodecStatus, pdf::{Decoder as PdfFil
 use std::borrow::Cow;
 
 impl<'a> Objects<'a> {
+    pub(super) fn stream_offset(&self, mut cursor: super::Cursor<'a>) -> Option<usize> {
+        cursor.skip();
+        let rest = cursor.0.strip_prefix(b"stream")?;
+        let rest = rest.strip_prefix(b"\r\n").or_else(|| rest.strip_prefix(b"\r"))
+            .or_else(|| rest.strip_prefix(b"\n")).unwrap_or(rest);
+        (rest.as_ptr() as usize).checked_sub(self.bytes.as_ptr() as usize).filter(|offset| *offset <= self.bytes.len())
+    }
+
     pub(super) fn filter_value(&mut self, mut value: Value<'a>) -> Option<Value<'a>> {
         for _ in 0..100 {
             let Value::Ref(id) = value else {
@@ -16,13 +24,29 @@ impl<'a> Objects<'a> {
         None
     }
 
+    pub(super) fn generalized_filters(&mut self, dict: &Value<'a>) -> Option<bool> {
+        let Some(filter) = dict.get(b"Filter") else { return Some(true); };
+        let filters = match self.filter_value(filter.clone())? {
+            Value::Array(items) => items,
+            value => vec![value],
+        };
+        for filter in filters {
+            let filter = self.filter_value(filter)?;
+            if !matches!(filter.word(), Some(b"/FlateDecode" | b"/Fl" | b"/LZWDecode" | b"/LZW" | b"/ASCIIHexDecode" | b"/AHx" | b"/ASCII85Decode" | b"/A85")) {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
     pub(super) fn decode<'b>(&mut self, dict: &Value<'a>, mut bytes: Cow<'b, [u8]>) -> Option<Cow<'b, [u8]>> {
-        if let Some(filter) = dict.get(b"Filter").or_else(|| dict.get(b"F")) {
+        self.decode_error = None;
+        if let Some(filter) = dict.get(b"Filter") {
             let filters = match self.filter_value(filter.clone())? {
                 Value::Array(v) => v,
                 item => vec![item],
             };
-            let params = match dict.get(b"DecodeParms").or_else(|| dict.get(b"DP")) {
+            let params = match dict.get(b"DecodeParms") {
                 Some(v) => Some(self.filter_value(v.clone())?),
                 None => None,
             };
@@ -62,9 +86,17 @@ impl<'a> Objects<'a> {
                         }
                         data
                     }
-                    b"ASCIIHexDecode" | b"AHx" => byte_filter(&bytes, PdfFilterFormat::Hex, limit)?,
-                    b"ASCII85Decode" | b"A85" => byte_filter(&bytes, PdfFilterFormat::Ascii85, limit)?,
-                    b"RunLengthDecode" | b"RL" => byte_filter(&bytes, PdfFilterFormat::RunLength, limit)?,
+                    b"ASCIIHexDecode" | b"AHx" => match byte_filter(&bytes, PdfFilterFormat::Hex, limit) {
+                        Ok(data) => data,
+                        Err((CodecStatus::InvalidHex, position)) => {
+                            let invalid = *bytes.get(position.checked_sub(1)?)?;
+                            self.decode_error = Some(format!("character out of range during base Hex decode: {}", String::from_utf8_lossy(&[invalid])));
+                            return None;
+                        }
+                        Err(_) => return None,
+                    },
+                    b"ASCII85Decode" | b"A85" => byte_filter(&bytes, PdfFilterFormat::Ascii85, limit).ok()?,
+                    b"RunLengthDecode" | b"RL" => byte_filter(&bytes, PdfFilterFormat::RunLength, limit).ok()?,
                     b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"Identity"
                     | b"Crypt" => continue,
                     _ => return None,
@@ -191,7 +223,7 @@ pub(super) fn flate(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
     Some(inflate_raw_bounded(bytes, limit).ok()?.0)
 }
 
-fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize) -> Option<Vec<u8>> {
+fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize) -> Result<Vec<u8>, (CodecStatus, usize)> {
     let mut codec = PdfFilterDecoder::new(format);
     let mut output = Vec::new();
     let mut buffer = [0; 4096];
@@ -202,9 +234,9 @@ fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize) -> Option<Ve
         at += step.read;
         output.extend_from_slice(&buffer[..step.written]);
         match step.status {
-            CodecStatus::End => return Some(output),
+            CodecStatus::End => return Ok(output),
             CodecStatus::Output if output.len() < limit => {}
-            _ => return None,
+            status => return Err((status, at)),
         }
     }
 }
@@ -212,6 +244,12 @@ fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize) -> Option<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn malformed_hex_is_distinct_from_a_decoder_output_limit() {
+        assert_eq!(byte_filter(b"00z", PdfFilterFormat::Hex, 2), Err((CodecStatus::InvalidHex, 3)));
+        assert_eq!(byte_filter(b"0000z", PdfFilterFormat::Hex, 0), Err((CodecStatus::Output, 2)));
+    }
 
     #[test]
     fn partial_groups_and_repeated_bytes_obey_the_output_limit() {
@@ -224,7 +262,7 @@ mod tests {
             (PdfFilterFormat::RunLength, &[129, 9], 127, None),
             (PdfFilterFormat::RunLength, &[0, 1, 254], 4, Some(vec![1, 0, 0, 0])),
         ] {
-            assert_eq!(byte_filter(bytes, format, limit), expected);
+            assert_eq!(byte_filter(bytes, format, limit).ok(), expected);
         }
     }
 }

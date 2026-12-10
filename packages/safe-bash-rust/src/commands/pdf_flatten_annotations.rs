@@ -1,10 +1,10 @@
 // qpdf paints appearance streams into page content. Their resource names live
 // in the page namespace once painted, unlike a separately invoked Form XObject.
 use super::super::{
-    Cursor, Dict, pdf_render::win_ansi, pdf_rewrite::set, pdf_string, pdf_update::encode_name,
+    Cursor, Dict, pdf_rewrite::set, pdf_string, pdf_update::encode_name,
 };
 use super::{
-    ObjectId, Objects, PageTree, Value, attribute, literal,
+    ObjectId, Objects, PageTree, Value, attribute,
     pdf_stamp::{LayerState, qpdf_name},
 };
 use std::{collections::BTreeMap, io::Write};
@@ -38,16 +38,6 @@ fn array<'a>(o: &mut Objects<'a>, v: Option<&Value<'a>>) -> Vec<Option<f64>> {
         .map(|v| o.lookup_value(v).and_then(|(_, v)| v.number()))
         .collect()
 }
-fn value_text(v: &Value<'_>) -> Option<String> {
-    match v {
-        Value::String { bytes, .. } => Some(pdf_string::decode(bytes).trim().into()),
-        Value::Word(w) if w.starts_with(b"/") && w.as_ref() != b"/Off" => {
-            Some(pdf_string::name(&w[1..]))
-        }
-        _ => None,
-    }
-}
-
 impl<'a> LayerState<'a> {
     pub(super) fn lookup(
         &self,
@@ -126,27 +116,13 @@ impl<'a> LayerState<'a> {
                 continue;
             };
             let mut keep = vec![];
-            let mut isolated = false;
             for item in items {
                 let Some((_, Value::Dict(d))) = self.lookup(o, bodies, &item) else {
                     continue;
                 };
-                if matches!(
-                    get(&d, b"Subtype").and_then(Value::word),
-                    Some(b"/Link" | b"/Popup")
-                ) {
+                let appearance = get(&d, b"AP").and_then(|v| self.lookup(o, bodies, v));
+                if appearance.as_ref().is_none_or(|(_, value)| matches!(value, Value::Word(word) if word.as_ref() == b"null")) {
                     keep.push(item);
-                    continue;
-                }
-                let f = get(&d, b"F")
-                    .and_then(|v| o.lookup_value(v))
-                    .and_then(|(_, v)| v.number())
-                    .unwrap_or(0.);
-                let f = f.trunc().rem_euclid(4294967296.) as u32;
-                if f & 3 != 0
-                    || (mode == "print" && f & 4 == 0)
-                    || (mode == "screen" && f & 32 != 0)
-                {
                     continue;
                 }
                 let r = array(o, get(&d, b"Rect"));
@@ -166,8 +142,18 @@ impl<'a> LayerState<'a> {
                         .and_then(Value::word)
                         .and_then(|w| w.strip_prefix(b"/"))
                         .and_then(|k| get(states, k))
-                        .and_then(|v| o.lookup_object(v))
-                        .or_else(|| states.first().and_then(|(_, v)| o.lookup_object(v)));
+                        .and_then(|v| o.lookup_object(v));
+                }
+                let f = get(&d, b"F")
+                    .and_then(|v| o.lookup_value(v))
+                    .and_then(|(_, v)| v.number())
+                    .unwrap_or(0.);
+                let f = f.trunc().rem_euclid(4294967296.) as u32;
+                if f & 3 != 0
+                    || (mode == "print" && f & 4 == 0)
+                    || (mode == "screen" && f & 32 != 0)
+                {
+                    continue;
                 }
                 if let Some((Some(n), mut dict, Some(c))) = normal {
                     self.decoded.insert(n);
@@ -298,94 +284,9 @@ impl<'a> LayerState<'a> {
                         bytes.extend(paint);
                         bytes.extend_from_slice(b"\nQ\n");
                         self.replace(o, &mut page, &bytes, bodies, next, left, true)?;
-                        isolated = false;
                         continue;
                     }
                 }
-                let mut text = get(&d, b"Contents")
-                    .filter(|v| matches!(v, Value::String { .. }))
-                    .and_then(value_text)
-                    .unwrap_or_default();
-                if text.is_empty() {
-                    let value = get(&d, b"V")
-                        .and_then(|v| self.lookup(o, bodies, v))
-                        .or_else(|| {
-                            let (_, parent) = self.lookup(o, bodies, get(&d, b"Parent")?)?;
-                            self.lookup(o, bodies, parent.get(b"V")?)
-                        });
-                    text = value
-                        .as_ref()
-                        .and_then(|(_, v)| value_text(v))
-                        .or_else(|| state.as_ref().and_then(value_text))
-                        .unwrap_or_default();
-                }
-                if text.is_empty() {
-                    continue;
-                }
-                let (owner, mut root) = self.resources(o, tree, &page, bodies);
-                let (cat, mut fonts) =
-                    match get(&root, b"Font").and_then(|v| self.lookup(o, bodies, v)) {
-                        Some((r, Value::Dict(d))) => (r, d),
-                        _ => (None, vec![]),
-                    };
-                let font = fonts.iter().find_map(|(k, v)| {
-                    let (_, d) = self.lookup(o, bodies, v)?;
-                    let (_, f) = self.lookup(o, bodies, d.get(b"BaseFont")?)?;
-                    (f.word() == Some(b"/Helvetica")).then(|| pdf_string::name(k))
-                });
-                let font = if let Some(f) = font {
-                    f
-                } else {
-                    let mut i = 1;
-                    let f = loop {
-                        let f = format!("F{i}");
-                        if get(&fonts, f.as_bytes()).is_none() {
-                            break f;
-                        }
-                        i += 1
-                    };
-                    let n = (*next, 0);
-                    *next = next.checked_add(1).ok_or(LARGE)?;
-                    let widths = super::WIDTHS[0][32..]
-                        .iter()
-                        .map(u16::to_string)
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    let body = format!("<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n/Encoding /WinAnsiEncoding\n/FirstChar 32\n/LastChar 255\n/Widths [ {widths} ]\n>>").into_bytes();
-                    *left = left.checked_sub(body.len()).ok_or(LARGE)?;
-                    bodies.insert(n, body);
-                    fonts.push((f.as_bytes().to_vec().into(), Value::Ref(n)));
-                    f
-                };
-                self.save_dict(cat, fonts, &mut root, b"Font");
-                self.save_dict(owner, root, &mut page, b"Resources");
-                let mut old = vec![];
-                self.content(o, get(&page, b"Contents"), bodies, &mut old)
-                    .ok_or(BAD)?;
-                let mut bytes = super::pdf_content_edit::serialize_content(
-                    &old,
-                    isolated,
-                    &mut o.tokens,
-                    *left,
-                    |_, _| Ok(None),
-                )?;
-                write!(
-                    bytes,
-                    "q\n0 0 0 rg\nBT\n/{font} 10 Tf\n1 0 0 1 {} {} Tm\n",
-                    number(x),
-                    number(y)
-                )
-                .unwrap();
-                let mut chars = win_ansi(&text);
-                for b in &mut chars {
-                    if *b < 32 {
-                        *b = b'?'
-                    }
-                }
-                literal(&chars, &mut bytes);
-                bytes.extend_from_slice(b" Tj\nET\nQ");
-                self.replace(o, &mut page, &bytes, bodies, next, left, true)?;
-                isolated = true;
             }
             if keep.is_empty() {
                 page.retain(|(k, _)| k.as_ref() != b"Annots")

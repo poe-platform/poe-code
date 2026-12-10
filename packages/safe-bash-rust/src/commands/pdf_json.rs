@@ -1,5 +1,5 @@
 // qpdf's JSON reports describe indexed COS objects, including unreferenced ones.
-use super::super::{Location, pdf_string};
+use super::super::pdf_string;
 use super::{ObjectId, Objects, PageSource, Value};
 use crate::commands::archive::base64_encode;
 use mcp_protocol_rust::json::{self, Value as J};
@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const INVALID: &str = "qpdf: invalid PDF object or stream\n";
 const SHELL_ERROR: &str = "shell: line 1: internal error\n";
-type Report = (String, Vec<(String, Vec<u8>)>);
+type Report = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 
 fn string(s: &str) -> J {
     J::String(s.encode_utf16().collect())
@@ -28,70 +28,171 @@ fn text(v: &Value<'_>) -> Option<String> {
         _ => None,
     }
 }
+fn pdf_text(bytes: &[u8]) -> Vec<u16> {
+    if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
+        return pdf_string::raw_json_units(rest);
+    }
+    if bytes.starts_with(&[0xfe, 0xff]) || bytes.starts_with(&[0xff, 0xfe]) {
+        let little = bytes[0] == 0xff;
+        let mut high = 0;
+        let mut result = Vec::new();
+        for pair in bytes[2..].chunks_exact(2) {
+            let unit = if little { u16::from_le_bytes([pair[0], pair[1]]) } else { u16::from_be_bytes([pair[0], pair[1]]) };
+            let code = match unit {
+                0xd800..=0xdbff => { high = 0x10000 + ((u32::from(unit) & 0x3ff) << 10); continue; }
+                0xdc00..=0xdfff => high + (u32::from(unit) & 0x3ff),
+                _ => u32::from(unit),
+            };
+            high = 0;
+            result.extend(char::from_u32(code).unwrap_or('�').encode_utf16(&mut [0; 2]).iter().copied());
+        }
+        return result;
+    }
+    pdf_string::decode(bytes).replace('\u{7f}', "�").encode_utf16().collect()
+}
+
+fn pdf_json_string(bytes: &[u8], version: u32) -> J {
+    let unicode = bytes.starts_with(&[0xfe, 0xff]) || bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xef, 0xbb, 0xbf]);
+    if version != 1 && !unicode {
+        let non_ascii = bytes.iter().filter(|&&b| b >= 127 || (24..32).contains(&b)).count();
+        if bytes.iter().any(|&b| (b < 24 && !matches!(b, 8 | 9 | 10 | 12 | 13)) || matches!(b, 127 | 173)) || non_ascii > bytes.len() / 5 {
+            return string(&format!("b:{}", crate::commands::archive::hex_encode(bytes)));
+        }
+    }
+    J::String(if version == 1 { pdf_text(bytes) } else { "u:".encode_utf16().chain(pdf_text(bytes)).collect() })
+}
+
+fn json_name(bytes: &[u8], version: u32) -> String {
+    let decoded = pdf_string::name_bytes(bytes);
+    if version != 1 && let Ok(text) = std::str::from_utf8(&decoded) { return format!("/{text}"); }
+    let mut encoded = if version == 1 { "/".to_string() } else { "n:/".to_string() };
+    for b in decoded {
+        if !(33..=126).contains(&b) || b"#%()/<>[]{}".contains(&b) {
+            use std::fmt::Write;
+            write!(encoded, "#{b:02x}").unwrap();
+        } else { encoded.push(char::from(b)); }
+    }
+    encoded
+}
+
+impl<'a> Objects<'a> {
+    pub(super) fn normalize_json_value(&mut self, value: &mut Value<'a>) -> Option<()> {
+        match value {
+            Value::Ref(id) => {
+                if !self.xref.contains_key(id) { *value = Value::Word(b"null".as_slice().into()); }
+            }
+            Value::Array(items) => for item in items { self.normalize_json_value(item)?; },
+            Value::Dict(items) => {
+                let mut seen = BTreeSet::new();
+                items.reverse();
+                items.retain(|(key, _)| seen.insert(pdf_string::name_bytes(key)));
+                items.reverse();
+                for (_, item) in items.iter_mut() { self.normalize_json_value(item)?; }
+                let keep: Option<Vec<_>> = items.iter().map(|(_, item)| self.json_value_is_null(item).map(|null| !null)).collect();
+                let mut keep = keep?.into_iter();
+                items.retain(|_| keep.next().unwrap());
+            }
+            _ => {}
+        }
+        Some(())
+    }
+
+    fn json_value_is_null(&mut self, value: &Value<'a>) -> Option<bool> {
+        let Value::Ref(id) = value else { return Some(value.word() == Some(b"null")); };
+        let mut id = *id;
+        let mut seen = BTreeSet::new();
+        loop {
+            if !self.xref.contains_key(&id) || !seen.insert(id) { return Some(true); }
+            let (value, _) = self.object(id)?;
+            match value {
+                Value::Ref(next) => id = next,
+                _ => return Some(value.word() == Some(b"null")),
+            }
+        }
+    }
+}
+
 fn cos(v: &Value<'_>, version: u32) -> J {
     match v {
         Value::Ref((n, g)) => string(&format!("{n} {g} R")),
-        Value::String { bytes, .. } => string(&format!("{}{}", if version == 1 { "" } else { "u:" }, pdf_string::decode(bytes))),
+        Value::String { bytes, .. } => pdf_json_string(bytes, version),
         Value::Word(w) => match w.as_ref() {
             b"true" => J::Bool(true),
             b"false" => J::Bool(false),
-            _ if w.starts_with(b"/") => string(&name(w)),
+            _ if w.starts_with(b"/") => string(&json_name(&w[1..], version)),
             _ => v.number().map_or(J::Null, J::Number),
         },
         Value::Array(items) => J::Array(items.iter().map(|v| cos(v, version)).collect()),
         Value::Dict(items) => {
-            let mut indices = BTreeMap::new();
-            let mut entries = Vec::new();
+            let mut entries = BTreeMap::new();
             for (key, v) in items {
-                let key = format!("/{}", name(key));
-                let index = *indices.entry(key.clone()).or_insert(entries.len());
-                let entry = (key.encode_utf16().collect(), cos(v, version));
-                if index == entries.len() {
-                    entries.push(entry);
-                } else {
-                    entries[index] = entry;
-                }
+                entries.insert(pdf_string::name_bytes(key), (json_name(key, version).encode_utf16().collect(), cos(v, version)));
             }
-            J::Object(entries)
+            J::Object(entries.into_values().collect())
         }
     }
 }
 
 // Bound the indented representation as it is produced; nested arrays can be
 // much larger as JSON than they are in the PDF. Scalar encoding follows JS.
-fn pretty(v: &J, depth: usize, out: &mut String, limit: usize) -> Result<(), &'static str> {
-    let pad = |out: &mut String, d: usize| {
+fn pretty(v: &J, depth: usize, out: &mut Vec<u8>, limit: usize) -> Result<(), &'static str> {
+    let pad = |out: &mut Vec<u8>, d: usize| {
         if d * 2 + 1 > limit.saturating_sub(out.len()) {
             return Err(SHELL_ERROR);
         }
-        out.push('\n');
-        out.extend(std::iter::repeat_n(' ', d * 2));
+        out.push(b'\n');
+        out.extend(std::iter::repeat_n(b' ', d * 2));
         Ok(())
     };
     let size = match v {
         J::Object(a) => a.len(),
         J::Array(a) => a.len(),
+        J::String(units) => {
+            out.push(b'"');
+            for decoded in char::decode_utf16(units.iter().copied()) {
+                match decoded {
+                    Err(error) if (0xdc80..=0xdcff).contains(&error.unpaired_surrogate()) => out.push((error.unpaired_surrogate() - 0xdc00) as u8),
+                    other => match other.unwrap_or('�') {
+                        '"' => out.extend_from_slice(b"\\\""),
+                        '\\' => out.extend_from_slice(b"\\\\"),
+                        '\u{8}' => out.extend_from_slice(b"\\b"),
+                        '\t' => out.extend_from_slice(b"\\t"),
+                        '\n' => out.extend_from_slice(b"\\n"),
+                        '\u{c}' => out.extend_from_slice(b"\\f"),
+                        '\r' => out.extend_from_slice(b"\\r"),
+                        c if c < ' ' => {
+                            use std::io::Write;
+                            write!(out, "\\u{:04x}", u32::from(c)).map_err(|_| SHELL_ERROR)?;
+                        }
+                        c => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+                    }
+                }
+                if out.len() >= limit { return Err(SHELL_ERROR); }
+            }
+            out.push(b'"');
+            return if out.len() <= limit { Ok(()) } else { Err(SHELL_ERROR) };
+        }
         _ => {
             let s = json::stringify(v);
             if s.len() > limit.saturating_sub(out.len()) {
                 return Err(SHELL_ERROR);
             }
-            out.push_str(&s);
+            out.extend_from_slice(s.as_bytes());
             return Ok(());
         }
     };
     let obj = matches!(v, J::Object(_));
-    out.push(if obj { '{' } else { '[' });
+    out.push(if obj { b'{' } else { b'[' });
     for i in 0..size {
         if i > 0 {
-            out.push(',');
+            out.push(b',');
         }
         pad(out, depth + 1)?;
         let item = match v {
             J::Array(a) => &a[i],
             J::Object(a) => {
                 pretty(&J::String(a[i].0.clone()), depth + 1, out, limit)?;
-                out.push_str(": ");
+                out.extend_from_slice(b": ");
                 &a[i].1
             }
             _ => unreachable!(),
@@ -101,7 +202,7 @@ fn pretty(v: &J, depth: usize, out: &mut String, limit: usize) -> Result<(), &'s
     if size != 0 {
         pad(out, depth)?;
     }
-    out.push(if obj { '}' } else { ']' });
+    out.push(if obj { b'}' } else { b']' });
     if out.len() > limit {
         return Err(SHELL_ERROR);
     }
@@ -184,21 +285,22 @@ impl<'a> PageSource<'a> {
         inline_images:Option<(u64,bool)>,
         keys: &[String],
         selectors: &[Option<ObjectId>],
-        mode: &str,
+        (mode, decode_level): (&str, &str),
         (prefix, destination): (&str, Option<&str>),
         limit: usize,
     ) -> Result<Report, &'static str> {
         let include = |key: &str| keys.is_empty() || keys.iter().any(|k| k == key);
         let include_objects = include(if version == 1 { "objects" } else { "qpdf" });
         let include_info = version == 1 && include("objectinfo");
-        let mut order: Vec<_> = self
-            .objects
-            .xref
-            .iter()
-            .map(|(&id, (loc, order))| ((matches!(loc, Location::Member { .. }), *order), id))
-            .collect();
-        order.sort_unstable();
-        let mut ids: Vec<_> = order.into_iter().map(|(_, id)| id).collect();
+        if ["pages", "pagelabels", "acroform", "outlines"].iter().any(|key| include(key)) || inline_images.is_some() {
+            self.objects.require_page_tree(&self.catalog)?;
+            let root = self.trailer.get(b"Root").and_then(Value::reference).ok_or(INVALID)?;
+            (self.pages, self.tree) = self.objects.page_tree(root, &self.catalog, 0).ok_or(INVALID)?;
+        }
+        if include_objects || include_info {
+            self.validate_objects().ok_or(INVALID)?;
+        }
+        let mut ids: Vec<_> = self.objects.xref.keys().copied().collect();
         ids.extend(
             self.pages
                 .iter()
@@ -226,13 +328,17 @@ impl<'a> PageSource<'a> {
         let mut objects = Vec::new();
         let mut object_info = Vec::new();
         let mut files = Vec::new();
+        let mut warnings = Vec::new();
         let mut remaining = limit;
         let mut inline_budget = limit;
+        ids.sort_unstable();
         for id in ids {
             if !include_objects && !include_info { continue; }
             if !selectors.is_empty() && !selectors.contains(&Some(id)) {
                 continue;
             }
+            let mut decoded_dict = None;
+            let mut stream_offset = 0;
             let (mut v, stream) = if let Some(body)=edits.remove(&id){
                 let mut c=super::super::Cursor(&body);
                 let mut v=c.value(0,&mut self.objects.tokens,true).ok_or(INVALID)?.into_owned();c.skip();
@@ -247,10 +353,16 @@ impl<'a> PageSource<'a> {
             }else if edited_pages.contains(&id) && let Some(Some(v))=self.tree.get(&id){
                 (v.clone(),None)
             }else if self.objects.xref.contains_key(&id) {
-                let (mut v, mut c) = self.objects.object(id).ok_or(INVALID)?;
+                let (v, mut c) = self.objects.object(id).ok_or(INVALID)?;
                 c.skip();
                 let stream = if c.0.starts_with(b"stream") {
-                    Some(self.objects.raw_stream(id, &mut v, c).ok_or(INVALID)?)
+                    if version == 2 && mode != "none" && include_objects {
+                        stream_offset = self.objects.stream_offset(c).ok_or(INVALID)?;
+                        let mut dict = v.clone();
+                        let bytes = self.objects.raw_stream(id, &mut dict, c).ok_or(INVALID)?;
+                        decoded_dict = Some(dict);
+                        Some(bytes)
+                    } else { Some(std::borrow::Cow::Borrowed(b"".as_slice())) }
                 } else {
                     None
                 };
@@ -261,6 +373,7 @@ impl<'a> PageSource<'a> {
                     None,
                 )
             };
+            self.objects.normalize_json_value(&mut v).ok_or(SHELL_ERROR)?;
             if include_info {
                 let mut value = |key| v.get(key).and_then(|v| self.objects.resolve(v)).map_or(J::Null, |v| cos(&v, version));
                 object_info.push((format!("{} {} R", id.0, id.1).encode_utf16().collect(), record([("stream", record([
@@ -273,9 +386,36 @@ impl<'a> PageSource<'a> {
             let obj = if version == 1 { cos(&v, version) } else if let Some(bytes) = stream {
                 let mut fields = Vec::new();
                 if mode != "none" {
-                    let data = self.objects.decode(&v, bytes).ok_or(SHELL_ERROR)?;
+                    let dict = decoded_dict.as_ref().unwrap_or(&v);
+                    let filter = dict.get(b"Filter").cloned().and_then(|v| self.objects.filter_value(v));
+                    let filters = match filter { Some(Value::Array(items)) => items, Some(value) => vec![value], None => vec![] };
+                    let mut filtered = decode_level != "none";
+                    for filter in filters {
+                        let filter = self.objects.filter_value(filter).ok_or(INVALID)?;
+                        filtered &= match filter.word() {
+                            Some(b"/FlateDecode" | b"/Fl" | b"/LZWDecode" | b"/LZW" | b"/ASCIIHexDecode" | b"/AHx" | b"/ASCII85Decode" | b"/A85") => true,
+                            Some(b"/RunLengthDecode" | b"/RL") => matches!(decode_level, "specialized" | "all"),
+                            _ => false,
+                        };
+                    }
+                    let data = if filtered {
+                        match self.objects.decode(dict, bytes.clone()) {
+                            Some(data) => data,
+                            None => {
+                                let error = self.objects.decode_error.take().ok_or(SHELL_ERROR)?;
+                                warnings.push(format!("(offset {stream_offset}): error decoding stream data for object {} {}: {error}\n", id.0, id.1));
+                                warnings.push(format!("(offset {stream_offset}): stream will be re-processed without filtering to avoid data loss\n"));
+                                filtered = false;
+                                bytes
+                            }
+                        }
+                    } else { bytes };
+                    if filtered && let Some(dict) = decoded_dict {
+                        v = dict;
+                        self.objects.normalize_json_value(&mut v).ok_or(SHELL_ERROR)?;
+                    }
                     if let Value::Dict(entries) = &mut v {
-                        entries.retain(|(key, _)| !matches!(key.as_ref(), b"Length" | b"Filter" | b"DecodeParms"));
+                        entries.retain(|(key, _)| key.as_ref() != b"Length" && (!filtered || !matches!(key.as_ref(), b"Filter" | b"DecodeParms")));
                     }
                     if mode == "inline" {
                         inline_budget = inline_budget
@@ -286,7 +426,7 @@ impl<'a> PageSource<'a> {
                             string(&base64_encode(&data)),
                         ));
                     } else {
-                        let path = format!("{prefix}{}", id.0);
+                        let path = format!("{prefix}-{}", id.0);
                         fields.push(("datafile".encode_utf16().collect(), string(&path)));
                         // The stream must decode within its limit even when the
                         // report replaces it at publication.
@@ -301,7 +441,7 @@ impl<'a> PageSource<'a> {
                         }
                     }
                 }
-                fields.insert(0, ("dict".encode_utf16().collect(), cos(&v, version)));
+                fields.push(("dict".encode_utf16().collect(), cos(&v, version)));
                 record([("stream", J::Object(fields))])
             } else {
                 record([("value", cos(&v, version))])
@@ -312,36 +452,18 @@ impl<'a> PageSource<'a> {
             ));
         }
         if include_objects && (selectors.is_empty() || selectors.contains(&None)) {
-            let mut entries = Vec::new();
-            for k in [b"Root".as_slice(), b"Info"] {
-                if let Some(v) = self.trailer.get(k) {
-                    entries.push((format!("/{}", name(k)).encode_utf16().collect(), cos(v, version)));
-                }
-            }
-            entries.push((
-                "/Size".encode_utf16().collect(),
-                J::Number((highest + 1) as f64),
-            ));
-            if let Some(Value::Array(ids)) = self.trailer.get(b"ID") {
-                entries.push(("/ID".encode_utf16().collect(), J::Array(ids.iter().map(|id| match id {
-                    Value::String { bytes, .. } => string(&format!("b:{}", crate::commands::archive::hex_encode(bytes))),
-                    _ => cos(id, version),
-                }).collect())));
-            }
-            objects.push((
-                "trailer".encode_utf16().collect(),
-                if version == 1 {
-                    let bytes = self.objects.bytes;
-                    let original = self.objects.recovered_trailer.clone().or_else(|| {
-                        super::super::last_xref(bytes).and_then(|offset| {
-                            let header = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-")?;
-                            self.objects.xref_revision(offset.checked_add(header)?, &mut |_, _| {})
-                        })
-                    });
-                    cos(original.as_ref().unwrap_or(&self.trailer), version)
-                } else { record([("value", J::Object(entries))]) },
-            ));
+            let bytes = self.objects.bytes;
+            let mut trailer = self.objects.recovered_trailer.clone().or_else(|| {
+                super::super::last_xref(bytes).and_then(|offset| {
+                    let header = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-")?;
+                    self.objects.xref_revision(offset.checked_add(header)?, &mut |_, _| {})
+                })
+            }).unwrap_or_else(|| self.trailer.clone());
+            self.objects.normalize_json_value(&mut trailer).ok_or(SHELL_ERROR)?;
+            let value = cos(&trailer, version);
+            objects.push(("trailer".encode_utf16().collect(), if version == 1 { value } else { record([("value", value)]) }));
         }
+
         let version_text = super::super::header_version(self.objects.bytes).ok_or(INVALID)?;
         let mut labels = Vec::new();
         for (index, label) in if include("pagelabels") { self
@@ -356,7 +478,7 @@ impl<'a> PageSource<'a> {
                 continue;
             };
             let start = v.get(b"St").and_then(|v| self.objects.resolve(v)).and_then(|v| v.number()).unwrap_or(1.);
-            let mut label = vec![("/St".encode_utf16().collect(), J::Number(start))];
+            let mut label = vec![("/St".encode_utf16().collect::<Vec<_>>(), J::Number(start))];
             if let Some(prefix @ Value::String { .. }) = v.get(b"P").and_then(|v| self.objects.resolve(v)) {
                 label.push(("/P".encode_utf16().collect(), cos(&prefix, version)));
             }
@@ -364,13 +486,14 @@ impl<'a> PageSource<'a> {
                 && style.word().is_some_and(|w| w.starts_with(b"/")) {
                 label.push(("/S".encode_utf16().collect(), cos(&style, version)));
             }
+            label.sort_by(|a, b| a.0.cmp(&b.0));
             labels.push(record([("index", J::Number(i)), ("label", J::Object(label))]));
         }
         let mut attachments = Vec::new();
         let mut seen = BTreeSet::new();
         for a in if include("attachments") { self.attachments(true).ok_or(INVALID)? } else { Vec::new() } {
             self.objects.decoded_stream(a.stream).ok_or(SHELL_ERROR)?;
-            if a.key == "__proto__" || !seen.insert(a.key.clone()) {
+            if !seen.insert(a.key.clone()) {
                 continue;
             }
             attachments.push((
@@ -396,8 +519,8 @@ impl<'a> PageSource<'a> {
             record([
                 ("capabilities", record([
                     ("accessibility", J::Bool(true)), ("extract", J::Bool(true)),
-                    (if version == 1 { "moddifyannotations" } else { "modifyannotations" }, J::Bool(true)),
-                    ("modify", J::Bool(true)), ("modifyassembly", J::Bool(true)), ("modifyforms", J::Bool(true)),
+                    (if version == 1 { "moddifyannotations" } else { "modify" }, J::Bool(true)),
+                    (if version == 1 { "modify" } else { "modifyannotations" }, J::Bool(true)), ("modifyassembly", J::Bool(true)), ("modifyforms", J::Bool(true)),
                     ("modifyother", J::Bool(true)), ("printhigh", J::Bool(true)), ("printlow", J::Bool(true)),
                 ])),
                 ("encrypted", J::Bool(false)), ("ownerpasswordmatched", J::Bool(false)),
@@ -423,18 +546,18 @@ impl<'a> PageSource<'a> {
             ]), J::Object(objects)])));
         }
         let mut fields = vec![("version".encode_utf16().collect(), J::Number(version as f64)),
-            ("parameters".encode_utf16().collect(), record([("decodelevel", string("generalized"))]))];
+            ("parameters".encode_utf16().collect(), record([("decodelevel", string(decode_level))]))];
         for (key, value) in sections { if include(key) { fields.push((key.encode_utf16().collect(), value)); } }
         let report = J::Object(fields);
-        let mut output = String::new();
+        let mut output = Vec::new();
         pretty(
             &report,
             0,
             &mut output,
             remaining.checked_sub(1).ok_or(SHELL_ERROR)?,
         )?;
-        output.push('\n');
-        Ok((output, files))
+        output.push(b'\n');
+        Ok((output, files, warnings))
     }
 }
 
@@ -462,9 +585,9 @@ impl<'a> PageSource<'a> {
             }
         }
         Some(record([
+            ("fields", J::Array(fields)),
             ("hasacroform", J::Bool(matches!(form, Some(Value::Dict(_))))),
             ("needappearances", J::Bool(need)),
-            ("fields", J::Array(fields)),
         ]))
     }
 
@@ -671,6 +794,35 @@ impl<'a> Objects<'a> {
 mod schema_tests {
     use super::*;
 
+    #[test]
+    fn qpdf_json_valid_object_graph_matches_native() {
+        use crate::vfs::fuse_runtime as fuse_io;
+        let fixture = json::parse(include_bytes!("../../tests/fixtures/json-object-graph.json"), json::Limits::default()).unwrap();
+        let text = |v: &J| { let J::String(s) = v else { panic!() }; String::from_utf16_lossy(s) };
+        let J::Object(inputs) = fixture.get("inputs").unwrap() else { panic!() };
+        let J::Array(reports) = fixture.get("reports").unwrap() else { panic!() };
+        let (mut shell, _) = crate::Shell::with_memory_fs();
+        shell.exec("cd /").unwrap();
+        for (name, value) in inputs {
+            let bytes = crate::commands::archive::base64_decode(&text(value)).unwrap();
+            let path = format!("/{}", String::from_utf16_lossy(name));
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(shell.fs().as_ref(), path.as_bytes(), &bytes, &Default::default())).unwrap();
+        }
+        for report in reports {
+            let script = text(report.get("script").unwrap());
+            let got = shell.exec(&script).unwrap();
+            let J::Number(status) = report.get("status").unwrap() else { panic!() };
+            assert_eq!((got.exit_code, got.stderr), (*status as i32, text(report.get("stderr").unwrap())), "{script}");
+            assert_eq!(crate::vfs::stream_string_to_bytes(&got.stdout), crate::commands::archive::base64_decode(&text(report.get("stdout").unwrap())).unwrap(), "{script}");
+            let J::Object(files) = report.get("files").unwrap() else { panic!() };
+            for (name, value) in files {
+                let path = format!("/{}", String::from_utf16_lossy(name));
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(shell.fs().as_ref(), path.as_bytes(), &Default::default())).unwrap();
+                assert_eq!(actual, crate::commands::archive::base64_decode(&text(value)).unwrap(), "{script}: {path}");
+            }
+        }
+    }
+
     fn canonical(value: J) -> J {
         match value {
             J::Object(mut entries) => {
@@ -680,6 +832,68 @@ mod schema_tests {
             J::Array(values) => J::Array(values.into_iter().map(canonical).collect()),
             value => value,
         }
+    }
+
+    #[test]
+    fn qpdf_json_raw_bytes_do_not_alias_private_use_text() {
+        let bytes = b"\xee\x82\x80\xff\\\"\n";
+        let value = J::String(pdf_string::raw_json_units(bytes));
+        let mut output = Vec::new();
+        let expected = b"\"\xee\x82\x80\xff\\\\\\\"\\n\"";
+        pretty(&value, 0, &mut output, expected.len()).unwrap();
+        assert_eq!(output, expected);
+        assert!(pretty(&value, 0, &mut Vec::new(), expected.len() - 1).is_err());
+    }
+
+    #[test]
+    fn native_qpdf_json_string_bytes() {
+        let fixture = json::parse(include_bytes!("../../tests/fixtures/json-string-metadata.json"), json::Limits::default()).unwrap();
+        let case = fixture.get("cases").unwrap().get("strings").unwrap();
+        let J::String(pdf) = case.get("pdf").unwrap() else { panic!() };
+        let bytes = crate::commands::archive::base64_decode(&String::from_utf16_lossy(pdf)).unwrap();
+        let J::Object(reports) = case.get("reports").unwrap() else { panic!() };
+        for (flags, report) in reports {
+            let version = if String::from_utf16_lossy(flags).contains("--json=1") { 1 } else { 2 };
+            let J::String(encoded) = report.get("stdout").unwrap() else { panic!() };
+            let expected = crate::commands::archive::base64_decode(&String::from_utf16_lossy(encoded)).unwrap();
+            let mut source = PageSource::open(&bytes, "", true).unwrap();
+            let keys = vec![if version == 1 { "objects".into() } else { "qpdf".into() }];
+            let (actual, _, warnings) = source.qpdf_json(version, None, &keys, &[Some((4, 0))], ("none", "generalized"), ("", None), 65536).unwrap();
+            assert!(warnings.is_empty());
+            assert_eq!(actual, expected, "JSON version {version}");
+        }
+    }
+
+    #[test]
+    fn qpdf_json_budget_exhaustion_does_not_erase_valid_references() {
+        let bytes = include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf");
+        for token_limit in [true, false] {
+            let mut source = PageSource::qpdf_inspection(bytes, "").unwrap();
+            if token_limit { source.objects.tokens = 0; }
+            else { source.objects.remaining_bytes = 0; }
+            let mut value = Value::Dict(vec![(b"Valid".as_slice().into(), Value::Ref((3, 0)))]);
+            assert!(source.objects.normalize_json_value(&mut value).is_none());
+            assert!(value.get(b"Valid").is_some(), "valid reference lost with token_limit={token_limit}");
+        }
+    }
+
+    #[test]
+    fn native_qpdf_json_name_bytes_and_order() {
+        let value = super::super::super::Cursor(b"<< /A#ff /A#ff /A! 1 /A#20 2 >>").value(0, &mut 100, true).unwrap();
+        assert_eq!(json::stringify(&cos(&value, 1)), r#"{"/A#20":2,"/A!":1,"/A#ff":"/A#ff"}"#);
+        assert_eq!(json::stringify(&cos(&value, 2)), r#"{"/A ":2,"/A!":1,"n:/A#ff":"n:/A#ff"}"#);
+    }
+
+    #[test]
+    fn native_qpdf_json_preserves_an_unsupported_filter_chain() {
+        // qpdf 12.4.2 keeps the entire Flate/DCT chain at generalized level.
+        let bytes = crate::commands::archive::base64_decode("JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9Db3VudCAwIC9LaWRzIFtdID4+CmVuZG9iagozIDAgb2JqCjw8IC9GaWx0ZXIgWy9GbGF0ZURlY29kZSAvRENURGVjb2RlXSAvTGVuZ3RoIDE2ID4+CnN0cmVhbQp4nEtLzE7NKkhNBwAOgwM+CmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDQKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExMCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9Sb290IDEgMCBSIC9TaXplIDQgPj4Kc3RhcnR4cmVmCjIxMAolJUVPRgo=").unwrap();
+        let mut source = PageSource::qpdf_inspection(&bytes, "").unwrap();
+        let (report, files, warnings) = source.qpdf_json(2, None, &["qpdf".into()], &[Some((3, 0))], ("inline", "generalized"), ("", None), 65536).unwrap();
+        assert!(files.is_empty() && warnings.is_empty());
+        let report = json::parse(&report, json::Limits::default()).unwrap();
+        let J::Array(qpdf) = report.get("qpdf").unwrap() else { panic!() };
+        assert_eq!(json::stringify(qpdf[1].get("obj:3 0 R").unwrap()), r#"{"stream":{"data":"eJxLS8xOzSpITQcADoMDPg==","dict":{"/Filter":["/FlateDecode","/DCTDecode"]}}}"#);
     }
 
     #[test]
@@ -695,9 +909,10 @@ mod schema_tests {
             let keys: Vec<String> = keys.iter().map(|v| { let J::String(s) = v else { panic!() }; String::from_utf16_lossy(s) }).collect();
             let mode = match case.get("mode") { Some(J::String(s)) => String::from_utf16_lossy(s), _ => "none".into() };
             let mut source = PageSource::open(bytes, "", false).unwrap();
-            let (report, files) = source.qpdf_json(*version as u32, None, &keys, &[], &mode, ("", None), 65536).unwrap();
+            let (report, files, warnings) = source.qpdf_json(*version as u32, None, &keys, &[], (&mode, "generalized"), ("", None), 65536).unwrap();
             assert!(files.is_empty());
-            let actual = json::parse(report.as_bytes(), json::Limits::default()).unwrap();
+            assert!(warnings.is_empty());
+            let actual = json::parse(&report, json::Limits::default()).unwrap();
             assert_eq!(json::stringify(&canonical(actual)), json::stringify(&canonical(case.get("expected").unwrap().clone())), "version={version}, keys={keys:?}");
         }
          }

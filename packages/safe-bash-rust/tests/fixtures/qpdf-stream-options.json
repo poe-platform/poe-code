@@ -1,0 +1,141 @@
+{
+  "source": "qpdf 12.4.2",
+  "cases": [
+    {
+      "flags": "",
+      "status": 0,
+      "streams": [
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"AP8BAg==\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--stream-data=preserve",
+      "status": 0,
+      "streams": [
+        "[\"/ASCIIHexDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]",
+        "[null,\"AP8BAg==\"]"
+      ]
+    },
+    {
+      "flags": "--stream-data=compress",
+      "status": 0,
+      "streams": [
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"AP8BAg==\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--compress-streams=n",
+      "status": 0,
+      "streams": [
+        "[null,\"\"]",
+        "[null,\"AP8BAg==\"]",
+        "[null,\"BAUG\"]",
+        "[null,\"QUI=\"]",
+        "[null,\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--compress-streams=y",
+      "status": 0,
+      "streams": [
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"AP8BAg==\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--compress-streams=y --stream-data=preserve",
+      "status": 0,
+      "streams": [
+        "[\"/ASCIIHexDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]",
+        "[null,\"AP8BAg==\"]"
+      ]
+    },
+    {
+      "flags": "--stream-data=preserve --compress-streams=y",
+      "status": 0,
+      "streams": [
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"AP8BAg==\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--normalize-content=y",
+      "status": 0,
+      "streams": [
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"AP8BAg==\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"QUI=\"]",
+        "[null,\"cQpCSSAvVyAzIC9IIDEgL0JQQyA4IC9DUyAvRyBJRCANCg0gRUkKUQ==\"]"
+      ]
+    },
+    {
+      "flags": "--normalize-content=y --normalize-content=n",
+      "status": 0,
+      "streams": [
+        "[\"/FlateDecode\",\"\"]",
+        "[\"/FlateDecode\",\"AP8BAg==\"]",
+        "[\"/FlateDecode\",\"BAUG\"]",
+        "[\"/FlateDecode\",\"QUI=\"]",
+        "[\"/FlateDecode\",\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--stream-data=uncompress --stream-data=unknown",
+      "status": 2
+    },
+    {
+      "flags": "--stream-data=uncompress --normalize-content=n",
+      "status": 0,
+      "streams": [
+        "[null,\"\"]",
+        "[null,\"AP8BAg==\"]",
+        "[null,\"BAUG\"]",
+        "[null,\"QUI=\"]",
+        "[null,\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--qdf --normalize-content=n",
+      "status": 0,
+      "streams": [
+        "[null,\"\"]",
+        "[null,\"AP8BAg==\"]",
+        "[null,\"BAUG\"]",
+        "[null,\"QUI=\"]",
+        "[null,\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    },
+    {
+      "flags": "--qdf --object-streams=generate --normalize-content=n",
+      "status": 0,
+      "streams": [
+        "[null,\"\"]",
+        "[null,\"AP8BAg==\"]",
+        "[null,\"BAUG\"]",
+        "[null,\"QUI=\"]",
+        "[null,\"cQ0KQkkgL1cgMyAvSCAxIC9CUEMgOCAvQ1MgL0cgSUQgDQoNIEVJDVE=\"]"
+      ]
+    }
+  ]
+}

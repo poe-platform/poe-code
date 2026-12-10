@@ -77,13 +77,13 @@ fn comments(value: &Value<'_>, objects: &BTreeMap<usize, Object<'_>>, seen: &mut
     Ok(())
 }
 
-pub(super) fn finish(out: Vec<u8>, rows: Vec<(u8, usize, usize)>, trailer: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+pub(super) fn finish(out: Vec<u8>, rows: BTreeMap<usize, (u8, usize, usize)>, trailer: &[u8], limit: usize) -> Result<Vec<u8>, String> {
     let mut tokens = 1_000_000;
     let mut reader = Objects::new(&out);
     let mut objects = BTreeMap::new();
     let mut numbers = BTreeMap::new();
     let mut next = 1usize;
-    for (id, &(kind, offset, generation)) in rows.iter().enumerate() {
+    for (id, (kind, offset, generation)) in rows {
         if kind == 0 { continue; }
         if kind != 1 { return Err(INVALID.into()); }
         let mut c = Cursor(out.get(offset..).ok_or(INVALID)?);

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 pub(super) fn scan<'a>(
     objects: &mut Objects<'a>,
+    qpdf: bool,
     mut found: impl FnMut(ObjectId, usize),
 ) -> Option<Vec<Value<'a>>> {
     let bytes = objects.bytes;
@@ -39,12 +40,19 @@ pub(super) fn scan<'a>(
         let value = candidate.value(0, &mut objects.tokens, false);
         probes = probes.checked_sub(start - candidate.0.len())?;
         let Some(value) = value else { continue };
+        let mut stream_contents = None;
         if let Some((number, generation)) = id {
             candidate.skip();
             if candidate.0.starts_with(b"stream") {
                 let raw = objects.stream(&value, candidate)?;
-                // stream() borrows this exact range from bytes and repairs a bad
-                // /Length. Skip its payload, including any object-like text.
+                if qpdf {
+                    // qpdf reconstructs from physical object headers even when
+                    // they occur inside the payload of an unfiltered stream.
+                    let start = raw.as_ptr() as usize - bytes.as_ptr() as usize;
+                    stream_contents = Some(Cursor(&bytes[start..]));
+                }
+                // stream() borrows this exact range and repairs a bad /Length.
+                // Validate the outer object before scanning or skipping its payload.
                 let end = raw.as_ptr() as usize - bytes.as_ptr() as usize + raw.len();
                 candidate = Cursor(&bytes[end..]);
                 if !candidate.keyword(b"endstream", &mut objects.remaining_bytes)? {
@@ -61,21 +69,22 @@ pub(super) fn scan<'a>(
         } else if matches!(value, Value::Dict(_)) {
             trailers.push(value);
         }
-        cursor = candidate;
+        cursor = stream_contents.unwrap_or(candidate);
     }
     Some(trailers)
 }
 
 pub(super) fn recover<'a>(
     bytes: &'a [u8],
-    password: &str,
+    password: Option<&str>,
     qpdf: bool,
 ) -> Result<(Objects<'a>, Value<'a>), &'static str> {
     const INVALID: &str = "invalid PDF object graph";
     header_version(bytes).ok_or(INVALID)?;
     let mut objects = Objects::new(bytes);
+    objects.qpdf = qpdf;
     let mut rows = BTreeMap::new();
-    let trailers = scan(&mut objects, |(number, generation), offset| {
+    let trailers = scan(&mut objects, qpdf, |(number, generation), offset| {
         let order = rows.len();
         let row = rows.entry(number).or_insert((generation, offset, order));
         (row.0, row.1) = (generation, offset);
@@ -152,7 +161,7 @@ pub(super) fn recover<'a>(
         return Err(INVALID);
     }
     let trailer = selected.unwrap_or_else(|| Value::Dict(Vec::new()));
-    objects.authenticate(&trailer, password)?;
+    if let Some(password) = password { objects.authenticate(&trailer, password)?; }
     objects.recovered_trailer = Some(trailer.clone());
     let Value::Dict(mut trailer) = trailer else { return Err(INVALID); };
     for container in packed {
@@ -189,6 +198,9 @@ pub(super) fn recover<'a>(
         }
         root = root.or(member_root);
         info = info.or(member_info);
+    }
+    if qpdf && root.is_none() && !trailer.iter().any(|(key, _)| key.as_ref() == b"Root") {
+        return Err(super::NO_TRAILER);
     }
     if root.is_none() && missing_page_tree && !trailer.iter().any(|(key, _)| key.as_ref() == b"Root") {
         return Err(super::NO_PAGE_TREE);

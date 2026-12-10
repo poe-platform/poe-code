@@ -57,9 +57,14 @@ system clock. Signed credentials and bodies are never logged by product code.
 Host-supplied credentials/transport callbacks are trusted. Endpoint strings,
 bucket names, credentials, ETags and content hashes are **not** backing-identity
 proof. HTTP responses do not carry the private mock's identity observations.
-Existing-target cross-view copies may need the existing `S3FileSystem` constructor
-`compareEntry` callback with a truthful application backing resolver. Unknown
-relationships stay unknown. Connectivity alone never makes namespaces disjoint.
+Cross-view copies compare retained FUSE inode identities. Trusted adapters can
+register a truthful resolver with `registerFuseIdentity`; its stable private
+domain and node tokens must describe the backing resource used for content
+operations. The resolver must validate each retained inode; paths and copied
+metadata cannot establish identity. Registration also installs `sameInode` on
+the core. Distinct domains prove separation only when both declare independently
+owned storage with `isolated: true`. Unknown relationships stay unknown.
+Connectivity alone never makes namespaces disjoint.
 
 ## Conditional capability policy
 
@@ -93,8 +98,7 @@ ETag incarnation identity, or snapshot isolation across multiple requests.
 
 ### Bounded COPY fallback
 
-The frozen `S3FileSystem.copyFile` does not itself recover from disabled native
-COPY. This transport therefore implements its `copyObject` fallback when
+The transport implements its bounded `copyObject` fallback when
 `enableCopy:false` and verified PUT are configured. Caller-supplied destination
 conditions are retained; absent those, HEAD captures destination ETag or absence
 and selects `If-Match` or `If-None-Match:*`. Source GET uses any supplied source
@@ -112,8 +116,10 @@ conditional-COPY support permits the existing adapter's exclusive-copy gate to
 reach the guarded fallback, including mounted missing-target copies. The supported
 source predicate is one ETag (or `*`), evaluated at GET snapshot acquisition, not
 again at destination publication. General HTTP ETag-list matching is not claimed.
-Conditional DELETE and `FileSystem.capabilities.atomicRename` remain false for
-the measured MinIO profile. No shared contract or legacy adapter change is needed.
+Conditional DELETE remains unverified for the measured MinIO profile. S3 FUSE
+rename copies then deletes and requires the appropriate conditional transport
+operations; it is not atomic. Set `allowNonAtomicRename: false` on
+`createS3FuseFileSystem` to reject it.
 
 ## Protocol and lifetime behavior
 

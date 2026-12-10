@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { createS3NamespaceFileSystem } from '../src/fs/s3/namespace.js';
 import { MockS3Client } from '../src/fs/s3/mock.js';
-import { readFuseFile, resolveFusePath } from '../src/fs/fuse-runtime.js';
+import { readFuseFile, resolveFusePath, statFusePath } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
+import { PythonFileSystem } from '../src/python/filesystem.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
@@ -282,5 +283,87 @@ test('manifest native publication charges shared staging pages until commit and 
   await assert.rejects(core.publish!(core.root, bytes('large'), toByteSource('abc'), { expected: null }), { code: 'ENOSPC' });
   await core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null });
   assert.deepEqual(await readFuseFile(core, '/other'), bytes('cd'));
+  await core.destroy();
+});
+
+test.each([0, 0o700, 0o755, 0o2777])('manifest exact mkdir persists Python mode %s in every publication', async mode => {
+  const { client, core, options } = await fixture();
+  const python = new PythonFileSystem(core, { cwd: '/' });
+  const put = vi.spyOn(client, 'putObject');
+  try {
+    await python.dispatch({ op: 'mkdir', args: ['/directory', { mode, exactMode: true }] });
+    for (const [request] of put.mock.calls) {
+      const manifest = JSON.parse(new TextDecoder().decode(request.Body));
+      assert.equal(manifest.nodes['/directory'].mode, mode);
+    }
+    const peer = await createS3NamespaceFileSystem(options);
+    try {
+      const stat = await statFusePath(peer, '/directory');
+      assert.equal(stat.mode! & 0o7777, mode);
+      assert.equal(stat.permissions, false);
+    } finally { await peer.destroy(); }
+  } finally { await python.close(); await core.destroy(); }
+});
+
+test('manifest mode restoration survives cancellation, forget and rename without touching a replacement', async () => {
+  const { core } = await fixture();
+  const controller = new AbortController();
+  const created = await core.mkdir!(core.root, bytes('directory'), 0o750, { restoreMode: 0o550, signal: controller.signal });
+  assert.ok(created.modeRestore);
+  await core.forget(created.ino, 1);
+  await core.rename!(core.root, bytes('directory'), core.root, bytes('moved'));
+  await core.mkdir!(core.root, bytes('directory'), 0o700);
+  controller.abort(false);
+  const restoring = created.modeRestore.restore();
+  assert.equal(created.modeRestore.restore(), restoring);
+  await restoring;
+  assert.equal((await statFusePath(core, '/moved')).mode! & 0o7777, 0o550);
+  assert.equal((await statFusePath(core, '/directory')).mode! & 0o7777, 0o700);
+  await core.destroy();
+});
+
+test('manifest mode restoration revalidates retained ancestors before changing the mode', async () => {
+  const { core } = await fixture();
+  const parent = await core.mkdir!(core.root, bytes('allowed'), 0o700);
+  const created = await core.mkdir!(parent.ino, bytes('directory'), 0o750, {
+    restoreMode: 0o550, ancestors: [{ parent: core.root, name: bytes('allowed'), ino: parent.ino }],
+  });
+  assert.ok(created.modeRestore);
+  await core.forget(parent.ino, 1);
+  await core.rename!(core.root, bytes('allowed'), core.root, bytes('moved'));
+  await core.mkdir!(core.root, bytes('allowed'), 0o700);
+  await assert.rejects(created.modeRestore.restore(), { code: 'EAGAIN' });
+  assert.equal((await statFusePath(core, '/moved/directory')).mode! & 0o7777, 0o750);
+  await core.destroy();
+});
+
+test('manifest mode restoration destruction preserves foreign modes and drains other receipts', async () => {
+  const { client, core, options } = await fixture();
+  const changed = await core.mkdir!(core.root, bytes('changed'), 0o750, { restoreMode: 0o550 });
+  const untouched = await core.mkdir!(core.root, bytes('untouched'), 0o750, { restoreMode: 0o500 });
+  assert.ok(changed.modeRestore);
+  assert.ok(untouched.modeRestore);
+  const response = await client.getObject({ Bucket: 'bucket', Key: 'manifest' });
+  assert.ok(response.Body instanceof Uint8Array);
+  const manifest = JSON.parse(new TextDecoder().decode(response.Body));
+  manifest.nodes['/changed'].mode = 0o700;
+  manifest.nodes['/changed'].revision++;
+  await client.putObject({ Bucket: 'bucket', Key: 'manifest', IfMatch: response.ETag!, Body: bytes(JSON.stringify(manifest)) });
+  await assert.rejects(core.destroy(), { code: 'EAGAIN' });
+  await assert.rejects(changed.modeRestore.restore(), { code: 'EAGAIN' });
+  await untouched.modeRestore.restore();
+  const peer = await createS3NamespaceFileSystem(options);
+  try {
+    assert.equal((await statFusePath(peer, '/changed')).mode! & 0o7777, 0o700);
+    assert.equal((await statFusePath(peer, '/untouched')).mode! & 0o7777, 0o500);
+  } finally { await peer.destroy(); }
+});
+
+test.each([-1, 0o10000, 1.5, NaN])('manifest mode restoration rejects invalid mode %s before publication', async restoreMode => {
+  const { client, core } = await fixture();
+  const put = vi.spyOn(client, 'putObject');
+  await assert.rejects(core.mkdir!(core.root, bytes('directory'), 0o750, { restoreMode }), { code: 'EINVAL' });
+  assert.equal(put.mock.calls.length, 0);
+  await assert.rejects(core.lookup(core.root, bytes('directory')), { code: 'ENOENT' });
   await core.destroy();
 });

@@ -645,13 +645,13 @@ impl OverlayFuse {
     ) -> Result<FuseEntry, String> {
         loop {
             options.check()?;
-            let (node, generation) = {
+            let (node, generation, path) = {
                 let state = self.shared.state.lock().unwrap();
                 let path = Self::child_path(&state, parent.id, name);
                 if state.removing.iter().any(|removing| path.starts_with(removing)) {
                     return Err("EAGAIN: overlay entry removal pending".into());
                 }
-                (state.nodes[&parent.id].clone(), state.generation)
+                (state.nodes[&parent.id].clone(), state.generation, path)
             };
             let (layer, ino) = node.selected();
             if self.shared.layers[layer]
@@ -700,7 +700,9 @@ impl OverlayFuse {
                 }
             }
             let Some(selected) = high.as_ref().or(low.as_ref()) else {
-                return Err("ENOENT: overlay entry missing".into());
+                let missing = path.join(&b'/');
+                return Err(format!("ENOENT: no such file or directory, overlay '/{}'",
+                    crate::vfs::bytes_to_stream_string(&missing)));
             };
             let stat = selected.stat.clone();
             let boundary = selected.boundary;

@@ -652,7 +652,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     {
                         return e;
                     }
-                    let reason = if e.ends_with("(os error 2)") {
+                    let reason = if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
                         "ENOENT: no such file or directory"
                     } else {
                         e.split_once(", ").map_or(e.as_str(), |(reason, _)| reason)
@@ -7271,39 +7271,20 @@ mod tests {
 
     #[test]
     fn mv_dot_destination_matches_memory_directory_entry_lookup() {
-        let fs = MemoryVfs::new().fuse();
-        fixture_file(&fs, "/src", b"keep").unwrap();
-        fixture_dir(&fs, "/tree").unwrap();
-        let args = args(&["src", "tree/."]);
-        let plain = try_run_fs_command("mv", &args, "", "/", &BTreeMap::new(), &fs).unwrap();
-        assert_eq!(
-            plain.stderr,
-            "mv: EINVAL: invalid argument, rename '/src' -> '/tree/.'\n"
-        );
-        assert_eq!(contents(&fs, "/src").unwrap(), b"keep");
-
-        let repeated = try_run_fs_command(
-            "mv",
-            &["src".into(), "tree//.".into()],
-            "",
-            "/",
-            &BTreeMap::new(),
-            &fs,
-        )
-        .unwrap();
-        assert_eq!(repeated.exit_code, 0, "{}", repeated.stderr);
-        run_fuse_future(rename_fuse_path(
-            &fs,
-            "/tree/src".as_bytes(),
-            "/src".as_bytes(),
-            false,
-            &Default::default(),
-        ))
-        .unwrap();
-        fixture_symlink(&fs, "tree", "/link").unwrap();
-        let linked = try_run_fs_command("mv", &args, "", "/", &BTreeMap::new(), &fs).unwrap();
-        assert_eq!(linked.exit_code, 0, "{}", linked.stderr);
-        assert_eq!(contents(&fs, "/tree/src").unwrap(), b"keep");
+        for destination in ["tree/.", "tree//.", "link/."] {
+            let fs = MemoryVfs::new().fuse();
+            fixture_file(&fs, "/src", b"keep").unwrap();
+            fixture_dir(&fs, "/tree").unwrap();
+            fixture_symlink(&fs, "tree", "/link").unwrap();
+            let result = try_run_fs_command(
+                "mv", &args(&["src", destination]), "", "/", &BTreeMap::new(), &fs,
+            ).unwrap();
+            assert_eq!(result.exit_code, 0, "{destination}: {}", result.stderr);
+            assert!(result.stdout.is_empty());
+            assert!(result.stderr.is_empty());
+            assert!(contents(&fs, "/src").unwrap_err().starts_with("ENOENT:"));
+            assert_eq!(contents(&fs, "/tree/src").unwrap(), b"keep");
+        }
     }
 
     #[test]

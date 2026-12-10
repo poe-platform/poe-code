@@ -36,6 +36,15 @@ pub async fn open_fuse_output<'a>(
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
+    open_fuse_output_checked(fs, path, options, |_| Ok(())).await
+}
+
+pub(crate) async fn open_fuse_output_checked<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &OpenFuseOutputOptions<'_>,
+    check: impl Fn(&FuseEntry) -> Result<(), String>,
+) -> Result<OpenedFuseFile<'a>, String> {
     if options.sync && !fs.supports_fsync() {
         return Err("ENOTSUP: synchronization unavailable".into());
     }
@@ -66,6 +75,9 @@ pub async fn open_fuse_output<'a>(
             if exclusive {
                 return combine_cleanup(Err("EEXIST: output entry exists".into()), path.forget());
             }
+            if let Err(error) = check(&path.entry) {
+                return combine_cleanup(Err(error), path.forget());
+            }
             return open_resolved(
                 fs,
                 path,
@@ -95,6 +107,9 @@ pub async fn open_fuse_output<'a>(
                 Err("EEXIST: output entry exists".into()),
                 references.forget(),
             );
+        }
+        if let Err(error) = check(&entry) {
+            return combine_cleanup(Err(error), references.forget());
         }
         let path = ResolvedFusePath {
             entry,

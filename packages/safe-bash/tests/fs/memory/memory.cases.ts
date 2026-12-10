@@ -1,10 +1,13 @@
+import { createNodeFsBridge } from "@poe-code/safe-fs/node/filesystem";
+import { setattrFusePath, accessFusePath, readFuseFileStream, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, readFuseFile, realpathFusePath, statFusePath, symlinkFusePath, renameFusePath, removeFusePath, readFuseDirectory, readlinkFusePath, linkFusePath } from '@poe-code/safe-fs/runtime-core';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, isFsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import type { ReadStreamOptions, WriteFileOptions } from "../../../src/contracts/filesystem.js";
+import type { ReadStreamOptions } from "../../../src/contracts/filesystem.js";
 import { collectBytes, toByteSource } from "../../../src/contracts/io.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (data: Uint8Array): string => new TextDecoder().decode(data);
@@ -13,342 +16,342 @@ const rejects = async (action: Promise<unknown>, code: ErrnoCode): Promise<void>
 };
 
 test("relative paths, duplicate separators, dot components, and root-clamped parents", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("//a///b/", { recursive: true });
-  await filesystem.writeFile("a/b/./../file", bytes("value"));
-  assert.equal(text(await filesystem.readFile("/../../a//file")), "value");
-  assert.equal(await filesystem.realpath("a/b/.."), "/a");
-  assert.equal(await filesystem.realpath("../../.."), "/");
-  await filesystem.mkdir("/trailing/");
-  assert.equal((await filesystem.stat("/trailing/")).type, "directory");
-  assert.equal((await filesystem.stat(".")).type, "directory");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "//a///b/", { recursive: true });
+  await writeFuseFile(filesystem, "a/b/./../file", bytes("value"));
+  assert.equal(text(await readFuseFile(filesystem, "/../../a//file")), "value");
+  assert.equal(await realpathFusePath(filesystem, "a/b/.."), "/a");
+  assert.equal(await realpathFusePath(filesystem, "../../.."), "/");
+  await mkdirFusePath(filesystem, "/trailing/");
+  assert.equal((await statFusePath(filesystem, "/trailing/")).type, "directory");
+  assert.equal((await statFusePath(filesystem, ".")).type, "directory");
 });
 
 test("non-directory and missing components are not lexically erased by dot-dot", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("safe"));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("safe"));
   for (const path of ["/file/child", "/file/..", "/file/.", "/file/", "/file//"]) {
-    await rejects(filesystem.stat(path), "ENOTDIR");
-    await rejects(filesystem.writeFile(path, bytes("bad")), "ENOTDIR");
+    await rejects(statFusePath(filesystem, path), "ENOTDIR");
+    await rejects(writeFuseFile(filesystem, path, bytes("bad")), "ENOTDIR");
   }
-  await rejects(filesystem.stat("/missing/../file"), "ENOENT");
-  assert.equal(text(await filesystem.readFile("/file")), "safe");
+  await rejects(statFusePath(filesystem, "/missing/../file"), "ENOENT");
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "safe");
 });
 
 test("symlink expansion happens before parent traversal", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/outside/deep", { recursive: true });
-  await filesystem.mkdir("/inside");
-  await filesystem.writeFile("/outside/file", bytes("outside"));
-  await filesystem.writeFile("/inside/file", bytes("inside"));
-  await filesystem.symlink("/outside/deep", "/inside/link");
-  assert.equal(text(await filesystem.readFile("/inside/link/../file")), "outside");
-  assert.equal(await filesystem.realpath("/inside/link/.."), "/outside");
-  await filesystem.writeFile("/inside/link/../new", bytes("new"));
-  assert.equal(text(await filesystem.readFile("/outside/new")), "new");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/outside/deep", { recursive: true });
+  await mkdirFusePath(filesystem, "/inside");
+  await writeFuseFile(filesystem, "/outside/file", bytes("outside"));
+  await writeFuseFile(filesystem, "/inside/file", bytes("inside"));
+  await symlinkFusePath(filesystem, "/outside/deep", "/inside/link");
+  assert.equal(text(await readFuseFile(filesystem, "/inside/link/../file")), "outside");
+  assert.equal(await realpathFusePath(filesystem, "/inside/link/.."), "/outside");
+  await writeFuseFile(filesystem, "/inside/link/../new", bytes("new"));
+  assert.equal(text(await readFuseFile(filesystem, "/outside/new")), "new");
 });
 
 test("relative links resolve from their containing directory, including moved directories", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/one/deep", { recursive: true });
-  await filesystem.writeFile("/one/target", bytes("value"));
-  await filesystem.symlink("../target", "/one/deep/link");
-  assert.equal(await filesystem.realpath("/one/deep/link"), "/one/target");
-  await filesystem.rename("/one", "/two");
-  assert.equal(await filesystem.realpath("/two/deep/link"), "/two/target");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/one/deep", { recursive: true });
+  await writeFuseFile(filesystem, "/one/target", bytes("value"));
+  await symlinkFusePath(filesystem, "../target", "/one/deep/link");
+  assert.equal(await realpathFusePath(filesystem, "/one/deep/link"), "/one/target");
+  await renameFusePath(filesystem, "/one", "/two");
+  assert.equal(await realpathFusePath(filesystem, "/two/deep/link"), "/two/target");
 });
 
 test("dangling links are observable, exclusive writes refuse them, ordinary writes create targets", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.symlink("target", "/link");
-  await rejects(filesystem.stat("/link"), "ENOENT");
-  assert.equal((await filesystem.lstat("/link")).type, "symlink");
-  await rejects(filesystem.writeFile("/link", bytes("bad"), { flag: "wx" }), "EEXIST");
-  await rejects(filesystem.writeFile("/link", bytes("bad"), { flag: "ax" }), "EEXIST");
-  await filesystem.appendFile("/link", bytes("created"));
-  assert.equal(text(await filesystem.readFile("/target")), "created");
-  await filesystem.rm("/target");
-  await filesystem.rm("/link");
-  assert.deepEqual(await filesystem.readdir("/"), []);
+  const filesystem = createMemoryFuseFileSystem();
+  await symlinkFusePath(filesystem, "target", "/link");
+  await rejects(statFusePath(filesystem, "/link"), "ENOENT");
+  assert.equal((await statFusePath(filesystem, "/link", { followFinal: false })).type, "symlink");
+  await rejects(writeFuseFile(filesystem, "/link", bytes("bad"), { flag: "wx" }), "EEXIST");
+  await rejects(writeFuseFile(filesystem, "/link", bytes("bad"), { flag: "ax" }), "EEXIST");
+  await writeFuseFile(filesystem, "/link", bytes("created"), { flag: "a" });
+  assert.equal(text(await readFuseFile(filesystem, "/target")), "created");
+  await removeFusePath(filesystem, "/target");
+  await removeFusePath(filesystem, "/link");
+  assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => ({ name: text(entry.name), type: entry.type })), []);
 });
 
 test("self loops, mutual loops, and intermediate loops report ELOOP", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.symlink("self", "/self");
-  await filesystem.symlink("second", "/first");
-  await filesystem.symlink("first", "/second");
+  const filesystem = createMemoryFuseFileSystem();
+  await symlinkFusePath(filesystem, "self", "/self");
+  await symlinkFusePath(filesystem, "second", "/first");
+  await symlinkFusePath(filesystem, "first", "/second");
   for (const path of ["/self", "/first", "/second", "/self/child"]) {
-    await rejects(filesystem.stat(path), "ELOOP");
-    await rejects(filesystem.readFile(path), "ELOOP");
-    await rejects(filesystem.realpath(path), "ELOOP");
+    await rejects(statFusePath(filesystem, path), "ELOOP");
+    await rejects(readFuseFile(filesystem, path), "ELOOP");
+    await rejects(realpathFusePath(filesystem, path), "ELOOP");
   }
-  assert.equal(await filesystem.readlink("/self"), "self");
-  assert.equal((await filesystem.lstat("/self")).type, "symlink");
-  await filesystem.rm("/self");
+  assert.equal(await readlinkFusePath(filesystem, "/self"), "self");
+  assert.equal((await statFusePath(filesystem, "/self", { followFinal: false })).type, "symlink");
+  await removeFusePath(filesystem, "/self");
 });
 
 test("exactly 40 symlink traversals succeed while 41 fail", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/target", bytes("value"));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/target", bytes("value"));
   let previous = "/target";
   for (let index = 0; index < 41; index++) {
     const path = `/link-${index}`;
-    await filesystem.symlink(previous, path);
+    await symlinkFusePath(filesystem, previous, path);
     previous = path;
   }
-  assert.equal(text(await filesystem.readFile("/link-39")), "value");
-  await rejects(filesystem.readFile("/link-40"), "ELOOP");
+  assert.equal(text(await readFuseFile(filesystem, "/link-39")), "value");
+  await rejects(readFuseFile(filesystem, "/link-40"), "ELOOP");
 });
 
 test("directory symlinks retain entry types but support traversals and trailing slash stats", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/actual");
-  await filesystem.symlink("actual", "/link");
-  await filesystem.writeFile("/link/file", bytes("value"));
-  assert.equal(await filesystem.realpath("/link/file"), "/actual/file");
-  assert.equal((await filesystem.lstat("/link/")).type, "directory");
-  assert.deepEqual(await filesystem.readdir("/"), [
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/actual");
+  await symlinkFusePath(filesystem, "actual", "/link");
+  await writeFuseFile(filesystem, "/link/file", bytes("value"));
+  assert.equal(await realpathFusePath(filesystem, "/link/file"), "/actual/file");
+  assert.equal((await statFusePath(filesystem, "/link/", { followFinal: false })).type, "directory");
+  assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => ({ name: text(entry.name), type: entry.type })), [
     { name: "actual", type: "directory" }, { name: "link", type: "symlink" },
   ]);
-  await filesystem.rm("/link", { recursive: true });
-  assert.equal(text(await filesystem.readFile("/actual/file")), "value");
+  await removeFusePath(filesystem, "/link", { recursive: true });
+  assert.equal(text(await readFuseFile(filesystem, "/actual/file")), "value");
 });
 
 test("copy follows links but exclusive copy never replaces a dangling link", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/source", bytes("value"));
-  await filesystem.symlink("source", "/source-link");
-  await filesystem.symlink("destination", "/destination-link");
-  await rejects(filesystem.copyFile("/source-link", "/destination-link", { exclusive: true }), "EEXIST");
-  await filesystem.copyFile("/source-link", "/destination-link");
-  assert.equal(text(await filesystem.readFile("/destination")), "value");
-  assert.equal((await filesystem.lstat("/destination-link")).type, "symlink");
-  await rejects(filesystem.copyFile("/source-link", "/source"), "EINVAL");
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/source", bytes("value"));
+  await symlinkFusePath(filesystem, "source", "/source-link");
+  await symlinkFusePath(filesystem, "destination", "/destination-link");
+  await rejects(createNodeFsBridge(filesystem).copyFile("/source-link", "/destination-link", 1), "EEXIST");
+  await createNodeFsBridge(filesystem).copyFile("/source-link", "/destination-link");
+  assert.equal(text(await readFuseFile(filesystem, "/destination")), "value");
+  assert.equal((await statFusePath(filesystem, "/destination-link", { followFinal: false })).type, "symlink");
+  await rejects(createNodeFsBridge(filesystem).copyFile("/source-link", "/source"), "EINVAL");
 });
 
 test("renaming symlinks moves the link and replacing one does not touch its target", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/target", bytes("safe"));
-  await filesystem.symlink("target", "/link");
-  await filesystem.rename("/link", "/moved");
-  assert.equal(await filesystem.readlink("/moved"), "target");
-  await filesystem.writeFile("/replacement", bytes("new"));
-  await filesystem.rename("/replacement", "/moved");
-  assert.equal(text(await filesystem.readFile("/moved")), "new");
-  assert.equal(text(await filesystem.readFile("/target")), "safe");
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/target", bytes("safe"));
+  await symlinkFusePath(filesystem, "target", "/link");
+  await renameFusePath(filesystem, "/link", "/moved");
+  assert.equal(await readlinkFusePath(filesystem, "/moved"), "target");
+  await writeFuseFile(filesystem, "/replacement", bytes("new"));
+  await renameFusePath(filesystem, "/replacement", "/moved");
+  assert.equal(text(await readFuseFile(filesystem, "/moved")), "new");
+  assert.equal(text(await readFuseFile(filesystem, "/target")), "safe");
 });
 
 test("rename rejects descendant destinations even through aliases and leaves state unchanged", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/source/child", { recursive: true });
-  await filesystem.symlink("/source/child", "/alias");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/source/child", { recursive: true });
+  await symlinkFusePath(filesystem, "/source/child", "/alias");
   for (const destination of ["/source/child/new", "/alias/new"]) {
-    await rejects(filesystem.rename("/source", destination), "EINVAL");
-    assert.equal((await filesystem.stat("/source/child")).type, "directory");
-    await rejects(filesystem.stat(destination), "ENOENT");
+    await rejects(renameFusePath(filesystem, "/source", destination), "EINVAL");
+    assert.equal((await statFusePath(filesystem, "/source/child")).type, "directory");
+    await rejects(statFusePath(filesystem, destination), "ENOENT");
   }
 });
 
 test("rename type mismatches and nonempty destinations preserve both operands", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/directory");
-  await filesystem.mkdir("/nonempty/child", { recursive: true });
-  await filesystem.writeFile("/file", bytes("value"));
-  await rejects(filesystem.rename("/directory", "/file"), "ENOTDIR");
-  await rejects(filesystem.rename("/file", "/directory"), "EISDIR");
-  await rejects(filesystem.rename("/directory", "/nonempty"), "ENOTEMPTY");
-  await rejects(filesystem.rename("/file", "/missing/new"), "ENOENT");
-  assert.equal(text(await filesystem.readFile("/file")), "value");
-  assert.equal((await filesystem.stat("/directory")).type, "directory");
-  await filesystem.rename("/nonempty", "/directory");
-  assert.equal((await filesystem.stat("/directory/child")).type, "directory");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/directory");
+  await mkdirFusePath(filesystem, "/nonempty/child", { recursive: true });
+  await writeFuseFile(filesystem, "/file", bytes("value"));
+  await rejects(renameFusePath(filesystem, "/directory", "/file"), "ENOTDIR");
+  await rejects(renameFusePath(filesystem, "/file", "/directory"), "EISDIR");
+  await rejects(renameFusePath(filesystem, "/directory", "/nonempty"), "ENOTEMPTY");
+  await rejects(renameFusePath(filesystem, "/file", "/missing/new"), "ENOENT");
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "value");
+  assert.equal((await statFusePath(filesystem, "/directory")).type, "directory");
+  await renameFusePath(filesystem, "/nonempty", "/directory");
+  assert.equal((await statFusePath(filesystem, "/directory/child")).type, "directory");
 });
 
 test("root aliases cannot be removed or renamed", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/child");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/child");
   for (const path of ["/", "//", "/..", ".", "/child/.."]) {
     const code = path.includes(".") ? "EINVAL" : "EBUSY";
-    await rejects(filesystem.rm(path, { recursive: true, force: true }), code);
-    await rejects(filesystem.rename(path, "/other"), code);
-    await rejects(filesystem.rename("/child", path), code);
+    await rejects(removeFusePath(filesystem, path, { recursive: true, force: true }), code);
+    await rejects(renameFusePath(filesystem, path, "/other"), "EBUSY");
+    await rejects(renameFusePath(filesystem, "/child", path), "EBUSY");
   }
-  assert.equal((await filesystem.stat("/child")).type, "directory");
+  assert.equal((await statFusePath(filesystem, "/child")).type, "directory");
 });
 
 test("POSIX filenames keep Unicode, backslashes, shell characters, and prototype-like names literal", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   const names = ["__proto__", "constructor", "a\\b", " space ", "雪", "$(echo ignored)", "*", "-rf", "a\nb"];
-  for (const name of names) await filesystem.writeFile(`/${name}`, bytes(name));
-  for (const name of names) assert.equal(text(await filesystem.readFile(`/${name}`)), name);
-  assert.equal((await filesystem.readdir("/")).length, names.length);
+  for (const name of names) await writeFuseFile(filesystem, `/${name}`, bytes(name));
+  for (const name of names) assert.equal(text(await readFuseFile(filesystem, `/${name}`)), name);
+  assert.equal((await readFuseDirectory(filesystem, "/")).length, names.length);
 });
 
 test("invalid paths and overlong UTF-8 names fail without side effects", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   for (const path of ["/bad\0name", "\0"]) {
-    await rejects(filesystem.writeFile(path, bytes("bad")), "EINVAL");
-    await rejects(filesystem.mkdir(path, { recursive: true }), "EINVAL");
-    await rejects(filesystem.rm(path, { force: true }), "EINVAL");
+    await rejects(writeFuseFile(filesystem, path, bytes("bad")), "EINVAL");
+    await rejects(mkdirFusePath(filesystem, path, { recursive: true }), "EINVAL");
+    await rejects(removeFusePath(filesystem, path, { force: true }), "EINVAL");
   }
-  await rejects(filesystem.stat(""), "ENOENT");
-  await rejects(filesystem.writeFile(`/${"雪".repeat(86)}`, bytes("bad")), "ENAMETOOLONG");
-  await filesystem.writeFile(`/${"a".repeat(255)}`, bytes("valid"));
-  assert.equal((await filesystem.readdir("/")).length, 1);
+  await rejects(statFusePath(filesystem, ""), "ENOENT");
+  await rejects(writeFuseFile(filesystem, `/${"雪".repeat(86)}`, bytes("bad")), "ENAMETOOLONG");
+  await writeFuseFile(filesystem, `/${"a".repeat(255)}`, bytes("valid"));
+  assert.equal((await readFuseDirectory(filesystem, "/")).length, 1);
 });
 
 test("readFile returns byte snapshots and readdir/stat return detached metadata", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   const backing = Uint8Array.of(99, 1, 2, 99);
-  await filesystem.writeFile("/file", backing.subarray(1, 3));
+  await writeFuseFile(filesystem, "/file", backing.subarray(1, 3));
   backing.fill(0);
-  assert.deepEqual(await filesystem.readFile("/file"), Uint8Array.of(1, 2));
-  const stat = await filesystem.stat("/file");
+  assert.deepEqual(await readFuseFile(filesystem, "/file"), Uint8Array.of(1, 2));
+  const stat = await statFusePath(filesystem, "/file");
   Object.assign(stat, { size: 99, mode: 0 });
-  const entries = await filesystem.readdir("/");
+  const entries = await readFuseDirectory(filesystem, "/");
   Object.assign(entries[0]!, { name: "mutated" });
-  assert.equal((await filesystem.stat("/file")).size, 2);
-  assert.deepEqual(await filesystem.readdir("/"), [{ name: "file", type: "file" }]);
+  assert.equal((await statFusePath(filesystem, "/file")).size, 2n);
+  assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => ({ name: text(entry.name), type: entry.type })), [{ name: "file", type: "file" }]);
 });
 
 test("file modes enforce owner access without host identity or umask", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("value"), { mode: 0o600 });
-  await filesystem.chmod("/file", 0o200);
-  await rejects(filesystem.readFile("/file"), "EACCES");
-  await filesystem.writeFile("/file", bytes("next"));
-  await filesystem.chmod("/file", 0o400);
-  await rejects(filesystem.writeFile("/file", bytes("bad")), "EACCES");
-  await rejects(filesystem.appendFile("/file", bytes("bad")), "EACCES");
-  await rejects(filesystem.truncate("/file"), "EACCES");
-  await filesystem.access("/file", 0);
-  assert.equal(text(await filesystem.readFile("/file")), "next");
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("value"), { mode: 0o600 });
+  await setattrFusePath(filesystem, "/file", { mode: 0o200 });
+  await rejects(readFuseFile(filesystem, "/file"), "EACCES");
+  await writeFuseFile(filesystem, "/file", bytes("next"));
+  await setattrFusePath(filesystem, "/file", { mode: 0o400 });
+  await rejects(writeFuseFile(filesystem, "/file", bytes("bad")), "EACCES");
+  await rejects(writeFuseFile(filesystem, "/file", bytes("bad"), { flag: "a" }), "EACCES");
+  await rejects(createNodeFsBridge(filesystem).truncate("/file"), "EACCES");
+  await accessFusePath(filesystem, "/file", 0);
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "next");
 });
 
 test("directory permissions distinguish traversal, listing, and parent mutations", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/directory");
-  await filesystem.writeFile("/directory/file", bytes("value"));
-  await filesystem.chmod("/directory", 0o400);
-  assert.equal((await filesystem.readdir("/directory")).length, 1);
-  await rejects(filesystem.stat("/directory/file"), "EACCES");
-  await filesystem.chmod("/directory", 0o100);
-  await rejects(filesystem.readdir("/directory"), "EACCES");
-  assert.equal((await filesystem.stat("/directory/file")).type, "file");
-  await rejects(filesystem.writeFile("/directory/new", bytes("bad")), "EACCES");
-  await rejects(filesystem.rm("/directory/file"), "EACCES");
-  await rejects(filesystem.rename("/directory/file", "/moved"), "EACCES");
-  await filesystem.chmod("/directory", 0o700);
-  assert.equal(text(await filesystem.readFile("/directory/file")), "value");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/directory");
+  await writeFuseFile(filesystem, "/directory/file", bytes("value"));
+  await setattrFusePath(filesystem, "/directory", { mode: 0o400 });
+  assert.equal((await readFuseDirectory(filesystem, "/directory")).length, 1);
+  await rejects(statFusePath(filesystem, "/directory/file"), "EACCES");
+  await setattrFusePath(filesystem, "/directory", { mode: 0o100 });
+  await rejects(readFuseDirectory(filesystem, "/directory"), "EACCES");
+  assert.equal((await statFusePath(filesystem, "/directory/file")).type, "file");
+  await rejects(writeFuseFile(filesystem, "/directory/new", bytes("bad")), "EACCES");
+  await rejects(removeFusePath(filesystem, "/directory/file"), "EACCES");
+  await rejects(renameFusePath(filesystem, "/directory/file", "/moved"), "EACCES");
+  await setattrFusePath(filesystem, "/directory", { mode: 0o700 });
+  assert.equal(text(await readFuseFile(filesystem, "/directory/file")), "value");
 });
 
 test("failed recursive removal is atomic and does not follow symlinks", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/tree/protected", { recursive: true });
-  await filesystem.writeFile("/tree/protected/file", bytes("safe"));
-  await filesystem.writeFile("/tree/first", bytes("first"));
-  await filesystem.writeFile("/external", bytes("external"));
-  await filesystem.symlink("/external", "/tree/link");
-  await filesystem.chmod("/tree/protected", 0o500);
-  await rejects(filesystem.rm("/tree", { recursive: true }), "EACCES");
-  assert.equal(text(await filesystem.readFile("/tree/first")), "first");
-  await filesystem.chmod("/tree/protected", 0o700);
-  await filesystem.rm("/tree", { recursive: true });
-  assert.equal(text(await filesystem.readFile("/external")), "external");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/tree/protected", { recursive: true });
+  await writeFuseFile(filesystem, "/tree/protected/file", bytes("safe"));
+  await writeFuseFile(filesystem, "/tree/first", bytes("first"));
+  await writeFuseFile(filesystem, "/external", bytes("external"));
+  await symlinkFusePath(filesystem, "/external", "/tree/link");
+  await setattrFusePath(filesystem, "/tree/protected", { mode: 0o500 });
+  await rejects(removeFusePath(filesystem, "/tree", { recursive: true }), "EACCES");
+  assert.equal(text(await readFuseFile(filesystem, "/tree/first")), "first");
+  await setattrFusePath(filesystem, "/tree/protected", { mode: 0o700 });
+  await removeFusePath(filesystem, "/tree", { recursive: true });
+  assert.equal(text(await readFuseFile(filesystem, "/external")), "external");
 });
 
 test("hardlink metadata follows overwrite, rename, chmod, truncate, and recursive unlink", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/tree");
-  await filesystem.writeFile("/tree/file", bytes("value"));
-  await filesystem.link("/tree/file", "/outside");
-  await filesystem.link("/outside", "/tree/alias");
-  await filesystem.rename("/outside", "/tree/file");
-  assert.equal((await filesystem.stat("/outside")).nlink, 3);
-  await filesystem.truncate("/outside", 2);
-  assert.equal(text(await filesystem.readFile("/tree/alias")), "va");
-  await filesystem.chmod("/outside", 0o640);
-  assert.equal((await filesystem.stat("/tree/file")).mode & 0o777, 0o640);
-  await filesystem.rm("/tree", { recursive: true });
-  assert.equal((await filesystem.stat("/outside")).nlink, 1);
-  await rejects(filesystem.link("/", "/bad"), "EPERM");
-  await rejects(filesystem.link("/outside", "/outside"), "EEXIST");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/tree");
+  await writeFuseFile(filesystem, "/tree/file", bytes("value"));
+  await linkFusePath(filesystem, "/tree/file", "/outside");
+  await linkFusePath(filesystem, "/outside", "/tree/alias");
+  await renameFusePath(filesystem, "/outside", "/tree/file");
+  assert.equal((await statFusePath(filesystem, "/outside")).nlink, 3n);
+  await createNodeFsBridge(filesystem).truncate("/outside", 2);
+  assert.equal(text(await readFuseFile(filesystem, "/tree/alias")), "va");
+  await setattrFusePath(filesystem, "/outside", { mode: 0o640 });
+  assert.equal((await statFusePath(filesystem, "/tree/file")).mode! & 0o777, 0o640);
+  await removeFusePath(filesystem, "/tree", { recursive: true });
+  assert.equal((await statFusePath(filesystem, "/outside")).nlink, 1n);
+  await rejects(linkFusePath(filesystem, "/", "/bad"), "EPERM");
+  await rejects(linkFusePath(filesystem, "/outside", "/outside"), "EEXIST");
 });
 
 test("hardlinking a symlink preserves link identity and relative target context", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/one");
-  await filesystem.mkdir("/two");
-  await filesystem.writeFile("/one/file", bytes("one"));
-  await filesystem.writeFile("/two/file", bytes("two"));
-  await filesystem.symlink("file", "/one/link");
-  await filesystem.link("/one/link", "/two/link");
-  assert.equal((await filesystem.lstat("/one/link")).ino, (await filesystem.lstat("/two/link")).ino);
-  assert.equal(text(await filesystem.readFile("/two/link")), "two");
-  assert.equal(text(await filesystem.readFile("/one/link")), "one");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/one");
+  await mkdirFusePath(filesystem, "/two");
+  await writeFuseFile(filesystem, "/one/file", bytes("one"));
+  await writeFuseFile(filesystem, "/two/file", bytes("two"));
+  await symlinkFusePath(filesystem, "file", "/one/link");
+  await linkFusePath(filesystem, "/one/link", "/two/link");
+  assert.equal((await statFusePath(filesystem, "/one/link", { followFinal: false })).ino, (await statFusePath(filesystem, "/two/link", { followFinal: false })).ino);
+  assert.equal(text(await readFuseFile(filesystem, "/two/link")), "two");
+  assert.equal(text(await readFuseFile(filesystem, "/one/link")), "one");
 });
 
 test("rename replacement decrements displaced hardlink counts", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/target", bytes("old"));
-  await filesystem.link("/target", "/alias");
-  await filesystem.writeFile("/new", bytes("new"));
-  await filesystem.rename("/new", "/target");
-  assert.equal((await filesystem.stat("/alias")).nlink, 1);
-  assert.equal(text(await filesystem.readFile("/alias")), "old");
-  assert.equal(text(await filesystem.readFile("/target")), "new");
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/target", bytes("old"));
+  await linkFusePath(filesystem, "/target", "/alias");
+  await writeFuseFile(filesystem, "/new", bytes("new"));
+  await renameFusePath(filesystem, "/new", "/target");
+  assert.equal((await statFusePath(filesystem, "/alias")).nlink, 1n);
+  assert.equal(text(await readFuseFile(filesystem, "/alias")), "old");
+  assert.equal(text(await readFuseFile(filesystem, "/target")), "new");
 });
 
 test("timestamps preserve birthtime and explicit values until the relevant operation", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("value"));
-  const initial = await filesystem.stat("/file");
-  await filesystem.utimes("/file", -123.5, 456.25);
-  const explicit = await filesystem.stat("/file");
-  assert.equal(explicit.atimeMs, -123.5);
-  assert.equal(explicit.mtimeMs, 456.25);
-  await filesystem.readFile("/file");
-  assert.equal((await filesystem.stat("/file")).mtimeMs, 456.25);
-  assert.ok((await filesystem.stat("/file")).atimeMs > 0);
-  await filesystem.appendFile("/file", bytes("!"));
-  const final = await filesystem.stat("/file");
-  assert.ok(final.mtimeMs > 456.25);
-  assert.equal(final.birthtimeMs, initial.birthtimeMs);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("value"));
+  const initial = await statFusePath(filesystem, "/file");
+  await setattrFusePath(filesystem, "/file", { atimeNs: -123500000n, mtimeNs: 456250000n });
+  const explicit = await statFusePath(filesystem, "/file");
+  assert.equal(explicit.atimeNs, -123500000n);
+  assert.equal(explicit.mtimeNs, 456250000n);
+  await readFuseFile(filesystem, "/file");
+  assert.equal((await statFusePath(filesystem, "/file")).mtimeNs, 456250000n);
+  assert.ok((await statFusePath(filesystem, "/file")).atimeNs! > 0n);
+  await writeFuseFile(filesystem, "/file", bytes("!"), { flag: "a" });
+  const final = await statFusePath(filesystem, "/file");
+  assert.ok(final.mtimeNs! > 456250000n);
+  assert.equal(final.birthtimeNs, initial.birthtimeNs);
   assert.equal(final.ino, initial.ino);
 });
 
 test("directory link counts reflect child directory moves", async () => {
-  const filesystem = new MemoryFileSystem();
-  assert.equal((await filesystem.stat("/")).nlink, 2);
-  await filesystem.mkdir("/one/child", { recursive: true });
-  await filesystem.mkdir("/two");
-  assert.equal((await filesystem.stat("/")).nlink, 4);
-  assert.equal((await filesystem.stat("/one")).nlink, 3);
-  await filesystem.rename("/one/child", "/two/child");
-  assert.equal((await filesystem.stat("/one")).nlink, 2);
-  assert.equal((await filesystem.stat("/two")).nlink, 3);
+  const filesystem = createMemoryFuseFileSystem();
+  assert.equal((await statFusePath(filesystem, "/")).nlink, 2n);
+  await mkdirFusePath(filesystem, "/one/child", { recursive: true });
+  await mkdirFusePath(filesystem, "/two");
+  assert.equal((await statFusePath(filesystem, "/")).nlink, 4n);
+  assert.equal((await statFusePath(filesystem, "/one")).nlink, 3n);
+  await renameFusePath(filesystem, "/one/child", "/two/child");
+  assert.equal((await statFusePath(filesystem, "/one")).nlink, 2n);
+  assert.equal((await statFusePath(filesystem, "/two")).nlink, 3n);
 });
 
 test("numeric options allow unlimited reads and reject invalid values without changing content", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("safe"));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("safe"));
   for (const value of [-1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    await rejects(filesystem.truncate("/file", value), "EINVAL");
-    if (value === Infinity) assert.equal(text(await filesystem.readFile("/file", { maxBytes: value })), "safe");
-    else await rejects(filesystem.readFile("/file", { maxBytes: value }), "EINVAL");
-    await rejects(filesystem.chmod("/file", value), "EINVAL");
-    await rejects(filesystem.access("/file", value), "EINVAL");
-    await rejects(filesystem.writeFile("/file", bytes("bad"), { mode: value }), "EINVAL");
+    await rejects(setattrFusePath(filesystem, "/file", { size: value as unknown as bigint }), "EINVAL");
+    if (value === Infinity) assert.equal(text(await readFuseFile(filesystem, "/file", { maxBytes: value })), "safe");
+    else await rejects(readFuseFile(filesystem, "/file", { maxBytes: value }), "EINVAL");
+    await rejects(setattrFusePath(filesystem, "/file", { mode: value }), "EINVAL");
+    await rejects(accessFusePath(filesystem, "/file", value), "EINVAL");
+    await rejects(writeFuseFile(filesystem, "/file", bytes("bad"), { mode: value }), "EINVAL");
   }
-  await rejects(filesystem.utimes("/file", NaN, 0), "EINVAL");
-  await rejects(filesystem.utimes("/file", 0, Infinity), "EINVAL");
-  await rejects(filesystem.writeFile("/file", bytes("bad"), { flag: "r" } as unknown as WriteFileOptions), "EINVAL");
-  assert.equal(text(await filesystem.readFile("/file")), "safe");
+  await rejects(setattrFusePath(filesystem, "/file", { atimeNs: NaN as unknown as bigint, mtimeNs: 0n }), "EINVAL");
+  await rejects(setattrFusePath(filesystem, "/file", { atimeNs: 0n, mtimeNs: Infinity as unknown as bigint }), "EINVAL");
+  await rejects(writeFuseFile(filesystem, "/file", bytes("bad"), { flag: "r" }), "EBADF");
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "safe");
 });
 
 test("errno errors include Node-like codes, negative errno, syscall, source and destination", async () => {
-  const filesystem = new MemoryFileSystem();
-  await assert.rejects(filesystem.readFile("/absent"), (error: unknown) => {
+  const filesystem = createMemoryFuseFileSystem();
+  await assert.rejects(createNodeFsBridge(filesystem).readFile("/absent"), (error: unknown) => {
     assert.ok(error instanceof FsError);
     assert.equal(error.code, "ENOENT");
     assert.equal(error.path, "/absent");
@@ -357,7 +360,7 @@ test("errno errors include Node-like codes, negative errno, syscall, source and 
     return true;
   });
   for (const operation of ["rename", "copyFile"] as const) {
-    await assert.rejects(filesystem[operation]("/source", "/destination"), (error: unknown) => {
+    await assert.rejects(createNodeFsBridge(filesystem)[operation]("/source", "/destination"), (error: unknown) => {
       assert.ok(error instanceof FsError);
       assert.equal(error.path, "/source");
       assert.equal(error.dest, "/destination");
@@ -368,16 +371,16 @@ test("errno errors include Node-like codes, negative errno, syscall, source and 
 });
 
 test("parallel appends and exclusive creators are linearizable", async () => {
-  const filesystem = new MemoryFileSystem();
-  const results = await Promise.allSettled(Array.from({ length: 100 }, () => filesystem.writeFile("/exclusive", bytes("value"), { flag: "wx" })));
+  const filesystem = createMemoryFuseFileSystem();
+  const results = await Promise.allSettled(Array.from({ length: 100 }, () => writeFuseFile(filesystem, "/exclusive", bytes("value"), { flag: "wx" })));
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   for (const result of results) if (result.status === "rejected") assert.ok(isFsError(result.reason, "EEXIST"));
-  await Promise.all(Array.from({ length: 100 }, (_, index) => filesystem.appendFile("/append", Uint8Array.of(index))));
-  assert.deepEqual(await filesystem.readFile("/append"), Uint8Array.from({ length: 100 }, (_, index) => index));
+  await Promise.all(Array.from({ length: 100 }, (_, index) => writeFuseFile(filesystem, "/append", Uint8Array.of(index), { flag: "a" })));
+  assert.deepEqual(await readFuseFile(filesystem, "/append"), Uint8Array.from({ length: 100 }, (_, index) => index));
 });
 
 test("seeded mutation sequences match an independent byte-array model", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   const model = new Map<string, number[]>();
   let seed = 0x12345678;
   const random = (): number => {
@@ -389,102 +392,102 @@ test("seeded mutation sequences match an independent byte-array model", async ()
     const operation = random() % 6;
     const payload = Array.from({ length: random() % 12 }, () => random() % 256);
     if (operation === 0) {
-      await filesystem.writeFile(path, Uint8Array.from(payload));
+      await writeFuseFile(filesystem, path, Uint8Array.from(payload));
       model.set(path, payload);
     } else if (operation === 1) {
-      await filesystem.appendFile(path, Uint8Array.from(payload));
+      await writeFuseFile(filesystem, path, Uint8Array.from(payload), { flag: "a" });
       model.set(path, [...(model.get(path) ?? []), ...payload]);
     } else if (operation === 2 && model.has(path)) {
       const length = random() % 20;
-      await filesystem.truncate(path, length);
+      await createNodeFsBridge(filesystem).truncate(path, length);
       const previous = model.get(path)!;
       model.set(path, Array.from({ length }, (_, index) => previous[index] ?? 0));
     } else if (operation === 3 && model.has(path)) {
       const destination = `/file-${random() % 17}`;
-      await filesystem.rename(path, destination);
+      await renameFusePath(filesystem, path, destination);
       const previous = model.get(path)!;
       model.delete(path);
       model.set(destination, previous);
     } else if (operation === 4) {
-      await filesystem.rm(path, { force: true });
+      await removeFusePath(filesystem, path, { force: true });
       model.delete(path);
     } else if (operation === 5 && model.has(path)) {
       const destination = `/copy-${random() % 5}`;
-      await filesystem.copyFile(path, destination);
+      await createNodeFsBridge(filesystem).copyFile(path, destination);
       model.set(destination, [...model.get(path)!]);
     }
     if (iteration % 25 === 0) {
-      assert.deepEqual((await filesystem.readdir("/")).map((entry) => `/${entry.name}`).sort(), [...model.keys()].sort());
-      for (const [name, expected] of model) assert.deepEqual([...await filesystem.readFile(name)], expected);
+      assert.deepEqual((await readFuseDirectory(filesystem, "/")).map((entry) => `/${text(entry.name)}`).sort(), [...model.keys()].sort());
+      for (const [name, expected] of model) assert.deepEqual([...await readFuseFile(filesystem, name)], expected);
     }
   }
 });
 
 test("pre-aborted operations never mutate or consume sources", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("safe"));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("safe"));
   const reason = new Error("stop");
   const options = { signal: AbortSignal.abort(reason) };
   let consumed = false;
   const source = (async function* () { consumed = true; yield bytes("bad"); })();
   const operations = [
-    () => filesystem.readFile("/file", options),
-    () => filesystem.writeFile("/file", bytes("bad"), options),
-    () => filesystem.appendFile("/file", bytes("bad"), options),
-    () => filesystem.stat("/file", options),
-    () => filesystem.lstat("/file", options),
-    () => filesystem.readdir("/", options),
-    () => filesystem.mkdir("/new", options),
-    () => filesystem.rm("/file", options),
-    () => filesystem.rename("/file", "/new", options),
-    () => filesystem.copyFile("/file", "/new", options),
-    () => filesystem.realpath("/file", options),
-    () => filesystem.access("/file", 0, options),
-    () => filesystem.readlink("/file", options),
-    () => filesystem.symlink("file", "/link", options),
-    () => filesystem.link("/file", "/link", options),
-    () => filesystem.chmod("/file", 0, options),
-    () => filesystem.utimes("/file", 0, 0, options),
-    () => filesystem.truncate("/file", 0, options),
-    () => collectBytes(filesystem.readStream("/file", options), { maxBytes: 100 }),
-    () => filesystem.writeStream("/file", source, options),
+    () => readFuseFile(filesystem, "/file", options),
+    () => writeFuseFile(filesystem, "/file", bytes("bad"), options),
+    () => writeFuseFile(filesystem, "/file", bytes("bad"), { ...options, flag: "a" }),
+    () => statFusePath(filesystem, "/file", options),
+    () => statFusePath(filesystem, "/file", options),
+    () => readFuseDirectory(filesystem, "/", options),
+    () => mkdirFusePath(filesystem, "/new", options),
+    () => removeFusePath(filesystem, "/file", options),
+    () => renameFusePath(filesystem, "/file", "/new", options),
+    () => realpathFusePath(filesystem, "/file", options),
+    () => accessFusePath(filesystem, "/file", 0, options),
+    () => readlinkFusePath(filesystem, "/file", options),
+    () => symlinkFusePath(filesystem, "file", "/link", options),
+    () => linkFusePath(filesystem, "/file", "/link", options),
+    () => setattrFusePath(filesystem, "/file", { mode: 0 }, options),
+    () => setattrFusePath(filesystem, "/file", { atimeNs: 0n, mtimeNs: 0n }, options),
+    () => setattrFusePath(filesystem, "/file", { size: 0n }, options),
+    () => collectBytes(readFuseFileStream(filesystem, "/file", options), { maxBytes: 100 }),
+    () => writeFuseFile(filesystem, "/file", source, options),
   ];
   for (const operation of operations) await assert.rejects(operation(), (error: unknown) => error === reason);
+  await assert.rejects(createNodeFsBridge(filesystem, options).copyFile("/file", "/new"), { name: "AbortError" });
   assert.equal(consumed, false);
-  assert.equal(text(await filesystem.readFile("/file")), "safe");
-  assert.deepEqual((await filesystem.readdir("/")).map((entry) => entry.name), ["file"]);
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "safe");
+  assert.deepEqual((await readFuseDirectory(filesystem, "/")).map((entry) => text(entry.name)), ["file"]);
 });
 
 test("read streams use stable snapshots and chunks do not alias storage", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("abcdef"));
-  const iterator = filesystem.readStream("/file", { chunkSize: 2 })[Symbol.asyncIterator]();
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("abcdef"));
+  const iterator = readFuseFileStream(filesystem, "/file", { chunkSize: 2 })[Symbol.asyncIterator]();
   const first = await iterator.next();
   assert.equal(text(first.value!), "ab");
   first.value!.fill(0);
-  await filesystem.writeFile("/file", bytes("new"));
+  await writeFuseFile(filesystem, "/file", bytes("new"));
   assert.equal(text((await iterator.next()).value!), "cd");
   assert.equal(text((await iterator.next()).value!), "ef");
   assert.equal((await iterator.next()).done, true);
-  assert.equal(text(await filesystem.readFile("/file")), "new");
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "new");
 });
 
 test("read stream bounds handle empty ranges, EOF, and invalid options", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("abc"));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("abc"));
   for (const options of [{ start: 9 }, { start: 2, endExclusive: 2 }, { endExclusive: 0 }]) {
-    assert.equal((await collectBytes(filesystem.readStream("/file", options), { maxBytes: 10 })).length, 0);
+    assert.equal((await collectBytes(readFuseFileStream(filesystem, "/file", options), { maxBytes: 10 })).length, 0);
   }
-  assert.equal(text(await collectBytes(filesystem.readStream("/file", { endExclusive: 100 }), { maxBytes: 10 })), "abc");
+  assert.equal(text(await collectBytes(readFuseFileStream(filesystem, "/file", { endExclusive: 100 }), { maxBytes: 10 })), "abc");
   const invalid: ReadStreamOptions[] = [
     { start: -1 }, { start: 0.5 }, { endExclusive: NaN }, { start: 2, endExclusive: 1 },
     { chunkSize: 0 }, { chunkSize: -1 }, { chunkSize: Infinity },
   ];
-  for (const options of invalid) await rejects(collectBytes(filesystem.readStream("/file", options), { maxBytes: 10 }), "EINVAL");
+  for (const options of invalid) await rejects(collectBytes(readFuseFileStream(filesystem, "/file", options), { maxBytes: 10 }), "EINVAL");
 });
 
 test("write streams preserve partial writes on source errors and close producers", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   let closed = false;
   const failure = new Error("producer failed");
   const source = (async function* () {
@@ -493,15 +496,15 @@ test("write streams preserve partial writes on source errors and close producers
       throw failure;
     } finally { closed = true; }
   })();
-  await assert.rejects(filesystem.writeStream("/file", source), (error: unknown) => error === failure);
+  await assert.rejects(writeFuseFile(filesystem, "/file", source), (error: unknown) => error === failure);
   assert.equal(closed, true);
-  assert.equal(text(await filesystem.readFile("/file")), "prefix");
-  await filesystem.writeStream("/file", toByteSource(""));
-  assert.equal((await filesystem.stat("/file")).size, 0);
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "prefix");
+  await writeFuseFile(filesystem, "/file", toByteSource(""));
+  assert.equal((await statFusePath(filesystem, "/file")).size, 0n);
 });
 
 test("stream cancellation closes generators and preserves only accepted chunks", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new Error("stop streaming");
   let closed = false;
@@ -512,95 +515,95 @@ test("stream cancellation closes generators and preserves only accepted chunks",
       yield bytes("second");
     } finally { closed = true; }
   })();
-  await assert.rejects(filesystem.writeStream("/file", source, { signal: controller.signal }), (error: unknown) => error === reason);
+  await assert.rejects(writeFuseFile(filesystem, "/file", source, { signal: controller.signal }), (error: unknown) => error === reason);
   assert.equal(closed, true);
-  assert.equal(text(await filesystem.readFile("/file")), "first");
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "first");
   const readController = new AbortController();
-  const iterator = filesystem.readStream("/file", { signal: readController.signal, chunkSize: 1 })[Symbol.asyncIterator]();
+  const iterator = readFuseFileStream(filesystem, "/file", { signal: readController.signal, chunkSize: 1 })[Symbol.asyncIterator]();
   assert.equal(text((await iterator.next()).value!), "f");
   readController.abort(reason);
   await assert.rejects(iterator.next(), (error: unknown) => error === reason);
 });
 
 test("write streams target opened inodes rather than resolving paths after every chunk", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("old"));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("old"));
   const source = (async function* () {
     yield bytes("first");
-    await filesystem.rename("/file", "/moved");
-    await filesystem.writeFile("/file", bytes("replacement"));
+    await renameFusePath(filesystem, "/file", "/moved");
+    await writeFuseFile(filesystem, "/file", bytes("replacement"));
     yield bytes("second");
   })();
-  await filesystem.writeStream("/file", source);
-  assert.equal(text(await filesystem.readFile("/moved")), "firstsecond");
-  assert.equal(text(await filesystem.readFile("/file")), "replacement");
+  await writeFuseFile(filesystem, "/file", source);
+  assert.equal(text(await readFuseFile(filesystem, "/moved")), "firstsecond");
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "replacement");
 });
 
 test("invalid byte values are rejected before overwrite and while streaming", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/file", bytes("safe"));
-  await assert.rejects(filesystem.writeFile("/file", "bad" as unknown as Uint8Array), TypeError);
-  assert.equal(text(await filesystem.readFile("/file")), "safe");
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("safe"));
+  await assert.rejects(writeFuseFile(filesystem, "/file", "bad" as unknown as Uint8Array), { code: "EINVAL" });
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "safe");
   const source = (async function* () { yield "bad" as unknown as Uint8Array; })();
-  await assert.rejects(filesystem.writeStream("/stream", source), TypeError);
+  await assert.rejects(writeFuseFile(filesystem, "/stream", source), TypeError);
 });
 
 test("destructive operations on slash-suffixed symlinks never mutate their targets", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/target/nested", { recursive: true });
-  await filesystem.writeFile("/target/nested/file", bytes("safe"));
-  await filesystem.symlink("target", "/link");
-  await filesystem.mkdir("/source");
-  await rejects(filesystem.rm("/link/", { recursive: true }), "ENOTDIR");
-  await rejects(filesystem.rename("/link/", "/moved"), "ENOTDIR");
-  await rejects(filesystem.rename("/source", "/link/"), "ENOTDIR");
-  assert.equal(await filesystem.readlink("/link"), "target");
-  assert.equal(text(await filesystem.readFile("/target/nested/file")), "safe");
-  assert.equal((await filesystem.stat("/source")).type, "directory");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/target/nested", { recursive: true });
+  await writeFuseFile(filesystem, "/target/nested/file", bytes("safe"));
+  await symlinkFusePath(filesystem, "target", "/link");
+  await mkdirFusePath(filesystem, "/source");
+  await rejects(removeFusePath(filesystem, "/link/", { recursive: true }), "ENOTDIR");
+  await rejects(renameFusePath(filesystem, "/link/", "/moved"), "ENOTDIR");
+  await rejects(renameFusePath(filesystem, "/source", "/link/"), "ENOTDIR");
+  assert.equal(await readlinkFusePath(filesystem, "/link"), "target");
+  assert.equal(text(await readFuseFile(filesystem, "/target/nested/file")), "safe");
+  assert.equal((await statFusePath(filesystem, "/source")).type, "directory");
 });
 
 test("terminal dot components do not remove or move their containing directory", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/target/nested", { recursive: true });
-  await rejects(filesystem.rm("/target/.", { recursive: true }), "EINVAL");
-  await rejects(filesystem.rm("/target/nested/..", { recursive: true }), "EINVAL");
-  await rejects(filesystem.rename("/target/.", "/moved"), "EINVAL");
-  await rejects(filesystem.rename("/target/nested", "/target/."), "EINVAL");
-  assert.equal((await filesystem.stat("/target/nested")).type, "directory");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/target/nested", { recursive: true });
+  await rejects(removeFusePath(filesystem, "/target/.", { recursive: true }), "EINVAL");
+  await rejects(removeFusePath(filesystem, "/target/nested/..", { recursive: true }), "EINVAL");
+  await rejects(renameFusePath(filesystem, "/target/.", "/moved"), "EBUSY");
+  await rejects(renameFusePath(filesystem, "/target/nested", "/target/."), "EBUSY");
+  assert.equal((await statFusePath(filesystem, "/target/nested")).type, "directory");
 });
 
 test("deep recursive removal uses bounded call-stack space", async () => {
   const depth = 12000;
-  // The retained leaf descriptor uses one additional metadata unit.
-  const filesystem = new MemoryFileSystem({ maxMetadataUnits: depth * 2 + 4 });
-  await filesystem.mkdir("/deep");
-  await filesystem.writeFile("/deep/file", bytes("value"));
-  const leaf = await filesystem.open("/deep/file", { access: "read" });
+  // Retain the leaf descriptor and allow one transient directory handle.
+  const filesystem = createMemoryFuseFileSystem({ maxMetadataUnits: depth * 2 + 5 });
+  await mkdirFusePath(filesystem, "/deep");
+  await writeFuseFile(filesystem, "/deep/file", bytes("value"));
+  const leaf = await openFuseFile(filesystem, "/deep/file", { flag: "r" });
   try {
     // Build the deep tree without submitting an over-budget pathname.
     for (let index = 1; index < depth; index++) {
-      await filesystem.mkdir("/parent");
-      await filesystem.rename("/deep", "/parent/deep");
-      await filesystem.rename("/parent", "/deep");
+      await mkdirFusePath(filesystem, "/parent");
+      await renameFusePath(filesystem, "/deep", "/parent/deep");
+      await renameFusePath(filesystem, "/parent", "/deep");
     }
-    const content = new Uint8Array(5);
-    assert.equal(await leaf.read(content, 0), 5);
+    const content = await filesystem.read(leaf.ino, leaf.fh, 0n, 5);
+    assert.equal(content.length, 5);
     assert.deepEqual(content, bytes("value"));
-    await filesystem.rm("/deep", { recursive: true });
-    assert.deepEqual(await filesystem.readdir("/"), []);
-    assert.equal((await leaf.stat()).nlink, 0);
-  } finally { await leaf.close(); }
+    await removeFusePath(filesystem, "/deep", { recursive: true });
+    assert.deepEqual((await readFuseDirectory(filesystem, "/")).map(entry => ({ name: text(entry.name), type: entry.type })), []);
+    assert.equal((await filesystem.getattr(leaf.ino, leaf.fh)).nlink, 0n);
+  } finally { await leaf.release(); }
 });
 
 test("directory rename accepts a new slash-suffixed destination", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/source");
-  await filesystem.rename("/source/", "/destination/");
-  assert.equal((await filesystem.stat("/destination")).type, "directory");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/source");
+  await renameFusePath(filesystem, "/source/", "/destination/");
+  assert.equal((await statFusePath(filesystem, "/destination")).type, "directory");
 });
 
 test("many-chunk streaming writes preserve byte order and logical size", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   const count = 4096;
   const chunkSize = 1024;
   const source = (async function* () {
@@ -611,25 +614,25 @@ test("many-chunk streaming writes preserve byte order and logical size", async (
     }
     chunk.fill(255);
   })();
-  await filesystem.writeStream("/large", source);
-  assert.equal((await filesystem.stat("/large")).size, count * chunkSize);
-  const content = await filesystem.readFile("/large");
+  await writeFuseFile(filesystem, "/large", source);
+  assert.equal((await statFusePath(filesystem, "/large")).size, BigInt(count * chunkSize));
+  const content = await readFuseFile(filesystem, "/large");
   for (let index = 0; index < count; index++) {
     assert.ok(content.subarray(index * chunkSize, (index + 1) * chunkSize).every((value) => value === index % 251));
   }
 });
 
 test("append capacity does not expose unwritten bytes or alter in-flight read snapshots", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.appendFile("/file", bytes("abc"));
-  const iterator = filesystem.readStream("/file", { chunkSize: 1 })[Symbol.asyncIterator]();
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", bytes("abc"), { flag: "a" });
+  const iterator = readFuseFileStream(filesystem, "/file", { chunkSize: 1 })[Symbol.asyncIterator]();
   assert.equal(text((await iterator.next()).value!), "a");
-  await filesystem.appendFile("/file", bytes("def"));
+  await writeFuseFile(filesystem, "/file", bytes("def"), { flag: "a" });
   assert.equal(text((await iterator.next()).value!), "b");
   assert.equal(text((await iterator.next()).value!), "c");
   assert.equal((await iterator.next()).done, true);
-  assert.equal(text(await filesystem.readFile("/file")), "abcdef");
-  await filesystem.truncate("/file", 2);
-  await filesystem.truncate("/file", 6);
-  assert.deepEqual(await filesystem.readFile("/file"), Uint8Array.of(97, 98, 0, 0, 0, 0));
+  assert.equal(text(await readFuseFile(filesystem, "/file")), "abcdef");
+  await createNodeFsBridge(filesystem).truncate("/file", 2);
+  await createNodeFsBridge(filesystem).truncate("/file", 6);
+  assert.deepEqual(await readFuseFile(filesystem, "/file"), Uint8Array.of(97, 98, 0, 0, 0, 0));
 });

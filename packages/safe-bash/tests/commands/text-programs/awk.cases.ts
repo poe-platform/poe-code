@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
@@ -26,7 +27,7 @@ test("awk foreach compares distinct numeric-looking keys as strings", async () =
 for (const args of [["-E", "owned.awk"], ["-Eowned.awk"], ["--exec=owned.awk"], ["--exec", "owned.awk"]]) {
   test(`awk executes VFS program: ${JSON.stringify(args)}`, async () => {
     const fs = await makeFileSystem({ "owned.awk": "{print $2}", records: "Independent 31\nChanged 47\n" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(textProgramCommands());
+    const shell = new Shell({ fs, cwd: "/work" }).use(textProgramCommands());
     try {
       const result = await shell.exec(`awk ${args.join(" ")} records`);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "31\n47\n", ""]);
@@ -78,7 +79,7 @@ for (const args of [
 ]) {
   test(`awk GNU separator/source options: ${JSON.stringify(args)}`, async () => {
     const fs = await makeFileSystem({ input: "a,b\n" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(textProgramCommands());
+    const shell = new Shell({ fs, cwd: "/work" }).use(textProgramCommands());
     try {
       const result = await shell.exec(`awk ${args.map(value => `'${value}'`).join(" ")}`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -199,7 +200,7 @@ for (const [name, replacement, expected] of [
 
 test("awk program files preserve literal replacement backslashes through the shell", async () => {
   const fs = await makeFileSystem({ "program.awk": String.raw`BEGIN {s="x"; gsub(/x/,"\\n",s); printf "%s\n",s}` });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(textProgramCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(textProgramCommands());
   try {
     const result = await shell.exec("awk -f program.awk");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -220,7 +221,7 @@ test("awk substitution without a match preserves its target", async () => {
 for (const separator of ["", " ", "\t", ";", "\n"]) {
   test(`awk accepts a pattern after an action with separator ${JSON.stringify(separator)}`, async () => {
     const fs = await makeFileSystem();
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
+    const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
     try {
       const result = await shell.exec(`printf '2 102\\n3 103\\n4 104\\n' > input.txt\nawk 'BEGIN{n=0}${separator}NF{n++} END{print n}' input.txt`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -469,11 +470,11 @@ test("awk streams one-byte records and composes with sed and existing virtual to
   const streamed = await runVirtual("awk", { args: ['{ sum+=$2 } END { print NR,sum }'] }, {}, byteChunks("one 2\ntwo 3"));
   assert.equal(streamed.stdout.toString(), "2 5\n");
   const fs = await makeFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
   const result = await shell.exec("printf 'skip:z 99\\nkeep:pear 2\\nkeep:apple 3\\nkeep:pear 4\\n' | sed -n 's/^keep://p' | awk '{ sums[$1]+=$2 } END { for(name in sums) printf \"%s:%d\\n\",name,sums[name] }' | sort | tee totals");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "apple:3\npear:6\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/totals")), result.stdout);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/totals")), result.stdout);
 });
 
 for (const [name, program, stdin, args, files, expected] of [

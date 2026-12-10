@@ -1,12 +1,14 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createRealFuseFileSystem } from "../../../src/fs/real/index.js";
 
 const sentinel = new TextEncoder().encode("alias sentinel\n");
 
@@ -14,8 +16,8 @@ for (const alias of ["same-path", "hardlink", "symlink"] as const) {
   test(`direct cross-mount copy rejects a real ${alias} alias without touching source bytes`, async (context) => {
     const root = await mkdtemp(fileURLToPath(new URL(".real-copy-identity-", import.meta.url)));
     context.after(() => rm(root, { recursive: true, force: true }));
-    const left = await createRealFileSystem({ root });
-    const right = await createRealFileSystem({ root });
+    const left = await createRealFuseFileSystem({ root });
+    const right = await createRealFuseFileSystem({ root });
     await left.writeFile("/file", sentinel);
     const destination = alias === "same-path" ? "/file" : "/alias";
     if (alias === "hardlink") await left.link("/file", destination);
@@ -24,7 +26,7 @@ for (const alias of ["same-path", "hardlink", "symlink"] as const) {
     const targetStat = await right.stat(destination);
     assert.equal(sourceStat.dev, targetStat.dev);
     assert.equal(sourceStat.ino, targetStat.ino);
-    const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+    const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
     let failure: unknown;
     try { await mount.copyFile("/left/file", `/right${destination}`); }
     catch (error) { failure = error; }
@@ -38,11 +40,11 @@ for (const alias of ["same-path", "hardlink", "symlink"] as const) {
   });
 }
 
-function collidingMetadata(backend: FileSystem): FileSystem {
+function collidingMetadata(backend: FuseFileSystem): FuseFileSystem {
   return new Proxy(backend, {
     get(target, property) {
       if (property === "stat" || property === "lstat") {
-        return async (...parameters: Parameters<FileSystem["stat"]>) => ({
+        return async (...parameters: Parameters<FuseFileSystem["stat"]>) => ({
           ...await target[property](...parameters), dev: 7, ino: 11,
         });
       }
@@ -53,14 +55,14 @@ function collidingMetadata(backend: FileSystem): FileSystem {
 }
 
 test("cross-mount copy does not treat unrelated synthetic dev/ino collisions as identity", async () => {
-  const left = collidingMetadata(createMemoryFileSystem());
-  const right = collidingMetadata(createMemoryFileSystem());
-  await left.writeFile("/file", sentinel);
-  await right.writeFile("/file", new TextEncoder().encode("unrelated destination\n"));
-  assert.equal((await left.stat("/file")).dev, (await right.stat("/file")).dev);
-  assert.equal((await left.stat("/file")).ino, (await right.stat("/file")).ino);
-  const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+  const left = collidingMetadata(createMemoryFuseFileSystem());
+  const right = collidingMetadata(createMemoryFuseFileSystem());
+  await writeFuseFile(left, "/file", sentinel);
+  await writeFuseFile(right, "/file", new TextEncoder().encode("unrelated destination\n"));
+  assert.equal((await statFusePath(left, "/file")).dev, (await statFusePath(right, "/file")).dev);
+  assert.equal((await statFusePath(left, "/file")).ino, (await statFusePath(right, "/file")).ino);
+  const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
   await mount.copyFile("/left/file", "/right/file");
-  assert.deepEqual(await left.readFile("/file"), sentinel);
-  assert.deepEqual(await right.readFile("/file"), sentinel);
+  assert.deepEqual(await readFuseFile(left, "/file"), sentinel);
+  assert.deepEqual(await readFuseFile(right, "/file"), sentinel);
 });

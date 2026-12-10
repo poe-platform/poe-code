@@ -1,3 +1,5 @@
+import { linkFusePath, readFuseFileStream, readlinkFusePath, renameFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -6,12 +8,12 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../src/contracts/index.js";
 import type { ByteSource, CopyFileOptions, ErrnoCode, ReadStreamOptions, WriteFileOptions } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createOverlayFileSystem } from "../../../src/fs/overlay/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
+import { createRealFuseFileSystem } from "../../../src/fs/real/index.js";
 
 const sentinel = new Uint8Array([...new TextEncoder().encode("independent alias sentinel\n"), 0, 255, 10]);
 const previous = new TextEncoder().encode("unrelated destination must survive\n");
@@ -26,7 +28,7 @@ type Hooks = {
   failPublication?: boolean;
 };
 
-function traced(backend: FileSystem, name: string, events: Event[], hooks: Hooks = {}): FileSystem {
+function traced(backend: FuseFileSystem, name: string, events: Event[], hooks: Hooks = {}): FuseFileSystem {
   return new Proxy(backend, {
     get(target, property) {
       if (property === "readStream" && target.readStream) {
@@ -34,7 +36,7 @@ function traced(backend: FileSystem, name: string, events: Event[], hooks: Hooks
           events.push({ backend: name, operation: "readStream.acquire", path });
           hooks.acquire?.();
           if (hooks.failRead === "acquire") throw new FsError("EIO", { syscall: "readStream", path });
-          const stream = target.readStream!(path, options);
+          const stream = readFuseFileStream(target, path, options);
           return (async function* () {
             events.push({ backend: name, operation: "readStream.next", path });
             try {
@@ -54,7 +56,7 @@ function traced(backend: FileSystem, name: string, events: Event[], hooks: Hooks
       if (property === "writeStream" && target.writeStream) {
         return async (path: string, source: ByteSource, options: WriteFileOptions = {}) => {
           events.push({ backend: name, operation: "writeStream.enter", path, flag: options.flag ?? "w" });
-          await target.writeStream!(path, source, options);
+          await writeFuseFile(target, path, source, options);
           events.push({ backend: name, operation: "writeStream.complete", path });
         };
       }
@@ -64,7 +66,7 @@ function traced(backend: FileSystem, name: string, events: Event[], hooks: Hooks
           if (hooks.failPublication && destination === "/target") {
             throw new FsError("EACCES", { syscall: "rename", path: source, dest: destination });
           }
-          await target.rename(source, destination, ...options);
+          await renameFusePath(target, source, destination, ...options);
         };
       }
       if (property === "writeFile" || property === "copyFile" || property === "readFile") {
@@ -80,24 +82,24 @@ function traced(backend: FileSystem, name: string, events: Event[], hooks: Hooks
   });
 }
 
-async function snapshot(backend: FileSystem): Promise<Record<string, unknown>> {
+async function snapshot(backend: FuseFileSystem): Promise<Record<string, unknown>> {
   const entries: Record<string, unknown> = {};
   async function visit(path: string): Promise<void> {
-    const metadata = await backend.lstat(path);
+    const metadata = await statFusePath(backend, path, { followFinal: false });
     const state: Record<string, unknown> = {
       type: metadata.type, mode: metadata.mode, size: metadata.size,
       dev: metadata.dev, ino: metadata.ino, nlink: metadata.nlink,
     };
     entries[path] = state;
     if (metadata.type === "file") {
-      const bytes = await backend.readFile(path, { maxBytes: 1024 * 1024 });
+      const bytes = await readFuseFile(backend, path, { maxBytes: 1024 * 1024 });
       state.base64 = Buffer.from(bytes).toString("base64");
       state.sha256 = createHash("sha256").update(bytes).digest("hex");
     } else if (metadata.type === "symlink") {
-      state.target = await backend.readlink!(path);
+      state.target = await readlinkFusePath(backend, path);
     } else {
       delete state.size;
-      for (const entry of await backend.readdir(path)) await visit(`${path === "/" ? "" : path}/${entry.name}`);
+      for (const entry of await readFuseDirectory(backend, path)) await visit(`${path === "/" ? "" : path}/${entry.name}`);
     }
   }
   await visit("/");
@@ -111,7 +113,7 @@ function errorRecord(error: unknown): unknown {
 }
 
 async function exercise(
-  name: string, mount: FileSystem, roots: Record<string, FileSystem>, events: Event[],
+  name: string, mount: FuseFileSystem, roots: Record<string, FuseFileSystem>, events: Event[],
   source = "/left/file", destination = "/right/target", options: CopyFileOptions = {},
 ) {
   const capture = async () => Object.fromEntries(await Promise.all(
@@ -160,14 +162,14 @@ function copied(events: Event[]): void {
 async function realPair(context: TestContext) {
   const root = await mkdtemp(fileURLToPath(new URL(".fixture-", import.meta.url)));
   context.after(() => rm(root, { recursive: true, force: true }));
-  const left = await createRealFileSystem({ root });
-  const right = await createRealFileSystem({ root });
+  const left = await createRealFuseFileSystem({ root });
+  const right = await createRealFuseFileSystem({ root });
   await left.writeFile("/file", sentinel);
   return { left, right };
 }
 
-function outer(left: FileSystem, right: FileSystem): FileSystem {
-  return createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+function outer(left: FuseFileSystem, right: FuseFileSystem): FuseFileSystem {
+  return createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
 }
 
 const aliases = [
@@ -189,15 +191,15 @@ for (const row of aliases) {
     const events: Event[] = [];
     let reader = traced(left, "real-left", events);
     let source = "/left/file";
-    const roots: Record<string, FileSystem> = { left, right };
+    const roots: Record<string, FuseFileSystem> = { left, right };
     if (row.wrap === "nested" || row.wrap === "readonly") {
-      reader = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/inner": reader } });
+      reader = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/inner",core:reader,readOnly:false}]);
       source = "/left/inner/file";
-      if (row.wrap === "readonly") reader = createReadOnlyFileSystem(reader);
+      if (row.wrap === "readonly") reader = createReadOnlyFuseFileSystem(reader);
     } else if (row.wrap === "lower" || row.wrap === "upper") {
-      const other = createMemoryFileSystem();
+      const other = createMemoryFuseFileSystem();
       roots.otherLayer = other;
-      reader = createOverlayFileSystem(row.wrap === "lower" ? { lower: reader, upper: other } : { lower: other, upper: reader });
+      reader = createOverlayFuseFileSystem(row.wrap === "lower" ? { lower: reader, upper: other } : { lower: other, upper: reader });
     }
     const result = await exercise(row.name, outer(reader, traced(right, "real-right", events)), roots, events, source, `/right${destination}`);
     untouched(result, "EINVAL");
@@ -206,23 +208,23 @@ for (const row of aliases) {
 
 for (const hardlink of [false, true]) {
   test(`memory shared backend ${hardlink ? "nested hardlink" : "same-path"} alias`, async () => {
-    const backend = createMemoryFileSystem();
-    await backend.writeFile("/file", sentinel);
-    if (hardlink) await backend.link("/file", "/alias");
+    const backend = createMemoryFuseFileSystem();
+    await writeFuseFile(backend, "/file", sentinel);
+    if (hardlink) await linkFusePath(backend, "/file", "/alias");
     const events: Event[] = [];
     const reader = traced(backend, "memory-left", events);
     const writer = traced(backend, "memory-right", events);
-    const target = hardlink ? createMountFileSystem({ root: writer }) : writer;
+    const target = hardlink ? createMountFuseFileSystem([{path:'/',core:writer,readOnly:false}]) : writer;
     const name = `memory shared backend ${hardlink ? "nested hardlink" : "same-path"} alias`;
     untouched(await exercise(name, outer(reader, target), { backend }, events, "/left/file", hardlink ? "/right/alias" : "/right/file"), "EINVAL");
   });
 }
 
-function colliding(backend: FileSystem): FileSystem {
+function colliding(backend: FuseFileSystem): FuseFileSystem {
   return new Proxy(backend, {
     get(target, property) {
       if (property === "stat" || property === "lstat") {
-        return async (...parameters: Parameters<FileSystem["stat"]>) => ({ ...await target[property](...parameters), dev: 7, ino: 11 });
+        return async (...parameters: Parameters<FuseFileSystem["stat"]>) => ({ ...await target[property](...parameters), dev: 7, ino: 11 });
       }
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
@@ -231,15 +233,15 @@ function colliding(backend: FileSystem): FileSystem {
 }
 
 test("distinct synthetic dev/ino collisions still perform the copy", async () => {
-  const left = colliding(createMemoryFileSystem());
-  const right = colliding(createMemoryFileSystem());
-  await left.writeFile("/file", sentinel);
-  await right.writeFile("/target", previous);
+  const left = colliding(createMemoryFuseFileSystem());
+  const right = colliding(createMemoryFuseFileSystem());
+  await writeFuseFile(left, "/file", sentinel);
+  await writeFuseFile(right, "/target", previous);
   const events: Event[] = [];
   const result = await exercise("distinct synthetic dev/ino collisions still perform the copy", outer(traced(left, "left", events), traced(right, "right", events)), { left, right }, events);
   assert.equal(result.failure, undefined);
-  assert.deepEqual(await left.readFile("/file"), sentinel);
-  assert.deepEqual(await right.readFile("/target"), sentinel);
+  assert.deepEqual(await readFuseFile(left, "/file"), sentinel);
+  assert.deepEqual(await readFuseFile(right, "/target"), sentinel);
   assert.deepEqual(result.after.left, result.before.left);
   copied(result.events);
 });
@@ -278,7 +280,7 @@ test("readonly destination rejects EROFS before either stream", async (context) 
   const { left, right } = await realPair(context);
   await right.writeFile("/target", previous);
   const events: Event[] = [];
-  untouched(await exercise("readonly destination rejects EROFS before either stream", outer(traced(left, "left", events), createReadOnlyFileSystem(traced(right, "right", events))), { left, right }, events), "EROFS");
+  untouched(await exercise("readonly destination rejects EROFS before either stream", outer(traced(left, "left", events), createReadOnlyFuseFileSystem(traced(right, "right", events))), { left, right }, events), "EROFS");
 });
 
 test("exclusive target created during stream acquisition is preserved", async (context) => {
@@ -295,7 +297,7 @@ test("exclusive target created during stream acquisition is preserved", async (c
       if (property === "writeStream") return async (path: string, source: ByteSource, options: WriteFileOptions = {}) => {
         await insertion;
         insertedState = { left: await snapshot(left), right: await snapshot(right) };
-        return target.writeStream!(path, source, options);
+        return writeFuseFile(target, path, source, options);
       };
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
@@ -326,26 +328,26 @@ test("synchronous source acquisition failure preserves real destination", async 
 for (const mode of ["source-failure", "publication-failure", "exclusive-race"] as const) {
   test(`overlay destination preserves namespace on ${mode}`, async (context) => {
     const { left } = await realPair(context);
-    const upper = createMemoryFileSystem();
-    const lower = createMemoryFileSystem();
-    if (mode !== "exclusive-race") await upper.writeFile("/target", previous);
+    const upper = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
+    if (mode !== "exclusive-race") await writeFuseFile(upper, "/target", previous);
     const events: Event[] = [];
     let insertedTarget: unknown;
     const hooks: Hooks = mode === "source-failure" ? { failRead: "after-chunk" } : mode === "exclusive-race" ? {
       async afterChunk() {
         events.push({ backend: "race", operation: "target.create", path: "/target" });
-        await upper.writeFile("/target", previous, { flag: "wx" });
+        await writeFuseFile(upper, "/target", previous, { flag: "wx" });
         insertedTarget = (await snapshot(upper))["/target"];
       },
     } : {};
-    const destination = createOverlayFileSystem({ lower, upper: traced(upper, "upper", events, { failPublication: mode === "publication-failure" }) });
+    const destination = createOverlayFuseFileSystem({ lower, upper: traced(upper, "upper", events, { failPublication: mode === "publication-failure" }) });
     const result = await exercise(`overlay destination preserves namespace on ${mode}`, outer(traced(left, "left", events, hooks), traced(destination, "overlay", events)), { left, upper, lower }, events, "/left/file", "/right/target", { exclusive: mode === "exclusive-race" });
     if (mode === "exclusive-race") result.record.insertedTarget = insertedTarget;
     boundary(result, mode === "source-failure" ? "EIO" : mode === "publication-failure" ? "EACCES" : "EEXIST");
     assert.deepEqual(result.after.left, result.before.left);
     assert.deepEqual(result.after.lower, result.before.lower);
-    assert.deepEqual(await destination.readFile("/target"), previous);
-    assert.deepEqual((await upper.readdir("/")).map((entry) => entry.name), ["target"], "no staged files survive");
+    assert.deepEqual(await readFuseFile(destination, "/target"), previous);
+    assert.deepEqual((await readFuseDirectory(upper, "/")).map((entry) => entry.name), ["target"], "no staged files survive");
     if (mode !== "exclusive-race") assert.deepEqual(result.after.upper, result.before.upper);
     else assert.deepEqual(result.after.upper["/target"], insertedTarget);
     order(result.events, "readStream.acquire", "readStream.next", "readStream.chunk");

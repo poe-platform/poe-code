@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, renameFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import test from "node:test";
@@ -5,15 +7,15 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { standardCommands } from "../../../../src/commands/index.js";
 import { FsError } from "../../../../src/contracts/errors.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../../src/fs/mount/index.js";
-import { createOverlayFileSystem } from "../../../../src/fs/overlay/index.js";
-import { createReadOnlyFileSystem } from "../../../../src/fs/readonly/index.js";
-import { createRealFileSystem } from "../../../../src/fs/real/index.js";
-import { MockS3Client, S3FileSystem } from "../../../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../../../src/fs/webdav/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
+
+import { createMountFuseFileSystem } from "../../../../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../../../../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../../src/fs/readonly/index.js";
+import { createRealFuseFileSystem } from "../../../../src/fs/real/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "../../../../src/fs/s3/index.js";
+import { createWebDavFuseFileSystem } from "../../../../src/fs/webdav/index.js";
 import { Shell } from "../../../../src/shell/index.js";
 import { MockDav } from "../../webdav/mock.js";
 
@@ -32,13 +34,13 @@ function opaque<Backend extends object>(backend: Backend): Backend {
   });
 }
 
-function remote(kind: RemoteKind, allowNonAtomicRename = false, independentMemory?: MemoryFileSystem) {
+function remote(kind: RemoteKind, allowNonAtomicRename = false, independentMemory?: ReturnType<typeof createMemoryFuseFileSystem>) {
   if (kind === "s3") {
     const service = new MockS3Client({ buckets: ["compatibility"], now: () => new Date("2026-08-26T12:00:00Z") });
     const firstClient = opaque(service);
     const secondClient = opaque(service);
     assert.notEqual(firstClient, secondClient);
-    const make = (transport: typeof service) => new S3FileSystem({
+    const make = (transport: typeof service) => createS3FuseFileSystem({
       bucket: "compatibility", prefix: "same-prefix", transport, allowNonAtomicRename,
     });
     return {
@@ -53,7 +55,7 @@ function remote(kind: RemoteKind, allowNonAtomicRename = false, independentMemor
   const firstClient = { fetch: (url: string, init: RequestInit) => service.fetch(url, init) };
   const secondClient = { fetch: (url: string, init: RequestInit) => service.fetch(url, init) };
   assert.notEqual(firstClient.fetch, secondClient.fetch);
-  const make = (client: typeof firstClient) => new WebDavFileSystem({
+  const make = (client: typeof firstClient) => createWebDavFuseFileSystem({
     baseUrl: "https://compatibility.invalid/dav/", fetch: client.fetch, requestStreamSupport: true, timeoutMs: 3000,
     ...(independentMemory ? { compareEntry: service.compareDisjointMemory(independentMemory) } : {}),
   });
@@ -65,18 +67,18 @@ function remote(kind: RemoteKind, allowNonAtomicRename = false, independentMemor
   };
 }
 
-async function bytesAt(filesystem: FileSystem, path: string): Promise<number[] | null> {
+async function bytesAt(filesystem: FuseFileSystem, path: string): Promise<number[] | null> {
   try {
-    return [...await filesystem.readFile(path, { maxBytes: 1024 })];
+    return [...await readFuseFile(filesystem, path, { maxBytes: 1024 })];
   } catch (error) {
     if (error instanceof FsError && error.code === "ENOENT") return null;
     throw error;
   }
 }
 
-async function snapshot(left: FileSystem, right: FileSystem) {
-  const entries = async (filesystem: FileSystem) => Promise.all(
-    (await filesystem.readdir("/")).map(async entry => ({
+async function snapshot(left: FuseFileSystem, right: FuseFileSystem) {
+  const entries = async (filesystem: FuseFileSystem) => Promise.all(
+    (await readFuseDirectory(filesystem, "/")).map(async entry => ({
       name: entry.name, type: entry.type,
       bytes: entry.type === "file" ? await bytesAt(filesystem, `/${entry.name}`) : null,
     })),
@@ -84,15 +86,15 @@ async function snapshot(left: FileSystem, right: FileSystem) {
   return { left: await entries(left), right: await entries(right) };
 }
 
-async function seed(left: FileSystem, right: FileSystem, existing: boolean) {
-  await left.writeFile("/source", payload);
-  await left.writeFile("/keep", sentinel);
-  await right.writeFile("/keep", sentinel);
-  if (existing) await right.writeFile("/target", previous);
+async function seed(left: FuseFileSystem, right: FuseFileSystem, existing: boolean) {
+  await writeFuseFile(left, "/source", payload);
+  await writeFuseFile(left, "/keep", sentinel);
+  await writeFuseFile(right, "/keep", sentinel);
+  if (existing) await writeFuseFile(right, "/target", previous);
 }
 
 async function exercise(context: TestContext, settings: {
-  filesystem: FileSystem; left: FileSystem; right: FileSystem;
+  filesystem: FuseFileSystem; left: FuseFileSystem; right: FuseFileSystem;
   source: string; target: string; action: Action;
   trace?: () => { operation: string; key: string }[];
   expectedStderr?: string;
@@ -103,9 +105,9 @@ async function exercise(context: TestContext, settings: {
   let outcome: object = { status: "success" };
   try {
     if (action === "copy") await filesystem.copyFile(source, target);
-    else if (action === "rename") await filesystem.rename(source, target);
+    else if (action === "rename") await renameFusePath(filesystem, source, target);
     else {
-      const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+      const shell = new Shell({ fs: filesystem }).use(standardCommands());
       try {
         const result = await shell.exec(`mv ${source} ${target}`);
         assert.equal(result.stdout, "");
@@ -140,28 +142,28 @@ async function exercise(context: TestContext, settings: {
   assert.deepEqual(after.right, expected(before.right, true));
 }
 
-function mounted(left: FileSystem, right: FileSystem) {
-  return createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+function mounted(left: FuseFileSystem, right: FuseFileSystem) {
+  return createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
 }
 
 async function realPair(context: TestContext) {
   const root = await mkdtemp(fileURLToPath(new URL("./.real-compatibility-", import.meta.url)));
   context.after(() => rm(root, { recursive: true, force: true }));
-  return { left: await createRealFileSystem({ root }), right: await createRealFileSystem({ root }) };
+  return { left: await createRealFuseFileSystem({ root }), right: await createRealFuseFileSystem({ root }) };
 }
 
 for (const view of ["independent-memory", "shared-memory", "readonly", "overlay", "opaque", "real-shared-root"] as const) {
   test(`positive overwrite: ${view}, distinct backing files`, async context => {
     const pair = view === "real-shared-root" ? await realPair(context)
-      : { left: createMemoryFileSystem(), right: createMemoryFileSystem() };
+      : { left: createMemoryFuseFileSystem(), right: createMemoryFuseFileSystem() };
     if (view !== "independent-memory" && view !== "real-shared-root") pair.right = pair.left;
     await seed(pair.left, pair.right, true);
-    const sourceView = view === "readonly" ? createReadOnlyFileSystem(pair.left)
-      : view === "overlay" ? createOverlayFileSystem({ upper: createMemoryFileSystem(), lower: pair.left })
-      : view === "opaque" ? opaque(createReadOnlyFileSystem(pair.left)) : pair.left;
+    const sourceView = view === "readonly" ? createReadOnlyFuseFileSystem(pair.left)
+      : view === "overlay" ? createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: pair.left })
+      : view === "opaque" ? opaque(createReadOnlyFuseFileSystem(pair.left)) : pair.left;
     const filesystem = mounted(sourceView, pair.right);
-    const origin = await filesystem.stat("/left/source");
-    const target = await filesystem.stat("/right/target");
+    const origin = await statFusePath(filesystem, "/left/source");
+    const target = await statFusePath(filesystem, "/right/target");
     if (view !== "independent-memory") assert.equal(origin.identityScope, target.identityScope);
     if (view === "real-shared-root") assert.equal(origin.identityScope, Symbol.for("virtual-bash.fs.native"));
     await exercise(context, { filesystem, ...pair, source: "/left/source", target: "/right/target", action: "copy" });
@@ -171,10 +173,10 @@ for (const view of ["independent-memory", "shared-memory", "readonly", "overlay"
 for (const view of ["opaque", "real-shared-root"] as const) {
   test(`paired alias control: ${view} does not manufacture disjoint scopes`, async context => {
     const pair = view === "real-shared-root" ? await realPair(context)
-      : { left: createMemoryFileSystem(), right: createMemoryFileSystem() };
+      : { left: createMemoryFuseFileSystem(), right: createMemoryFuseFileSystem() };
     if (view === "opaque") pair.right = pair.left;
     await seed(pair.left, pair.right, false);
-    const filesystem = mounted(opaque(createReadOnlyFileSystem(pair.left)), opaque(pair.right));
+    const filesystem = mounted(opaque(createReadOnlyFuseFileSystem(pair.left)), opaque(pair.right));
     const before = await snapshot(pair.left, pair.right);
     await assert.rejects(filesystem.copyFile("/left/source", "/right/source"), {
       code: "EINVAL", syscall: "copyFile", path: "/left/source", dest: "/right/source",
@@ -186,14 +188,14 @@ for (const view of ["opaque", "real-shared-root"] as const) {
 }
 
 for (const action of ["rename", "mv"] as const) test(`positive same-mount memory ${action} replaces a distinct file`, async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   await seed(backing, backing, true);
-  await exercise(context, { filesystem: createMountFileSystem({ root: backing }), left: backing, right: backing,
+  await exercise(context, { filesystem: createMountFuseFileSystem([{path:'/',core:backing,readOnly:false}]), left: backing, right: backing,
     source: "/source", target: "/target", action });
 });
 
 test("shared memory mounted twice supports atomically bound cross-mount mv overwrite", async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   await seed(backing, backing, true);
   await exercise(context, { filesystem: mounted(backing, backing), left: backing, right: backing,
     source: "/left/source", target: "/right/target", action: "mv" });
@@ -201,8 +203,8 @@ test("shared memory mounted twice supports atomically bound cross-mount mv overw
 
 for (const existing of [false, true]) {
   test(`cross-mount memory mv ${existing ? "replaces existing target" : "publishes missing target"}`, async context => {
-    const left = createMemoryFileSystem();
-    const right = createMemoryFileSystem();
+    const left = createMemoryFuseFileSystem();
+    const right = createMemoryFuseFileSystem();
     await seed(left, right, existing);
     await exercise(context, { filesystem: mounted(left, right), left, right,
       source: "/left/source", target: "/right/target", action: "mv" });
@@ -215,10 +217,10 @@ for (const kind of ["s3", "webdav"] as const) {
       test(`REQUIRED ${kind} ${route} copy, target ${existing ? "existing" : "missing"}`, async context => {
         const pair = remote(kind);
         await seed(pair.left, pair.right, existing);
-        assert.equal((await pair.left.stat("/source")).identityScope, undefined);
-        assert.equal((await pair.right.stat("/source")).identityScope, undefined);
+        assert.equal((await statFusePath(pair.left, "/source")).identityScope, undefined);
+        assert.equal((await statFusePath(pair.right, "/source")).identityScope, undefined);
         const filesystem = route === "direct" ? pair.left : route === "one-mount"
-          ? createMountFileSystem({ root: pair.left }) : mounted(pair.left, pair.right);
+          ? createMountFuseFileSystem([{path:'/',core:pair.left,readOnly:false}]) : mounted(pair.left, pair.right);
         await exercise(context, { filesystem, ...pair, action: "copy",
           source: route === "separate-clients" ? "/left/source" : "/source",
           target: route === "separate-clients" ? "/right/target" : "/target" });
@@ -230,7 +232,7 @@ for (const kind of ["s3", "webdav"] as const) {
     test(`positive ${kind} ${route} existing-target ${action}${kind === "s3" ? " (non-atomic opt-in)" : " (default lock policy)"}`, async context => {
       const pair = remote(kind, true);
       await seed(pair.left, pair.right, true);
-      await exercise(context, { filesystem: route === "direct" ? pair.left : createMountFileSystem({ root: pair.left }),
+      await exercise(context, { filesystem: route === "direct" ? pair.left : createMountFuseFileSystem([{path:'/',core:pair.left,readOnly:false}]),
         ...pair, source: "/source", target: "/target", action });
     });
   }
@@ -247,7 +249,7 @@ for (const kind of ["s3", "webdav"] as const) {
         return;
       }
       const before = await snapshot(pair.left, pair.right), offset = pair.trace().length;
-      const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+      const shell = new Shell({ fs: filesystem }).use(standardCommands());
       try {
         const result = await shell.exec("mv /left/source /right/target");
         assert.equal(result.exitCode, 1);
@@ -261,9 +263,9 @@ for (const kind of ["s3", "webdav"] as const) {
   test(`paired ${kind} opaque separate-client alias stays unchanged (traversal may reject first)`, async context => {
     const pair = remote(kind);
     await seed(pair.left, pair.right, false);
-    const filesystem = mounted(opaque(createReadOnlyFileSystem(pair.left)), opaque(pair.right));
-    assert.equal((await pair.left.stat("/source")).identityScope, undefined);
-    assert.equal((await pair.right.stat("/source")).identityScope, undefined);
+    const filesystem = mounted(opaque(createReadOnlyFuseFileSystem(pair.left)), opaque(pair.right));
+    assert.equal((await statFusePath(pair.left, "/source")).identityScope, undefined);
+    assert.equal((await statFusePath(pair.right, "/source")).identityScope, undefined);
     const before = await snapshot(pair.left, pair.right);
     const offset = pair.trace().length;
     let cause: string | null = null;
@@ -286,7 +288,7 @@ for (const kind of ["s3", "webdav"] as const) {
   for (const direction of ["to-remote", "from-remote"] as const) {
     for (const existing of [false, true]) {
       test(`REQUIRED memory ${direction} ${kind} copy, target ${existing ? "existing" : "missing"}`, async context => {
-        const memory = createMemoryFileSystem();
+        const memory = createMemoryFuseFileSystem();
         const remotePair = remote(kind, false, memory);
         const left = direction === "to-remote" ? memory : remotePair.left;
         const right = direction === "to-remote" ? remotePair.right : memory;
@@ -303,7 +305,7 @@ test("declared S3 default rename limit remains typed ENOTSUP and effect-free", a
   await seed(pair.left, pair.right, true);
   const before = await snapshot(pair.left, pair.right);
   const offset = pair.trace().length;
-  await assert.rejects(pair.left.rename("/source", "/target"), { code: "ENOTSUP" });
+  await assert.rejects(renameFusePath(pair.left, "/source", "/target"), { code: "ENOTSUP" });
   const operations = pair.trace().slice(offset);
   assert.deepEqual(operations, []);
   const after = await snapshot(pair.left, pair.right);

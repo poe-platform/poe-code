@@ -1,3 +1,4 @@
+import { accessFusePath, readFuseFile, removeFusePath, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,11 +8,11 @@ import { zstdCommands } from "../../../src/commands/zstd/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createRealFuseFileSystem } from "../../../src/fs/real/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { MockDav } from "../webdav/mock.js";
 import { withLoopbackDav } from "../webdav/property-fixture.js";
@@ -37,11 +38,11 @@ function seeded() {
   return mock;
 }
 
-function mounted(remote: FileSystem) {
-  return createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": remote } });
+function mounted(remote: FuseFileSystem) {
+  return createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dav",core:remote,readOnly:false}]);
 }
 
-function wrapped(base: FileSystem, overrides: Partial<FileSystem>): FileSystem {
+function wrapped(base: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
   return new Proxy(base, { get(target, key) {
     if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
     const value: unknown = Reflect.get(target, key);
@@ -52,12 +53,12 @@ function wrapped(base: FileSystem, overrides: Partial<FileSystem>): FileSystem {
 test("WebDAV loopback preserves Shell copy admission, direct copy and same-mount rename", async context => {
   const mock = seeded();
   await withLoopbackDav(mock.fetch, async baseUrl => {
-    const remote = new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch });
+    const remote = createWebDavFuseFileSystem({ baseUrl, fetch: globalThis.fetch });
     const fs = mounted(remote);
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     context.after(() => shell.dispose());
-    assert.equal((await fs.stat("/dav/dir/source")).size, bytes.length);
-    assert.deepEqual(await fs.readFile("/dav/dir/source"), bytes);
+    assert.equal((await statFusePath(fs, "/dav/dir/source")).size, bytes.length);
+    assert.deepEqual(await readFuseFile(fs, "/dav/dir/source"), bytes);
     const offset = mock.requests.length;
     const copy = await shell.exec("cp /dav/dir/source /dav/dir/new");
     assert.equal(copy.exitCode, 0, copy.stderr);
@@ -65,7 +66,7 @@ test("WebDAV loopback preserves Shell copy admission, direct copy and same-mount
     assert.equal(copy.stderr, "");
     assert.ok(mock.requests.slice(offset).some(request => request.init.method === "GET"));
     assert.deepEqual(mock.files.get("/dir/new"), bytes);
-    await fs.rm("/dav/dir/new");
+    await removeFusePath(fs, "/dav/dir/new");
     await fs.copyFile("/dav/dir/source", "/dav/dir/new", { exclusive: true });
     assert.deepEqual(mock.files.get("/dir/new"), bytes);
     const move = await shell.exec("mv /dav/dir/new /dav/dir/existing");
@@ -81,18 +82,18 @@ test("WebDAV loopback preserves Shell copy admission, direct copy and same-mount
     assert.ok(mock.requests.some(request => request.init.method === "MOVE"));
     assert.equal(mock.locks.size, 0);
     assert.equal(remote.capabilities.permissions, false);
-    assert.equal((await remote.stat("/dir/source")).identityScope, undefined);
+    assert.equal((await statFusePath(remote, "/dir/source")).identityScope, undefined);
   });
 });
 
 for (const existing of [false, true]) {
   test(`WebDAV mounted writes ${existing ? "existing" : "missing"} file after server authorization`, async () => {
     const mock = seeded();
-    const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
     const fs = mounted(remote);
     const path = existing ? "/dav/dir/existing" : "/dav/dir/new";
-    await fs.writeFile(path, bytes, { flag: existing ? "w" : "wx" });
-    assert.deepEqual(await fs.readFile(path), bytes);
+    await writeFuseFile(fs, path, bytes, { flag: existing ? "w" : "wx" });
+    assert.deepEqual(await readFuseFile(fs, path), bytes);
     assert.deepEqual(mock.files.get("/dir/source"), bytes);
     assert.deepEqual(mock.files.get("/sentinel"), prior);
     const write = mock.requests.find(request => request.init.method === "PUT");
@@ -118,8 +119,8 @@ for (const [method, path, existing] of [
       }
       return mock.fetch(url, init);
     }, async baseUrl => {
-      const fs = mounted(new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch }));
-      await assert.rejects(method === "PUT" ? fs.writeFile(path, bytes) : fs.readFile(path), rejected("EACCES", path));
+      const fs = mounted(createWebDavFuseFileSystem({ baseUrl, fetch: globalThis.fetch }));
+      await assert.rejects(method === "PUT" ? writeFuseFile(fs, path, bytes) : readFuseFile(fs, path), rejected("EACCES", path));
       assert.ok(requests.includes(method));
       assert.deepEqual(mock.files, before);
       if (method !== "PUT") assert.ok(requests.every(value => ["PROPFIND", "GET"].includes(value)));
@@ -129,10 +130,10 @@ for (const [method, path, existing] of [
 
 test("WebDAV mounted missing ancestors and file ancestors preserve typed errors without writes", async () => {
   const mock = seeded();
-  const fs = mounted(new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch }));
+  const fs = mounted(createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch }));
   const before = structuredClone(mock.files);
-  await assert.rejects(fs.writeFile("/dav/missing/child", bytes), rejected("ENOENT", "/dav/missing/child"));
-  await assert.rejects(fs.writeFile("/dav/dir/source/child", bytes), rejected("ENOTDIR", "/dav/dir/source/child"));
+  await assert.rejects(writeFuseFile(fs, "/dav/missing/child", bytes), rejected("ENOENT", "/dav/missing/child"));
+  await assert.rejects(writeFuseFile(fs, "/dav/dir/source/child", bytes), rejected("ENOTDIR", "/dav/dir/source/child"));
   assert.deepEqual(mock.files, before);
   assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
 });
@@ -145,8 +146,8 @@ test("WebDAV mounted cp uses retained bytes while direct COPY propagates server 
     if (init.method === "COPY") { denied++; return new Response(null, { status: 403 }); }
     return mock.fetch(url, init);
   }, async baseUrl => {
-    const fs = mounted(new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch }));
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const fs = mounted(createWebDavFuseFileSystem({ baseUrl, fetch: globalThis.fetch }));
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("cp /dav/dir/source /dav/dir/new");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -155,7 +156,7 @@ test("WebDAV mounted cp uses retained bytes while direct COPY propagates server 
     assert.equal(denied, 0);
     assert.deepEqual(mock.files.get("/dir/new"), bytes);
     assert.ok(mock.requests.some(request => request.init.method === "GET"));
-    await fs.rm("/dav/dir/new");
+    await removeFusePath(fs, "/dav/dir/new");
     assert.deepEqual(mock.files, before);
     await assert.rejects(fs.copyFile("/dav/dir/source", "/dav/dir/new", { exclusive: true }), rejected("EACCES", "/dav/dir/source"));
     assert.equal(denied, 1);
@@ -166,11 +167,11 @@ test("WebDAV mounted cp uses retained bytes while direct COPY propagates server 
 
 test("WebDAV directory execute access permits traversal without claiming write permission support", async () => {
   const mock = seeded();
-  const fs = mounted(new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch }));
-  await fs.access("/dav/dir", 0);
-  await fs.access("/dav/dir", 1);
+  const fs = mounted(createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch }));
+  await accessFusePath(fs, "/dav/dir", 0);
+  await accessFusePath(fs, "/dav/dir", 1);
   assert.equal(fs.capabilities.permissions, undefined);
-  for (const mode of [2, 3, 6, 7]) await assert.rejects(fs.access("/dav/dir", mode), rejected("ENOTSUP", "/dav/dir"));
+  for (const mode of [2, 3, 6, 7]) await assert.rejects(accessFusePath(fs, "/dav/dir", mode), rejected("ENOTSUP", "/dav/dir"));
   assert.deepEqual(mock.files.get("/dir/source"), bytes);
   assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
 });
@@ -178,11 +179,11 @@ test("WebDAV directory execute access permits traversal without claiming write p
 for (const code of ["EACCES", "ENOTSUP"] as const) {
   test(`explicit non-permission traversal propagates ${code}, not an error-based fallback`, async () => {
     const mock = seeded();
-    const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
     const failure = new FsError(code, { path: "/", syscall: "access" });
     const modes: number[] = [];
     const fs = mounted(wrapped(remote, { async access(_path, mode = 0) { modes.push(mode); throw failure; } }));
-    await assert.rejects(fs.readFile("/dav/dir/source"), error => {
+    await assert.rejects(readFuseFile(fs, "/dav/dir/source"), error => {
       rejected(code, "/dav/dir/source")(error);
       assert.ok(error instanceof FsError);
       assert.equal(error.cause, failure);
@@ -195,26 +196,26 @@ for (const code of ["EACCES", "ENOTSUP"] as const) {
 
 for (const permissions of [true, undefined]) {
   test(`mixed mount retains execute probe for permissions=${permissions}`, async () => {
-    const local = createMemoryFileSystem();
-    await local.writeFile("/file", bytes);
+    const local = createMemoryFuseFileSystem();
+    await writeFuseFile(local, "/file", bytes);
     const modes: number[] = [];
     const backend = wrapped(local, {
       capabilities: permissions === undefined ? {} : { permissions },
       async access(_path, mode = 0) { modes.push(mode); throw new FsError("EACCES"); },
     });
-    const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: seeded().fetch });
-    const fs = createMountFileSystem({ root: backend, mounts: { "/dav": remote } });
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: seeded().fetch });
+    const fs = createMountFuseFileSystem([{path:'/',core:backend,readOnly:false},{path:"/dav",core:remote,readOnly:false}]);
     assert.equal(fs.capabilities.permissions, undefined);
-    await assert.rejects(fs.readFile("/file"), rejected("EACCES", "/file"));
+    await assert.rejects(readFuseFile(fs, "/file"), rejected("EACCES", "/file"));
     assert.deepEqual(modes, [1]);
-    assert.deepEqual(await local.readFile("/file"), bytes);
+    assert.deepEqual(await readFuseFile(local, "/file"), bytes);
   });
 }
 
 for (const kind of ["memory", "real"] as const) {
   test(`${kind} actual directory execute denial survives a mixed WebDAV mount`, async context => {
     const root = kind === "real" ? await mkdtemp(join(tmpdir(), "mount-execute-")) : undefined;
-    const local = root ? await createRealFileSystem({ root }) : createMemoryFileSystem();
+    const local = root ? await createRealFuseFileSystem({ root }) : createMemoryFuseFileSystem();
     await local.mkdir("/blocked");
     await local.writeFile("/blocked/file", bytes);
     await local.chmod("/blocked", 0o600);
@@ -222,9 +223,9 @@ for (const kind of ["memory", "real"] as const) {
       await local.chmod("/blocked", 0o700);
       if (root) await rm(root, { recursive: true, force: true });
     });
-    const fs = createMountFileSystem({ root: local, mounts: { "/dav": new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: seeded().fetch }) } });
+    const fs = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/dav",core:createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: seeded().fetch }),readOnly:false}]);
     await assert.rejects(local.access("/blocked", 1), error => error instanceof FsError && error.code === "EACCES");
-    await assert.rejects(fs.readFile("/blocked/file"), rejected("EACCES", "/blocked/file"));
+    await assert.rejects(readFuseFile(fs, "/blocked/file"), rejected("EACCES", "/blocked/file"));
     await local.chmod("/blocked", 0o700);
     assert.deepEqual(await local.readFile("/blocked/file"), bytes);
   });
@@ -232,9 +233,9 @@ for (const kind of ["memory", "real"] as const) {
 
 test("WebDAV traversal pre-abort retains caller reason and issues no request", async () => {
   const mock = seeded();
-  const fs = mounted(new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch }));
+  const fs = mounted(createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch }));
   const reason = new FsError("ENOENT", { message: "caller abort, not missing target" });
-  await assert.rejects(fs.readFile("/dav/dir/source", { signal: AbortSignal.abort(reason) }), error => error === reason);
+  await assert.rejects(readFuseFile(fs, "/dav/dir/source", { signal: AbortSignal.abort(reason) }), error => error === reason);
   assert.equal(mock.requests.length, 0);
 });
 
@@ -246,14 +247,14 @@ test("WebDAV traversal in-flight cancellation propagates into the authorization 
   let captured: AbortSignal | null | undefined;
   let entered!: () => void;
   const waiting = new Promise<void>(resolve => { entered = resolve; });
-  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+  const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
     if (++calls !== 2) return mock.fetch(url, init);
     captured = init.signal;
     entered();
     return new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
   } });
   const fs = mounted(remote);
-  const operation = assert.rejects(fs.readFile("/dav/dir/source", { signal: controller.signal }), rejected("ECANCELED", "/dav/dir/source"));
+  const operation = assert.rejects(readFuseFile(fs, "/dav/dir/source", { signal: controller.signal }), rejected("ECANCELED", "/dav/dir/source"));
   await waiting;
   controller.abort(new Error("stop authorization"));
   await operation;
@@ -264,20 +265,20 @@ test("WebDAV traversal in-flight cancellation propagates into the authorization 
 
 for (const abort of [false, true]) test(`native WebDAV nested move refuses unguarded source removal before publication; abort=${abort}`, async () => {
   const mock = seeded();
-  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
-  const local = createMemoryFileSystem();
-  await local.writeFile("/target", prior);
-  const fs = createMountFileSystem({ root: local, mounts: { "/dav": remote } });
+  const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const local = createMemoryFuseFileSystem();
+  await writeFuseFile(local, "/target", prior);
+  const fs = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/dav",core:remote,readOnly:false}]);
   const controller = new AbortController();
   if (abort) {
-    const native = remote.fuse!, lookup = native.lookup.bind(native);
+    const native = remote, lookup = native.lookup.bind(native);
     native.lookup = async (...args) => {
       const entry = await lookup(...args);
       if (new TextDecoder().decode(args[1]) === "source") controller.abort(false);
       return entry;
     };
   }
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   const before = structuredClone(mock.files);
   try {
     const execution = shell.exec("mv /dav/dir/source /target", { signal: controller.signal });
@@ -289,22 +290,22 @@ for (const abort of [false, true]) test(`native WebDAV nested move refuses ungua
     }
     assert.ok(mock.requests.every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
     assert.deepEqual(mock.files, before);
-    assert.deepEqual(await local.readFile("/target"), prior);
+    assert.deepEqual(await readFuseFile(local, "/target"), prior);
   } finally { await shell.dispose(); }
 });
 
 test("native WebDAV root source move preserves conditional removal through a mount", async () => {
   const mock = seeded();
   mock.files.set("/source", bytes.slice());
-  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
-  const local = createMemoryFileSystem();
-  await local.writeFile("/target", prior);
-  const fs = createMountFileSystem({ root: local, mounts: { "/dav": remote } });
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const local = createMemoryFuseFileSystem();
+  await writeFuseFile(local, "/target", prior);
+  const fs = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/dav",core:remote,readOnly:false}]);
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec("mv /dav/source /target");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await local.readFile("/target"), bytes);
+    assert.deepEqual(await readFuseFile(local, "/target"), bytes);
     assert.equal(mock.files.has("/source"), false);
     const removal = mock.requests.find(request => request.init.method === "DELETE");
     assert.ok(removal);
@@ -314,18 +315,18 @@ test("native WebDAV root source move preserves conditional removal through a mou
 
 test("compression refuses nested WebDAV source removal before publishing a separate output", async () => {
   const mock = seeded();
-  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
-  const local = createMemoryFileSystem();
-  await local.writeFile("/target", prior);
-  const fs = createMountFileSystem({ root: local, mounts: { "/dav": remote } });
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(zstdCommands());
+  const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const local = createMemoryFuseFileSystem();
+  await writeFuseFile(local, "/target", prior);
+  const fs = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/dav",core:remote,readOnly:false}]);
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(zstdCommands());
   try {
     const result = await shell.exec("zstd --rm -f -o /target /dav/dir/source");
     assert.equal(result.exitCode, 1);
-    assert.deepEqual(await local.readFile("/target"), prior);
+    assert.deepEqual(await readFuseFile(local, "/target"), prior);
     assert.match(result.stderr, /conditional source removal unavailable/u);
     assert.ok(mock.requests.every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
-    assert.deepEqual(await local.readFile("/target"), prior);
+    assert.deepEqual(await readFuseFile(local, "/target"), prior);
     assert.deepEqual(mock.files.get("/dir/source"), bytes);
   } finally { await shell.dispose(); }
 });

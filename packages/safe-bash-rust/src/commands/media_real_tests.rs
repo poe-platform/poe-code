@@ -231,3 +231,25 @@ fn real_media_output_budget_failure_leaves_existing_and_absent_entries_alone() {
     assert_eq!(std::fs::read(tree.0.join("output")).unwrap(), b"keep");
     assert!(!tree.0.join("missing").exists());
 }
+
+#[test]
+fn real_tar_retains_regular_and_followed_sources_until_open() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("first"), b"first bytes").unwrap();
+    symlink("first", tree.0.join("alias")).unwrap();
+    std::fs::create_dir(tree.0.join("nested")).unwrap();
+    std::fs::write(tree.0.join("nested/child"), b"nested bytes").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let budget = crate::ExecutionBudget::default();
+    for (flag, operand, member, expected) in [
+        ("-cf", "first", "first", "first bytes"),
+        ("-hcf", "alias", "alias", "first bytes"),
+        ("-cf", "nested", "nested/child", "nested bytes"),
+    ] {
+        let created = cmd_tar(&args(&[flag, "archive.tar", operand]), "", "/", &fs, &budget);
+        assert_eq!(created.exit_code, 0, "{flag} {operand}: {}", created.stderr);
+        let extracted = cmd_tar(&args(&["-xOf", "archive.tar", member]), "", "/", &fs, &budget);
+        assert_eq!(extracted.exit_code, 0, "{}", extracted.stderr);
+        assert_eq!(extracted.stdout, expected);
+    }
+}

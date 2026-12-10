@@ -5602,7 +5602,7 @@ fn visit_archive_sources(
     if tar_matches_exclude(stored_rel, excludes) {
         return Ok(());
     }
-    let (full, named) = (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?; entry.forget()?; Ok((crate::vfs::bytes_to_stream_string(&entry.canonical_path), entry.entry.stat.metadata)) })()
+    let mut named_path = (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options) })()
         .map_err(|e| {
             if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
                 format!("ENOENT: no such file or directory, lstat '{path}'")
@@ -5610,97 +5610,107 @@ fn visit_archive_sources(
                 e
             }
         })?;
-    let target;
-    let st = if dereference && named.kind == crate::vfs::VfsEntryKind::Symlink {
-        target = operand_stat(fs, budget, &full, true).map(|st| st.metadata).map_err(|e| {
-            if e.starts_with("ENOENT:") {
-                format!("ENOENT: no such file or directory, realpath '{full}'")
+    // Native revisions remain comparable while the observed inode is retained.
+    let full = crate::vfs::bytes_to_stream_string(&named_path.canonical_path);
+    let named = &named_path.entry.stat.metadata;
+    let mut followed = None;
+    let result = (|| {
+        let st = if dereference && named.kind == crate::vfs::VfsEntryKind::Symlink {
+            followed = Some(resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &budget.fuse_path_options(&full)?).map_err(|e| {
+                if e.starts_with("ENOENT:") {
+                    format!("ENOENT: no such file or directory, realpath '{full}'")
+                } else {
+                    e
+                }
+            })?);
+            &followed.as_ref().unwrap().entry.stat.metadata
+        } else {
+            named
+        };
+        use crate::vfs::VfsEntryKind::{Directory, File, Symlink};
+        let entry = TarEntry {
+            name: if st.kind == Directory && !stored_rel.ends_with('/') {
+                format!("{stored_rel}/")
             } else {
-                e
-            }
-        })?;
-        &target
-    } else {
-        &named
-    };
-    use crate::vfs::VfsEntryKind::{Directory, File, Symlink};
-    let entry = TarEntry {
-        name: if st.kind == Directory && !stored_rel.ends_with('/') {
-            format!("{stored_rel}/")
-        } else {
-            stored_rel.to_owned()
-        },
-        typeflag: match st.kind {
-            Directory => b'5',
-            Symlink => b'2',
-            File => b'0',
-            _ => return Err("ENOTSUP: special inode archiving unavailable".into()),
-        },
-        mode: st.mode & 0o7777,
-        mtime: st.mtime_ms / 1000.,
-        atime: Some(st.atime_ms / 1000.),
-        uid: st.uid.unwrap_or(0),
-        gid: st.gid.unwrap_or(0),
-        linkname: if st.kind == Symlink {
-            (|| -> Result<_, String> { let mut options = budget.fuse_path_options(&full)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &options)?; let link = fs.readlink(entry.entry.ino, &options.operation)?; entry.forget()?; Ok(crate::vfs::bytes_to_stream_string(&link)) })()?
-        } else {
-            String::new()
-        },
-        content: Vec::new(),
-    };
-    if !prepare(st, &named, full.clone(), entry, ancestors.is_empty())? {
-        return Ok(());
-    }
-    if st.kind == Directory {
-        if st.identity.is_some() && ancestors.contains(&st.identity) {
-            return Err(format!(
-                "source directory cycle: {}",
-                tar_quote_name(stored_rel, "escape")
-            ));
-        }
-        if ancestors.len() > 256 {
-            return Err("source traversal depth limit exceeded".into());
-        }
-        if !recursion {
+                stored_rel.to_owned()
+            },
+            typeflag: match st.kind {
+                Directory => b'5',
+                Symlink => b'2',
+                File => b'0',
+                _ => return Err("ENOTSUP: special inode archiving unavailable".into()),
+            },
+            mode: st.mode & 0o7777,
+            mtime: st.mtime_ms / 1000.,
+            atime: Some(st.atime_ms / 1000.),
+            uid: st.uid.unwrap_or(0),
+            gid: st.gid.unwrap_or(0),
+            linkname: if st.kind == Symlink {
+                crate::vfs::bytes_to_stream_string(&fs.readlink(named_path.entry.ino, &budget.fuse_path_options(&full)?.operation)?)
+            } else {
+                String::new()
+            },
+            content: Vec::new(),
+        };
+        if !prepare(st, named, full.clone(), entry, ancestors.is_empty())? {
             return Ok(());
         }
-        let has_cache_tag = exclude_caches && tar_cache_directory(fs, budget, &full)?;
-        let mut children = (|| -> Result<Vec<String>, String> { let options = FuseReadDirectoryOptions { resolution: budget.fuse_path_options(&full)?, ..Default::default() }; read_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(&full), &options).map(|entries| entries.into_iter().map(|entry| crate::vfs::bytes_to_stream_string(&entry.name)).collect()) })()?;
-        ancestors.push(st.identity.clone());
-        let mut first_error = None;
-        if sort_by_name {
-            children.sort();
-        }
-        for c in children {
-            if has_cache_tag && c != "CACHEDIR.TAG" {
-                continue;
+        if st.kind == Directory {
+            if st.identity.is_some() && ancestors.contains(&st.identity) {
+                return Err(format!(
+                    "source directory cycle: {}",
+                    tar_quote_name(stored_rel, "escape")
+                ));
             }
-            let child_rel = if stored_rel.ends_with('/') {
-                format!("{stored_rel}{c}")
-            } else {
-                format!("{stored_rel}/{c}")
-            };
-            if let Err(error) = visit_archive_sources(
-                &child_rel,
-                &resolve_posix_path(&full, &c),
-                excludes,
-                exclude_caches,
-                dereference,
-                sort_by_name,
-                recursion,
-                fs, budget,
-                ancestors,
-                prepare,
-            ) {
-                first_error.get_or_insert(error);
+            if ancestors.len() > 256 {
+                return Err("source traversal depth limit exceeded".into());
+            }
+            if !recursion {
+                return Ok(());
+            }
+            let has_cache_tag = exclude_caches && tar_cache_directory(fs, budget, &full)?;
+            let mut children = (|| -> Result<Vec<String>, String> { let options = FuseReadDirectoryOptions { resolution: budget.fuse_path_options(&full)?, ..Default::default() }; read_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(&full), &options).map(|entries| entries.into_iter().map(|entry| crate::vfs::bytes_to_stream_string(&entry.name)).collect()) })()?;
+            ancestors.push(st.identity.clone());
+            let mut first_error = None;
+            if sort_by_name {
+                children.sort();
+            }
+            for c in children {
+                if has_cache_tag && c != "CACHEDIR.TAG" {
+                    continue;
+                }
+                let child_rel = if stored_rel.ends_with('/') {
+                    format!("{stored_rel}{c}")
+                } else {
+                    format!("{stored_rel}/{c}")
+                };
+                if let Err(error) = visit_archive_sources(
+                    &child_rel,
+                    &resolve_posix_path(&full, &c),
+                    excludes,
+                    exclude_caches,
+                    dereference,
+                    sort_by_name,
+                    recursion,
+                    fs, budget,
+                    ancestors,
+                    prepare,
+                ) {
+                    first_error.get_or_insert(error);
+                }
+            }
+            ancestors.pop();
+            if let Some(e) = first_error {
+                return Err(e);
             }
         }
-        ancestors.pop();
-        if let Some(e) = first_error {
-            return Err(e);
-        }
-    }
-    Ok(())
+        Ok(())
+    })();
+    let result = match followed.as_mut() {
+        Some(target) => crate::vfs::fuse_runtime::combine_cleanup(result, target.forget()),
+        None => result,
+    };
+    crate::vfs::fuse_runtime::combine_cleanup(result, named_path.forget())
 }
 
 fn format_tar_mode(typeflag: u8, mode: u32) -> String {

@@ -30,7 +30,7 @@ fn export(source: &str, format: &str) -> String {
     String::from_utf8(
         run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/report.{format}")).as_bytes(),
+            format!("/report.{format}").as_bytes(),
             &Default::default(),
         ))
         .unwrap(),

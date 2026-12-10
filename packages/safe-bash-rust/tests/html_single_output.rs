@@ -49,17 +49,21 @@ fn single_html_output_names_match_poppler() {
         let mut expected = vec!["two.pdf"];
         expected.extend(&names);
         expected.sort();
-        let mut actual = fs.read_dir("/").unwrap();
-        actual.retain(|name| {
-            !stat_fuse_path(
-                &fs.fuse(),
-                (&format!("/{name}")).as_bytes(),
-                &Default::default(),
-            )
-            .is_ok_and(|stat| stat.metadata.kind == safe_bash_rust::VfsEntryKind::Directory)
-        });
+        let mut actual = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.kind != safe_bash_rust::VfsEntryKind::Directory)
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>();
         actual.sort();
-        assert_eq!(actual, expected, "{args:?}");
+        assert_eq!(
+            actual,
+            expected
+                .into_iter()
+                .map(|name| name.as_bytes().to_vec())
+                .collect::<Vec<_>>(),
+            "{args:?}"
+        );
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/two.pdf", &Default::default())).unwrap(),
             input
@@ -69,7 +73,7 @@ fn single_html_output_names_match_poppler() {
             String::from_utf8(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/{name}")).as_bytes(),
+                    format!("/{name}").as_bytes(),
                     &Default::default(),
                 ))
                 .unwrap(),
@@ -83,7 +87,7 @@ fn single_html_output_names_match_poppler() {
             let companion = String::from_utf8(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/{}", names[1])).as_bytes(),
+                    format!("/{}", names[1]).as_bytes(),
                     &Default::default(),
                 ))
                 .unwrap(),

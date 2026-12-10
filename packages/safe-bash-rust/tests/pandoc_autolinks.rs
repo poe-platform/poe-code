@@ -210,7 +210,7 @@ fn rich_image_descriptions_do_not_acquire_nested_resources_or_active_links() {
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
         let bytes = run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/out.{to}")).as_bytes(),
+            format!("/out.{to}").as_bytes(),
             &Default::default(),
         ))
         .unwrap();

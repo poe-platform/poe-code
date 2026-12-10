@@ -375,6 +375,44 @@ impl FuseFileSystem for HostFs {
             )
         })
     }
+    fn open_snapshot<'a>(
+        &'a self,
+        i: FuseInode,
+        o: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            o.check()?;
+            self.request(
+                "openSnapshot",
+                |w| {
+                    w.ino(i);
+                    Ok(())
+                },
+                |r| self.file_handle(r),
+            )
+        })
+    }
+    fn open_read_range<'a>(
+        &'a self,
+        i: FuseInode,
+        start: u64,
+        end_exclusive: Option<u64>,
+        o: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            o.check()?;
+            self.request(
+                "openReadRange",
+                |w| {
+                    w.ino(i);
+                    w.u64(start);
+                    w.optional(end_exclusive, Output::u64);
+                    Ok(())
+                },
+                |r| self.file_handle(r),
+            )
+        })
+    }
     fn file_info(
         &self,
         i: FuseInode,

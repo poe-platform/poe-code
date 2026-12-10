@@ -31,7 +31,11 @@ fn yq_security_validates_operations_before_execution() {
         );
         let (mut shell, fs) = Shell::with_memory_fs();
         shell.exec("export YQ_PARITY_VALUE=7").unwrap();
-        let entries = fs.read_dir("/").unwrap();
+        let entries = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>();
         let result = shell.exec(&command).unwrap();
         let expected = string(item.get("stdout").unwrap());
         let code = if let Some(Value::Number(code)) = item.get("exitCode") {
@@ -49,7 +53,7 @@ fn yq_security_validates_operations_before_execution() {
                 assert_eq!(
                     run_fuse_future(read_fuse_file(
                         &fs.fuse(),
-                        (&format!("/{path}")).as_bytes(),
+                        format!("/{path}").as_bytes(),
                         &Default::default()
                     ))
                     .unwrap(),
@@ -59,7 +63,15 @@ fn yq_security_validates_operations_before_execution() {
             }
         }
         if code != 0 {
-            assert_eq!(fs.read_dir("/").unwrap(), entries, "{command}");
+            assert_eq!(
+                read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+                    .unwrap()
+                    .into_iter()
+                    .map(|entry| entry.name)
+                    .collect::<Vec<_>>(),
+                entries,
+                "{command}"
+            );
         }
         assert!(!result.used_typescript_bridge);
     }
@@ -83,7 +95,11 @@ fn yq_security_checks_expression_files_before_input_or_output() {
         &Default::default(),
     ))
     .unwrap();
-    let entries = fs.read_dir("/").unwrap();
+    let entries = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect::<Vec<_>>();
     for command in [
         "yq --security-disable-env-ops --from-file /expression -i /data.yml",
         "yq --security-disable-env-ops --split-exp-file /expression -n 42",
@@ -110,7 +126,14 @@ fn yq_security_checks_expression_files_before_input_or_output() {
             .unwrap(),
             b"value: preserve\n"
         );
-        assert_eq!(fs.read_dir("/").unwrap(), entries);
+        assert_eq!(
+            read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect::<Vec<_>>(),
+            entries
+        );
         assert!(!result.used_typescript_bridge);
     }
 }

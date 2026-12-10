@@ -39046,7 +39046,7 @@ enum MdqMatcher {
         start: bool,
         end: bool,
     },
-    Regex(ZeroRegex, Option<String>),
+    Regex(Box<ZeroRegex>, Option<String>),
 }
 
 fn mdq_match_literal(
@@ -40251,7 +40251,7 @@ fn parse_mdq_query(query: &str) -> Result<Vec<MdqSelector>, BuiltinOutcome> {
             } else {
                 None
             };
-            return Ok((false, MdqMatcher::Regex(pattern, template)));
+            return Ok((false, MdqMatcher::Regex(Box::new(pattern), template)));
         }
         if chars.get(*at) == Some(&'^') {
             start_anchor = true;

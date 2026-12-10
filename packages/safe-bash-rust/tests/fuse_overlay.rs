@@ -2482,7 +2482,7 @@ fn overlay_rename_rechecks_bindings_and_cancellation_before_upper_commit() {
 
 #[test]
 fn overlay_lower_rename_failures_leave_no_copy_or_publication() {
-    for symbolic in [false, true] {
+    for (symbolic, guarded) in [(false, false), (false, true), (true, false), (true, true)] {
         for action in ["success", "source_race", "target_race", "upper_race", "cancel", "drop", "destroy"] {
             let lower = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
             let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
@@ -2493,7 +2493,11 @@ fn overlay_lower_rename_failures_leave_no_copy_or_publication() {
             let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
             let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
             let cancel = safe_bash_rust::CancellationToken::new();
-            let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+            let entries = [
+                FuseEntryBinding { parent: fs.root(), name: b"source".to_vec(), expected: source.stat.revision.clone() },
+                FuseEntryBinding { parent: fs.root(), name: b"target".to_vec(), expected: None },
+            ];
+            let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, entries: if guarded { &entries } else { &[] }, ..Default::default() }, ..Default::default() };
             let mut pending = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
             let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
             assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(source.ino, 1).unwrap();

@@ -108,6 +108,15 @@ pub(crate) async fn open_resolved<'a>(
             return combine_cleanup(Err(error), path.forget());
         }
     };
+    finish_open(fs, path, fh, controls)
+}
+
+fn finish_open<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: ResolvedFusePath<'a>,
+    fh: FuseFileHandle,
+    controls: &FuseOptions<'_>,
+) -> Result<OpenedFuseFile<'a>, String> {
     let mut file = OpenedFuseFile {
         path,
         fh,
@@ -154,12 +163,14 @@ impl Default for FuseReadOptions<'_> {
 }
 
 /// Incremental reads own their handle until EOF, close, error or Drop. Each next
-/// performs at most one provider read; no next chunk is requested in advance.
+/// reads only as needed for the next chunk, including any sequential prefix;
+/// no next output chunk is requested in advance.
 pub struct FuseReadStream<'a> {
     file: OpenedFuseFile<'a>,
     cancel: Option<CancellationToken>,
     removal: Option<std::sync::Arc<FuseRemovalContext>>,
     position: u64,
+    start: u64,
     end: u64,
     chunk_size: usize,
     max_bytes: Option<usize>,
@@ -194,7 +205,7 @@ impl Iterator for FuseReadStream<'_> {
         if self.done {
             return None;
         }
-        let reading = (|| {
+        let reading = (|| loop {
             let controls = FuseOptions {
                 cancel: self.cancel.as_ref(),
                 removal: self.removal.clone(),
@@ -204,11 +215,16 @@ impl Iterator for FuseReadStream<'_> {
             }
             controls.check()?;
             let mut maximum = (self.chunk_size as u64).min(self.end - self.position) as usize;
-            if self.needs_bound {
-                maximum = maximum.min(1);
-            }
-            if let Some(limit) = self.max_bytes {
-                maximum = maximum.min(limit.saturating_sub(self.total).saturating_add(1));
+            let discarding = self.position < self.start;
+            if discarding {
+                maximum = (maximum as u64).min(self.start - self.position) as usize;
+            } else {
+                if self.needs_bound {
+                    maximum = maximum.min(1);
+                }
+                if let Some(limit) = self.max_bytes {
+                    maximum = maximum.min(limit.saturating_sub(self.total).saturating_add(1));
+                }
             }
             let chunk = self.file.fs.read(
                 self.file.path.entry.ino,
@@ -220,6 +236,13 @@ impl Iterator for FuseReadStream<'_> {
             controls.check()?;
             if chunk.len() > maximum {
                 return Err("EIO: provider exceeded requested read size".into());
+            }
+            if discarding {
+                self.position += chunk.len() as u64;
+                if chunk.is_empty() {
+                    return Ok(chunk);
+                }
+                continue;
             }
             if !chunk.is_empty() && self.needs_bound {
                 return Err("EFBIG: whole-stream input requires a finite byte bound".into());
@@ -235,7 +258,7 @@ impl Iterator for FuseReadStream<'_> {
                 .checked_add(chunk.len())
                 .ok_or("EFBIG: read length overflow")?;
             self.position += chunk.len() as u64;
-            Ok(chunk)
+            return Ok(chunk);
         })();
         match reading {
             Ok(chunk) if !chunk.is_empty() => Some(Ok(chunk)),
@@ -281,24 +304,54 @@ pub(crate) async fn read_resolved_fuse_file_stream<'a>(
 
 async fn read_resolved<'a>(
     fs: &'a dyn FuseFileSystem,
-    resolved: ResolvedFusePath<'a>,
+    mut resolved: ResolvedFusePath<'a>,
     options: &FuseReadOptions<'_>,
     whole_file: bool,
     end: u64,
 ) -> Result<FuseReadStream<'a>, String> {
     let controls = &options.resolution.operation;
-    let mut file = open_resolved(
-        fs,
-        resolved,
-        &FuseOpenOptions {
-            synchronization: None,
-            access: FuseAccess::Read,
-            write_operation: None,
-            special: None,
-        },
-        controls,
-    )
-    .await?;
+    if let Err(error) = controls.check() {
+        return combine_cleanup(Err(error), resolved.forget());
+    }
+    if resolved.entry.stat.metadata.kind == VfsEntryKind::Symlink {
+        return combine_cleanup(Err("ELOOP: cannot open an unfollowed symlink".into()), resolved.forget());
+    }
+    let regular = resolved.entry.stat.metadata.kind == VfsEntryKind::File
+        && resolved.entry.stat.metadata.mode & 0o170000 == 0o100000;
+    let mut ranged = false;
+    let opening = if regular {
+        Some(async {
+            if !whole_file {
+                match fs.open_read_range(resolved.entry.ino, options.start, options.end_exclusive, controls).await {
+                    Ok(fh) => {
+                        ranged = true;
+                        return Ok(fh);
+                    }
+                    Err(error) if error.starts_with("ENOTSUP:") => {},
+                    Err(error) => return Err(error),
+                }
+                controls.check()?;
+            }
+            fs.open_snapshot(resolved.entry.ino, controls).await
+        }.await)
+    } else { None };
+    let mut file = match opening {
+        Some(Ok(fh)) => finish_open(fs, resolved, fh, controls)?,
+        Some(Err(error)) if !error.starts_with("ENOTSUP:") => {
+            return combine_cleanup(Err(error), resolved.forget());
+        }
+        _ => open_resolved(
+            fs,
+            resolved,
+            &FuseOpenOptions {
+                synchronization: None,
+                access: FuseAccess::Read,
+                write_operation: None,
+                special: None,
+            },
+            controls,
+        ).await?,
+    };
     let admission = (|| {
         controls.check()?;
         let info = match fs.file_info(file.path.entry.ino, file.fh, controls) {
@@ -307,24 +360,28 @@ async fn read_resolved<'a>(
             Err(error) => return Err(error),
         };
         controls.check()?;
-        if options.start != 0 && !info.is_some_and(|info| info.seekable) {
+        let regular = file.path.entry.stat.metadata.kind == VfsEntryKind::File
+            && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000;
+        let discard_prefix = options.start != 0 && !ranged && !info.is_some_and(|info| info.seekable);
+        if discard_prefix && !(regular && info.is_some_and(|info| info.whole_file)) {
             return Err("ESPIPE: stream does not support positioned reads".into());
         }
+        let selected_size = if whole_file {
+            file.path.entry.stat.metadata.size
+        } else {
+            file.path.entry.stat.metadata.size.min(end).saturating_sub(options.start)
+        };
         if info.is_some_and(|info| info.seekable)
-            && options
-                .max_bytes
-                .is_some_and(|limit| file.path.entry.stat.metadata.size > limit as u64)
+            && options.max_bytes.is_some_and(|limit| selected_size > limit as u64)
         {
             return Err("EFBIG: file exceeds read byte limit".into());
         }
-        let regular = file.path.entry.stat.metadata.kind == VfsEntryKind::File
-            && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000;
-        Ok(whole_file
+        Ok((whole_file
             && options.max_bytes.is_none()
-            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)))
+            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)), discard_prefix))
     })();
-    let needs_bound = match admission {
-        Ok(needs_bound) => needs_bound,
+    let (needs_bound, discard_prefix) = match admission {
+        Ok(admission) => admission,
         Err(error) => {
             return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release(&FuseReleaseOptions { discard: true }));
         }
@@ -333,7 +390,8 @@ async fn read_resolved<'a>(
         file,
         cancel: controls.cancel.cloned(),
         removal: controls.removal.clone(),
-        position: options.start,
+        position: if discard_prefix && options.start < end { 0 } else { options.start },
+        start: options.start,
         end,
         chunk_size: options.chunk_size,
         max_bytes: options.max_bytes,

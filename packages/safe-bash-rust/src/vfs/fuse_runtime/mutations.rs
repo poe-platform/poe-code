@@ -582,6 +582,18 @@ pub async fn remove_fuse_path(
                                 combine_cleanup(allow_missing(result, child), references.forget())?;
                                 continue;
                             }
+                            // Attempt the requested removal before walking children:
+                            // protected mount routes must reject before child effects.
+                            match fs.rmdir(parent, &name, &removing).await {
+                                Err(error) if error.starts_with("ENOTEMPTY:") => (),
+                                result => {
+                                    combine_cleanup(
+                                        allow_missing(result.map(|_| ()), child),
+                                        references.forget(),
+                                    )?;
+                                    continue;
+                                }
+                            }
                             stack.push(RemovalStep::Directory {
                                 parent,
                                 name,

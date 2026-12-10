@@ -480,15 +480,20 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
     .unwrap();
     fuse_async::block_on(directory.cleanup.unwrap().remove(&Default::default())).unwrap();
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"invalid-mode", Some(0o10000), &Default::default()))
-            .unwrap_err()
-            .starts_with("EINVAL:")
+        fuse_async::block_on(fs.mkdir(
+            fs.root(),
+            b"invalid-mode",
+            Some(0o10000),
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EINVAL:")
     );
     for name in ["new", "cancelled", "owned", "owned-dir", "invalid-mode"] {
         assert!(
             stat_fuse_path(
                 &storage.fuse(),
-                (&format!("/{name}")).as_bytes(),
+                format!("/{name}").as_bytes(),
                 &ResolveFusePathOptions {
                     follow_final: false,
                     ..Default::default()
@@ -669,7 +674,7 @@ fn raw_memory_depth_support_is_preserved_until_a_caller_supplies_limits() {
         path.push_str("/d");
         run_fuse_future(mkdir_fuse_path(
             &legacy.fuse(),
-            (&path).as_bytes(),
+            path.as_bytes(),
             &FuseMkdirPathOptions {
                 mode: Some(0o700),
                 ..Default::default()
@@ -687,7 +692,7 @@ fn raw_memory_depth_support_is_preserved_until_a_caller_supplies_limits() {
     assert!(
         stat_fuse_path(
             &legacy.fuse(),
-            (&path).as_bytes(),
+            path.as_bytes(),
             &ResolveFusePathOptions {
                 follow_final: false,
                 ..Default::default()
@@ -699,7 +704,7 @@ fn raw_memory_depth_support_is_preserved_until_a_caller_supplies_limits() {
     assert!(
         stat_fuse_path(
             &storage.fuse(),
-            (&path).as_bytes(),
+            path.as_bytes(),
             &ResolveFusePathOptions {
                 follow_final: false,
                 ..Default::default()

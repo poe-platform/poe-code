@@ -8,7 +8,6 @@ description = "Zero-dependency Rust @poe-platform/safe-bash runtime with Wasm an
 
 [lib]
 path = "src/lib.rs"
-crate-type = ["rlib", "cdylib"]
 
 [features]
 default = ["shell-wasm"]

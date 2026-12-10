@@ -5,7 +5,16 @@ use safe_bash_rust::{ExecOptions, Shell};
 
 fn run(sql: &str) -> safe_bash_rust::ExecOutput {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.mkdir("/work/data/sub", true, 0o755).unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/work/data/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            mode: Some(0o755),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     run_fuse_future(async {
         let fixture_fs = fs.fuse();
         let fixture_path = "/work/data/row.txt";
@@ -191,7 +200,16 @@ fn fsdir_rejects_stored_sql() {
 fn fsdir_obeys_input_and_output_limits() {
     for (input, output, expected) in [(128, 4096, "maxInputBytes"), (4096, 2, "maxOutputBytes")] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.mkdir("/data", true, 0o755).unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            b"/data",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                mode: Some(0o755),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         run_fuse_future(async {
             let fixture_fs = fs.fuse();
             let fixture_path = "/data/blob";
@@ -255,7 +273,7 @@ fn fsdir_reports_filesystem_metadata() {
         &fs.fuse(),
         b"/f",
         &FuseAttributes {
-            mtime_ns: Some((1_700_000_123_456) as i128 * 1_000_000),
+            mtime_ns: Some(1_700_000_123_456 * 1_000_000),
             ..Default::default()
         },
         &Default::default(),

@@ -69,7 +69,7 @@ fn sqlite_once_matches_native_script_output() {
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&path).as_bytes(),
+                    path.as_bytes(),
                     &Default::default()
                 ))
                 .unwrap(),

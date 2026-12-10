@@ -219,6 +219,14 @@ pub(super) fn run(
     let mut input_remaining = budget.limits.max_input_bytes;
     let mut decoded_remaining = budget.limits.max_memory_bytes;
     let delimiter = if cfg.null_data { 0 } else { b'\n' };
+    let presence = !cfg.null_data
+        && !cfg.invert
+        && (cfg.quiet || cfg.files_with_matches || cfg.files_without_match);
+    let presence_literal = rx
+        .literal
+        .as_deref()
+        .or(rx.ascii_folded_literal.as_deref())
+        .filter(|s| !s.is_empty() && !s.contains('\n') && presence);
     for input in files.inputs(&targets, cwd, fs, budget) {
         let (label, path, explicit) = match input {
             SearchInput::Stdin => (
@@ -280,6 +288,50 @@ pub(super) fn run(
         let mut scan = |chunk: &[u8]| {
             if cfg.max_count == Some(0) {
                 return false;
+            }
+            // A nonempty literal without a newline cannot cross records. In
+            // byte mode ASCII literals also match verbatim in invalid UTF-8.
+            // A regex hit still needs record-local assertions and match ordering.
+            // Only skip complete records when all required prefixes are absent.
+            let skip_complete = presence
+                && (if let Some(runs) = &rx.separated_runs {
+                    runs.find(chunk, 0, true).is_none()
+                } else {
+                    rx.class_run
+                        .as_ref()
+                        .is_some_and(|r| r.first(chunk).is_none())
+                        || !rx.required_literals.is_empty()
+                            && std::str::from_utf8(chunk).is_ok_and(|s| {
+                                let subject = rx.literal_subject(s);
+                                !rx.required_literals.iter().any(|p| subject.contains(p))
+                            })
+                });
+            if (skip_complete || presence_literal.is_some())
+                && let Some(end) = chunk.iter().rposition(|&b| b == b'\n')
+                && (presence_literal.is_some_and(str::is_ascii)
+                    && !cfg.ignore_binary
+                    && matches!(cfg.grep_input, GrepInput::Bytes)
+                    || [pending.as_slice(), chunk]
+                        .iter()
+                        .all(|s| !s.contains(&0) && std::str::from_utf8(s).is_ok()))
+            {
+                let mut complete = &chunk[..end + 1];
+                let mut hit = false;
+                if !pending.is_empty() {
+                    let first = complete.iter().position(|&b| b == b'\n').unwrap();
+                    pending.extend_from_slice(&complete[..first]);
+                    hit = rx.scan(&pending, false, |_, _, _| false);
+                    pending.clear();
+                    complete = &complete[first + 1..];
+                }
+                if hit || !skip_complete && rx.scan(complete, false, |_, _, _| false) {
+                    records.count = 1;
+                    selected = true;
+                    active = false;
+                    return false;
+                }
+                pending.extend_from_slice(&chunk[end + 1..]);
+                return true;
             }
             let mut batch = Vec::new();
             let mut length = 0;

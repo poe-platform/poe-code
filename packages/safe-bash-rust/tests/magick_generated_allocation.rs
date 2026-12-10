@@ -88,6 +88,11 @@ fn generated_images_reject_oversized_allocations_and_preserve_outputs() {
             .unwrap(),
             b"P6\n1 1\n255\n\0\0\xff"
         );
-        assert_eq!(fs.read_dir("/work").unwrap().len(), 2);
+        assert_eq!(
+            read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
+                .unwrap()
+                .len(),
+            2
+        );
     }
 }

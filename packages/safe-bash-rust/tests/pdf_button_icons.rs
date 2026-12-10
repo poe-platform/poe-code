@@ -172,7 +172,7 @@ fn invalid_later_icons_preserve_all_outputs() {
                 for page in 1..=2 {
                     let output = run_fuse_future(read_fuse_file(
                         &fs.fuse(),
-                        (&format!("/page-{page}.png")).as_bytes(),
+                        format!("/page-{page}.png").as_bytes(),
                         &Default::default(),
                     ));
                     if existing {
@@ -505,7 +505,7 @@ fn aggregate_raster_limit_preserves_all_outputs() {
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/page-{page:02}.png")).as_bytes(),
+                    format!("/page-{page:02}.png").as_bytes(),
                     &Default::default()
                 ))
                 .unwrap(),

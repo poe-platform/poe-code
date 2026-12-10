@@ -147,7 +147,7 @@ fn lua_filters_match_javascript() {
         .unwrap();
         run_fuse_future(mkdir_fuse_path(
             &fs.fuse(),
-            (&cwd).as_bytes(),
+            cwd.as_bytes(),
             &FuseMkdirPathOptions {
                 recursive: true,
                 ..Default::default()
@@ -294,7 +294,7 @@ fn filters_reach_text_and_binary_writers() {
         assert_eq!(result.exit_code, 0, "{format}: {result:?}");
         let bytes = run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/result.{format}")).as_bytes(),
+            format!("/result.{format}").as_bytes(),
             &Default::default(),
         ))
         .unwrap();

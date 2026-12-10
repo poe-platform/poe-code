@@ -174,7 +174,7 @@ fn split_completes_form_placeholders_before_writing_valid_pdf_objects() {
     {
         let got = run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/part-{}.pdf", page + 1)).as_bytes(),
+            format!("/part-{}.pdf", page + 1).as_bytes(),
             &Default::default(),
         ))
         .unwrap();

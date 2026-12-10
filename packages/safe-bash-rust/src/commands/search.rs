@@ -577,15 +577,444 @@ enum RxSearch {
     },
 }
 
+// A required leading run whose members are all single-byte characters.
+#[derive(Clone)]
+struct AsciiRun {
+    members: [bool; 128],
+    min: usize,
+}
+
+impl AsciiRun {
+    fn from_token(t: &RxToken) -> Option<Self> {
+        (matches!(t.case, RxCase::Sensitive | RxCase::Ascii)
+            && (matches!(t.atom, RxAtom::Digit(false) | RxAtom::Space(false) | RxAtom::Word(false))
+                || matches!(&t.atom, RxAtom::Class { negate: false, chars } if chars.iter().all(|(_, end)| end.is_ascii()))))
+            .then(|| Self { members: std::array::from_fn(|i| matches_char(t, char::from(i as u8), false)), min: t.min })
+    }
+
+    // Repeated bytes surrounding a literal separator may be skipped only
+    // when no adjacent run could consume them instead.
+    fn padding(tokens: &[RxToken]) -> (Option<(Self, usize)>, &[RxToken]) {
+        if let Some((t, tail)) = tokens.split_first()
+            && (t.min != 1 || t.max != Some(1))
+            && let Some(run) = Self::from_token(t).or_else(|| {
+                let RxAtom::Char(c) = t.atom else { return None };
+                (c.is_ascii() && matches!(t.case, RxCase::Sensitive | RxCase::Ascii)).then(|| {
+                    Self {
+                        members: std::array::from_fn(|i| {
+                            matches_char(t, char::from(i as u8), false)
+                        }),
+                        min: t.min,
+                    }
+                })
+            })
+        {
+            (Some((run, t.max.unwrap_or(usize::MAX))), tail)
+        } else {
+            (None, tokens)
+        }
+    }
+
+    fn overlaps(&self, other: &Self) -> bool {
+        (0..128).any(|i| self.members[i] && other.members[i])
+    }
+
+    fn contains(&self, b: u8) -> bool {
+        self.members.get(usize::from(b)) == Some(&true)
+    }
+
+    fn first(&self, mut text: &[u8]) -> Option<usize> {
+        let len = text.len();
+        while text.len() >= self.min {
+            let i = text.iter().position(|&b| self.contains(b))?;
+            text = &text[i..];
+            if text.len() < self.min {
+                return None;
+            }
+            match text[1..self.min].iter().position(|&b| !self.contains(b)) {
+                None => return Some(len - text.len()),
+                Some(stop) => text = &text[stop + 2..],
+            }
+        }
+        None
+    }
+}
+
+// Two nonempty ASCII runs with a literal between them (possibly empty).
+// The separator cannot start inside the left run, so each maximal left run
+// has exactly one possible split. No regex backtracking is needed.
+#[derive(Clone)]
+struct SeparatedRuns {
+    complete: bool,
+    left: AsciiRun,
+    left_max: usize,
+    left_head: Option<AsciiRun>,
+    before_separator: Option<(AsciiRun, usize)>,
+    separator: Vec<u8>,
+    after_separator: Option<(AsciiRun, usize)>,
+    suffix: Vec<u8>,
+    literal_ends: Vec<Vec<u8>>,
+    right: Option<AsciiRun>,
+    right_tail: Option<AsciiRun>,
+    right_max: usize,
+    right_lazy: bool,
+}
+
+impl SeparatedRuns {
+    fn new(parsed: &[ParsedRegex]) -> Option<Self> {
+        let [p] = parsed else { return None };
+        let [branch] = p.root.as_slice() else {
+            return None;
+        };
+        // Leading word assertions do not consume input; the VM verifies
+        // them at each candidate, including starts inside a longer run.
+        let leading_assertions = branch
+            .iter()
+            .take_while(|t| {
+                matches!(
+                    t.atom,
+                    RxAtom::WordBoundary(_) | RxAtom::WordStart | RxAtom::WordEnd
+                )
+            })
+            .count();
+        let (first, tail) = branch[leading_assertions..].split_first()?;
+        let mut left = AsciiRun::from_token(first)?;
+        if left.min == 0 {
+            return None;
+        }
+        // For [head][body]*, scan the body backwards from the separator
+        // and discard leading body-only bytes (e.g. digits in 123foo.bar).
+        let mut left_max = first.max.unwrap_or(usize::MAX);
+        let mut left_head = None;
+        let mut tail = tail;
+        if first.min == 1
+            && first.max == Some(1)
+            && let Some((next, remaining)) = tail.split_first()
+            && next.min == 0
+            && next.max.is_none()
+            && !remaining.is_empty()
+            && let Some(mut body) = AsciiRun::from_token(next)
+            && (0..128).all(|i| !left.members[i] || body.members[i])
+        {
+            body.min = 1;
+            left_head = Some(std::mem::replace(&mut left, body));
+            left_max = usize::MAX;
+            tail = remaining;
+        }
+        // A mandatory group at the start of the tail can supply a required
+        // prefix too. Leave the complete match and its captures to the VM.
+        let grouped = matches!(tail.first()?.atom, RxAtom::Group { .. });
+        let tail = if grouped {
+            let token = &tail[0];
+            let RxAtom::Group {
+                index,
+                kind: RxGroup::Plain | RxGroup::Capture(_),
+                ..
+            } = token.atom
+            else {
+                return None;
+            };
+            if token.min == 0 {
+                return None;
+            }
+            let [only] = p.groups[index].as_slice() else {
+                return None;
+            };
+            only.as_slice()
+        } else {
+            tail
+        };
+        let (before_separator, unpadded) = AsciiRun::padding(tail);
+        let n = unpadded
+            .iter()
+            .take_while(|t| matches!(t.atom, RxAtom::Char(_)) && t.min == 1 && t.max == Some(1))
+            .count();
+        // Without a literal, preserve the ordinary adjacent-class path.
+        let (before_separator, middle, rest) = if n == 0 {
+            (None, &tail[..0], tail)
+        } else {
+            (before_separator, &unpadded[..n], &unpadded[n..])
+        };
+        let literal = |tokens: &[RxToken]| {
+            tokens
+                .iter()
+                .map(|t| match t {
+                    RxToken {
+                        atom: RxAtom::Char(c),
+                        min: 1,
+                        max: Some(1),
+                        case,
+                        ..
+                    } if c.is_ascii()
+                        && (*case == RxCase::Sensitive
+                            || *case == RxCase::Ascii && !c.is_ascii_alphabetic()) =>
+                    {
+                        Some(*c as u8)
+                    }
+                    _ => None,
+                })
+                .collect::<Option<Vec<u8>>>()
+        };
+        let separator = literal(middle)?;
+        // After a literal separator the operand may itself be a literal, or
+        // a required group of literals. A grouped hit is only a candidate:
+        // the VM still chooses the branch, repeat count and capture spans.
+        let (pad, operand) = AsciiRun::padding(rest);
+        let mut literal_ends = Vec::new();
+        let mut literal_complete = false;
+        if !separator.is_empty() && !operand.is_empty() {
+            let end_len = operand
+                .iter()
+                .take_while(|t| matches!(t.atom, RxAtom::Char(_)) && t.min == 1 && t.max == Some(1))
+                .count();
+            if end_len != 0
+                && let Some(end) = literal(&operand[..end_len])
+            {
+                literal_ends.push(end);
+                literal_complete = !grouped && end_len == operand.len();
+            } else if let RxAtom::Group {
+                index,
+                kind: RxGroup::Plain | RxGroup::Capture(_),
+                ..
+            } = operand[0].atom
+                && operand[0].min > 0
+            {
+                for branch in &p.groups[index] {
+                    let Some(end) = literal(branch).filter(|s| !s.is_empty()) else {
+                        literal_ends.clear();
+                        break;
+                    };
+                    literal_ends.push(end);
+                }
+            }
+        }
+        let (after_separator, rest) = if !literal_ends.is_empty() {
+            if pad
+                .as_ref()
+                .is_some_and(|(run, _)| literal_ends.iter().any(|s| run.contains(s[0])))
+            {
+                return None;
+            }
+            (pad, &rest[..0])
+        } else if !separator.is_empty()
+            && operand
+                .first()
+                .is_some_and(|t| t.min != 0 && AsciiRun::from_token(t).is_some())
+        {
+            (pad, operand)
+        } else {
+            (None, rest)
+        };
+        let right = if let Some(last) = rest.first() {
+            Some(AsciiRun::from_token(last).filter(|r| r.min != 0)?)
+        } else {
+            None
+        };
+        if right.is_none() && separator.is_empty() {
+            return None;
+        }
+        if let Some(&b) = separator.first() {
+            if left.contains(b)
+                || before_separator
+                    .as_ref()
+                    .is_some_and(|(p, _)| p.contains(b) || p.overlaps(&left))
+                || after_separator
+                    .as_ref()
+                    .is_some_and(|(p, _)| right.as_ref().is_some_and(|r| p.overlaps(r)))
+            {
+                return None;
+            }
+        } else if left_head.is_some()
+            || (0..128).any(|i| left.members[i] && right.as_ref().unwrap().members[i])
+        {
+            return None;
+        }
+        let right_tail = match rest {
+            [head, body, ..]
+                if !grouped
+                    && head.min == 1
+                    && head.max == Some(1)
+                    && body.min == 0
+                    && body.max.is_none()
+                    && !body.lazy =>
+            {
+                AsciiRun::from_token(body)
+            }
+            _ => None,
+        };
+        let trailing = &rest[usize::from(right.is_some()) + usize::from(right_tail.is_some())..];
+        let suffix = (!grouped).then(|| literal(trailing)).flatten().filter(|s| {
+            // A delimiter outside the final class fixes the end of that run.
+            // For a lazy run or an overlapping delimiter, the VM chooses the split.
+            s.first().is_none_or(|&b| {
+                !rest[0].lazy && !right_tail.as_ref().or(right.as_ref()).unwrap().contains(b)
+            })
+        });
+        let complete = leading_assertions == 0
+            && if literal_ends.is_empty() {
+                suffix.is_some()
+            } else {
+                literal_complete
+            };
+        Some(Self {
+            complete,
+            literal_ends,
+            left,
+            left_max,
+            left_head,
+            before_separator,
+            separator,
+            after_separator,
+            right,
+            right_tail,
+            suffix: suffix.unwrap_or_default(),
+            right_max: rest.first().and_then(|t| t.max).unwrap_or(usize::MAX),
+            right_lazy: rest.first().is_some_and(|t| t.lazy),
+        })
+    }
+
+    fn find(&self, text: &[u8], mut from: usize, first_match: bool) -> Option<(usize, usize)> {
+        while from < text.len() {
+            let (start, split, rest) = if !self.separator.is_empty() {
+                let split = from + find_binary_literal(&text[from..], &self.separator)?;
+                let previous = from;
+                // A separator may overlap another candidate; its first byte is
+                // outside the left class, so no later match can start before it.
+                from = split + 1;
+                let mut left_end = split;
+                if let Some((pad, max)) = &self.before_separator {
+                    let count = text[previous..split]
+                        .iter()
+                        .rev()
+                        .take(*max)
+                        .take_while(|&&b| pad.contains(b))
+                        .count();
+                    if count < pad.min {
+                        continue;
+                    }
+                    left_end -= count;
+                }
+                let width = text[previous..left_end]
+                    .iter()
+                    .rev()
+                    .take(self.left_max)
+                    .take_while(|&&b| self.left.contains(b))
+                    .count();
+                if width < self.left.min {
+                    continue;
+                }
+                let mut start = left_end - width;
+                if let Some(head) = &self.left_head {
+                    let Some(offset) = text[start..left_end].iter().position(|&b| head.contains(b))
+                    else {
+                        continue;
+                    };
+                    start += offset;
+                }
+                (start, split, &text[split + self.separator.len()..])
+            } else {
+                let start = from + self.left.first(&text[from..])?;
+                let required = start + self.left.min;
+                let split = required
+                    + text[required..]
+                        .iter()
+                        .take_while(|&&b| self.left.contains(b))
+                        .count();
+                from = split;
+                (
+                    start.max(split.saturating_sub(self.left_max)),
+                    split,
+                    &text[split..],
+                )
+            };
+            let mut after_separator = split + self.separator.len();
+            let mut rest = rest;
+            if let Some((pad, max)) = &self.after_separator {
+                let count = rest
+                    .iter()
+                    .take(*max)
+                    .take_while(|&&b| pad.contains(b))
+                    .count();
+                if count < pad.min {
+                    continue;
+                }
+                after_separator += count;
+                rest = &rest[count..];
+            }
+            let Some(right) = &self.right else {
+                if self.literal_ends.is_empty() {
+                    return Some((start, after_separator));
+                }
+                if let Some(end) = self.literal_ends.iter().find(|s| rest.starts_with(s)) {
+                    return Some((start, after_separator + end.len()));
+                }
+                continue;
+            };
+            let Some(required) = rest.get(..right.min) else {
+                continue;
+            };
+            if !required.iter().all(|&b| right.contains(b)) {
+                continue;
+            }
+            let mut width = right.min;
+            if !(first_match && self.right_lazy) {
+                width += rest[width..self.right_max.min(rest.len())]
+                    .iter()
+                    .take_while(|&&b| right.contains(b))
+                    .count();
+            }
+            if let Some(tail) = &self.right_tail {
+                width += rest[width..]
+                    .iter()
+                    .take_while(|&&b| tail.contains(b))
+                    .count();
+            }
+            if rest[width..].starts_with(&self.suffix) {
+                return Some((start, after_separator + width + self.suffix.len()));
+            }
+        }
+        None
+    }
+}
+
 #[derive(Clone)]
 pub struct ZeroRegex {
+    separated_runs: Option<SeparatedRuns>,
+    class_run: Option<AsciiRun>,
+    required_literals: Vec<String>,
+    fold_required_literals: bool,
+    needles_at_start: bool,
+    anchored_prefix: Vec<u8>,
     literal: Option<String>,
+    ascii_folded_literal: Option<String>,
     branches: Vec<RxProgram>,
     pub(super) capture_names: Vec<(String, usize)>,
     ignore_case: bool,
     word_regexp: bool,
     anchored: bool,
     search: RxSearch,
+}
+
+// Find a nonempty ASCII literal without decoding the subject.
+fn find_binary_literal(subject: &[u8], needle: &[u8]) -> Option<usize> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        unsafe extern "C" {
+            fn memmem(text: *const u8, bytes: usize, pattern: *const u8, len: usize) -> *const u8;
+        }
+        // Both slices live through the call. A non-null result is within subject.
+        let hit = unsafe {
+            memmem(
+                subject.as_ptr(),
+                subject.len(),
+                needle.as_ptr(),
+                needle.len(),
+            )
+        };
+        (!hit.is_null()).then(|| unsafe { hit.offset_from(subject.as_ptr()) as usize })
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    subject.windows(needle.len()).position(|w| w == needle)
 }
 
 impl ZeroRegex {
@@ -717,6 +1146,95 @@ impl ZeroRegex {
         Ok(rx)
     }
 
+    fn for_search(
+        parsed: Vec<ParsedRegex>,
+        ignore_case: bool,
+        word_regexp: bool,
+        line_regexp: bool,
+        bytewise: bool,
+    ) -> Self {
+        // Each branch needs a literal somewhere in the match. It is also a
+        // candidate start only if every path reaches it without consuming input.
+        // Walk the parser's flat group table without recursion or expanding products.
+        let mut at_start = true;
+        let mut needles = Vec::new();
+        'patterns: for pattern in &parsed {
+            let mut pending: Vec<_> = pattern.root.iter().collect();
+            'branches: while let Some(seq) = pending.pop() {
+                for (i, token) in seq.iter().enumerate() {
+                    if matches!(
+                        token.atom,
+                        RxAtom::Begin
+                            | RxAtom::LineBegin
+                            | RxAtom::WordBoundary(_)
+                            | RxAtom::WordStart
+                            | RxAtom::WordEnd
+                    ) {
+                        continue;
+                    }
+                    if token.min > 0 {
+                        if let RxAtom::Group {
+                            index,
+                            kind: RxGroup::Plain | RxGroup::Capture(_),
+                            nullable: false,
+                            ..
+                        } = token.atom
+                        {
+                            pending.extend(&pattern.groups[index]);
+                            continue 'branches;
+                        }
+                        let mut literal = String::new();
+                        for t in &seq[i..] {
+                            let RxAtom::Char(c) = t.atom else { break };
+                            if t.min == 0
+                                || bytewise && !c.is_ascii()
+                                || !(t.case == RxCase::Sensitive
+                                    || ignore_case && t.case == RxCase::Ascii)
+                            {
+                                break;
+                            }
+                            literal.push(if ignore_case {
+                                c.to_ascii_lowercase()
+                            } else {
+                                c
+                            });
+                            if t.min != 1 || t.max != Some(1) {
+                                break;
+                            }
+                        }
+                        if !literal.is_empty() {
+                            needles.push(literal);
+                            continue 'branches;
+                        }
+                    }
+                    at_start = false;
+                }
+                needles.clear();
+                break 'patterns;
+            }
+        }
+        let separated = if word_regexp || line_regexp {
+            None
+        } else {
+            SeparatedRuns::new(&parsed)
+        };
+        let mut rx = Self::from_branches(parsed, false, word_regexp, line_regexp);
+        rx.separated_runs = separated;
+        // Inspect the compiled first instruction: splits, assertions, optional
+        // tokens and scoped Unicode folds must still enter the ordinary matcher.
+        if let [program] = rx.branches.as_slice()
+            && let Some(RxOp::Atom(t)) = program.ops.first()
+        {
+            rx.class_run = AsciiRun::from_token(t).filter(|r| r.min != 0);
+        }
+        if rx.literal.is_none() && rx.ascii_folded_literal.is_none() {
+            rx.required_literals = needles;
+            rx.needles_at_start = at_start;
+            rx.fold_required_literals = ignore_case && !rx.required_literals.is_empty();
+        }
+        rx
+    }
+
     fn from_branches(
         patterns: impl IntoIterator<Item = ParsedRegex>,
         ignore_case: bool,
@@ -750,26 +1268,85 @@ impl ZeroRegex {
             branches.push(program);
         }
         let literal = match branches.as_slice() {
-            [program] if !ignore_case && !word_regexp && !anchored && !program.ops.is_empty() => {
-                program
-                    .ops
-                    .iter()
-                    .map(|op| match op {
-                        RxOp::Atom(RxToken {
-                            atom: RxAtom::Char(c),
-                            case: RxCase::Sensitive,
-                            min: 1,
-                            max: Some(1),
-                            ..
-                        }) => Some(*c),
-                        _ => None,
-                    })
-                    .collect()
-            }
+            [program] if !ignore_case && !anchored && !program.ops.is_empty() => program
+                .ops
+                .iter()
+                .map(|op| match op {
+                    RxOp::Atom(RxToken {
+                        atom: RxAtom::Char(c),
+                        case: RxCase::Sensitive,
+                        min: 1,
+                        max: Some(1),
+                        ..
+                    }) if !word_regexp || c.is_ascii() => Some(*c),
+                    _ => None,
+                })
+                .collect(),
             _ => None,
         };
+        let ascii_folded_literal = match branches.as_slice() {
+            [program] if literal.is_none() && !anchored && !program.ops.is_empty() => program
+                .ops
+                .iter()
+                .map(|op| match op {
+                    RxOp::Atom(RxToken {
+                        atom: RxAtom::Char(c),
+                        case,
+                        min: 1,
+                        max: Some(1),
+                        ..
+                    }) if c.is_ascii()
+                        && (*case == RxCase::Ascii
+                            || ignore_case && *case == RxCase::Sensitive) =>
+                    {
+                        Some(c.to_ascii_lowercase())
+                    }
+                    _ => None,
+                })
+                .collect(),
+            _ => None,
+        };
+        // Only an unconditional beginning-of-subject assertion qualifies. A line
+        // anchor can match past a newline; a split can choose another prefix.
+        let mut anchored_prefix = Vec::new();
+        if !ignore_case
+            && let [program] = branches.as_slice()
+            && let [
+                RxOp::Atom(RxToken {
+                    atom: RxAtom::Begin,
+                    min: 1,
+                    max: Some(1),
+                    ..
+                }),
+                rest @ ..,
+            ] = program.ops.as_slice()
+        {
+            for op in rest {
+                let RxOp::Atom(RxToken {
+                    atom: RxAtom::Char(c),
+                    case: RxCase::Sensitive,
+                    min: 1,
+                    max: Some(1),
+                    ..
+                }) = op
+                else {
+                    break;
+                };
+                if !c.is_ascii() {
+                    break;
+                }
+                anchored_prefix.push(*c as u8);
+            }
+        }
         Self {
+            separated_runs: None,
+            class_run: None,
+            required_literals: Vec::new(),
+            fold_required_literals: false,
+            needles_at_start: false,
+            anchored_prefix,
             literal,
+            ascii_folded_literal,
             branches,
             capture_names,
             ignore_case,
@@ -823,24 +1400,20 @@ impl ZeroRegex {
         results
     }
 
+    fn literal_subject<'a>(&self, subject: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.fold_required_literals {
+            subject.to_ascii_lowercase().into()
+        } else {
+            subject.into()
+        }
+    }
+
     pub(super) fn scan(
         &self,
         text: &[u8],
         capture: bool,
-        mut visit: impl FnMut(usize, usize, &[Option<(usize, usize)>]) -> bool,
+        visit: impl FnMut(usize, usize, &[Option<(usize, usize)>]) -> bool,
     ) -> bool {
-        if let Some(literal) = &self.literal
-            && let Ok(subject) = std::str::from_utf8(text)
-        {
-            let mut found = false;
-            for (start, value) in subject.match_indices(literal.as_str()) {
-                found = true;
-                if !visit(start, start + value.len(), &[]) {
-                    break;
-                }
-            }
-            return found;
-        }
         self.scan_bounded(text, capture, |_| Some(()), visit)
             .unwrap()
     }
@@ -853,6 +1426,175 @@ impl ZeroRegex {
         mut visit: impl FnMut(usize, usize, &[Option<(usize, usize)>]) -> bool,
     ) -> Option<bool> {
         charge(text.len().saturating_mul(size_of::<(usize, char)>()))?;
+        if !text.starts_with(&self.anchored_prefix) {
+            return Some(false);
+        }
+        // ASCII folding leaves byte offsets and every non-ASCII byte intact.
+        // Reuse both literal scanners, including their non-overlap semantics.
+        let folded;
+        let (literal, text) = if let Some(needle) = &self.ascii_folded_literal {
+            charge(text.len())?;
+            folded = text.to_ascii_lowercase();
+            (Some(needle), folded.as_slice())
+        } else {
+            (self.literal.as_ref(), text)
+        };
+        if self.word_regexp
+            && let Some(literal) = literal
+        {
+            let needle = literal.as_bytes(); // Word literals are nonempty ASCII.
+            let word = |b: u8| is_word_char(char::from(b));
+            if matches!(
+                self.search,
+                RxSearch::Rg {
+                    word_assertions: true,
+                    ..
+                }
+            ) && !(word(needle[0]) && word(needle[needle.len() - 1]))
+            {
+                return Some(false);
+            }
+            let mut found = false;
+            let mut from = 0;
+            while let Some(i) = find_binary_literal(&text[from..], needle) {
+                charge(1)?;
+                let start = from + i;
+                let end = start + needle.len();
+                if (start == 0 || !word(text[start - 1])) && (end == text.len() || !word(text[end]))
+                {
+                    found = true;
+                    if !visit(start, end, &[]) {
+                        break;
+                    }
+                    from = end;
+                } else {
+                    // A rejected occurrence may overlap a valid one. Resume at
+                    // the next possible left boundary, not at the rejected end.
+                    let Some(i) = text[start..].iter().position(|&b| !word(b)) else {
+                        break;
+                    };
+                    from = start + i + 1;
+                }
+            }
+            return Some(found);
+        }
+        if let Some(literal) = literal
+            && let Ok(subject) = std::str::from_utf8(text)
+        {
+            let mut found = false;
+            for (start, value) in subject.match_indices(literal.as_str()) {
+                charge(1)?;
+                found = true;
+                if !visit(start, start + value.len(), &[]) {
+                    break;
+                }
+            }
+            return Some(found);
+        }
+        // Invalid bytes cannot be part of a nonempty ASCII literal. Preserve
+        // byte offsets and non-overlapping matches without decoding the record.
+        if let Some(literal) = literal
+            && !literal.is_empty()
+            && literal.is_ascii()
+        {
+            let needle = literal.as_bytes();
+            let mut start = 0;
+            let mut found = false;
+            while let Some(i) = find_binary_literal(&text[start..], needle) {
+                charge(1)?;
+                let begin = start + i;
+                start = begin + needle.len();
+                found = true;
+                if !visit(begin, start, &[]) {
+                    break;
+                }
+            }
+            return Some(found);
+        }
+        if let Some(runs) = &self.separated_runs
+            && runs.complete
+        {
+            let first_match = matches!(self.search, RxSearch::Rg { .. });
+            let mut from = 0;
+            while let Some((start, end)) = runs.find(text, from, first_match) {
+                charge(1)?;
+                if !visit(start, end, &[]) {
+                    return Some(true);
+                }
+                from = end;
+            }
+            return Some(from != 0);
+        }
+        let class_start = if let Some(run) = &self.class_run {
+            let Some(mut start) = run.first(text) else {
+                return Some(false);
+            };
+            if !self.word_regexp
+                && !self.anchored
+                && let [RxOp::Atom(t)] = self.branches[0].ops.as_slice()
+            {
+                let lazy = t.lazy && matches!(self.search, RxSearch::Rg { .. });
+                loop {
+                    charge(1)?;
+                    let mut end = start + run.min;
+                    if !lazy {
+                        let limit = start
+                            .saturating_add(t.max.unwrap_or(usize::MAX))
+                            .min(text.len());
+                        end += text[end..limit]
+                            .iter()
+                            .take_while(|&&b| run.contains(b))
+                            .count();
+                    }
+                    if !visit(start, end, &[]) {
+                        break;
+                    }
+                    let Some(next) = run.first(&text[end..]) else {
+                        break;
+                    };
+                    start = end + next;
+                }
+                return Some(true);
+            }
+            start
+        } else {
+            0
+        };
+        if self.fold_required_literals {
+            charge(text.len())?;
+        }
+        let candidates = (!self.required_literals.is_empty())
+            .then(|| std::str::from_utf8(text).ok())
+            .flatten()
+            .map(|s| self.literal_subject(s));
+        let first_byte = if let Some(subject) = &candidates {
+            let Some(start) = self
+                .required_literals
+                .iter()
+                .filter_map(|s| subject.find(s))
+                .min()
+            else {
+                return Some(false);
+            };
+            if self.needles_at_start {
+                start.max(class_start)
+            } else {
+                class_start
+            }
+        } else {
+            class_start
+        };
+        // The pair scanner proves the earliest possible start, even when its
+        // end is inside a repeated group. Never use that end for match output.
+        let prefix_runs = self.separated_runs.as_ref();
+        let first_byte = if let Some(runs) = prefix_runs {
+            let Some((start, _)) = runs.find(text, first_byte, true) else {
+                return Some(false);
+            };
+            start
+        } else {
+            first_byte
+        };
         let mut hay = Vec::with_capacity(text.len());
         let mut invalid = Vec::new();
         if self.search == RxSearch::BytewiseLongest {
@@ -884,7 +1626,11 @@ impl ZeroRegex {
         let mut invalid = invalid.into_iter().peekable();
         let byte_at = |i| hay.get(i).map_or(text.len(), |&(byte, _)| byte);
         let mut found = false;
-        let mut pos = 0;
+        let mut pos = if first_byte == 0 {
+            0
+        } else {
+            hay.partition_point(|&(byte, _)| byte < first_byte)
+        };
         let mut search = self.search;
         if let RxSearch::Mdq { trailing_start, .. } = &mut search {
             *trailing_start = hay
@@ -896,11 +1642,40 @@ impl ZeroRegex {
         let first = !matches!(self.search, RxSearch::Longest | RxSearch::BytewiseLongest);
         let rg = matches!(self.search, RxSearch::Rg { .. });
         let mut interior_empty = None;
+        let mut initial_candidate = true;
         while pos <= last_start {
+            charge(1)?;
+            if let Some(runs) = prefix_runs
+                && !initial_candidate
+            {
+                let Some((start, _)) = runs.find(text, byte_at(pos), true) else {
+                    break;
+                };
+                pos += hay[pos..].partition_point(|&(byte, _)| byte < start);
+                if pos > last_start {
+                    break;
+                }
+            }
+            initial_candidate = false;
+            if let Some(run) = &self.class_run
+                && !text.get(byte_at(pos)).is_some_and(|&b| run.contains(b))
+            {
+                pos += 1;
+                continue;
+            }
+            if self.needles_at_start
+                && let Some(subject) = &candidates
+                && !self
+                    .required_literals
+                    .iter()
+                    .any(|s| subject.as_bytes()[byte_at(pos)..].starts_with(s.as_bytes()))
+            {
+                pos += 1;
+                continue;
+            }
             // Keep anchors relative to the original subject, but do not consume across an invalid byte.
             while invalid.next_if(|i| *i < pos).is_some() {}
             let bound = invalid.peek().copied().unwrap_or(hay.len());
-            charge(1)?;
             let mut exhausted = false;
             let mut group_offset = 0;
             let mut matches = self.branches.iter().filter_map(|program| {
@@ -4878,7 +5653,13 @@ fn cmd_grep(
             exit_code: 2,
         };
     }
-    let mut rx = ZeroRegex::from_branches(parsed, false, word_regexp && !line_regexp, line_regexp);
+    let mut rx = ZeroRegex::for_search(
+        parsed,
+        ignore_case,
+        word_regexp && !line_regexp,
+        line_regexp,
+        !use_vm && word_regexp && bounded_ere,
+    );
     if use_vm {
         rx.search = RxSearch::Rg {
             empty_pattern: false,
@@ -5948,7 +6729,13 @@ fn cmd_rg(
             exit_code: 2,
         };
     }
-    let mut rx = ZeroRegex::from_branches(parsed, false, !line_regexp && word_regexp, false);
+    let mut rx = ZeroRegex::for_search(
+        parsed,
+        ignore_case,
+        !line_regexp && word_regexp,
+        false,
+        false,
+    );
     rx.search = RxSearch::Rg {
         word_assertions: true,
         binary_text: binary == RgBinary::Text,
@@ -6393,7 +7180,15 @@ fn read_search_file(
     path: &str,
     op: &str,
 ) -> Result<Vec<u8>, String> {
-    super::collect_operand(fs, budget, path).map_err(|e| search_fs_error(&e, op, path))
+    super::collect_operand(fs, budget, path).map_err(|error| {
+        // Resolution can identify the failing operation and a different operand
+        // before a read opens. Preserve that diagnostic, including cleanup errors.
+        if error.split_once(", ").is_some_and(|(_, location)| location.contains(" '")) {
+            error
+        } else {
+            search_fs_error(&error, op, path)
+        }
+    })
 }
 
 impl GrepFiles<'_> {
@@ -11430,6 +12225,690 @@ mod tests {
                 (0, "1\n", ""),
                 "{search}"
             );
+        }
+    }
+
+    #[test]
+    fn optimized_search_refuses_exhausted_budget_before_reporting_matches() {
+        for pattern in ["hit", "[a-z]+:str", "(?i:hit)", "(hit|miss)$"] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            let result = rx.scan_bounded(b"hit hit a:str", true, |_| None, |_, _, _| {
+                panic!("an exhausted scan must not emit a match");
+            });
+            assert_eq!(result, None, "{pattern}");
+        }
+    }
+
+    #[test]
+    fn optimized_search_checks_the_budget_between_matches() {
+        for pattern in ["hit", "[a-z]+:str", "[0-9]+", "(?i:hit)"] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            let visited = std::cell::Cell::new(false);
+            let result = rx.scan_bounded(
+                b"hit HIT hit a:str b:str 12 34",
+                false,
+                |_| (!visited.get()).then_some(()),
+                |_, _, _| { assert!(!visited.replace(true)); true },
+            );
+            assert!(visited.get(), "{pattern}");
+            assert_eq!(result, None, "{pattern}");
+        }
+    }
+
+    #[test]
+    fn ascii_literal_offsets_ignore_invalid_bytes_without_joining_adjacent_fragments() {
+        let rx = super::ZeroRegex::new(vec!["aba".into()], false, true, false, false);
+        let data = b"\xffab\xfeaba\x80ababa\xff";
+        let mut spans = Vec::new();
+        assert!(rx.scan(data, false, |a, b, _| {
+            spans.push((a, b));
+            true
+        }));
+        assert_eq!(spans, [(4, 7), (8, 11)]);
+        let mut first = Vec::new();
+        assert!(rx.scan(data, false, |a, b, _| {
+            first.push((a, b));
+            false
+        }));
+        assert_eq!(first, [(4, 7)]);
+    }
+
+    #[test]
+    fn rg_presence_preserves_split_records_and_binary_chunk_detection() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (input, matches) in [
+            (&b"no\r\nhi\nt\n"[..], false),
+            (b"miss\nhit", true),
+            (b"\xffhit\r\n", true),
+            (b"hi\0t\n", false),
+        ] {
+            for split in 1..input.len() {
+                let r = shell
+                    .exec_with_stream(
+                        "rg -qF hit",
+                        [Ok(input[..split].to_vec()), Ok(input[split..].to_vec())].into_iter(),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                    (i32::from(!matches), "", "")
+                );
+            }
+        }
+        let r = shell
+            .exec_with_stream(
+                "rg -qF hit",
+                [Ok(b"hit".to_vec()), Err("incomplete record".into())].into_iter(),
+            )
+            .unwrap();
+        assert_ne!(r.exit_code, 0);
+    }
+
+    #[test]
+    fn grep_presence_handles_binary_and_split_records_in_order() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (bytes, hit, hit_before_binary) in [
+            (&b"skip\n\xffne\0edle\nmiss\n"[..], false, false),
+            (&b"\xff\0skip\nneedle\n"[..], true, false),
+            (&b"skip\nneedle\n\0later\n"[..], true, true),
+            (&b"skip\nnee\ndle"[..], false, false),
+            (&b"skip\n\xffneedle"[..], true, false),
+        ] {
+            for split in 1..bytes.len() {
+                for (cmd, expected) in [
+                    ("grep -q needle", hit),
+                    ("grep -Iq needle", hit_before_binary),
+                ] {
+                    let r = shell
+                        .exec_with_stream(
+                            cmd,
+                            [Ok(bytes[..split].to_vec()), Ok(bytes[split..].to_vec())].into_iter(),
+                        )
+                        .unwrap();
+                    assert_eq!(
+                        (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                        (i32::from(!expected), "", ""),
+                        "{cmd}: {bytes:?} at {split}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grep_presence_keeps_split_literals_and_validates_records_in_order() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for input in ["λhit\nmiss\n", "miss\nhi\nt\n", "miss\nhit"] {
+            let bytes = input.as_bytes();
+            for split in 1..bytes.len() {
+                for (flag, stdout) in [("-q", ""), ("-l", "(standard input)\n")] {
+                    let r = shell
+                        .exec_with_stream(
+                            &format!("grep {flag} hit"),
+                            [Ok(bytes[..split].to_vec()), Ok(bytes[split..].to_vec())].into_iter(),
+                        )
+                        .unwrap();
+                    let hit = input.contains("hit");
+                    assert_eq!(
+                        (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                        (i32::from(!hit), if hit { stdout } else { "" }, ""),
+                        "{input:?} split={split}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn whole_word_literals_preserve_boundaries_and_overlapping_candidates() {
+        for search in [
+            RxSearch::Longest,
+            RxSearch::BytewiseLongest,
+            RxSearch::Rg {
+                empty_pattern: false,
+                binary_text: true,
+                word_assertions: true,
+            },
+        ] {
+            for pattern in ["ab", "K", "_", "@ @", "é", ""] {
+                for fold in [false, true] {
+                    let mut rx = ZeroRegex::new(vec![pattern.into()], fold, true, true, false);
+                    rx.search = search;
+                    let mut reference = rx.clone();
+                    reference.literal = None;
+                    reference.ascii_folded_literal = None;
+                    for text in [
+                        b"ab_AB ab!AB".as_slice(),
+                        b"x@ @ @",
+                        "éabK k Kſ é".as_bytes(),
+                        b"_\0ab\xffAB_",
+                        b"",
+                    ] {
+                        let spans = |rx: &ZeroRegex| {
+                            let mut hits = Vec::new();
+                            rx.scan(text, false, |s, e, _| {
+                                hits.push((s, e));
+                                true
+                            });
+                            hits
+                        };
+                        assert_eq!(spans(&rx), spans(&reference), "{pattern:?} {text:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn folded_literals_match_the_interpreter_at_original_byte_offsets() {
+        for pattern in ["aA", "DoG", "K", "s", "a.b", "a+", "(a)", "aa|b", ""] {
+            let rx = ZeroRegex::new(vec![pattern.into()], true, false, false, false);
+            let mut reference = rx.clone();
+            reference.ascii_folded_literal = None;
+            for text in [
+                b"aAaAa DOG dog".as_slice(),
+                "İKſ é AA DOG".as_bytes(),
+                b"aA\xffAa\0dOg",
+                b"",
+            ] {
+                let spans = |matcher: &ZeroRegex| {
+                    let mut hits = Vec::new();
+                    matcher.scan(text, true, |s, e, caps| {
+                        hits.push((s, e, caps.to_vec()));
+                        true
+                    });
+                    hits
+                };
+                assert_eq!(spans(&rx), spans(&reference), "{pattern:?} {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn separated_runs_agree_with_vm_on_offsets_bounds_and_overlaps() {
+        for pattern in [
+            r"[0-9]+\.[0-9]+",
+            "[0-9]{2,3}x[0-9]{1,3}?",
+            "[a-z]{2}[0-9]{2}",
+            "[a-z]+?_[a-z]+",
+            "[a-z]+xx[a-z]+",
+            "[ab]+[bc]+",
+            "(?i)[a-z]+X[a-z]+",
+            "[ab]+_[ab]*",
+        ] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let mut rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            for mode in [
+                RxSearch::Longest,
+                RxSearch::Rg {
+                    empty_pattern: false,
+                    binary_text: true,
+                    word_assertions: true,
+                },
+            ] {
+                rx.search = mode;
+                let mut reference = rx.clone();
+                reference.separated_runs = None;
+                for text in [
+                    b"012345x1234 1.2.3 123.456 9..7".as_slice(),
+                    b"aa_bb_cc xxabc12 ab1xy99",
+                    b"abxxabXab aaaxxxxx ab_",
+                    "λ1234x7é abc22".as_bytes(),
+                    b"a\xffb_aa\0abc99",
+                ] {
+                    let spans = |r: &ZeroRegex| {
+                        let mut out = Vec::new();
+                        r.scan(text, true, |s, e, _| {
+                            out.push((s, e));
+                            true
+                        });
+                        out
+                    };
+                    assert_eq!(spans(&rx), spans(&reference), "{pattern}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn run_prefix_candidates_preserve_vm_results_and_captures() {
+        for (pattern, accelerated) in [
+            (r"[0-9]+(\.[0-9]+)+", true),
+            (r"[0-9]{1,3}(\.[0-9]{1,2}?){2,3}?", true),
+            ("[a-z]+(?:_[a-z]+)+Z", true),
+            ("[0-9]{2}-[0-9]{2}-[0-9]{2}", true),
+            ("[a-z]+(_[ab]+x)+?", true),
+            ("[a-z]+(_[ab]+|X)+", false),
+            ("[a-z]+(_[ab]+)?", false),
+            ("[a-z]+(x[ab]+)+", false),
+        ] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let mut rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            assert_eq!(rx.separated_runs.is_some(), accelerated, "{pattern}");
+            for mode in [
+                RxSearch::Longest,
+                RxSearch::Rg {
+                    empty_pattern: false,
+                    binary_text: true,
+                    word_assertions: true,
+                },
+            ] {
+                rx.search = mode;
+                let mut vm = rx.clone();
+                vm.separated_runs = None;
+                for text in [
+                    b"12345.67.890.13 12.3.4.5 12-34-56".as_slice(),
+                    b"aa_bbZ xx_abx_abx aa_bcx a_bb_ccZ",
+                    "λ543.21.0é".as_bytes(),
+                    b"12.\xff34.5.6\0",
+                ] {
+                    let spans = |r: &ZeroRegex| {
+                        let mut out = Vec::new();
+                        r.scan(text, true, |s, e, c| {
+                            out.push((s, e, c.to_vec()));
+                            true
+                        });
+                        out
+                    };
+                    assert_eq!(spans(&rx), spans(&vm), "{pattern}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn identifier_candidates_match_vm_for_start_bytes_and_optional_tails() {
+        for pattern in [
+            r"[a-z_][a-z_0-9]*\(",
+            r"[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*",
+            r"[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*\(",
+            r"[a-z]+\.[a-z]+\(",
+            "[a-z]+:[ab]+a",
+            "[0-9]+:[a-z]+?!",
+            "[a-z][a-z0-9]*(_[a-z]+)+",
+            "[0-9]+:[a-z][a-z0-9]*",
+            "[a-z][ab]*x",
+            "[a-z]*x",
+            "[a-z][a-z0-9]*?[a-z]",
+            "[a-z][a-z0-9]*[0-9]",
+            "[0-9]{2}:[a-z][a-z0-9]*?",
+        ] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let mut rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            for mode in [
+                RxSearch::Longest,
+                RxSearch::Rg {
+                    empty_pattern: false,
+                    binary_text: true,
+                    word_assertions: true,
+                },
+            ] {
+                rx.search = mode;
+                let mut vm = rx.clone();
+                vm.separated_runs = None;
+                vm.class_run = None;
+                for text in [
+                    b"123foo2.bar3.baz 123( 99a2( 12:a23 12:2a 9_b2__c 7foo.bar4( a.b.c( 12:ababa!"
+                        .as_slice(),
+                    b"abx abcx .a.b 09.a1 9_9.__0",
+                    "λ0foo(é123.abc __42.x0".as_bytes(),
+                    b"a1.\xff2b.a9\0",
+                ] {
+                    let spans = |r: &ZeroRegex| {
+                        let mut out = Vec::new();
+                        r.scan(text, true, |s, e, c| {
+                            out.push((s, e, c.to_vec()));
+                            true
+                        });
+                        out
+                    };
+                    assert_eq!(spans(&rx), spans(&vm), "{pattern}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn padded_separators_preserve_bounds_whitespace_and_captures() {
+        for (pattern, fast) in [
+            (r"[a-z]+\s*=\s*[0-9]+", true),
+            ("[a-z]+ *= *[0-9]+", true),
+            (r"[a-z]+[ \t]{1,2}==[ \t]?[0-9]{1,3}?", true),
+            ("[a-z]+( *= *[0-9]+)+", true),
+            ("[ab]+a*= *[0-9]+", false),
+            ("[a-z]+ *= *[ 0-9]+", false),
+            ("[a-z]+ *=+[0-9]+", false),
+            ("[ab]+_=[0-9]+", true),
+        ] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let mut rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            assert_eq!(rx.separated_runs.is_some(), fast, "{pattern}");
+            for mode in [
+                RxSearch::Longest,
+                RxSearch::Rg {
+                    empty_pattern: false,
+                    binary_text: true,
+                    word_assertions: true,
+                },
+            ] {
+                rx.search = mode;
+                let mut reference = rx.clone();
+                reference.separated_runs = None;
+                for text in [
+                    b"a=001 ab   = 12345= 7 x \t==\t9876 z    == 12".as_slice(),
+                    b"a \n=\r12 x=b==  9 _=8 aa_=7 a =\xff0",
+                    "λab = 1éa\u{a0}=3".as_bytes(),
+                ] {
+                    let spans = |r: &ZeroRegex| {
+                        let mut out = Vec::new();
+                        r.scan(text, true, |s, e, c| {
+                            out.push((s, e, c.to_vec()));
+                            true
+                        });
+                        out
+                    };
+                    assert_eq!(spans(&rx), spans(&reference), "{pattern}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn literal_operands_preserve_alternative_order_and_capture_spans() {
+        for (pattern, fast) in [
+            (r"[a-z]+\s*:\s*str", true),
+            (r"[a-z]+\s*:\s*(str|s|int)", true),
+            (r"\b[a-z]+\s*:\s*str\b", true),
+            (r"\B[a-z]+\s*:\s*str", true),
+            (r"[a-z]+\s*:\s*str(ing)?", true),
+            (r"\b[a-z]+:[0-9]+", true),
+            ("[a-z]+:(s|str)+r?", true),
+            ("[a-z]+: {1,2}(bool|int){2}", true),
+            ("[a-z]+(: *str)+", true),
+            ("[a-z]+s*:str", false),
+            ("[a-z]+:s*(str|int)", false),
+            ("[a-z]+: *(|int)", false),
+        ] {
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
+            let mut rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
+            assert_eq!(rx.separated_runs.is_some(), fast, "{pattern}");
+            for mode in [
+                RxSearch::Longest,
+                RxSearch::Rg {
+                    empty_pattern: false,
+                    binary_text: true,
+                    word_assertions: true,
+                },
+            ] {
+                rx.search = mode;
+                let mut vm = rx.clone();
+                vm.separated_runs = None;
+                for text in [
+                    b"z:str:str a :  intbool ab:\tstr a:    int xy:strstrr 0ab: string x:123"
+                        .as_slice(),
+                    b"as:str a:ssstr foo: str\xffbar:\nint",
+                    "λfoo: stréabc:int".as_bytes(),
+                ] {
+                    let spans = |r: &ZeroRegex| {
+                        let mut out = Vec::new();
+                        r.scan(text, true, |s, e, c| {
+                            out.push((s, e, c.to_vec()));
+                            true
+                        });
+                        out
+                    };
+                    assert_eq!(spans(&rx), spans(&vm), "{pattern}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ascii_class_runs_preserve_greediness_offsets_and_longest_matches() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (cmd, expected) in [
+            ("rg -bo '[0-9]{2,3}'", "2:123\n5:45\n10:67\n"),
+            ("rg -bo '[0-9]{2,3}?'", "2:12\n4:34\n10:67\n"),
+            ("grep -Ebo '[0-9]{2}'", "2:12\n4:34\n10:67\n"),
+            ("rg -bo -r '$1' '[0-9]{2}(x)'", "10:x\n"),
+            ("rg -bow '[0-9]{2,5}'", "2:12345\n"),
+        ] {
+            let r = shell
+                .exec_with_stream(cmd, [Ok("λ12345 é67x".as_bytes().to_vec())].into_iter())
+                .unwrap();
+            assert_eq!(
+                (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                (0, expected, ""),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn grouped_and_interior_literals_keep_capture_spans_and_empty_branches() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (cmd, expected) in [
+            (r"rg -bo -r '$1' '((ab)|abc)'", "2:ab\n7:ab\n"),
+            (r"rg -bo -r '$1' '[x ](ab|abc)'", "1:ab\n6:ab\n"),
+            ("rg -bo '^ *x(ab|abc)'", "0: xab\n"),
+            ("grep -Eo '(ab|abc)'", "abc\nab\n"),
+            ("rg -c '((z|)|foo)'", "2\n"),
+            (r"rg -c -e 'abc' -e '[z]*\b'", "2\n"),
+        ] {
+            let r = shell
+                .exec_with_stream(cmd, [Ok(b" xabc  ab\nzzz\n".to_vec())].into_iter())
+                .unwrap();
+            assert_eq!(
+                (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                (0, expected, ""),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn grep_and_rg_prefixes_preserve_record_boundaries_and_match_order() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (cmd, expected) in [
+            ("grep -Eio 'do|dog'", "Dog\ndog\nDO\n"),
+            (r"rg -io '\bdo|\bdog'", "Do\nDO\n"),
+            (r"rg -io '\Bdo|^missing'", "do\n"),
+            ("rg -x -e Dog -e DO", "DO\n"),
+            ("grep -Eio 'x?|Dog'", "Dog\ndog\n"),
+        ] {
+            let r = shell
+                .exec_with_stream(cmd, [Ok(b"Dog hotdog\nDO\n".to_vec())].into_iter())
+                .unwrap();
+            assert_eq!(
+                (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                (0, expected, ""),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn rg_folded_candidates_keep_original_capture_text_and_scoped_case() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let r = shell
+            .exec_with_stream(
+                "rg -i -bo -r '$1!' 'aa(?-i:(B))|zz'",
+                [Ok("λAAAb aaB aab ZZ".as_bytes().to_vec())].into_iter(),
+            )
+            .unwrap();
+        assert_eq!(
+            (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+            (0, "7:B!\n15:!\n", "")
+        );
+    }
+
+    #[test]
+    fn rg_candidate_positions_keep_overlaps_captures_and_offsets() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let input = "λaaab aab bb ab abx xab".as_bytes();
+        for (cmd, expected) in [
+            ("rg -bo 'aab|ab'", "3:aab\n7:aab\n14:ab\n17:ab\n22:ab\n"),
+            ("rg -bo -r '$1!' 'aa(b)|zz'", "3:b!\n7:b!\n"),
+            ("rg -bow 'ab|bb'", "11:bb\n14:ab\n"),
+            ("rg -bo 'abx|ab'", "4:ab\n8:ab\n14:ab\n17:abx\n22:ab\n"),
+        ] {
+            let r = shell
+                .exec_with_stream(cmd, [Ok(input.to_vec())].into_iter())
+                .unwrap();
+            assert_eq!(
+                (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
+                (0, expected, ""),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn required_literals_preserve_alternatives_and_optional_matches() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let input = "nothing\nλTODO\nfiXme\nFIXME!\nbar\nend\nfrom typing import List\n".as_bytes();
+        for (pattern, expected) in [
+            ("TODO|FIXME", "2:λTODO\n4:FIXME!\n"),
+            ("TODO|(?i:fixme)", "2:λTODO\n3:fiXme\n4:FIXME!\n"),
+            ("TODO|foo?bar|bar", "2:λTODO\n5:bar\n"),
+            ("TODO|x?end", "2:λTODO\n6:end\n"),
+            (
+                "from typing import (Any|List)",
+                "7:from typing import List\n",
+            ),
+        ] {
+            for split in 1..input.len() {
+                let chunks = [Ok(input[..split].to_vec()), Ok(input[split..].to_vec())];
+                let result = shell
+                    .exec_with_stream(&format!("rg -n '{pattern}'"), chunks.into_iter())
+                    .unwrap();
+                assert_eq!(
+                    (
+                        result.exit_code,
+                        result.stdout.as_str(),
+                        result.stderr.as_str()
+                    ),
+                    (0, expected, ""),
+                    "{pattern} split {split}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rg_negative_chunks_keep_record_numbers_offsets_and_partial_matches() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let input = "skip\n\nhit\nskip\nλ\nhit".as_bytes();
+        for split in 0..=input.len() {
+            for script in ["rg -n -b 'hit'", "rg -n -b '^hit$'"] {
+                let chunks = [Ok(input[..split].to_vec()), Ok(input[split..].to_vec())];
+                let result = shell
+                    .exec_with_stream(
+                        script,
+                        chunks
+                            .into_iter()
+                            .filter(|chunk| chunk.as_ref().is_ok_and(|v| !v.is_empty())),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    (
+                        result.exit_code,
+                        result.stdout.as_str(),
+                        result.stderr.as_str()
+                    ),
+                    (0, "3:6:hit\n6:18:hit\n", ""),
+                    "{script} at byte {split}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rg_confirms_candidate_records_across_reads() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (pattern, data, status) in [
+            (
+                "from (Any|List)$",
+                b"no\nfrom Else\r\nfrom Any\r\n".as_slice(),
+                0,
+            ),
+            ("from (Any|List)$", b"no\nfrom\n Any\nfrom Any!\n", 1),
+            (r"\b[a-z]+\s*:\s*str\b", b"no\nword:strx\na : str\n", 0),
+            (r"\b[a-z]+\s*:\s*str\b", b"no\na:\nstr\n", 1),
+        ] {
+            for split in 1..data.len() {
+                let parts = [Ok(data[..split].to_vec()), Ok(data[split..].to_vec())];
+                let result = shell
+                    .exec_with_stream(&format!("rg --crlf -l '{pattern}'"), parts.into_iter())
+                    .unwrap();
+                assert_eq!(
+                    (
+                        result.exit_code,
+                        result.stdout.as_str(),
+                        result.stderr.as_str()
+                    ),
+                    (status, if status == 0 { "<stdin>\n" } else { "" }, ""),
+                    "{pattern} at {split}"
+                );
+            }
         }
     }
 

@@ -90,7 +90,7 @@ fn typescript_bridge_preserves_modes_and_unreadable_entries() {
         &vfs.fuse(),
         b"/work/plain.txt",
         &FuseAttributes {
-            mode: Some(0o100640),
+            mode: Some(0o640),
             ..Default::default()
         },
         &Default::default(),
@@ -101,7 +101,7 @@ fn typescript_bridge_preserves_modes_and_unreadable_entries() {
         &vfs.fuse(),
         b"/work/private/locked.txt",
         &FuseAttributes {
-            mode: Some(0o100000),
+            mode: Some(0),
             ..Default::default()
         },
         &Default::default(),
@@ -112,7 +112,7 @@ fn typescript_bridge_preserves_modes_and_unreadable_entries() {
         &vfs.fuse(),
         b"/work/private",
         &FuseAttributes {
-            mode: Some(0o40000),
+            mode: Some(0),
             ..Default::default()
         },
         &Default::default(),
@@ -123,7 +123,7 @@ fn typescript_bridge_preserves_modes_and_unreadable_entries() {
         &vfs.fuse(),
         b"/work/tool",
         &FuseAttributes {
-            mode: Some(0o100755),
+            mode: Some(0o755),
             ..Default::default()
         },
         &Default::default(),
@@ -134,7 +134,7 @@ fn typescript_bridge_preserves_modes_and_unreadable_entries() {
         &vfs.fuse(),
         b"/work",
         &FuseAttributes {
-            mode: Some(0o40750),
+            mode: Some(0o750),
             ..Default::default()
         },
         &Default::default(),

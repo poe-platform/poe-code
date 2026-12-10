@@ -5,6 +5,10 @@ use super::ZeroRegex;
 pub(super) struct FdGlob {
     expression: ZeroRegex,
     directory_only: bool,
+    literal_suffix: String,
+    suffix_only: bool,
+    basename: Option<String>,
+    required_fragment: String,
 }
 
 fn ascii_error(offset: usize) -> String {
@@ -166,9 +170,53 @@ impl FdGlob {
         let branches = super::parse_rx_branches(&expression, false, super::RxDialect::Awk)
             .expect("permissive glob expression parser");
         let insensitive = matches!(syntax, GlobSyntax::Override { insensitive: true });
+        // A case-sensitive ignore glob must end with these literal bytes. Reject
+        // nonmatching paths before running the regex for every rule in the file.
+        let suffix_only = matches!(syntax, GlobSyntax::Override { .. })
+            && pattern.strip_prefix('*').is_some_and(|s| {
+                !s.is_empty()
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+            });
+        let literal_suffix = if suffix_only {
+            &pattern[1..]
+        } else if matches!(syntax, GlobSyntax::Ignore) {
+            pattern
+                .rsplit(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '.' | '-' | '_'))
+                .next()
+                .unwrap_or("")
+        } else {
+            ""
+        };
+        // For simple patterns ending in a wildcard, a missing literal also
+        // rules out every ancestor. The slash after ** is optional.
+        let required_fragment = if (matches!(syntax, GlobSyntax::Ignore)
+            && literal_suffix.is_empty()
+            || matches!(syntax, GlobSyntax::Override { insensitive: false }) && !suffix_only)
+            && !pattern.contains(['{', '}', '[', ']', '\\'])
+        {
+            pattern
+                .split(['*', '?', '/'])
+                .max_by_key(|s| s.len())
+                .unwrap_or("")
+        } else {
+            ""
+        };
+        // Without a separator a plain override matches the last component.
+        // Keep globstars, classes, alternatives and escapes in the glob regex.
+        let basename = (matches!(syntax, GlobSyntax::Override { .. })
+            && !suffix_only
+            && !pattern.is_empty()
+            && !pattern.contains("**")
+            && !pattern.contains(['/', '[', ']', '{', '}', '\\']))
+        .then(|| pattern.to_owned());
         Ok(Self {
+            basename,
+            suffix_only,
             expression: ZeroRegex::from_branches([branches], insensitive, false, false),
             directory_only,
+            literal_suffix: literal_suffix.into(),
+            required_fragment: required_fragment.into(),
         })
     }
 
@@ -179,15 +227,39 @@ impl FdGlob {
                     .into(),
             );
         }
+        if self.suffix_only && self.expression.ignore_case {
+            let suffix = self.literal_suffix.as_bytes();
+            return Ok((directory || !self.directory_only)
+                && path.len() >= suffix.len()
+                && path.as_bytes()[path.len() - suffix.len()..].eq_ignore_ascii_case(suffix));
+        }
+        if let Some(pattern) = &self.basename {
+            let name = path.rsplit('/').next().unwrap();
+            return Ok((directory || !self.directory_only)
+                && (self.required_fragment.is_empty() || name.contains(&self.required_fragment))
+                && crate::shell::expand::glob_match_full(
+                    pattern,
+                    name,
+                    self.expression.ignore_case,
+                    false,
+                ));
+        }
         Ok(self.matches(path, directory, false))
     }
 
     pub(super) fn matches(&self, mut path: &str, directory: bool, ancestors: bool) -> bool {
-        if (!self.directory_only || directory) && self.expression.is_match(path) {
+        if !self.required_fragment.is_empty() && !path.contains(&self.required_fragment) {
+            return false;
+        }
+        let matches = |s: &str| {
+            s.ends_with(self.literal_suffix.as_str())
+                && (self.suffix_only || self.expression.is_match(s))
+        };
+        if (!self.directory_only || directory) && matches(path) {
             return true;
         }
         while ancestors && let Some((parent, _)) = path.rsplit_once('/') {
-            if self.expression.is_match(parent) {
+            if matches(parent) {
                 return true;
             }
             path = parent;
@@ -335,5 +407,84 @@ impl IgnoreFile {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod suffix_tests {
+    use super::*;
+
+    #[test]
+    fn ignore_shortcuts_preserve_root_matches_and_optional_prefixes() {
+        for (pattern, yes, no) in [
+            ("**/cache.log", "cache.log", "renew.log"),
+            ("**/cache.log", "sub/cache.log", "sub/renew.log"),
+            ("{old,new}.txt", "new.txt", "renew.txt"),
+            ("*.tmp", "drop.tmp", "tmp.keep"),
+        ] {
+            let glob = FdGlob::compile(pattern, GlobSyntax::Ignore).unwrap();
+            assert!(glob.matches(yes, false, true), "{pattern}: {yes}");
+            assert!(!glob.matches(no, false, true), "{pattern}: {no}");
+        }
+    }
+
+    #[test]
+    fn simple_overrides_agree_with_the_glob_expression() {
+        for pattern in [
+            "*.py",
+            "*py",
+            "*abc_123-A",
+            "*.py/",
+            "*?a*",
+            "*test*.py",
+            "a?b/",
+            "*(x)",
+            "a*?*z",
+            "*.x?",
+            "plain",
+            "*",
+            "?",
+            "??",
+        ] {
+            for insensitive in [false, true] {
+                let glob = FdGlob::compile(pattern, GlobSyntax::Override { insensitive }).unwrap();
+                for path in [
+                    "",
+                    ".py",
+                    "a/.py",
+                    "a.py/dir",
+                    "nested/λ.py",
+                    "λa",
+                    "aλb",
+                    "a🌍z",
+                    "abc/test.py",
+                    "abc/test.py/child",
+                    "a/.xλ",
+                    "*(x)",
+                    "ab(x)",
+                    "plain",
+                    "one\ntwo.py",
+                    "xabc_123-A",
+                    ".PY",
+                ] {
+                    for directory in [false, true] {
+                        if insensitive && !path.is_ascii() {
+                            assert!(
+                                glob.matches_override(path, directory)
+                                    .unwrap_err()
+                                    .contains("ASCII paths only")
+                            );
+                            continue;
+                        }
+                        assert_eq!(
+                            glob.matches_override(path, directory),
+                            Ok((directory || !glob.directory_only)
+                                && glob.expression.is_match(path)),
+                            "{pattern} {path:?} {directory}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

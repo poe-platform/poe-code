@@ -44,7 +44,7 @@ fn hybrid_ls_long_listings_run_natively_without_replaying_commands() {
         &vfs.fuse(),
         b"/work/sample file.txt",
         &FuseAttributes {
-            mode: Some(0o100640),
+            mode: Some(0o640),
             ..Default::default()
         },
         &Default::default(),
@@ -160,7 +160,7 @@ fn custom_rust_commands_execute_with_shared_vfs() {
             };
             let upper = format!("{}\n", input.trim().to_uppercase());
             run_fuse_future(write_fuse_file(
-                ctx.fs.as_ref(),
+                ctx.fs,
                 b"/upper.txt",
                 upper.as_bytes(),
                 &Default::default(),

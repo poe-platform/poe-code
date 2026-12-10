@@ -62,7 +62,8 @@ fn names_and_retained_inodes_have_separate_metadata_lifetimes() {
                     recursive: true,
                     ..Default::default()
                 },
-            )),
+            ))
+            .map(|_| ()),
             _ => run_fuse_future(symlink_fuse_path(
                 &storage.fuse(),
                 b"x",

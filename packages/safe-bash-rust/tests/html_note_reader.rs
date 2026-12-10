@@ -282,7 +282,7 @@ fn native_binary_note_resources_include_bodies_and_exclude_removed_backlinks() {
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
         let bytes = run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/out.{format}")).as_bytes(),
+            format!("/out.{format}").as_bytes(),
             &Default::default(),
         ))
         .unwrap();

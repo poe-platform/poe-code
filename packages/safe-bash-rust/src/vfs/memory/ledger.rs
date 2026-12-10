@@ -19,20 +19,27 @@ impl MemoryLedger {
         })
     }
 
+    fn checked_usage(&self, minimum: usize, units: usize) -> Result<std::sync::MutexGuard<'_, (usize, usize)>, String> {
+        let used = self.used.lock().map_err(|_| "EIO: memory ledger poisoned")?;
+        if minimum > self.maximum - used.0 || units > self.maximum_units - used.1 {
+            return Err("ENOSPC: retained memory or metadata limit exceeded".into());
+        }
+        Ok(used)
+    }
+
+    pub(super) fn admit(&self, minimum: usize, units: usize) -> Result<(), String> {
+        drop(self.checked_usage(minimum, units)?);
+        Ok(())
+    }
+
     pub(super) fn reserve(
         self: &Arc<Self>,
         minimum: usize,
         preferred: usize,
         units: usize,
     ) -> Result<Reservation, String> {
-        let mut used = self
-            .used
-            .lock()
-            .map_err(|_| "EIO: memory ledger poisoned")?;
+        let mut used = self.checked_usage(minimum, units)?;
         let available = self.maximum - used.0;
-        if minimum > available || units > self.maximum_units - used.1 {
-            return Err("ENOSPC: retained memory or metadata limit exceeded".into());
-        }
         let bytes = preferred.min(available).max(minimum);
         used.0 += bytes;
         used.1 += units;
@@ -124,6 +131,14 @@ impl Allocation {
         let length = bytes.len().min(size);
         allocation.data[..length].copy_from_slice(&bytes[..length]);
         Ok(allocation)
+    }
+
+    pub(super) fn admit_growth(self: &Arc<Self>, size: usize) -> Result<(), String> {
+        if size > self.data.capacity() || Arc::strong_count(self) != 1 || Arc::weak_count(self) != 0 {
+            // A replacement must fit while the old allocation remains charged.
+            self.reservation.ledger.admit(size, 0)?;
+        }
+        Ok(())
     }
 
     pub(super) fn detached(&self, size: usize) -> Result<Self, String> {

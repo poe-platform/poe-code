@@ -36,6 +36,7 @@ fn shared_symlink_publication_fixtures_compare_before_replacement() {
                     ..Default::default()
                 },
             ))
+            .map(|_| ())
             .unwrap(),
             "absent" => (),
             _ => unreachable!(),

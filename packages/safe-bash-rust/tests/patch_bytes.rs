@@ -349,7 +349,7 @@ fn literal_private_unicode_is_distinct_from_raw_bytes_in_paths_and_content() {
     assert_eq!(
         run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/work/{name}")).as_bytes(),
+            format!("/work/{name}").as_bytes(),
             &Default::default()
         ))
         .unwrap(),

@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import type { BuildOptions, BuildResult } from "esbuild";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { resolveConsumerGraph } from "./bundle-graph.mjs";
 
 type PublicFs = typeof import("../packages/safe-fs/src/index.js");
@@ -85,33 +85,46 @@ beforeAll(async () => {
   duplicated = load("/isolated/duplicate.js");
 }, 30_000);
 
-it("shares frozen FS constructors and authority registries across producer entries and an external consumer", async () => {
+it("shares filesystem factories and authority registries across producer entries and an external consumer", async () => {
   expect(bash.FsError).toBe(publicFs.FsError);
-  expect(load(`${outdir}/core.js`).MemoryFileSystem).toBe(publicFs.MemoryFileSystem);
-  expect(load(`${outdir}/cli.js`).ReadOnlyFileSystem).toBe(publicFs.ReadOnlyFileSystem);
+  expect(publicFs.createMemoryFuseFileSystem).toBeTypeOf("function");
+  expect(load(`${outdir}/core.js`).createMemoryFuseFileSystem).toBe(publicFs.createMemoryFuseFileSystem);
+  expect(publicFs.createReadOnlyFuseFileSystem).toBeTypeOf("function");
+  expect(load(`${outdir}/cli.js`).createReadOnlyFuseFileSystem).toBe(publicFs.createReadOnlyFuseFileSystem);
   expect(duplicated.FsError).not.toBe(publicFs.FsError);
   const foreignError = new duplicated.FsError("ENOENT");
   expect(foreignError instanceof publicFs.FsError).toBe(true);
   class LocalLimitError extends publicFs.FsError {}
   expect(foreignError instanceof LocalLimitError).toBe(false);
-  const memory = new publicFs.MemoryFileSystem();
-  await memory.writeFile("/local", new Uint8Array([1]));
-  const remote = new bash.S3FileSystem({
+  const memory = publicFs.createMemoryFuseFileSystem();
+  onTestFinished(() => memory.destroy());
+  await publicFs.writeFuseFile(memory, "/local", new Uint8Array([1]));
+  const remote = bash.createS3FuseFileSystem({
     bucket: "proof",
     transport: new bash.MockS3Client({ buckets: ["proof"] })
   });
-  await remote.writeFile("/remote", new Uint8Array([2]));
-  expect(await memory.compareEntry("/local", remote, "/remote")).toBe("distinct");
-  expect(await memory.compareEntry("/local", new bash.ReadOnlyFileSystem(remote), "/remote")).toBe(
-    "distinct"
-  );
-  const duplicateRemote = new duplicated.S3FileSystem({
+  onTestFinished(() => remote.destroy());
+  await bash.writeFuseFile(remote, "/remote", new Uint8Array([2]));
+  const local = await publicFs.resolveFusePath(memory, "/local");
+  const other = await bash.resolveFusePath(remote, "/remote");
+  onTestFinished(() => local.forget());
+  onTestFinished(() => other.forget());
+  expect(await publicFs.compareFuseInodes(memory, local.ino, remote, other.ino, {})).toBe(false);
+  const readonly = bash.createReadOnlyFuseFileSystem(remote);
+  onTestFinished(() => readonly.destroy());
+  const alias = await bash.resolveFusePath(readonly, "/remote");
+  onTestFinished(() => alias.forget());
+  expect(await publicFs.compareFuseInodes(memory, local.ino, readonly, alias.ino, {})).toBe(false);
+  const duplicateRemote = duplicated.createS3FuseFileSystem({
     bucket: "proof",
     transport: new duplicated.MockS3Client({ buckets: ["proof"] })
   });
-  await duplicateRemote.writeFile("/remote", new Uint8Array([3]));
-  expect(await memory.compareEntry("/local", duplicateRemote, "/remote")).toBe("unknown");
-  await expect(memory.readFile("/missing")).rejects.toBeInstanceOf(bash.FsError);
+  onTestFinished(() => duplicateRemote.destroy());
+  await duplicated.writeFuseFile(duplicateRemote, "/remote", new Uint8Array([3]));
+  const duplicate = await duplicated.resolveFusePath(duplicateRemote, "/remote");
+  onTestFinished(() => duplicate.forget());
+  expect(await publicFs.compareFuseInodes(memory, local.ino, duplicateRemote, duplicate.ino, {})).toBeUndefined();
+  await expect(publicFs.readFuseFile(memory, "/missing")).rejects.toBeInstanceOf(bash.FsError);
   expect(
     Object.keys(consumer.metafile!.inputs).some((filename) =>
       filename.includes("packages/safe-fs/src/")

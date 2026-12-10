@@ -13,6 +13,7 @@ import {
   toByteSource
 } from "../src/index.js";
 import type { WebDavFetch, WebDavFuseOptions } from "../src/index.js";
+import { MockDav } from "./migration/fs/webdav/mock.js";
 
 const originalAny = Object.getOwnPropertyDescriptor(AbortSignal, "any");
 const originalTimeout = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
@@ -325,21 +326,26 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
 
   it("preserves an atomic-rmdir binding error and releases its input signals", async () => {
     const failure = new FsError("EIO", { syscall: "rmdir", path: "/empty" });
+    const mock = new MockDav();
+    mock.files.set("/empty", null);
+    const removeEmptyDirectory = vi.fn(async () => {
+      throw failure;
+    });
     const filesystem = createObservedWebDav({
       baseUrl: "https://example.invalid/dav/",
-      fetch: async () => {
-        throw new Error("Unexpected transport call");
-      },
+      fetch: mock.fetch,
       atomicEmptyDirectory: {
         namespaceUrl: "https://example.invalid/dav/",
-        removeEmptyDirectory: async () => {
-          throw failure;
-        }
+        removeEmptyDirectory
       }
     });
     const caller = new AbortController();
     await expect(filesystem.rmdir!(filesystem.root, new TextEncoder().encode("empty"), { signal: caller.signal })).rejects.toBe(failure);
-    expectWebDavReleased(1, caller.signal);
+    expect(removeEmptyDirectory).toHaveBeenCalledOnce();
+    expect(mock.requests).toMatchObject([
+      { url: "https://example.invalid/dav/empty", init: { method: "PROPFIND" } }
+    ]);
+    expectWebDavReleased(2, caller.signal);
   });
 
   it.each([false, true])("uploads WebDAV streams with caller signal=%s", async (withCaller) => {
@@ -431,9 +437,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
   );
 
   it("passes a composed signal to the WebDAV atomic empty-directory binding", async () => {
-    const fetch = vi.fn<WebDavFetch>(async () => {
-      throw new Error("Unexpected transport call");
-    });
+    const mock = new MockDav();
+    mock.files.set("/empty", null);
     const removeEmptyDirectory = vi.fn(
       async (request: {
         operation: "atomic-empty-rmdir/v1";
@@ -449,7 +454,7 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     );
     const filesystem = createObservedWebDav({
       baseUrl: "https://example.invalid/dav/",
-      fetch,
+      fetch: mock.fetch,
       atomicEmptyDirectory: { namespaceUrl: "https://example.invalid/dav/", removeEmptyDirectory }
     });
     const caller = new AbortController();
@@ -461,7 +466,9 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       path: "/empty",
       signal: expect.any(AbortSignal)
     });
-    expect(fetch).not.toHaveBeenCalled();
-    expectWebDavReleased(1, caller.signal);
+    expect(mock.requests).toMatchObject([
+      { url: "https://example.invalid/dav/empty", init: { method: "PROPFIND" } }
+    ]);
+    expectWebDavReleased(2, caller.signal);
   });
 });

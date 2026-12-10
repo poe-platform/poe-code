@@ -11,6 +11,7 @@ import { readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "../s
 import { mkdirFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 import { toByteSource } from "../src/contracts/io.js";
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import { MockDav } from "./migration/fs/webdav/mock.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 function own(fs = createMemoryFuseFileSystem()) { onTestFinished(() => fs.destroy()); return fs; }
 
@@ -93,6 +94,13 @@ it("S3 refuses conditional publication and configured rename without claiming un
 });
 
 it("WebDAV refuses safe empty-directory removal without its atomic host binding", async () => {
-  const fs = own(createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: async () => { throw new Error("unexpected network"); } }));
+  const mock = new MockDav();
+  mock.files.set("/directory", null);
+  const fs = own(createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: mock.fetch }));
   await expect(fs.rmdir!(fs.root, bytes("directory"))).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(mock.requests.map(({ init, headers }) => [init.method, headers.get("Depth")])).toEqual([
+    ["PROPFIND", "0"],
+    ["PROPFIND", "1"]
+  ]);
+  expect(mock.files.get("/directory")).toBeNull();
 });

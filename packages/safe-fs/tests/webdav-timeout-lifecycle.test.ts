@@ -277,6 +277,8 @@ describe("WebDAV operation-owned deadlines", () => {
       let request: WebDavAtomicEmptyDirectoryRequest | undefined;
       const remove = vi.fn(async (input: WebDavAtomicEmptyDirectoryRequest) => {
         request = input;
+        // Path traversal shares one deadline; fresh admission and the binding own one each.
+        expect(observation.timers.size).toBe(3);
         if (mode === "reject") throw primary;
         if (mode === "cancel") {
           caller.abort(primary);
@@ -306,9 +308,22 @@ describe("WebDAV operation-owned deadlines", () => {
           code: "EIO"
         });
       expect(remove).toHaveBeenCalledTimes(mode === "setup" ? 0 : 1);
-      if (request) expect(request.signal?.aborted).toBe(mode === "cancel");
+      if (request) {
+        expect(mock.requests.at(-1)).toMatchObject({
+          url: "https://example.invalid/dav/directory",
+          init: { method: "PROPFIND" }
+        });
+        expect(request.signal?.aborted).toBe(mode === "cancel");
+        expect(getEventListeners(request.signal!, "abort")).toEqual([]);
+      }
+      if (mode === "setup") expect(mock.requests).toHaveLength(0);
+      for (const { init, headers } of mock.requests) {
+        expect(init.method).toBe("PROPFIND");
+        expect(headers.get("Depth")).toBe("0");
+        expect(getEventListeners(init.signal!, "abort")).toEqual([]);
+      }
       expect(getEventListeners(caller.signal, "abort")).toEqual([]);
-      await observation.released(mode === "setup" ? 1 : 2);
+      await observation.released(mode === "setup" ? 1 : 3);
     }
   );
 

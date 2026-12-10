@@ -1642,7 +1642,7 @@ mod tests {
             assert!(
                 run_fuse_future(rename_fuse_path(&fs, from, to, false, &Default::default()))
                     .unwrap_err()
-                    .starts_with("EINVAL:")
+                    .starts_with("EBUSY:")
             );
         }
         assert_eq!(

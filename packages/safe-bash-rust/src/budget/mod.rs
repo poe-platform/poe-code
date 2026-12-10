@@ -167,6 +167,10 @@ impl Default for ExecutionBudget {
 
 impl ExecutionBudget {
     pub fn new(limits: ShellLimits, timeout_ms: Option<u64>) -> Self {
+        Self::with_token(limits, timeout_ms, CancellationToken::new())
+    }
+
+    pub(crate) fn with_token(limits: ShellLimits, timeout_ms: Option<u64>, cancel_token: CancellationToken) -> Self {
         let max_mem = limits.max_memory_bytes;
         #[cfg(not(target_arch = "wasm32"))]
         let deadline = timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
@@ -175,7 +179,7 @@ impl ExecutionBudget {
         Self {
             limits,
             sleep_wait: None,
-            cancel_token: CancellationToken::new(),
+            cancel_token,
             alloc_guard: AllocationGuard::new(max_mem),
             loop_iterations: AtomicUsize::new(0),
             commands: AtomicUsize::new(0),

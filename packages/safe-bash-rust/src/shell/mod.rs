@@ -6,7 +6,7 @@ pub mod lexer;
 pub mod parser;
 
 use crate::backend::{BackendMode, HybridBackend, RustCommand};
-use crate::budget::ShellLimits;
+use crate::budget::{CancellationToken, ShellLimits};
 use crate::fs::{MemoryVfs, normalize_posix_path};
 use crate::vfs::fuse::FuseFileSystem;
 use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, run_fuse_future};
@@ -182,7 +182,23 @@ impl Shell {
         script: &str,
         options: ExecOptions,
     ) -> Result<ExecOutput, String> {
-        self.exec_input(script, options, None)
+        self.exec_input(script, options, None, None)
+    }
+
+    /// Run with a native host's cancellation token. Completed effects are preserved.
+    pub fn exec_cancellable(
+        &mut self,
+        script: &str,
+        options: ExecOptions,
+        token: CancellationToken,
+    ) -> Result<ExecOutput, String> {
+        if self.backend.mode != BackendMode::NativeOnly {
+            return Err("Cancellable execution requires the native backend".into());
+        }
+        if token.is_cancelled() {
+            return Err("Execution aborted: cancelled".into());
+        }
+        self.exec_input(script, options, None, Some(token))
     }
 
     /// Execute with a forward-only native stdin. A consumed iterator cannot be replayed in the bridge.
@@ -195,6 +211,7 @@ impl Shell {
             script,
             ExecOptions::default(),
             Some(eval::FdTarget::input_stream(false, move |_| chunks.next())),
+            None,
         )
     }
 
@@ -203,6 +220,7 @@ impl Shell {
         script: &str,
         options: ExecOptions,
         stream: Option<eval::FdTarget>,
+        cancel: Option<CancellationToken>,
     ) -> Result<ExecOutput, String> {
         if stream.is_some() && self.backend.mode == BackendMode::TypeScriptOnly {
             return Err("Streamed stdin requires the native backend".into());
@@ -226,6 +244,7 @@ impl Shell {
                 options.timeout_ms,
                 &self.limits,
                 fs.clone(),
+                cancel,
             )
         {
             let mut res = native_res?;
@@ -306,6 +325,41 @@ mod tests {
     use crate::vfs::fuse::FuseAttributes;
     use crate::vfs::fuse_runtime::{run_fuse_future, setattr_fuse_path, stat_fuse_path};
     use super::*;
+
+    #[test]
+    fn host_cancellation_preserves_preceding_effects_and_stops_later_commands() {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let token = CancellationToken::new();
+        let stop = token.clone();
+        shell.register_command("stop", Arc::new(move |ctx| {
+            let wait = ctx.budget.cancel_token.cancelled();
+            stop.cancel();
+            assert!(ctx.budget.cancel_token.is_cancelled());
+            run_fuse_future(wait);
+            Ok(crate::CommandResult {
+                stdout: String::new(), stderr: String::new(), exit_code: 0,
+                cwd: ctx.cwd.clone(), env: Default::default(),
+            })
+        }));
+        for _ in 0..2 {
+            let error = shell.exec_cancellable(
+                "echo once >> /before; stop; echo later > /after",
+                ExecOptions::default(), token.clone(),
+            ).unwrap_err();
+            assert_eq!(error, "Execution aborted: cancelled");
+        }
+        assert_eq!(contents(&fs, "/before").unwrap(), b"once\n");
+        assert!(contents(&fs, "/after").unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(shell.exec("echo fresh").unwrap().stdout, "fresh\n");
+        for mode in [BackendMode::Hybrid, BackendMode::TypeScriptOnly] {
+            shell.backend.mode = mode;
+            assert_eq!(
+                shell.exec_cancellable("echo bad >> /before", ExecOptions::default(), CancellationToken::new()).unwrap_err(),
+                "Cancellable execution requires the native backend"
+            );
+        }
+        assert_eq!(contents(&fs, "/before").unwrap(), b"once\n");
+    }
 
     #[test]
     fn streamed_execution_uses_session_bindings_limits_and_the_live_filesystem() {

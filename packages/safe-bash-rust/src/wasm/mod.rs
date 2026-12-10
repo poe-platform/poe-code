@@ -809,7 +809,7 @@ pub unsafe extern "C" fn safe_bash_exec_stream(
         })
     });
     exec_session(id, |shell| {
-        shell.exec_input(script, ExecOptions::default(), Some(input))
+        shell.exec_input(script, ExecOptions::default(), Some(input), None)
     })
 }
 

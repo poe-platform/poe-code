@@ -610,6 +610,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         return path;
       } finally { await resolved.forget(); }
     },
+    async openReadRange(ino, start, endExclusive, options = {}) {
+      options = { ...options };
+      const entry = node(ino);
+      return mutate(options, async () => {
+        const side = selected(entry);
+        if (!side.core.openReadRange) fail("ENOTSUP");
+        await access(entry, 4, options);
+        return keepFile(entry, side, await side.core.openReadRange!(side.ino, start, endExclusive, options));
+      });
+    },
     async openSnapshot(ino, options = {}) {
       options = { ...options };
       const entry = node(ino);

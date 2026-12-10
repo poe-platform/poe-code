@@ -713,6 +713,28 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (options.synchronization !== undefined) fail("ENOTSUP");
       if (node.kind === "directory" || node.kind === "descriptors" ? mask & 2 : mask & 1) fail("EACCES");
     },
+    async openSnapshot(ino, options = {}) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      const node = inode(ino);
+      if (node.backing === undefined || !backing!.openSnapshot) fail("ENOTSUP");
+      let acquired: FuseFileHandle | undefined;
+      const opening = Promise.resolve().then(async () => {
+        acquired = await dispatch(backing!.openSnapshot!, options, node.backing!, options);
+        options.signal?.throwIfAborted();
+      });
+      node.pending.add(opening);
+      try {
+        await opening;
+        const fh = {} as FuseFileHandle;
+        handles.set(fh, { node, backing: acquired!, access: "read", yield: createDeviceYield(), pending: new Set() });
+        node.opens++;
+        return fh;
+      } catch (error) {
+        if (acquired !== undefined) await retireAcquired(() => backing!.release(node.backing!, acquired!, { discard: true }), error);
+        throw error;
+      } finally { node.pending.delete(opening); retire(node); }
+    },
     async open(ino, options = {}) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
@@ -1010,6 +1032,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     listxattr: (ino, options) => invoke(() => operations.listxattr!(ino, options), ino),
     ioctl: (ino, fh, operation, input, options) => invoke(() => operations.ioctl!(ino, fh, operation, input, options), ino, fh),
     access: (ino, mask, options) => invoke(() => operations.access(ino, mask, options), ino),
+    openSnapshot: (ino, options) => invoke(() => operations.openSnapshot!(ino, options), ino),
     open: (ino, options) => invoke(() => operations.open(ino, options), ino),
     fileInfo: (ino, fh, options) => invoke(() => operations.fileInfo!(ino, fh, options), ino, fh),
     seekEnd: (ino, fh, options) => invoke(() => operations.seekEnd!(ino, fh, options), ino, fh),

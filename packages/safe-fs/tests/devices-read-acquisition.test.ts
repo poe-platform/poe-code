@@ -16,10 +16,10 @@ for (const phase of ["open", "fileInfo", "read-getter"] as const) {
       await writeFuseFile(backing, "/input", Uint8Array.of(65, 10));
       const controller = new AbortController();
       const returning = deferred(), cleanup = deferred();
-      const open = backing.open, info = backing.fileInfo!, release = backing.release;
+      const open = backing.openSnapshot!, info = backing.fileInfo!, release = backing.release;
       const secondary = new Error("secondary cleanup failure");
       let opens = 0, reads = 0, releases = 0, settled = false;
-      backing.open = async (...args) => {
+      backing.openSnapshot = async (...args) => {
         opens++; const fh = await open(...args);
         if (phase === "open") controller.abort(reason);
         return fh;
@@ -66,10 +66,10 @@ for (const phase of ["open", "fileInfo", "read-getter"] as const) {
     const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, "/input", Uint8Array.of(65, 10));
     const returning = deferred(), cleanup = deferred();
-    const open = backing.open, info = backing.fileInfo!, release = backing.release;
+    const open = backing.openSnapshot!, info = backing.fileInfo!, release = backing.release;
     let close: Promise<IteratorResult<Uint8Array>> | undefined;
     let reads = 0, releases = 0, settled = false;
-    backing.open = async (...args) => {
+    backing.openSnapshot = async (...args) => {
       const fh = await open(...args);
       if (phase === "open") close = iterator.return(undefined);
       return fh;

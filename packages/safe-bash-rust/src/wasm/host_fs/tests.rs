@@ -93,6 +93,7 @@ fn host() -> HostFs {
         call: publication,
         root: FuseInode { scope: 1, id: 1 },
         fsync: false,
+        symlink_publication: false,
         path_limits: None,
         cleanup_ids: Default::default(),
     }
@@ -195,7 +196,7 @@ fn cancelling_a_pending_source_wakes_publication_and_closes_it() {
 
 #[test]
 fn backup_codec_places_rename_after_guards_and_rejects_invalid_flags() {
-    let fs = HostFs { call: publication, root: FuseInode { scope: 1, id: 1 }, fsync: false, path_limits: None, cleanup_ids: Default::default() };
+    let fs = host();
     for rename in [false, true] {
         let options = FusePublicationOptions {
             backup: Some(FusePublicationBackup { rename, parent: fs.root, name: b"backup".to_vec(), expected: None, mutation: Default::default() }),

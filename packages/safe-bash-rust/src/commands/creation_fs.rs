@@ -179,6 +179,9 @@ impl FuseFileSystem for CommandFuse<'_> {
             self.inner.publish_batch(files, mutation).await
         })
     }
+    fn supports_symlink_publication(&self) -> bool {
+        self.inner.supports_symlink_publication()
+    }
     fn publish_symlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FusePublicationOptions<'a>) -> FuseFuture<'a, FuseEntry> {
         self.inner.publish_symlink(parent, name, target, options)
     }
@@ -306,6 +309,7 @@ mod tests {
         fs.forget(published.entry.ino, 1).unwrap();
         assert_eq!(outer.supports_atomic_observations(), fs.supports_atomic_observations());
         assert_eq!(outer.supports_fsync(), fs.supports_fsync());
+        assert_eq!(outer.supports_symlink_publication(), fs.supports_symlink_publication());
     }
 
     #[test]

@@ -102,7 +102,8 @@ export function bindExternalFs(shell, backing, options, freeSlots, providedDevic
       return Math.min(value, 0xffffffff);
     };
     if (x.safe_bash_bind_fs(shell.sessionId, slot, key.scope, key.id, Number(typeof devices.fsync === "function"),
-      bound(devices.pathLimits?.maxPathBytes), bound(devices.pathLimits?.maxPathComponents)) !== 0) throw new Error("Could not bind the execution filesystem");
+      bound(devices.pathLimits?.maxPathBytes), bound(devices.pathLimits?.maxPathComponents),
+      Number(typeof devices.publishSymlink === "function")) !== 0) throw new Error("Could not bind the execution filesystem");
     return release;
   } catch (error) { void release(); throw error; }
 }

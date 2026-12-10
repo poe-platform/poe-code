@@ -9570,6 +9570,9 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                         }
                         operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dest), false)?;
                         check_archive_symlink(fs, budget, &out_dir, &dest, target, true)?;
+                        if !fs.supports_symlink_publication() {
+                            return Err("filesystem does not support symlinks".into());
+                        }
                         if !quiet {
                             progress(
                                 &mut out,

@@ -10,6 +10,36 @@ import { fuseReferences } from "./fuse-refs.js";
 import { Reader, Writer, decodeResult, encodeRequest } from "./fuse-wire.js";
 import { adapterBytes, createSuspendingCallback } from "./stream-adapter.js";
 
+test("the JSPI host binding preserves optional symlink publication admission", {
+  skip: typeof WebAssembly.Suspending !== "function",
+}, async () => {
+  const adapter = new WebAssembly.Module(adapterBytes);
+  for (const available of [false, true]) {
+    for (const providedDevices of [false, true]) {
+      const backing = createMemoryFuseFileSystem();
+      if (!available) backing.publishSymlink = undefined;
+      let capability;
+      const exports = {
+        memory: new WebAssembly.Memory({ initial: 1 }),
+        __indirect_function_table: new WebAssembly.Table({ initial: 0, element: "anyfunc" }),
+        __stack_pointer: new WebAssembly.Global({ value: "i32", mutable: true }, 256),
+        safe_bash_bind_fs(_id, _slot, _scope, _root, _sync, _bytes, _components, symlinkPublication) {
+          capability = symlinkPublication;
+          return 0;
+        },
+      };
+      const host = createFuseImports((read, resume) => createSuspendingCallback(adapter, read, resume));
+      host.attach(exports);
+      const close = bindExternalFs({ exports, sessionId: 1 }, backing, {}, [], providedDevices);
+      try {
+        assert.equal(capability, Number(available));
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
 test("the JSPI host binding preserves retained I/O and settles demand-driven publication", {
   skip: typeof WebAssembly.Suspending !== "function",
 }, async () => {

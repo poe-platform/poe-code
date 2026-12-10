@@ -1665,6 +1665,9 @@ impl FuseFileSystem for MountFuse {
                 .await
         })
     }
+    fn supports_symlink_publication(&self) -> bool {
+        self.mounts.iter().any(|mount| mount.core.supports_symlink_publication())
+    }
     fn publish_symlink<'a>(
         &'a self,
         parent: FuseInode,

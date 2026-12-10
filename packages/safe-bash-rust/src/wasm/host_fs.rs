@@ -59,6 +59,7 @@ struct HostFs {
     call: Callback,
     root: FuseInode,
     fsync: bool,
+    symlink_publication: bool,
     path_limits: Option<FusePathLimits>,
     cleanup_ids: Arc<Mutex<BTreeMap<usize, u64>>>,
 }
@@ -1142,6 +1143,9 @@ impl FuseFileSystem for HostFs {
             .await
         })
     }
+    fn supports_symlink_publication(&self) -> bool {
+        self.symlink_publication
+    }
     fn publish_symlink<'a>(
         &'a self,
         p: FuseInode,
@@ -1241,6 +1245,7 @@ pub extern "C" fn safe_bash_bind_fs(
     fsync: u32,
     max_path_bytes: u32,
     max_path_components: u32,
+    symlink_publication: u32,
 ) -> i32 {
     let limit = |n: u32| {
         if n == u32::MAX {
@@ -1259,6 +1264,7 @@ pub extern "C" fn safe_bash_bind_fs(
         path_limits,
         call,
         fsync: fsync != 0,
+        symlink_publication: symlink_publication != 0,
         cleanup_ids: Default::default(),
         root: FuseInode { scope, id: root_id },
     });

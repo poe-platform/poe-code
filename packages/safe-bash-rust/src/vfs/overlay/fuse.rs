@@ -1327,6 +1327,9 @@ impl FuseFileSystem for OverlayFuse {
     ) -> FuseFuture<'a, Vec<FuseEntry>> {
         Box::pin(self.publish_files(files, mutation))
     }
+    fn supports_symlink_publication(&self) -> bool {
+        self.shared.layers[0].supports_symlink_publication()
+    }
     fn publish_symlink<'a>(
         &'a self,
         parent: FuseInode,

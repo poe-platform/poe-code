@@ -454,6 +454,7 @@ impl FuseFileSystem for GatedFs {
         self.inner.publish(parent, name, source, options)
     }
     delegate! {
+        supports_symlink_publication() -> bool;
         observe(condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String>;
         check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
 

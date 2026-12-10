@@ -927,6 +927,12 @@ pub trait FuseFileSystem: Send + Sync {
         Box::pin(async { Err("ENOTSUP: atomic batch publication unavailable".into()) })
     }
 
+    /// Declares whether symlink publication is available. Routing views may
+    /// support only some destinations; publication still validates the route.
+    fn supports_symlink_publication(&self) -> bool {
+        false
+    }
+
     /// Atomically replace the observed entry with a symlink without following it.
     fn publish_symlink<'a>(
         &'a self,

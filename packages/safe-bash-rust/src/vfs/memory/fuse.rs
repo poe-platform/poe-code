@@ -1449,6 +1449,9 @@ impl FuseFileSystem for MemoryFuse {
         Box::pin(self.publish_files(files, mutation))
     }
 
+    fn supports_symlink_publication(&self) -> bool {
+        true
+    }
     fn publish_symlink<'a>(
         &'a self,
         parent: FuseInode,

@@ -1028,3 +1028,20 @@ support from import-only smoke tests or substitute APIs.
   Nano ID async concurrent IDs/custom alphabets and 70,000-byte randomness plus
   all prior probes: 25,300,844 JS bytes, 7,501,119 compressed bytes, five WASM modules.
   Main CI remains pending/superseded; no release or publication is claimed.
+
+- Next verification: exercise repeated concurrent invocations of the selected
+  standalone artifact, mixing document/ZIP/React success with guest failures,
+  cancelled consumer loaders and deadlines. Check each result independently,
+  count retained file handles, and sample host memory after garbage collection.
+  This is an ad-hoc endurance audit, not a new maintained unit-test route or a
+  deployed-worker CPU/memory guarantee.
+- PNGJS 7.0.0's prepared browser build resolves its native-zlib limitation without
+  changing the runtime. The consumer can register that source as normal `pngjs`.
+  Verified 48 combinations of 8/16-bit depth, grayscale/RGB/alpha color modes,
+  and all row filters; palette/interlaced inputs, seven-byte streaming reads and
+  corrupted/truncated input rejection. Native PNGJS and Sharp independently
+  decode matching pixels (each decoder compared to its native reference, since
+  their 16-to-8-bit rounding differs). Actual workerd also verifies PNG streams
+  and CRC failures; native Sharp checks returned pixels. Combined optional
+  payload: 25,506,301 JS bytes, 7,563,489 compressed bytes, five WASM modules.
+  Native PNGJS still fails on native zlib internals; Sharp is not running in guest.

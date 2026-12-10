@@ -1,7 +1,7 @@
 pub use super::file::ShellFile;
 use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseFileSystem, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
 use crate::vfs::path::absolute_operand;
-use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, OpenedFuseFile, combine_cleanup, mkdir_fuse_path, write_fuse_file, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
+use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, combine_cleanup, mkdir_fuse_path, write_fuse_file, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
 use crate::backend::{
     BackendMode, CommandContext, CommandFailure, CommandResult, HybridBackend, RustCommand,
 };
@@ -601,7 +601,7 @@ pub enum FdTarget {
     File {
         path: String,
         file: Option<Rc<ShellFile>>,
-        offset: Option<Rc<Cell<usize>>>,
+        offset: Option<Rc<Cell<u64>>>,
     },
     InputFile {
         writable: bool,
@@ -816,7 +816,11 @@ impl FdWriter<'_> {
                 writable: true,
             } => {
                 let mut pos = position.borrow().clone();
-                pos.consume(stream_byte_len(&unread.borrow()));
+                if let Err(error) = pos.consume(stream_byte_len(&unread.borrow())) {
+                    out.stderr.push_str(&format!("{path}: {error}\n"));
+                    out.exit_code = 1;
+                    return;
+                }
                 let cur_off = pos.offset;
                 let write_bytes = stream_string_to_bytes(data);
                 let mut next = cur_off;
@@ -908,7 +912,7 @@ pub struct EvalState<'a> {
     pub cmdsub_seq: usize,
     pub in_prefix_assignment: bool,
     pub retained_prefix_vars: Vec<String>,
-    pending_out_procsubs: Vec<(OpenedFuseFile<'a>, String)>,
+    pending_out_procsubs: Vec<(ShellFile, String)>,
     // Bytes from completed nested stages that are forwarded to the current output.
     // A pipe consumer and a command substitution each capture a separate stream.
     forwarded_output: Rc<Cell<(usize, usize)>>,
@@ -4965,7 +4969,8 @@ impl<'a> EvalState<'a> {
         if !self.pending_out_procsubs.is_empty() {
             let pending = std::mem::take(&mut self.pending_out_procsubs);
             for (file, sub_cmd) in pending {
-                let bytes = self.read_opened_shell_file(file, false).map_err(EvalError::Syntax)?;
+                let read = self.read_shell_bytes(file.ino, file.fh, false);
+                let bytes = combine_cleanup(read, file.close_reader()).map_err(EvalError::Syntax)?;
                 let mut proc_stdin = bytes_to_stream_string(&bytes);
                 let mut sub_cwd = self.cwd.clone();
                 let mut sub_env = self.env.clone();
@@ -6467,6 +6472,7 @@ impl<'a> EvalState<'a> {
                     stdin,
                     self.budget.remaining_timeout_ms(),
                     self.fs.as_ref(),
+                    &self.budget.cancel_token,
                 )
                 .map_err(EvalError::Budget)?;
             self.budget.check_cancelled().map_err(EvalError::Budget)?;
@@ -7945,36 +7951,39 @@ impl<'a> EvalState<'a> {
         if let Err(error) = admit(&file.path.entry.stat.metadata) {
             return combine_cleanup(Err(error), file.release(&Default::default()));
         }
-        self.read_opened_shell_file(file, true)
+        let reading = self.read_shell_bytes(file.path.entry.ino, file.fh, true);
+        combine_cleanup(reading, file.release(&Default::default()))
     }
 
-    fn read_opened_shell_file(&self, mut file: OpenedFuseFile<'_>, source: bool) -> Result<Vec<u8>, String> {
+    fn read_shell_bytes(
+        &self,
+        ino: crate::vfs::fuse::FuseInode,
+        fh: crate::vfs::fuse::FuseFileHandle,
+        source: bool,
+    ) -> Result<Vec<u8>, String> {
         let controls = FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
-        let reading = (|| {
-            let mut bytes = Vec::new();
-            loop {
-                controls.check()?;
-                self.budget.tick_fs_op()?;
-                let remaining = self.budget.limits.max_input_bytes.saturating_sub(bytes.len());
-                let maximum = remaining.saturating_add(1).min(65536);
-                let chunk = self.fs.read(file.path.entry.ino, file.fh, bytes.len() as u64, maximum, &controls)?;
-                controls.check()?;
-                if chunk.len() > maximum {
-                    return Err("EIO: script read exceeded requested length".into());
-                }
-                if chunk.len() > remaining {
-                    return Err(self.budget.record_exceeded(crate::budget::ShellLimits::limit_error(
-                        "maxInputBytes", self.budget.limits.max_input_bytes,
-                    )));
-                }
-                if chunk.is_empty() { break; }
-                if source { self.budget.add_source_bytes(chunk.len())?; }
-                bytes.try_reserve(chunk.len()).map_err(|_| "ENOMEM: reading shell script")?;
-                bytes.extend_from_slice(&chunk);
+        let mut bytes = Vec::new();
+        loop {
+            controls.check()?;
+            self.budget.tick_fs_op()?;
+            let remaining = self.budget.limits.max_input_bytes.saturating_sub(bytes.len());
+            let maximum = remaining.saturating_add(1).min(65536);
+            let chunk = self.fs.read(ino, fh, bytes.len() as u64, maximum, &controls)?;
+            controls.check()?;
+            if chunk.len() > maximum {
+                return Err("EIO: script read exceeded requested length".into());
             }
-            Ok(bytes)
-        })();
-        combine_cleanup(reading, file.release(&Default::default()))
+            if chunk.len() > remaining {
+                return Err(self.budget.record_exceeded(crate::budget::ShellLimits::limit_error(
+                    "maxInputBytes", self.budget.limits.max_input_bytes,
+                )));
+            }
+            if chunk.is_empty() { break; }
+            if source { self.budget.add_source_bytes(chunk.len())?; }
+            bytes.try_reserve(chunk.len()).map_err(|_| "ENOMEM: reading shell script")?;
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
     }
 
     fn decode_script_bytes(bytes: &[u8], name: &str) -> Result<String, BuiltinOutcome> {
@@ -13706,7 +13715,10 @@ impl<'a> EvalState<'a> {
                     };
                     match result {
                         Ok(file) => {
-                            if let Some(file) = file { self.pending_out_procsubs.push((file, sub_cmd)); }
+                            if let Some(file) = file {
+                                let reader = ShellFile::acquire(self.fs, file, &options.resolution.operation).map_err(EvalError::Syntax)?;
+                                self.pending_out_procsubs.push((reader, sub_cmd));
+                            }
                             break path;
                         }
                         Err(error) if error.starts_with("EEXIST:") => continue,
@@ -21261,6 +21273,7 @@ printf 'locale=%s|%s\n' "$c_val" "$u_val"
         let mut lim = crate::ShellLimits::default();
         lim.max_source_bytes = 20;
         let budget_lim = ExecutionBudget::new(lim, None);
+        drop(state);
         let mut state_lim = EvalState::new(&mut cwd, &mut env, &view, &budget_lim, &custom, false);
         let err = state_lim
             .eval_script_str("eval 'VALUE=12345678901234567890'", "")

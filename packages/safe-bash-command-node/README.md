@@ -43,7 +43,7 @@ With the corresponding libraries selected, PptxGenJS can write decks and read lo
 
 PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
 
-CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
+CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. `module.createRequire` accepts an absolute virtual filename or file URL and resolves through the same cache, builtins and selected packages. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
 
 `fs.realpathSync` resolves virtual paths and symlinks, with string or Buffer output encodings. Like Node, it normalizes `..` before following links; `fs.realpathSync.native` follows links before traversing `..`. Both use the configured virtual filesystem and never access host paths.
 

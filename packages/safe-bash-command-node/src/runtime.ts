@@ -230,6 +230,13 @@ function __setup(config, platformSource) {
       return module.exports;
     } catch (e) { cache.delete(filename); throw e; }
   };
+  builtins.module = {
+    createRequire(filename) {
+      if (filename instanceof URL || typeof filename === 'string' && filename.startsWith('file:')) filename = url.fileURLToPath(filename);
+      if (typeof filename !== 'string' || !filename.startsWith('/')) throw new TypeError('createRequire expects an absolute virtual filename or file URL');
+      return load(filename.endsWith('/') ? filename : path.dirname(filename));
+    },
+  };
   globalThis.__filename = config.filename;
   globalThis.__dirname = config.filename.startsWith('/') ? path.dirname(config.filename) : config.cwd;
   globalThis.require = load(__dirname);

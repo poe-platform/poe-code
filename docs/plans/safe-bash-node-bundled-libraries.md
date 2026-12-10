@@ -455,3 +455,12 @@ support from import-only smoke tests or substitute APIs.
   checks: 3,906,127 compressed bytes with five WASM modules. Full TypeScript
   compiler/watch APIs remain unqualified. Prior path-traversal Package CI was
   still pending; no release or npm publication claimed.
+- Descriptors are verified on remote main as b706862126; its Package CI build
+  is in progress. Added module.createRequire with virtual absolute/file-URL
+  anchors, shared cache, selected packages and source budgets. Tests reject
+  invalid anchors and attempts to register a replacement module builtin.
+  Verification passes 167 unit tests, 36 integrations, scoped lint/typecheck,
+  maintained workspace build and local workerd (3,906,260 compressed bytes).
+  PDFKit's Node entry now reaches missing zlib; its packaged font assets still
+  need qualification. ExcelJS still reaches missing constants; TypeScript and
+  ProtobufJS Node-entry probes pass. No release or publication claimed.

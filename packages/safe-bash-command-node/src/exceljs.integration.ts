@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { builtinModules } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';

@@ -5,7 +5,7 @@ use super::file_stat;
 use crate::vfs::VfsEntryKind;
 use crate::vfs::fuse::*;
 use std::collections::HashMap;
-use std::ffi::{CString, c_char, c_int, c_long, c_void};
+use std::ffi::{CString, c_char, c_int, c_long, c_ulong, c_void};
 use std::fs::{File, Metadata};
 use std::io::{Seek, SeekFrom};
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd};
@@ -54,6 +54,7 @@ unsafe extern "C" {
     fn readlinkat(fd: c_int, name: *const c_char, buf: *mut c_char, size: usize) -> isize;
     fn syscall(number: c_long, ...) -> c_long;
     fn pwritev2(fd: c_int, vector: *const IoVec, count: c_int, offset: i64, flags: c_int) -> isize;
+    fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
 }
 #[repr(C)]
 struct IoVec {
@@ -104,7 +105,7 @@ fn error(error: std::io::Error) -> String {
         Some(29) => "ESPIPE",
         Some(30) => "EROFS",
         Some(36) => "ENAMETOOLONG",
-        Some(38) | Some(95) => "ENOTSUP",
+        Some(25) | Some(38) | Some(95) => "ENOTSUP",
         Some(39) => "ENOTEMPTY",
         Some(40) => "ELOOP",
         _ => "EIO",
@@ -355,6 +356,63 @@ impl RealFuse {
         node.references = node.references.checked_add(1)
             .ok_or("EMFILE: inode reference count exhausted")?;
         Ok(())
+    }
+
+    /// Reflink whole-file contents between retained regular-file handles in this
+    /// session, preserving the destination inode, hardlinks and open handles.
+    /// Uses one Linux FICLONE; unsupported operations have no copy/write fallback.
+    /// Shrinking is ENOTSUP: FICLONE can leave trailing destination bytes intact.
+    /// The caller must serialize changes to both files, including their sizes,
+    /// and own transactions, guards, quota and history. This does not provide
+    /// generic guarded/atomic publication or durability. Cancellation is checked
+    /// before the ioctl; a successful clone is never reported as cancelled.
+    pub fn clone_file<'a>(
+        &'a self,
+        source: FuseInode,
+        source_fh: FuseFileHandle,
+        destination: FuseInode,
+        destination_fh: FuseFileHandle,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let state = self.admit()?;
+            options.check()?;
+            let source = self.handle(&state, source, source_fh)?;
+            let destination = self.handle(&state, destination, destination_fh)?;
+            if !source.access.readable() {
+                return Err("EBADF: source file is not readable".into());
+            }
+            if !destination.access.writable() {
+                return Err("EBADF: destination file is not writable".into());
+            }
+            let source_stat = source.file.metadata().map_err(error)?;
+            let destination_stat = destination.file.metadata().map_err(error)?;
+            if !source_stat.is_file() || !destination_stat.is_file() {
+                return Err("ENOTSUP: clone requires regular files".into());
+            }
+            if source_stat.dev() != destination_stat.dev() {
+                return Err("EXDEV: clone requires the same filesystem".into());
+            }
+            if source_stat.ino() == destination_stat.ino() {
+                return Err("EINVAL: cannot clone a file onto itself".into());
+            }
+            if source_stat.len() < destination_stat.len() {
+                return Err("ENOTSUP: clone cannot shrink the destination".into());
+            }
+            options.check()?;
+            // SAFETY: the session lock pins both descriptors for this FICLONE.
+            // No truncation or writes precede the single whole-file ioctl.
+            status(
+                unsafe {
+                    ioctl(
+                        destination.file.as_raw_fd(),
+                        0x40049409,
+                        source.file.as_raw_fd(),
+                    )
+                },
+                options,
+            )
+        })
     }
 
     fn admit(&self) -> Result<MutexGuard<'_, Session>, String> {

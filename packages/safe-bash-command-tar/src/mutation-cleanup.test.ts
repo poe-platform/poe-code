@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand } from "./index.js";
 
@@ -24,30 +25,30 @@ function deferred() {
 }
 
 for (const timing of ["acquire", "write"] as const) test(`tar mutation registered cleanup drains ${timing} before removing staging`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", new Uint8Array(4096).fill(42));
-  assert.equal((await run(fs.fuse!, ["-cf", "/archive.tar", "a"])).exitCode, 0);
-  const original = await fs.readFile("/archive.tar");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new Uint8Array(4096).fill(42));
+  assert.equal((await run(fs, ["-cf", "/archive.tar", "a"])).exitCode, 0);
+  const original = await readFuseFile(fs, "/archive.tar");
   const reached = deferred();
   const release = deferred();
   const callbacks: Array<() => void | Promise<void>> = [];
   let removed = 0, acquired = 0;
   let busy = false;
-  const view = new Proxy(fs.fuse!, { get(target, property) {
+  const view = new Proxy(fs, { get(target, property) {
     if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
-      const file = await fs.fuse!.createAnonymous!(...args);
+      const file = await fs.createAnonymous!(...args);
       acquired++;
       if (timing === "acquire") { busy = true; reached.resolve(); await release.promise; busy = false; }
       return file;
     };
     if (property === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
       if (timing === "write") { busy = true; reached.resolve(); await release.promise; busy = false; }
-      return fs.fuse!.write!(...args);
+      return fs.write!(...args);
     };
     if (property === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
       assert.equal(busy, false, "released handle with admitted work still in flight");
-      if ((await fs.fuse!.getattr(args[0], args[1])).nlink === 0n) removed++;
-      return fs.fuse!.release(...args);
+      if ((await fs.getattr(args[0], args[1])).nlink === 0n) removed++;
+      return fs.release(...args);
     };
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
@@ -67,28 +68,28 @@ for (const timing of ["acquire", "write"] as const) test(`tar mutation registere
   await cleanup;
   assert.equal((await result).exitCode, 2);
   assert.equal(removed, acquired, "every admitted stage is removed exactly once");
-  assert.deepEqual(await fs.readFile("/archive.tar"), original);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["a", "archive.tar"]);
+  assert.deepEqual(await readFuseFile(fs, "/archive.tar"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a", "archive.tar"]);
 });
 
 for (const prefix of [[31, 139], [66, 90, 104], [253, 55, 122, 88, 90, 0]]) test(`tar mutation diagnoses compressed input ${prefix[0]}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/archive.tar", Uint8Array.from([...prefix, ...new Array<number>(1024).fill(0)]));
-  const original = await fs.readFile("/archive.tar");
-  const result = await run(fs.fuse!, ["--delete", "-f", "/archive.tar", "a"]);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/archive.tar", Uint8Array.from([...prefix, ...new Array<number>(1024).fill(0)]));
+  const original = await readFuseFile(fs, "/archive.tar");
+  const result = await run(fs, ["--delete", "-f", "/archive.tar", "a"]);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /cannot modify compressed archives/);
-  assert.deepEqual(await fs.readFile("/archive.tar"), original);
+  assert.deepEqual(await readFuseFile(fs, "/archive.tar"), original);
 });
 
 test("tar cleanup drains the input-budget scope before its backing scope", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", new Uint8Array(4096));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new Uint8Array(4096));
   const entered = deferred();
   const released = deferred();
   const callbacks: Array<() => void | Promise<void>> = [];
   const command = createTarCommand().execute({
-    command: "tar", args: ["-cf", "-", "a"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "tar", args: ["-cf", "-", "a"], cwd: "/", env: {}, fs,
     stdin: toByteSource(""),
     stdout: { async write() { entered.resolve(); await released.promise; } },
     stderr: { async write() {} }, signal: new AbortController().signal,
@@ -99,5 +100,5 @@ test("tar cleanup drains the input-budget scope before its backing scope", async
   await entered.promise;
   try { await Promise.all(callbacks.map(close => close())); }
   finally { released.resolve(); await settled; }
-  assert.equal((await fs.readFile("/a")).byteLength, 4096);
+  assert.equal((await readFuseFile(fs, "/a")).byteLength, 4096);
 });

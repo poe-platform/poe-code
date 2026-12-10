@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand } from "./index.js";
 
@@ -31,31 +32,31 @@ for (const hostZone of ["America/Chicago", "Asia/Tokyo"]) {
       const prior = process.env.TZ;
       process.env.TZ = hostZone;
       t.after(() => { if (prior === undefined) delete process.env.TZ; else process.env.TZ = prior; });
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/a", new TextEncoder().encode("hi\n"));
-      assert.deepEqual(await run(fs.fuse!, ["cf", "t.tar", `--mtime=${input}`, "a"], env),
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/a", new TextEncoder().encode("hi\n"));
+      assert.deepEqual(await run(fs, ["cf", "t.tar", `--mtime=${input}`, "a"], env),
         { exitCode: 0, stdout: "", stderr: "" });
-      const listed = await run(fs.fuse!, ["tvf", "t.tar"], env);
+      const listed = await run(fs, ["tvf", "t.tar"], env);
       assert.equal(listed.exitCode, 0, listed.stderr);
       assert.equal(listed.stderr, "");
       assert.equal(listed.stdout.trimEnd().split(" ").filter(Boolean).slice(3, 5).join(" "), expected.slice(0, 16));
-      const full = await run(fs.fuse!, ["tvf", "t.tar", "--full-time"], env);
+      const full = await run(fs, ["tvf", "t.tar", "--full-time"], env);
       assert.equal(full.exitCode, 0, full.stderr);
       assert.ok(full.stdout.includes(expected), full.stdout);
-      await fs.mkdir("/extracted");
-      assert.equal((await run(fs.fuse!, ["xf", "t.tar", "-C", "/extracted"], env)).exitCode, 0);
-      assert.equal((await fs.stat("/extracted/a")).mtimeMs, Date.parse(expected.replace(" ", "T") + "Z"));
+      await mkdirFusePath(fs, "/extracted");
+      assert.equal((await run(fs, ["xf", "t.tar", "-C", "/extracted"], env)).exitCode, 0);
+      assert.equal((await statFusePath(fs, "/extracted/a")).mtimeNs, BigInt(Date.parse(expected.replace(" ", "T") + "Z")) * 1_000_000n);
     });
   }
 }
 
 for (const input of ["", " ", "@", "not-a-date", "@Infinity"]) {
   test(`tar rejects invalid --mtime=${input} before replacing an archive`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const original = new TextEncoder().encode("keep this archive");
-    await fs.writeFile("/t.tar", original);
-    const result = await run(fs.fuse!, ["cf", "t.tar", `--mtime=${input}`, "a"], {});
+    await writeFuseFile(fs, "/t.tar", original);
+    const result = await run(fs, ["cf", "t.tar", `--mtime=${input}`, "a"], {});
     assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: `tar: invalid mtime: ${input}\n` });
-    assert.deepEqual(await fs.readFile("/t.tar"), original);
+    assert.deepEqual(await readFuseFile(fs, "/t.tar"), original);
   });
 }

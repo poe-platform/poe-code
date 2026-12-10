@@ -37,7 +37,7 @@ export function createNodeFsBridge(fs: FuseFileSystem, options: NodeFsBridgeOpti
       },
       decode(bytes, encoding) {
         if (!Buffer.isEncoding(encoding)) throw new TypeError("Invalid encoding");
-        return Buffer.from(bytes).toString(encoding);
+        return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(encoding);
       }
     },
     copyBytes: Buffer.from,

@@ -208,8 +208,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
         return pending;
       }, options.signal);
       if (maxBytes !== undefined && bytes.byteLength > maxBytes) throw fsError("EFBIG", "readFile");
-      const buffer = this.#primitives.copyBytes(bytes);
-      return codec === "buffer" ? buffer : this.#codec.decode(buffer, codec);
+      return codec === "buffer" ? this.#primitives.copyBytes(bytes) : this.#codec.decode(bytes, codec);
     } finally {
       // Cancellation may reject #call before a backend acknowledges it. Keep
       // its reservation until the actual read settles, as well as through decode.

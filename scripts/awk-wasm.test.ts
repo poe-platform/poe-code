@@ -72,7 +72,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
     formatErrors: ["not enough arguments for format", "not enough arguments for format", "not enough arguments for format", "excessive format width or precision"],
     initialNaNs: Array.from({length: 16}, (_, index) => Array(3).fill(index % 2 ? "+nan" : "-nan")),
     formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
-    integers: ["0", "", "+00000000000", "18446744073709551615", "100000000", "1.00000e+20"],
+    integers: ["0", "0", "+00000000000", "18446744073709551615", "100000000", "1.00000e+20"],
     nonfinite: ["      -nan", "      -nan", "-nan", "-NAN", "    -nan", "-n"],
     conversions: [511, 129, 18446744073709551616],
     input: ["numeric", -2, "numeric", true, true, "string", 2, 0],

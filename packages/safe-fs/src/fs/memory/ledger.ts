@@ -86,6 +86,8 @@ export class MemoryAllocation {
     this.ledger = ledger;
   }
 
+  get shared(): boolean { return this.references > 1; }
+
   retain(): void {
     if (this.data.byteLength === 0) return;
     this.references++;

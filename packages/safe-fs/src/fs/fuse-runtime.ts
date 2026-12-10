@@ -553,9 +553,22 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
       signal?.throwIfAborted();
       if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
-      const open = fs.open;
-      signal?.throwIfAborted();
-      fh = await open.call(fs, resolved.ino, { access: options.access ?? "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+      if (resolved.attr.type === "file" && (options.access ?? "read") === "read") {
+        const openSnapshot = fs.openSnapshot;
+        signal?.throwIfAborted();
+        if (openSnapshot) {
+          try { fh = await openSnapshot.call(fs, resolved.ino, controls); }
+          catch (error) {
+            if (!isFsError(error, "ENOTSUP")) throw error;
+            signal?.throwIfAborted();
+          }
+        }
+      }
+      if (fh === undefined) {
+        const open = fs.open;
+        signal?.throwIfAborted();
+        fh = await open.call(fs, resolved.ino, { access: options.access ?? "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+      }
       signal?.throwIfAborted();
       const getattr = fs.getattr;
       signal?.throwIfAborted();

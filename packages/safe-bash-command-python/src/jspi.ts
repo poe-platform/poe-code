@@ -101,6 +101,9 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
             (...args: (number | bigint)[]) => nativeOperation(() => native!.invoke(name, args))]));
           const shutdown = Object.fromEntries(Object.entries(request).map(([name, dispatch]) => [name, new engine.Suspending(dispatch)]));
           const bridge = new engine.Instance(options.trampoline, {original, request, shutdown, control:{active, syncify}});
+          for (const name of Object.keys(originals)) {
+            if (typeof bridge.exports[name] !== 'function') throw new PythonFailure('runtime-abi');
+          }
           for (const namespace of namespaces) for (const name of Object.keys(originals)) {
             if (typeof namespace[name] === 'function') namespace[name] = bridge.exports[name];
           }

@@ -9,6 +9,25 @@ const start = () => ({ signal: new AbortController().signal,
   invocation: {args:['-c','pass'],cwd:'/',env:{}},runtimeMount:'/.runtime',maxTransferBytes:64,
   dispatch:async () => undefined, onReady() {} });
 
+test('JSPI rejects an incompatible compiled bridge before replacing runtime imports', async context => {
+  for (const [name, value] of Object.entries({Suspending:function(fn:unknown){return fn;},promising:(fn:unknown)=>fn})) {
+    const previous=Object.getOwnPropertyDescriptor(WebAssembly,name);
+    Object.defineProperty(WebAssembly,name,{configurable:true,writable:true,value});
+    context.after(()=>{if(previous)Object.defineProperty(WebAssembly,name,previous);else Reflect.deleteProperty(WebAssembly,name);});
+  }
+  const empty=new WebAssembly.Module(Uint8Array.of(0,97,115,109,1,0,0,0));
+  const imports={fd_read:()=>0,fd_write:()=>0,__syscall_openat:()=>3};
+  const originals={...imports};
+  const executor=createPythonJspiExecutor({trampoline:empty,nativeCall:empty,statResult:empty,
+    async loadRuntime(configuration){
+      configuration.bindImports({env:imports});
+      throw new Error('incompatible bridge was accepted');
+    }});
+  await assert.rejects(executor.run(start()),{category:'runtime-abi'});
+  assert.deepEqual(imports,originals);
+  await executor.terminate();
+});
+
 test('JSPI schedules native syscalls behind suspended import metadata',async context=>{
   let calls:Record<string,(...args:number[])=>Promise<number>>;
   let send:(pointer:number)=>Promise<number>;

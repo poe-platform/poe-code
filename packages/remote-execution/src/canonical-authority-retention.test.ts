@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { FuseFileSystem } from '@poe-code/safe-fs/contracts/fuse';
+import type { FuseFileSystem } from '@poe-code/safe-fs/contracts';
 import { FsError } from '@poe-code/safe-fs/contracts/errors';
 import { mkdirFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
 import { fileSystem } from '../testing/filesystem.js';

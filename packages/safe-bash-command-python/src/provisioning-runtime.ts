@@ -145,12 +145,11 @@ export async function installPythonPackages(
   if(installationRoot){
    bind('_safe_installation_root',installationRoot);
    await runtime.runPythonAsync(`
-import sys, site, sysconfig
+import sys, site
 from pathlib import Path
 from pyodide import _package_loader
 sys.prefix = sys.exec_prefix = _safe_installation_root
 site.PREFIXES = [sys.prefix, sys.exec_prefix]
-sysconfig._CONFIG_VARS = None
 _package_loader.SITE_PACKAGES = Path(site.getsitepackages()[0])
 _package_loader.DSO_DIR = _package_loader.SITE_PACKAGES.parents[1]
 _package_loader.TARGETS.update(site=_package_loader.SITE_PACKAGES, dynlib=_package_loader.DSO_DIR)

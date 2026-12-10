@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import {spawnSync} from 'node:child_process';
 import { pythonNativeWheel } from "./native-wheel.js";
 import { installPythonPackages } from "./provisioning-runtime.js";
 
@@ -40,6 +41,30 @@ test('installer preserves host transport failure when micropip masks it as missi
 
 test('empty package environment never loads installer or runtime extensions',async()=>{
  await installPythonPackages({} as never,{session:'1',requirements:[],offline:false},()=>{throw Error('unexpected request');},65536);
+});
+test('installation relocation preserves an initialized sysconfig cache',async()=>{
+ const {runtime,globals}=nativeFixture(async()=>{});let bootstrap='';
+ runtime.runPythonAsync=async source=>{if(!globals.has('_safe_package_native'))bootstrap=source;return undefined;};
+ await installPythonPackages(runtime as never,{session:'1',requirements:['fixture'],offline:true},()=>null,64,'/install');
+ assert.ok(bootstrap);
+ const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
+import json,sys,sysconfig,types
+from unittest.mock import patch
+sysconfig.get_config_vars()
+loader=types.SimpleNamespace(TARGETS={})
+pyodide=types.ModuleType('pyodide')
+pyodide._package_loader=loader
+with patch.dict(sys.modules,pyodide=pyodide),patch('pathlib.Path.mkdir'):
+ exec(json.load(sys.stdin),{'_safe_installation_root':'/install'})
+# CPython 3.14 has a separate initialization flag: clearing just the dict
+# leaves it initialized but unusable by wheel compatibility checks.
+assert isinstance(sysconfig._CONFIG_VARS,dict)
+assert sysconfig.get_config_var('prefix')
+assert sysconfig.get_platform()
+assert str(loader.SITE_PACKAGES).startswith('/install/')
+`],{input:JSON.stringify(bootstrap),encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);
+ assert.equal(result.status,0,result.stdout+result.stderr);
 });
 test('explicit build tooling bootstrap loads the installer without requesting application packages',async()=>{
  const {runtime,globals}=nativeFixture(async()=>{});const loaded:string[][]=[],commits:unknown[]=[];

@@ -894,7 +894,13 @@ export class RustWasmBash extends WasmShell {
   }
 
   #refreshNativeFs() {
-    const next = nativeFuseView(this, true, () => this.#nativeFs === next ? this.#stopExecutions() : undefined);
+    const next = nativeFuseView(this, true, async () => {
+      if (this.#nativeFs !== next) return;
+      await this.#stopExecutions();
+      const retired = await Promise.allSettled(this.#previousNativeViews.splice(0).map(view => view.destroy()));
+      const failed = retired.find(result => result.status === "rejected");
+      if (failed) throw failed.reason;
+    });
     if (this.#nativeFs) this.#previousNativeViews.push(this.#nativeFs);
     this.#nativeFs = next;
   }
@@ -1297,7 +1303,6 @@ export class RustWasmBash extends WasmShell {
       await retire(() => this.#companion?.shell.dispose());
       await retire(() => this.#hostRoot?.destroy());
       await retire(() => this.#hostDevices?.destroy());
-      for (const view of this.#previousNativeViews.splice(0)) await retire(() => view.destroy());
       await retire(() => this.#nativeFs?.destroy());
       await retire(() => super.dispose());
       if (failures.length) throw failures[0];

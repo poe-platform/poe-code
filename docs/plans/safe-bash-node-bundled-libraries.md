@@ -955,3 +955,25 @@ support from import-only smoke tests or substitute APIs.
   both cancelled-loader entry modes alongside all prior document/compiler/CSS/CSV
   probes: 25,063,568 JS bytes, 7,426,042 compressed bytes, five WASM modules.
   Main CI is still running or pending; no release/publication is claimed.
+
+- Prepared-package edge tests exposed two module bridge defects: registered
+  .json subpaths were parsed as raw JSON despite the CommonJS loader contract,
+  and non-identifier named exports produced invalid ESM. Registered package
+  source now always evaluates as CommonJS; virtual .json files still parse as
+  JSON. ESM export names are quoted, preserving Unicode, punctuation, empty keys,
+  newlines and NULs while maintaining require/import identity.
+- Verification passes 318 units, 77 integrations, 18 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Workerd verifies package
+  JSON subpaths/string export names with all prior probes: 25,064,797 JS bytes,
+  7,426,372 compressed bytes, five WASM modules. The previous loader-cancellation
+  push raced another main update and was rejected; it remains local pending rebase.
+- Real Pyodide 314.0.6, explicitly configured with its trusted Node worker endpoint,
+  reads a guest-generated DOCX, writes Unicode JSON consumed by Node/PptxGenJS,
+  then independently reads the generated PPTX. A Node/Python/Node pipeline preserves
+  Unicode. Node execFileSync('python3') also preserves binary stdin, explicit env,
+  cwd and Python writes in the same memory filesystem. This does not qualify a
+  Cloudflare Pyodide deployment or the separate historical default Python shim.
+- Additional BSON, CBOR 11.0.1 and MessagePack probes pass. CBOR-X 1.6.9 exposes
+  constructability of Buffer.allocUnsafeSlow; the native library uses it with new.
+  A focused native-comparison regression reproduces this in QuickJS and SafeJS.
+  Published safe-bash remains 0.1.911, before the bundle API; no release claimed.

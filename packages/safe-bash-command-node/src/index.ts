@@ -35,7 +35,7 @@ const decoder = new TextDecoder();
 
 function commonJsModuleSource(name: string, exports: readonly string[] = []): string {
   return `const value = globalThis.require(${JSON.stringify(name)}); export default value;\n` +
-    exports.filter(name => name !== 'default').map((name, index) => `const e${index} = value[${JSON.stringify(name)}]; export { e${index} as ${name} };`).join('\n');
+    exports.filter(name => name !== 'default').map((name, index) => `const e${index} = value[${JSON.stringify(name)}]; export { e${index} as ${JSON.stringify(name)} };`).join('\n');
 }
 
 export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDefinition {

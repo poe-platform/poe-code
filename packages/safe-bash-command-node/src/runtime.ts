@@ -360,7 +360,7 @@ function __setup(config, platformSource) {
     const module = {exports:{}};
     cache.set(filename, module);
     try {
-      if (filename.endsWith('.json')) module.exports = JSON.parse(source);
+      if (local && filename.endsWith('.json')) module.exports = JSON.parse(source);
       else new Function('exports', 'require', 'module', '__filename', '__dirname', source)(module.exports, load(path.dirname(filename)), module, filename, path.dirname(filename));
       return module.exports;
     } catch (e) { cache.delete(filename); throw e; }

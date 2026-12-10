@@ -274,6 +274,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         ? await request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)))
         : await request(scoped, () => client.getObject({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)));
       const raw = output.Body;
+      if (!raw || typeof raw !== 'object') throw new FsError('EIO');
       let iterator: AsyncIterator<Uint8Array>;
       if (raw instanceof Uint8Array) iterator = toByteSource(raw)[Symbol.asyncIterator]();
       else if (raw && Symbol.asyncIterator in raw) iterator = raw[Symbol.asyncIterator]();
@@ -736,10 +737,14 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         const attributes: Record<string, string> = controls.mode === undefined ? {} : { 'virtual-bash-mode': String(controls.mode) };
         let metadata: S3HeadOutput;
         if (client.capabilities?.streamingWrite && client.putObjectStream) {
+          const controller = new AbortController();
+          const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
+          const reader = readBytes(source, cancellation?.signal ?? controller.signal);
           let length = 0, finished = false, sourceFailed = false, sourceError: unknown;
           const input: ByteSource = { async *[Symbol.asyncIterator]() {
             try {
-              for await (const bytes of readBytes(source, controls.signal)) {
+              for (let next = await reader.next(); !next.done; next = await reader.next()) {
+                const bytes = next.value;
                 if (bytes.length > limit - length) throw new FsError('EFBIG');
                 for (let offset = 0; offset < bytes.length; offset += 65536) {
                   const chunk = bytes.slice(offset, offset + 65536); length += chunk.length; yield chunk;
@@ -748,14 +753,20 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
               finished = true;
             } catch (error) { sourceFailed = true; sourceError = error; throw error; }
           } };
-          let output: unknown;
-          try { output = await request(controls, () => client.putObjectStream!({ Bucket: bucket, Key: key, Body: input, Metadata: attributes,
-            ...(receipt === null ? { IfNoneMatch: '*' as const } : { IfMatch: receipt.etag }) }, transportOptions(controls))); }
-          catch (error) { if (sourceFailed) throw sourceError; throw error; }
-          if (sourceFailed) throw sourceError;
-          if (!finished) throw new FsError('EIO');
-          const etag = (output as { ETag?: unknown } | undefined)?.ETag;
-          metadata = { ContentLength: length, LastModified: new Date(), Metadata: attributes, ...(typeof etag === 'string' ? { ETag: etag } : {}) };
+          try {
+            let output: unknown;
+            try { output = await request(controls, () => client.putObjectStream!({ Bucket: bucket, Key: key, Body: input, Metadata: attributes,
+              ...(receipt === null ? { IfNoneMatch: '*' as const } : { IfMatch: receipt.etag }) }, transportOptions(controls))); }
+            catch (error) { if (sourceFailed) throw sourceError; throw error; }
+            if (sourceFailed) throw sourceError;
+            if (!finished) throw new FsError('EIO');
+            const etag = (output as { ETag?: unknown } | undefined)?.ETag;
+            metadata = { ContentLength: length, LastModified: new Date(), Metadata: attributes, ...(typeof etag === 'string' ? { ETag: etag } : {}) };
+          } finally {
+            controller.abort();
+            cancellation?.dispose();
+            void reader.return(undefined).catch(() => {});
+          }
         } else {
           const data = await collectBytes(source, { ...controls, maxBytes: limit });
           metadata = await put(key, data, controls, receipt?.etag ?? null, attributes);

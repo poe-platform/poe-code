@@ -1,0 +1,16 @@
+name: Publish remote-execution to GitHub Packages
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: publish-github-remote-execution
+  queue: single
+  cancel-in-progress: false
+jobs:
+  publish:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: remote-execution
+      publish: true

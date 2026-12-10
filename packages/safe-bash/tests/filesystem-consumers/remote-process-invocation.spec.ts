@@ -1,10 +1,10 @@
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { Shell } from '@poe-platform/safe-bash';
+import { Shell } from "../../src/shell/shell.js";
 import { createProcessSignalChannel } from 'safe-bash-contracts/process';
-import { encodeFrame, decodeFrames } from './binary.js';
-import { executeRemoteProcess, type ProcessConnection } from './process.js';
+import { encodeFrame, decodeFrames } from "@poe-code/remote-execution/binary";
+import { executeRemoteProcess, type ProcessConnection } from "@poe-code/remote-execution";
 
 function setup() {
   const fs = createMemoryFuseFileSystem();

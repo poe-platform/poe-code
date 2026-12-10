@@ -2202,7 +2202,8 @@ it('pins canonical pathname methods before workspace preparation', async () => {
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(stat).toHaveBeenCalledTimes(2); expect(foreign).not.toHaveBeenCalled();
+  expect(stat).toHaveBeenCalledWith(f.inode(b('/work')), undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(foreign).not.toHaveBeenCalled();
 });
 
 it('does not release a different binding when the driver mutates its ready record during execution', async () => {

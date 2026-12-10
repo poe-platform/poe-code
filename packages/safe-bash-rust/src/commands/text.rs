@@ -140,7 +140,8 @@ impl SedBuffer {
 }
 
 struct SedFile<'a> {
-    stream: crate::vfs::ChunkWriter<'a>,
+    stream: FuseOutputStream<'a, 'a>,
+    budget: &'a ExecutionBudget,
     pending: Vec<u8>,
     unterminated: bool,
     unbuffered: bool,
@@ -151,7 +152,7 @@ impl SedFile<'_> {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let result = (self.stream)(Some(&self.pending));
+        let result = self.budget.add_output_bytes(self.pending.len()).and_then(|()| self.stream.push(&self.pending));
         self.pending.clear();
         result
     }
@@ -171,7 +172,8 @@ impl SedFile<'_> {
         }
         let direct = bytes.len() / BLOCK * BLOCK;
         if direct != 0 {
-            (self.stream)(Some(&bytes[..direct]))?;
+            self.budget.add_output_bytes(direct)?;
+            self.stream.push(&bytes[..direct])?;
         }
         self.pending.extend_from_slice(&bytes[direct..]);
         Ok(())
@@ -196,7 +198,8 @@ impl SedFile<'_> {
 
 fn open_sed_files<'a>(
     cmds: &[SedCmd],
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     cwd: &str,
     mode: u32,
     unbuffered: bool,
@@ -205,7 +208,7 @@ fn open_sed_files<'a>(
     for cmd in cmds {
         let name = match &cmd.op {
             SedOp::Group(inner) => {
-                open_sed_files(inner, fs, cwd, mode, unbuffered, files)?;
+                open_sed_files(inner, fs, budget, cwd, mode, unbuffered, files)?;
                 continue;
             }
             SedOp::WriteFile(name)
@@ -216,8 +219,11 @@ fn open_sed_files<'a>(
             _ => continue,
         };
         if !files.contains_key(name) {
-            let stream = fs
-                .open_command_stream(&absolute_operand(cwd, name), false, false, mode, None)
+            let path = absolute_operand(cwd, name);
+            let stream = budget.fuse_path_options(&path).and_then(|resolution| {
+                run_fuse_future(FuseOutputStream::open(fs, &crate::vfs::stream_string_to_bytes(&path),
+                    OpenFuseOutputOptions { resolution, mode, ..Default::default() }))
+            })
                 .map_err(|err| {
                     format!(
                         "sed: couldn't open file {name}: {}\n",
@@ -228,6 +234,7 @@ fn open_sed_files<'a>(
                 name.clone(),
                 SedFile {
                     stream,
+                    budget,
                     pending: Vec::new(),
                     unterminated: false,
                     unbuffered,
@@ -239,7 +246,8 @@ fn open_sed_files<'a>(
 }
 
 struct SedQueue<'a> {
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     pending: Vec<SedAppend>,
     file_bytes: usize,
 }
@@ -256,20 +264,22 @@ impl SedQueue<'_> {
                     out.text.push('\n');
                 }
                 SedAppend::File(path) => {
-                    let fs = self.fs;
-                    let limit = fs.remaining_output_bytes();
-                    let result = fs.read_chunks(&path, &mut |bytes| {
-                        if bytes.len() > limit.saturating_sub(self.file_bytes) {
-                            return Err(fs.limit_error(
-                                "maxOutputBytes",
-                                fs.shell_limits().max_output_bytes,
-                            ));
+                    let limit = self.budget.remaining_output_bytes();
+                    let result = (|| {
+                        let mut next = super::coreutils::open_record_input(&path, "/", self.fs, self.budget, false)?;
+                        let mut chunk = Vec::new();
+                        loop {
+                            next(&mut chunk)?;
+                            if chunk.is_empty() { return Ok::<(), String>(()); }
+                            if chunk.len() > limit.saturating_sub(self.file_bytes) {
+                                return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                                    "maxOutputBytes", self.budget.limits.max_output_bytes,
+                                )));
+                            }
+                            self.file_bytes += chunk.len();
+                            out.text.push_str(&crate::vfs::bytes_to_stream_string(&chunk));
                         }
-                        self.file_bytes += bytes.len();
-                        out.text
-                            .push_str(&crate::vfs::bytes_to_stream_string(bytes));
-                        Ok(true)
-                    });
+                    })();
                     if let Err(error) = result
                         && !["ENOENT:", "EACCES:", "EPERM:", "EISDIR:", "ENOTDIR:"]
                             .iter()
@@ -294,43 +304,17 @@ struct SedCmd {
     range_start_line: usize,
 }
 
-fn read_sed_edit(
-    fs: &dyn SafeBashFs,
-    path: &str,
-) -> Result<(Vec<u8>, crate::vfs::FileStat, crate::vfs::PublicationStamp), String> {
-    let (original, stamp) = fs.inspect_extraction(path, false)?;
-    let original =
-        original.ok_or_else(|| format!("ENOENT: no such file or directory, lstat '{path}'"))?;
-    if original.kind != crate::vfs::VfsEntryKind::File {
-        return Err("in-place editing requires regular files and directory parents".into());
+fn sed_target<'a>(
+    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
+    let mut resolution = budget.fuse_path_options(path)?;
+    resolution.follow_final = false;
+    let bytes = crate::vfs::stream_string_to_bytes(path);
+    let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &bytes, &resolution)?;
+    if target.canonical_path != bytes {
+        return Err("in-place editing requires directory ancestry".into());
     }
-    for (end, _) in path.match_indices('/').skip(1) {
-        if fs.lstat(&path[..end])?.kind != crate::vfs::VfsEntryKind::Directory {
-            return Err("in-place editing requires directory ancestry".into());
-        }
-    }
-    let reader = fs.open_read_file(path, false)?;
-    if !original.same_snapshot(&reader.stat()?) {
-        return Err(format!("EAGAIN: input changed: {path}"));
-    }
-    let limit = fs.max_input_bytes();
-    if original.size > limit {
-        return Err(fs.limit_error("maxInputBytes", limit));
-    }
-    let mut bytes = Vec::new();
-    while bytes.len() < original.size {
-        fs.command_descriptor_op()?;
-        let count = (original.size - bytes.len()).min(65536);
-        let chunk = reader.read(bytes.len() as u64, count)?;
-        if chunk.is_empty() || chunk.len() > count {
-            return Err(format!("EAGAIN: input changed: {path}"));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    if !original.same_snapshot(&reader.stat()?) {
-        return Err(format!("EAGAIN: input changed: {path}"));
-    }
-    Ok((bytes, original, stamp))
+    Ok(target)
 }
 
 fn cmd_sed(
@@ -338,7 +322,8 @@ fn cmd_sed(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut unbuffered = false;
     let mut quiet = false;
@@ -430,7 +415,7 @@ fn cmd_sed(
                 if i + 1 < args.len() {
                     i += 1;
                     let p = resolve_posix_path(cwd, &args[i]);
-                    if let Ok(b) = fs.read_file(&p) {
+                    if let Ok(b) = super::collect_operand(fs, budget, &p) {
                         scripts.push(String::from_utf8_lossy(&b).into_owned());
                     } else {
                         return err_out(
@@ -443,7 +428,7 @@ fn cmd_sed(
                 }
             } else if let Some(rest) = a.strip_prefix("-f").or_else(|| a.strip_prefix("--file=")) {
                 let p = resolve_posix_path(cwd, rest);
-                if let Ok(b) = fs.read_file(&p) {
+                if let Ok(b) = super::collect_operand(fs, budget, &p) {
                     scripts.push(String::from_utf8_lossy(&b).into_owned());
                 } else {
                     return err_out(
@@ -492,7 +477,7 @@ fn cmd_sed(
                                 return err_out("sed: -f requires an argument\n", 2);
                             };
                             let path = resolve_posix_path(cwd, &fname);
-                            if let Ok(b) = fs.read_file(&path) {
+                            if let Ok(b) = super::collect_operand(fs, budget, &path) {
                                 scripts.push(String::from_utf8_lossy(&b).into_owned());
                             } else {
                                 return err_out(
@@ -589,13 +574,13 @@ fn cmd_sed(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    if let Err(msg) = open_sed_files(&parsed_cmds, fs, cwd, mode, unbuffered, &mut write_files) {
+    if let Err(msg) = open_sed_files(&parsed_cmds, fs, budget, cwd, mode, unbuffered, &mut write_files) {
         return err_out(&msg, 4);
     }
 
     let result = (|| {
         let mut queue = SedQueue {
-            fs,
+            fs, budget,
             pending: Vec::new(),
             file_bytes: 0,
         };
@@ -606,39 +591,42 @@ fn cmd_sed(
                 let full = resolve_posix_path(cwd, f);
                 let operand = absolute_operand(cwd, f);
                 if operand.split('/').any(|part| part == "..")
-                    || operand != full && fs.access_path(&operand, false).is_err()
+                    || operand != full && super::operand_stat(fs, budget, &operand, false).is_err()
                 {
                     return err_out(&format!("sed: invalid in-place operand: {f}\n"), 1);
                 }
-                let (bytes, stat, stamp) = match read_sed_edit(fs, &full) {
-                    Ok(input) => input,
+                let target = match sed_target(fs, budget, &full) {
+                    Ok(target) => target,
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
-                let backup = if in_place_suffix.is_empty() {
-                    None
-                } else {
+                let Some(source) = target.entry.as_ref() else {
+                    return err_out(&format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"), 1);
+                };
+                if source.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
+                    return err_out("sed: in-place editing requires regular files and directory parents\n", 1);
+                }
+                let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+                let bytes = match super::read_observed_file(fs, budget, source, &operation) {
+                    Ok(bytes) => bytes,
+                    Err(e) => return err_out(&format!("sed: {e}\n"), 1),
+                };
+                let backup = if in_place_suffix.is_empty() { None } else {
                     let path = format!("{full}{in_place_suffix}");
-                    match fs.inspect_extraction(&path, false) {
-                        Ok((Some(entry), _))
-                            if entry.kind == crate::vfs::VfsEntryKind::Directory =>
-                        {
-                            return err_out(
-                                &format!("sed: cannot rename {f}: Is a directory\n"),
-                                4,
-                            );
-                        }
-                        Ok((Some(entry), _))
-                            if entry.kind != crate::vfs::VfsEntryKind::File
-                                || entry.identity == stat.identity =>
-                        {
-                            return err_out(
-                                &format!("sed: invalid backup destination: {path}\n"),
-                                1,
-                            );
-                        }
-                        Ok((_, backup_stamp)) => Some((path, backup_stamp)),
+                    let backup = match sed_target(fs, budget, &path) {
+                        Ok(target) => target,
                         Err(e) => return err_out(&format!("sed: {e}\n"), 1),
+                    };
+                    if let Some(entry) = &backup.entry {
+                        if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+                            return err_out(&format!("sed: cannot rename {f}: Is a directory\n"), 4);
+                        }
+                        if entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File
+                            || entry.stat.revision.is_none()
+                            || !matches!(fs.same_inode(source.ino, entry.ino, &operation), Ok(Some(false))) {
+                            return err_out(&format!("sed: invalid backup destination: {path}\n"), 1);
+                        }
                     }
+                    Some(backup)
                 };
                 let content = crate::vfs::bytes_to_stream_string(&bytes);
                 let mut cmds_copy = parsed_cmds.clone();
@@ -657,22 +645,22 @@ fn cmd_sed(
                     Err(e) => return err_out(&e, 2),
                 };
                 let output = crate::vfs::stream_string_to_bytes(&out.text);
-                let publication = match backup {
-                    Some((path, backup_stamp)) => fs.replace_file_with_backup(
-                        &full,
-                        &output,
-                        stamp.version,
-                        &path,
-                        backup_stamp.version,
-                    ),
-                    None => fs.replace_file_entry_with_metadata(
-                        &full,
-                        &output,
-                        stat.mode & 0o7777,
-                        (None, None),
-                        stamp.version,
-                    ),
+                use crate::vfs::fuse::{FuseMutationOptions, FusePublicationBackup, FusePublicationOptions};
+                let options = FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                    expected: source.stat.revision.clone(),
+                    mode: Some(source.stat.metadata.mode & 0o7777),
+                    backup: backup.as_ref().map(|b| FusePublicationBackup {
+                        mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &b.ancestors, ..Default::default() },
+                        parent: b.parent, name: b.name.clone(), expected: b.entry.as_ref().and_then(|e| e.stat.revision.clone()),
+                    }),
+                    ..Default::default()
                 };
+                let publication = budget.add_output_bytes(output.len()).and_then(|()| {
+                    let published = run_fuse_future(fs.publish(target.parent, &target.name,
+                        Box::new(super::FuseBytesSource::new(&output)), &options))?;
+                    fs.forget(published.entry.ino, 1)
+                });
                 if let Err(e) = publication {
                     return err_out(&format!("sed: {e}\n"), 4);
                 }
@@ -692,8 +680,8 @@ fn cmd_sed(
                 let content = if f == "-" {
                     stdin.to_string()
                 } else {
-                    let full = resolve_posix_path(cwd, f);
-                    match fs.read_file(&full) {
+                    let full = absolute_operand(cwd, f);
+                    match super::collect_operand(fs, budget, &full) {
                         Ok(b) => crate::vfs::bytes_to_stream_string(&b),
                         Err(_) => {
                             return err_out(
@@ -739,8 +727,8 @@ fn cmd_sed(
             let content = if f == "-" {
                 std::borrow::Cow::Borrowed(std::mem::take(&mut stdin))
             } else {
-                let full = resolve_posix_path(cwd, f);
-                match fs.read_file(&full) {
+                let full = absolute_operand(cwd, f);
+                match super::collect_operand(fs, budget, &full) {
                     Ok(b) => std::borrow::Cow::Owned(crate::vfs::bytes_to_stream_string(&b)),
                     Err(_) => {
                         return err_out(
@@ -774,8 +762,9 @@ fn cmd_sed(
             exit_code: quit.unwrap_or(0),
         }
     })();
-    for file in write_files.values_mut() {
-        if let Err(error) = file.flush().and_then(|()| (file.stream)(None)) {
+    for (_, mut file) in write_files {
+        let flushed = file.flush();
+        if let Err(error) = run_fuse_future(file.stream.finish(flushed)) {
             return err_out(&error, 4);
         }
     }

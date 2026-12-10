@@ -51,7 +51,10 @@ for(const [name,source,variable] of [
  ['native-wheel',declaration.initializer.text,'pythonNativeWheelGzip'],
  ['build-backend',buildProgram,'pythonBuildBackendProgramGzip'],
 ]){
- const encoded=gzipSync(source,{level:9}).toString('base64');
+ const compressed=gzipSync(source,{level:9});
+ // Normalize gzip's OS marker so macOS and Linux emit identical source.
+ compressed[9]=3;
+ const encoded=compressed.toString('base64');
  const output=new URL('../src/'+name+'.generated.ts',import.meta.url);
  const contents='// Generated from '+(name==='runtime-programs'?'runtime-scripts.ts':name+(name==='package-program'?'.py':'.ts'))+'. Run npm run build to regenerate.\nexport const '+variable+' = '+JSON.stringify(encoded)+';\n';
  if(process.argv.includes('--check')){

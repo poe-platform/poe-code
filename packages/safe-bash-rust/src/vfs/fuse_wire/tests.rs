@@ -450,3 +450,48 @@ fn snapshot_wire_destroy_and_cancel_use_existing_handle_retirement() {
     assert!(resources.lock().unwrap().files.is_empty());
     fs.forget(made.entry.ino, 1).unwrap();
 }
+
+#[test]
+fn range_wire_rejects_malformed_and_unsupported_requests_without_a_handle() {
+    let fs = MemoryVfs::new().fuse();
+    let resources = Mutex::default();
+    let token = CancellationToken::new();
+    for end in [None, Some(u64::MAX)] {
+        let mut request = Output::default();
+        request.bytes(b"openReadRange").unwrap();
+        request.ino(fs.root());
+        request.u64(u64::MAX - 1);
+        request.optional(end, Output::u64);
+        assert!(
+            dispatch(&fs, &resources, &request.0, &token, |_| unreachable!())
+                .unwrap_err()
+                .starts_with("ENOTSUP:")
+        );
+        request.0.push(0);
+        assert!(
+            dispatch(&fs, &resources, &request.0, &token, |_| unreachable!())
+                .unwrap_err()
+                .starts_with("EINVAL:")
+        );
+        request.0.pop();
+        request.0.pop();
+        assert!(
+            dispatch(&fs, &resources, &request.0, &token, |_| unreachable!())
+                .unwrap_err()
+                .starts_with("EINVAL:")
+        );
+        assert!(resources.lock().unwrap().files.is_empty());
+    }
+    let mut request = Output::default();
+    request.bytes(b"openReadRange").unwrap();
+    request.ino(fs.root());
+    request.u64(0);
+    request.optional(None, Output::u64);
+    token.cancel();
+    assert!(
+        dispatch(&fs, &resources, &request.0, &token, |_| unreachable!())
+            .unwrap_err()
+            .starts_with("ECANCELED:")
+    );
+    assert!(resources.lock().unwrap().files.is_empty());
+}

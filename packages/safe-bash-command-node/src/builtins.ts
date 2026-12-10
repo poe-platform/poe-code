@@ -25,6 +25,7 @@ const crypto = {
   randomBytes: size => Buffer.from(call('randomBytes', size)),
 };
 const os = {
+  constants: {errno},
   EOL:'\n', devNull:'/dev/null', platform:()=>process.platform, arch:()=>process.arch,
   type:()=> 'Linux', release:()=> '6.1.0', hostname:()=> 'localhost', endianness:()=> 'LE',
   homedir:()=>process.env.HOME || '/home/user', tmpdir:()=>process.env.TMPDIR || '/tmp',

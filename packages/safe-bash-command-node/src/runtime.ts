@@ -41,11 +41,14 @@ globalThis.queueMicrotask = callback => {
   if (typeof callback !== 'function') throw new TypeError('Microtask callback must be a function');
   Promise.resolve().then(() => runCallback(callback, []));
 };
+const errno = Object.freeze({ENOENT:2, EBADF:9});
 const call = (op, ...args) => {
   const result = JSON.parse(bridge(op, JSON.stringify(args)));
   if (result.error) {
     const ErrorClass = { TypeError, RangeError, SyntaxError }[result.error.name] || Error;
-    throw Object.assign(new ErrorClass(result.error.message), {code: result.error.code});
+    const error = Object.assign(new ErrorClass(result.error.message), {code: result.error.code});
+    if (Object.hasOwn(errno, error.code)) error.errno = -errno[error.code];
+    throw error;
   }
   return result.value;
 };
@@ -187,11 +190,28 @@ const fs = {
     });
   },
   existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
+  accessSync(path, mode = 0) {
+    if (!Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid access mode');
+    call('access', path, mode);
+  },
+  access(path, mode, callback) {
+    if (typeof mode === 'function') { callback = mode; mode = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    if (mode !== undefined && (!Number.isInteger(mode) || mode < 0 || mode > 7)) throw new TypeError('Invalid access mode');
+    setImmediate(() => {
+      try { fs.accessSync(path, mode); } catch (error) { return callback(error); }
+      return callback(null);
+    });
+  },
   readlinkSync(path, options) {
     const enc = fileEncoding(options, true), bytes = Buffer.from(call('readlink', path));
     return enc === 'buffer' ? bytes : bytes.toString(enc);
   },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
+  rmdirSync(path, options = {}) {
+    if (options === null || typeof options !== 'object' || Object.keys(options).length) throw new TypeError('Unsupported rmdir options');
+    call('rmdir', path);
+  },
 };
 for (const native of [false, true]) {
   const realpathSync = (path, options) => {
@@ -203,6 +223,7 @@ for (const native of [false, true]) {
   else fs.realpathSync = realpathSync;
 }
 fs.promises = {
+  async access(path, mode) { fs.accessSync(path, mode); },
   async readFile(path, encoding) { return fs.readFileSync(path, encoding); },
   async writeFile(path, data, encoding) { fs.writeFileSync(path, data, encoding); },
   async readdir(path, options) { return fs.readdirSync(path, options); },
@@ -270,6 +291,8 @@ function __setup(config, platformSource) {
     return builtins[name];
   }, platform);
   Object.assign(builtins, platform.exports);
+  Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);
+  builtins.events.EventEmitter.call(process);
   ${stdioSource}
   ${fileDescriptorsSource}
   ${fileStreamsSource}

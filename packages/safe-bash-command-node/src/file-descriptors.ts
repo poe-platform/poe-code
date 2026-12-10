@@ -1,6 +1,7 @@
 /** Numeric descriptors identify only handles owned by the current invocation. */
 export const fileDescriptorsSource = String.raw`
 const fsConstants = Object.freeze({
+  F_OK:0,R_OK:4,W_OK:2,X_OK:1,
   O_RDONLY:0,O_WRONLY:1,O_RDWR:2,O_CREAT:64,O_EXCL:128,O_TRUNC:512,O_APPEND:1024,
   S_IFMT:0o170000,S_IFREG:0o100000,S_IFDIR:0o040000,S_IFCHR:0o020000,
   S_IFBLK:0o060000,S_IFIFO:0o010000,S_IFLNK:0o120000,S_IFSOCK:0o140000,

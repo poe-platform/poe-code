@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, rmdirFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -71,6 +71,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; readable: boolean; writable: boolean; append: boolean; position: bigint | undefined; bytes: number; flushed: boolean }>();
     let fileId = 2;
     let failed = false;
+    let setupComplete = false;
+    let exitEmitted = false;
     let hashId = 0;
     let timerId = 0;
     let outputBytes = 0;
@@ -176,6 +178,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const emit = async (value: string | Uint8Array, stderr: boolean) => {
       const bytes = typeof value === 'string' ? encoder.encode(value) : value; outputBytes += bytes.length; bound(outputBytes, limits.outputBytes, 'output');
       await (stderr ? context.stderr : context.stdout).write(bytes); check();
+    };
+    const emitExit = async (failure = false) => {
+      check();
+      if (!vm || !setupComplete || exitEmitted) return;
+      exitEmitted = true;
+      vm.unwrapResult(await vm.evalCodeAsync(`${failure ? 'process.exitCode = 1;' : ''}process.emit('exit', process.exitCode);`, '[exit]')).dispose();
+      check();
     };
     try {
       const selected = nodeInvocation(context.args, { version: DEFAULT_NODE_VERSION });
@@ -487,6 +496,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               cwd = next; value = cwd; break;
             }
             case 'mkdir': await mkdirFusePath(fs, path(values[0]), { signal, recursive: values[1] === true }); break;
+            case 'rmdir': await rmdirFusePath(fs, path(values[0]), { signal }); break;
+            case 'access': {
+              const mode = values[1];
+              if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid access mode');
+              await accessFusePath(fs, path(values[0]), mode, { signal }); break;
+            }
             case 'output': await emit(Array.isArray(values[0]) ? new Uint8Array(values[0]) : String(values[0]), values[1] === true); break;
             case 'encode': {
               const encoding = values[1] == null || values[1] === '' ? 'utf8' : String(values[1]);
@@ -583,6 +598,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
       setupValue.dispose();
+      setupComplete = true;
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
         if (name.startsWith('builtin:')) {
@@ -670,13 +686,18 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         }
         if (state.type === 'fulfilled' && !state.notAPromise) state.value.dispose();
       } finally { entry.dispose(); }
+      await emitExit();
       const exit = vm.unwrapResult(await vm.evalCodeAsync('process.exitCode', 'exitCode'));
       const exitCode = vm.getNumber(exit); exit.dispose();
       if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) throw new Error('Invalid process.exitCode');
       return { exitCode };
-    } catch (error) {
+    } catch (cause) {
+      let error = cause;
       failed = true;
       context.signal.throwIfAborted();
+      if (!signal.aborted && !closeRequested && !limitFailure && Date.now() <= deadline) {
+        try { await emitExit(true); } catch (exitError) { error = exitError; }
+      }
       const message = error instanceof Error ? error.message : typeof error === 'bigint' ? String(error) : JSON.stringify(error);
       await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
       return { exitCode: error instanceof UsageError ? 2 : 1 };

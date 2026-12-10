@@ -96,3 +96,38 @@ test('consumer-bundled ExcelJS Node streaming writer preserves file-backed image
     }
   } finally { await fs.destroy(); }
 });
+
+
+test('consumer-bundled full ExcelJS Node entry writes and reads virtual XLSX paths', async () => {
+  const { outputFiles } = await build({
+    stdin: { contents: 'module.exports = require("exceljs")', resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
+    bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', minify: true,
+    external: [...builtinModules, 'node:*'], define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const fs = createMemoryFuseFileSystem();
+  let stderr = '';
+  try {
+    const result = await createNodeCommand({
+      limits: { operations: 10000 },
+      libraries: [{ exceljs: async () => ({ source: outputFiles[0]!.text, names: [] }) }],
+    }).execute({
+      command: 'node', args: ['--input-type=module', '-e', `
+        import ExcelJS from 'exceljs';
+        const book = new ExcelJS.Workbook(); const sheet = book.addWorksheet('Report');
+        sheet.addRow(['Name','Value']); sheet.addRow(['café 😀',42]);
+        sheet.getCell('B3').value = {formula:'B2*2',result:84};
+        await book.xlsx.writeFile('/report.xlsx');
+        const reopened = new ExcelJS.Workbook(); await reopened.xlsx.readFile('/report.xlsx');
+        const restored = reopened.getWorksheet('Report');
+        if(restored.getCell('A2').value !== 'café 😀' || restored.getCell('B3').value.result !== 84 ||
+           restored.getCell('B3').value.formula !== 'B2*2') throw new Error('XLSX path roundtrip failed');
+      `], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    const { default: ExcelJS } = await import('exceljs');
+    const reopened = new ExcelJS.Workbook(); await reopened.xlsx.load(await readFuseFile(fs, '/report.xlsx'));
+    assert.equal(reopened.getWorksheet('Report')!.getCell('A2').value, 'café 😀');
+    assert.equal(reopened.getWorksheet('Report')!.getCell('B3').result, 84);
+  } finally { await fs.destroy(); }
+});

@@ -712,3 +712,21 @@ support from import-only smoke tests or substitute APIs.
   maintained workspace build. Workerd passes the cross-invocation file workflow
   plus prior libraries, with native container decoding (5,554,106 compressed
   bytes, five WASM modules). CI remains in progress; no publication/deployment.
+
+- Full ExcelJS 4.4.0 Node entry reproduced eager tmp imports requiring errno
+  constants, rmdirSync and process exit listeners, then callback fs.access while
+  reading a workbook. Added only those missing surfaces: empty-directory removal,
+  provider-backed access checks, ENOENT/EBADF guest errno values, and guest
+  EventEmitter lifecycle. Exit listeners run after queued work or ordinary
+  uncaught failures; scheduled work is abandoned. Cancellation, deadline and
+  exhausted operation/output budgets skip guest exit cleanup. Host handles still
+  release. Directory removal never follows the final symlink or recurses.
+- ExcelJS now writes and rereads virtual XLSX paths with Unicode and formulas;
+  native ExcelJS independently opens the result. Streaming readers and tmp file
+  APIs remain unqualified. Verification passes 272 units, 47 integrations,
+  18 public boundary cases, scoped lint/typecheck and maintained workspace build.
+  Workerd passes full ExcelJS file roundtrips plus the previous baseline,
+  Archiver, PDFKit, TypeScript, Avro, Arrow and Mammoth probes. Combined optional
+  payload is 5,709,126 compressed bytes and five WASM modules. Standalone PR 365
+  remains open with passing checks. Earlier poe-code CI was superseded by a new
+  main run; no npm publication or deployed-worker acceptance is claimed.

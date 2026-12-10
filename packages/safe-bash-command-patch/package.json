@@ -87,9 +87,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-diff-engine": "*",
-    "safe-bash-io-engine": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.1",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
   }
 }

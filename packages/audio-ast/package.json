@@ -27,6 +27,6 @@
   "dependencies": {},
   "sideEffects": false,
   "devDependencies": {
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
   }
 }

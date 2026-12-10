@@ -30,8 +30,8 @@
     "@pdf-lib/fontkit": "1.1.1"
   },
   "devDependencies": {
-    "@poe-code/compression": "*",
-    "safe-bash-checksum-engine": "*"
+    "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
   },
   "poeCode": {
     "safeLibraryNotices": {

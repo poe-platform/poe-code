@@ -1,0 +1,16 @@
+name: Publish audio-ast to GitHub Packages
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: publish-github-audio-ast
+  queue: single
+  cancel-in-progress: false
+jobs:
+  publish:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: audio-ast
+      publish: true

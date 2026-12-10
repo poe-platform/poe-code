@@ -1,0 +1,31 @@
+name: CI office-package
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/office-package/**
+      - .github/workflows/ci-github-office-package.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/office-package/**
+      - .github/workflows/ci-github-office-package.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-office-package-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: office-package

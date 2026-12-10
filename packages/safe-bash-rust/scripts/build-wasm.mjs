@@ -42,18 +42,19 @@ const wasmSrc = path.join(
   "safe_bash_rust.wasm",
 );
 copyFileSync(wasmSrc, path.join(distDir, "safe_bash_rust.wasm"));
-for (const file of ["index.js", "node-platform.js", "stream-adapter.js"]) {
+for (const file of ["index.js", "node-platform.js", "stream-adapter.js", "fuse-bridge.js", "fuse-driver.js", "fuse-host.js", "fuse-refs.js", "fuse-sources.js", "fuse-wire.js"]) {
   copyFileSync(path.join(pkgDir, "src", file), path.join(distDir, file));
 }
 writeFileSync(path.join(distDir, "stream-adapter.wasm"), adapterBytes);
 await build({
   entryPoints: [path.join(pkgDir, "src/index.js")], outfile: path.join(distDir, "workerd.js"),
   bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", target: "es2022",
-  external: ["*.wasm"],
+  external: ["*.wasm", "@poe-code/safe-fs/*"],
 });
 await build({
   entryPoints: [path.join(pkgDir, "src/browser.js")], outfile: path.join(distDir, "browser.js"),
   bundle: true, platform: "browser", format: "esm", target: "es2022",
+  external: ["@poe-code/safe-fs/*"],
 });
 for (const file of ["index.d.ts", "browser.d.ts"]) {
   copyFileSync(path.join(pkgDir, "src", file), path.join(distDir, file));

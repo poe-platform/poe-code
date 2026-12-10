@@ -1,4 +1,4 @@
-import { mkdirFusePath, linkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { statFusePath, readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -107,4 +107,54 @@ test("cp keeps the retained hard-link identity through preflight and publication
   assert.equal((await statFusePath(owner, "/copy/first")).ino, (await statFusePath(owner, "/copy/second")).ino);
   assert.notEqual((await statFusePath(owner, "/copy/first")).ino, (await statFusePath(owner, "/source/first")).ino);
   assert.deepEqual(await readFuseFile(owner, "/copy/second"), Uint8Array.of(7));
+});
+
+test("backup copy replaces the named symlink and keeps its original inode", async () => {
+  const invocation = await context(["-b", "/file~", "/alias"]), fs = invocation.fs;
+  await writeFuseFile(fs, "/file~", Uint8Array.of(1));
+  await writeFuseFile(fs, "/file", Uint8Array.of(9));
+  await symlinkFusePath(fs, "file", "/alias");
+  const original = await fs.lookup(fs.root, new TextEncoder().encode("alias"));
+  try {
+    assert.equal((await createCpCommand().execute(invocation)).exitCode, 0);
+    const saved = await fs.lookup(fs.root, new TextEncoder().encode("alias~"));
+    try {
+      assert.equal(await fs.sameInode!(original.ino, saved.ino), true);
+      assert.equal(new TextDecoder().decode(await fs.readlink(saved.ino)), "file");
+    } finally { await fs.forget(saved.ino, 1); }
+    assert.deepEqual(await readFuseFile(fs, "/alias"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(9));
+  } finally { await fs.forget(original.ino, 1); await fs.destroy(); }
+});
+
+for (const alias of ["source", "destination"] as const) test(`backup refuses a slot hardlinked to the ${alias}`, async () => {
+  const invocation = await context(["-b", "/input", "/output"]), fs = invocation.fs;
+  try {
+    await writeFuseFile(fs, "/input", Uint8Array.of(1));
+    await writeFuseFile(fs, "/output", Uint8Array.of(9));
+    const old = alias === "source" ? "/input" : "/output";
+    await linkFusePath(fs, old, "/output~");
+    assert.equal((await createCpCommand().execute(invocation)).exitCode, 1);
+    assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(fs, "/output~"), await readFuseFile(fs, old));
+  } finally { await fs.destroy(); }
+});
+
+test("backup publication keeps a numbered slot created while reading the source", async () => {
+  const invocation = await context(["--backup=numbered", "/input", "/output"]), fs = invocation.fs;
+  await writeFuseFile(fs, "/input", Uint8Array.of(1));
+  await writeFuseFile(fs, "/output", Uint8Array.of(9));
+  const publish = fs.publish!;
+  fs.publish = (parent, name, source, options) => publish(parent, name, (async function* () {
+    for await (const block of source) {
+      assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(9));
+      await writeFuseFile(fs, "/output.~1~", Uint8Array.of(7));
+      yield block;
+    }
+  })(), options);
+  try {
+    assert.equal((await createCpCommand().execute(invocation)).exitCode, 1);
+    assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(fs, "/output.~1~"), Uint8Array.of(7));
+  } finally { await fs.destroy(); }
 });

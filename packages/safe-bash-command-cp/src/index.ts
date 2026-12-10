@@ -1,4 +1,4 @@
-import { resolveFuseParent, resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, writeFuseFile, type FuseDirectoryCreation, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFuseParent, resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, writeFuseFile, type FuseEntry, type FuseDirectoryCreation, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, dirname, FsError, isPathWithin, joinPath, readBytes, writeBytes, commandRuntimeIdentity, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, eachOperand, lines, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
@@ -9,7 +9,7 @@ import { createDirectoryReader, type DirectoryReader } from "safe-bash-io-engine
 import { preflightOperands, maybeStat, needCapability, destinations, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
-import { backupCopyTarget } from "./copy-backup.js";
+import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import { copyOptions } from "./copy-options.js";
 import { admitCopyPreservation, preserveCopyMetadata, type CopyOptions } from "./copy-preserve.js";
 
@@ -87,14 +87,14 @@ async function copy(
   rootStat ??= sourceStat;
   const removeDestination = flags.has("remove-destination") && sourceStat.type !== "directory";
   let targetEntry: ResolvedFusePath | undefined;
-  try { targetEntry = await resolveFusePath(context.fs, target, { followFinal: !preserveLink && !removeDestination && !linkMode, signal: context.signal }); retained.add(targetEntry); }
+  try { targetEntry = await resolveFusePath(context.fs, target, { followFinal: (sourceStat.type === "directory" || !backup) && !preserveLink && !removeDestination && !linkMode, signal: context.signal }); retained.add(targetEntry); }
   catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT") throw error; }
   const targetStat = targetEntry?.attr;
   if (settings.update === "none" && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   const physicalSource = preserveLink
     ? joinPath(await realpathFusePath(context.fs, dirname(source), { signal: context.signal }), basename(source))
     : await realpathFusePath(context.fs, source, { signal: context.signal });
-  const physicalTarget = preserveLink || removeDestination || linkMode
+  const physicalTarget = backup && sourceStat.type !== "directory" || preserveLink || removeDestination || linkMode
     ? joinPath(preflight ? await canonicalMissing(context, dirname(target), "preflight")
       : await realpathFusePath(context.fs, dirname(target), { signal: context.signal }), basename(target))
     : await canonicalMissing(context, target, preflight ? "preflight" : "copy");
@@ -107,7 +107,7 @@ async function copy(
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   if (settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs) return 0;
-  if (!preflight && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !removeDestination && !linkMode, signal: context.signal }) === "same") {
+  if (!preflight && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !backup && !removeDestination && !linkMode, signal: context.signal }) === "same") {
     throw sameFile();
   }
   if (!preflight && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
@@ -141,6 +141,24 @@ async function copy(
       }
     }
   }
+  let displacement: Awaited<ReturnType<typeof prepareCopyBackup>> | undefined;
+  const prepareBackup = async (operation: "backup" | "backup-link" | "backup-symlink") => {
+    if (!backup || !targetEntry) throw new FsError("EAGAIN", { path: target });
+    await admitFilesystemModes(context, "cp", [operation]);
+    return prepareCopyBackup(context, target, targetEntry, backup, readDirectory, [linkEntry, sourceEntry]);
+  };
+  const installLink = async (input: string, hardSource?: FuseEntry) => {
+    if (!displacement) {
+      if (hardSource) await linkFusePath(context.fs, input, target, { signal: context.signal });
+      else await symlinkFusePath(context.fs, input, target, { signal: context.signal });
+      return;
+    }
+    const { parent, name, options } = displacement;
+    if (hardSource ? !context.fs.link : !context.fs.publishSymlink) throw new FsError("ENOTSUP", { path: target });
+    const entry = hardSource ? await context.fs.link!(hardSource.ino, parent, name, options)
+      : await context.fs.publishSymlink!(parent, name, new TextEncoder().encode(input), options);
+    await context.fs.forget(entry.ino, 1);
+  };
   if (previous) {
     await admitFilesystemModes(context, "cp", ["hardlink"]);
     needCapability(context, "link");
@@ -160,14 +178,14 @@ async function copy(
       }
     }
     if (existing) {
-      await admitFilesystemModes(context, "cp", ["replace"]);
+      if (!backup) await admitFilesystemModes(context, "cp", ["replace"]);
       if (await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal }) !== "distinct" || await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal }) !== "distinct") {
         throw new FsError("ENOTSUP", { path: target, message: "hard-link copy unlink lacks authoritative distinctness" });
       }
-      if (backup) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
+      if (backup) displacement = await prepareBackup("backup-link");
       else if (!preflight) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
     }
-    if (!preflight) await linkFusePath(context.fs, previous.path, target, { signal: context.signal });
+    if (!preflight) await installLink(previous.path, previous.entry!);
   } else if (sourceStat.type === "directory") {
     if (!flags.has("r") && !flags.has("R")) throw new FsError("EISDIR", { path: source, message: "omitting directory (use -R)" });
     if (isPathWithin(physicalSource, physicalTarget)) throw new FsError("EINVAL", { path: target, message: "cannot copy a directory into itself" });
@@ -251,16 +269,16 @@ async function copy(
     }
     if (targetStat) {
       if (targetStat.type === "directory") throw new FsError("EISDIR", { path: target });
-      await admitFilesystemModes(context, "cp", ["replace"]);
+      if (!backup) await admitFilesystemModes(context, "cp", ["replace"]);
       if (await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal }) !== "distinct" || await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal }) !== "distinct") {
         throw new FsError("ENOTSUP", { path: target, message: "link copy unlink lacks authoritative distinctness" });
       }
-      if (backup) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
+      if (backup) displacement = await prepareBackup(symbolic ? "backup-symlink" : "backup-link");
       else if (!preflight) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
     }
     if (!preflight) {
-      if (symbolic) await symlinkFusePath(context.fs, displaySource, target, { signal: context.signal });
-      else await linkFusePath(context.fs, preserveLink ? source : physicalSource, target, { signal: context.signal });
+      if (symbolic) await installLink(displaySource);
+      else await installLink(preserveLink ? source : physicalSource, sourceEntry);
     }
   } else if (preserveLink) {
     await admitFilesystemModes(context, "cp", ["symlink"]);
@@ -269,18 +287,18 @@ async function copy(
     const existing = await maybeStat(context, target, false);
     if (existing) {
       if (attributesOnly && !backup && !removeDestination) throw new FsError("EEXIST", { syscall: "symlink", path: target });
-      await admitFilesystemModes(context, "cp", ["replace"]);
+      if (!backup) await admitFilesystemModes(context, "cp", ["replace"]);
       if (existing.type === "directory") throw new FsError("EISDIR", { path: target });
       const identity = await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal });
       if (identity === "same") throw sameFile();
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "symbolic link copy unlink lacks authoritative distinctness" });
       context.signal.throwIfAborted();
-      if (backup) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
+      if (backup) displacement = await prepareBackup("backup-symlink");
       else if (!preflight) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
     }
-    if (!preflight) await symlinkFusePath(context.fs, linkTarget, target, { signal: context.signal });
+    if (!preflight) await installLink(linkTarget);
   } else if (attributesOnly) {
-    await admitFilesystemModes(context, "cp", [targetStat && !backup && !removeDestination ? "attributes" : "attributes-create", ...removeDestination ? ["replace"] : []]);
+    if (!backup || !targetStat) await admitFilesystemModes(context, "cp", [targetStat && !backup && !removeDestination ? "attributes" : "attributes-create", ...removeDestination ? ["replace"] : []]);
     if (targetStat?.type === "directory") throw new FsError("EISDIR", { path: target });
     if (removeDestination && targetStat) {
       const identity = targetStat.type === "symlink" ? await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal })
@@ -288,15 +306,19 @@ async function copy(
       if (identity === "same") throw sameFile();
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy unlink lacks authoritative distinctness" });
     }
-    if (backup && targetStat) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
+    if (backup && targetStat) displacement = await prepareBackup("backup");
     else if (removeDestination && targetStat && !preflight) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
     if ((!targetStat || backup || removeDestination) && !preflight) {
-      await writeFuseFile(context.fs, target, new Uint8Array(), { flag: "wx", ...(creationMode === undefined ? {} : { mode: creationMode }), signal: context.signal });
+      if (displacement) {
+        if (!context.fs.publish) throw new FsError("ENOTSUP", { path: target });
+        const entry = await context.fs.publish(displacement.parent, displacement.name, (async function* () {})(), { ...displacement.options, ...(creationMode === undefined ? {} : { mode: creationMode }) });
+        await context.fs.forget(entry.ino, 1);
+      } else await writeFuseFile(context.fs, target, new Uint8Array(), { flag: "wx", ...(creationMode === undefined ? {} : { mode: creationMode }), signal: context.signal });
     }
   } else {
     const exclusive = removeDestination || backup !== undefined;
     const replace = removeDestination || flags.has("f") && targetStat !== undefined && targetStat.type !== "character";
-    await admitFilesystemModes(context, "cp", ["file", ...replace ? ["replace", "exclusive"] : exclusive ? ["exclusive"] : []]);
+    if (!backup || !targetStat) await admitFilesystemModes(context, "cp", ["file", ...replace ? ["replace", "exclusive"] : exclusive ? ["exclusive"] : []]);
     if (targetStat?.type === "directory") throw new FsError("EISDIR", { path: target });
     if (removeDestination && targetStat) {
       const identity = targetStat.type === "symlink" ? await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal })
@@ -304,7 +326,7 @@ async function copy(
       if (identity === "same") throw sameFile();
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy unlink lacks authoritative distinctness" });
     }
-    if (backup && await maybeStat(context, target, false)) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
+    if (backup && await maybeStat(context, target, false)) displacement = await prepareBackup("backup");
     if (preflight) {
       if (links) {
         links.set(identity, { source: previousSource ?? sourceEntry, path: target });
@@ -317,11 +339,11 @@ async function copy(
     }
     try {
       if (removeDestination && targetStat && !backup) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
-      await copyCheckedSource(context, physicalSource, target, sourceEntry, exclusive, creationMode);
+      await copyCheckedSource(context, physicalSource, target, sourceEntry, exclusive, creationMode, displacement);
     }
     catch (error) {
       context.signal.throwIfAborted();
-      if (removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
+      if (backup || removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
       const existing = await maybeStat(context, target, false);
       if (existing) {
         const currentTarget = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });

@@ -1,7 +1,7 @@
 # agent-harness-tools-rust
 
 Run ordered harness work with a persistent Rust queue and self-contained Node addon.
-The package is additive and has no npm runtime dependencies.
+Plan storage and job logs use native FUSE filesystems through Safe FS.
 
 - Queue plans and follow-up messages, including plans still being validated.
 - Preserve submission order when validation completes out of order.
@@ -12,11 +12,11 @@ The package is additive and has no npm runtime dependencies.
 - Resolve loop agents and map source paths into execution worktrees.
 - Discover workflow documents with project overrides and symlink/traversal checks.
 - Discover markdown plans, filter kinds, and sort ready plans before drafts.
-- Open plan task lists and archive plans with finalization metadata using Node or SafeFS storage.
+- Open plan task lists and archive plans with finalization metadata using native FUSE storage.
 - Summarize completed plans, follow-up messages and pending work.
 - Generate distinct plan log directories and UTC role filenames.
 - Reject log directories whose canonical ancestors escape the state directory.
-- Replay or follow managed job logs from Node or SafeFS storage without splitting UTF-8 characters.
+- Replay or follow managed job logs from native FUSE storage without splitting UTF-8 characters.
 - Wait for decimal exit status with cancellation and symlink checks.
 - Register and select custom execution factories by runtime type.
 - Run commands inline or detached with persisted job lifecycle updates.
@@ -52,7 +52,7 @@ been validated on macOS arm64.
 Workflow discovery keeps filesystem access, platform path normalization, Unicode
 lowercasing and locale sorting in Node. Rust selects default globs, matches names,
 checks normalized containment and merges project/global entries by exact filename.
-Supply your filesystem adapter through `discoverWorkflowDocs({cwd, homeDir,
+Supply your native FUSE filesystem through `discoverWorkflowDocs({cwd, homeDir,
 subDirectory, fs})`; discovery ignores missing directories and symbolic links.
 
 This surface does not expose dashboards. It is not a full replacement
@@ -67,10 +67,11 @@ scope takes about 9–10 ms native versus 5–6 ms in TypeScript. This surface d
 not currently show a performance advantage; real filesystem latency is additional.
 
 Use `ensureSafeRunLogDir({planPath, runner, homeDir, fs})` to create a log
-directory through your filesystem adapter. With `realpath`, it checks existing
-ancestors before creating the final directory and validates the result afterward.
-Without `realpath`, checks are lexical. Rust formats ASCII labels and UTC filename
-components; Node supplies SHA-256, platform paths, dates and filesystem operations.
+directory through your native FUSE filesystem. Creation retains the state directory
+and confines descendant traversal to it, including when directory names change.
+Default sessions close after use; supplied sessions remain open. Rust formats
+ASCII labels and UTC filename components; Node supplies SHA-256, platform paths,
+dates and filesystem operations.
 
 Use `discoverPlans({cwd, homeDir, planDirectory, fs})` to list plans or
 `archivePlan({...options, id, metadataPatch})` to archive one. The owned task-list

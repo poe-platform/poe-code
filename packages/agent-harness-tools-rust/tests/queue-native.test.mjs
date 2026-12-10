@@ -1,3 +1,5 @@
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRunQueue,runDocumentWorkflow} from '../dist/index.js';
@@ -10,9 +12,10 @@ test('queued validations retain submission order and snapshots stay frozen',asyn
  const snapshot=await run;assert.equal(snapshot.status,'completed');assert.deepEqual(seen,['one.md','Review','two.md','Review']);
  assert.ok(Object.isFrozen(snapshot));assert.ok(Object.isFrozen(snapshot.items));assert.ok(snapshot.items.every(Object.isFrozen));
 });
-test('workflow callbacks run without live model calls',async()=>{
+test('workflow callbacks run without live model calls',async(t)=>{
+ const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());await writeFuseFile(fs,'/plan.md',new Uint8Array());
  const runs=[];
- await runDocumentWorkflow({cwd:'/work',homeDir:'/home',docPath:'/plan.md',fs:{readFile:async()=>''},readConfig:()=>({frontmatter:{participants:{default:'codex'},stages:[{id:'build',participant:'default',prompt:'Build'}],max_iterations:2},body:''}),runAgent:async(input)=>{runs.push(input.prompt);}});
+ await runDocumentWorkflow({cwd:'/work',homeDir:'/home',docPath:'/plan.md',fs,readConfig:()=>({frontmatter:{participants:{default:'codex'},stages:[{id:'build',participant:'default',prompt:'Build'}],max_iterations:2},body:''}),runAgent:async(input)=>{runs.push(input.prompt);}});
  assert.deepEqual(runs,['Build','Build']);
 });
 test('snapshots retain immutable item identities and callbacks observe every published mutation',async()=>{

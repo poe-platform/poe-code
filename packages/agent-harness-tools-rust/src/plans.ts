@@ -1,15 +1,14 @@
-import * as fsPromises from "node:fs/promises";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import path from "node:path";
-import { openTaskList, type TaskList, type TaskListFs } from "./tasks/index.js";
 import { native } from "./native.js";
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
+import { posix as path } from "node:path";
+import { openTaskList, type TaskList } from "./tasks/index.js";
+import { hasOwnErrorCode } from "./error-codes.js";
 import { resolveWorkflowPath } from "./paths.js";
 import { comparePlanReadiness } from "./plan-readiness.js";
 
 const PLAN_LIST_NAME = "plans";
-function hasOwnErrorCode(error:unknown,code:string):boolean {
- return typeof error==="object"&&error!==null&&Object.prototype.hasOwnProperty.call(error,"code")&&(error as {code?:unknown}).code===code;
-}
 
 export interface PlanRef {
   id: string;
@@ -27,7 +26,7 @@ export interface DiscoverPlansOptions {
   homeDir: string;
   planDirectory: string;
   kinds?: readonly string[];
-  fs?: TaskListFs | FileSystem;
+  fs?: FuseFileSystem;
 }
 
 export interface ArchivePlanOptions {
@@ -35,7 +34,7 @@ export interface ArchivePlanOptions {
   homeDir: string;
   planDirectory: string;
   id: string;
-  fs?: TaskListFs | FileSystem;
+  fs?: FuseFileSystem;
   metadataPatch?: Record<string, unknown>;
 }
 
@@ -43,13 +42,13 @@ export interface OpenPlanListOptions {
   cwd: string;
   homeDir: string;
   planDirectory: string;
-  fs?: TaskListFs | FileSystem;
+  fs?: FuseFileSystem;
 }
 
-async function directoryExists(fs: TaskListFs | FileSystem, directoryPath: string): Promise<boolean> {
+async function directoryExists(fs: FuseFileSystem, directoryPath: string): Promise<boolean> {
   try {
-    const stat = await fs.stat(directoryPath);
-    return "type" in stat ? stat.type === "directory" : stat.isDirectory();
+    const stat = await statFusePath(fs, directoryPath);
+    return stat.type === "directory";
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT") || hasOwnErrorCode(error, "ENOTDIR")) {
       return false;
@@ -59,11 +58,16 @@ async function directoryExists(fs: TaskListFs | FileSystem, directoryPath: strin
   }
 }
 
-type PlanFile = { absolutePath: string; updatedAt: number };
+type PlanFile = { absolutePath: string; updatedAt: bigint };
 
-async function readPlanPaths(fs: TaskListFs | FileSystem, directoryPath: string): Promise<Map<string, PlanFile>> {
-  const entries = await fs.readdir(directoryPath);
-  const fileNames = entries.map(entry => typeof entry === "string" ? entry : entry.name);
+async function readPlanPaths(
+  fs: FuseFileSystem,
+  directoryPath: string
+): Promise<Map<string, PlanFile>> {
+  const entries = await readFuseDirectory(fs, directoryPath);
+  const fileNames = entries.map((entry) =>
+    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)
+  );
   const filesById = new Map<string, PlanFile>();
 
   for (const fileName of fileNames) {
@@ -73,13 +77,15 @@ async function readPlanPaths(fs: TaskListFs | FileSystem, directoryPath: string)
     }
 
     const absolutePath = path.join(directoryPath, fileName);
-    const stat = await fs.stat(absolutePath);
-    if ("type" in stat ? stat.type === "file" : stat.isFile()) {
+    const stat = await statFusePath(fs, absolutePath);
+    if (stat.type === "file") {
       const existing = filesById.get(id);
       if (existing !== undefined) {
-        throw new Error(`Duplicate active plan identifier "${id}": ${existing.absolutePath} and ${absolutePath}`);
+        throw new Error(
+          `Duplicate active plan identifier "${id}": ${existing.absolutePath} and ${absolutePath}`
+        );
       }
-      filesById.set(id, { absolutePath, updatedAt: stat.mtimeMs });
+      filesById.set(id, { absolutePath, updatedAt: stat.mtimeNs ?? 0n });
     }
   }
 
@@ -105,6 +111,14 @@ function displayPlanPath(absolutePath: string, cwd: string, homeDir: string): st
   return absolutePath;
 }
 
+function resolvePlanDirectory(options: {
+  cwd: string;
+  homeDir: string;
+  planDirectory: string;
+}): string {
+  return resolveWorkflowPath(options.planDirectory, options.cwd, options.homeDir);
+}
+
 function planKind(metadata: Record<string, unknown>): string {
   return String(metadata.kind ?? "plan");
 }
@@ -118,56 +132,88 @@ export function parsePlanReadiness(value: unknown): PlanReadiness {
 }
 
 export async function discoverPlans(options: DiscoverPlansOptions): Promise<PlanRef[]> {
-  const resolvedDirectory = resolveWorkflowPath(options.planDirectory,options.cwd,options.homeDir);
-  const fs = options.fs ?? (fsPromises as unknown as TaskListFs);
-  if (!(await directoryExists(fs, resolvedDirectory))) {
-    return [];
+  const resolvedDirectory = resolvePlanDirectory(options);
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let taskList: TaskList | undefined;
+  let failed = false;
+  try {
+    if (!(await directoryExists(fs, resolvedDirectory))) {
+      return [];
+    }
+
+    taskList = await openPlanList({ ...options, fs });
+    const filesById = await readPlanPaths(fs, resolvedDirectory);
+    const kindFilter = options.kinds === undefined ? undefined : new Set(options.kinds);
+    const tasks = await taskList.list(PLAN_LIST_NAME).all();
+
+    return tasks
+      .map((task) => ({
+        id: task.id,
+        name: task.name,
+        kind: planKind(task.metadata),
+        readiness: parsePlanReadiness(task.metadata.readiness),
+        absolutePath:
+          filesById.get(task.id)?.absolutePath ?? path.join(resolvedDirectory, `${task.id}.md`),
+        updatedAt: filesById.get(task.id)?.updatedAt ?? 0n
+      }))
+      .filter((plan) => kindFilter === undefined || kindFilter.has(plan.kind))
+      .map((plan) => ({
+        ...plan,
+        displayPath: displayPlanPath(plan.absolutePath, options.cwd, options.homeDir)
+      }))
+      .sort(
+        (left, right) =>
+          comparePlanReadiness(left, right) ||
+          (right.updatedAt > left.updatedAt ? 1 : right.updatedAt < left.updatedAt ? -1 : 0) ||
+          left.displayPath.localeCompare(right.displayPath)
+      )
+      .map(({ updatedAt: _updatedAt, ...plan }) => plan);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    let failure: { error: unknown } | undefined;
+    try {
+      await taskList?.close();
+    } catch (error) {
+      failure = { error };
+    }
+    if (!options.fs) {
+      try {
+        await fs.destroy();
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+    // eslint-disable-next-line no-unsafe-finally -- The original operation failure remains primary.
+    if (!failed && failure) throw failure.error;
   }
-
-  const [taskList, filesById] = await Promise.all([
-    openPlanList(options),
-    readPlanPaths(fs, resolvedDirectory)
-  ]);
-  const kindFilter = options.kinds === undefined ? undefined : new Set(options.kinds);
-  const tasks = await taskList.list(PLAN_LIST_NAME).all();
-
-  return tasks
-    .map((task) => ({
-      id: task.id,
-      name: task.name,
-      kind: planKind(task.metadata),
-      readiness: parsePlanReadiness(task.metadata.readiness),
-      absolutePath: filesById.get(task.id)?.absolutePath ?? path.join(resolvedDirectory, `${task.id}.md`),
-      updatedAt: filesById.get(task.id)?.updatedAt ?? 0
-    }))
-    .filter((plan) => kindFilter === undefined || kindFilter.has(plan.kind))
-    .map((plan) => ({
-      ...plan,
-      displayPath: displayPlanPath(plan.absolutePath, options.cwd, options.homeDir)
-    }))
-    .sort(
-      (left, right) =>
-        comparePlanReadiness(left, right) ||
-        right.updatedAt - left.updatedAt ||
-        left.displayPath.localeCompare(right.displayPath)
-    )
-    .map(({ updatedAt: _updatedAt, ...plan }) => plan);
 }
 
 export const archivePlan = async (options: ArchivePlanOptions): Promise<string> => {
   const taskList = await openPlanList(options);
-  const plans = taskList.list(PLAN_LIST_NAME);
+  let failed = false;
+  try {
+    const plans = taskList.list(PLAN_LIST_NAME);
 
-  const archived = await plans.fire(options.id, "archive", {
-    ...(options.metadataPatch ? { metadataPatch: options.metadataPatch } : {})
-  });
-  return archived.sourcePath!;
+    const archived = await plans.fire(options.id, "archive", {
+      ...(options.metadataPatch ? { metadataPatch: options.metadataPatch } : {})
+    });
+    return archived.sourcePath!;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await taskList.close().catch((error) => {
+      if (!failed) throw error;
+    });
+  }
 };
 
 export function openPlanList(options: OpenPlanListOptions): Promise<TaskList> {
   return openTaskList({
     type: "markdown-dir",
-    path: resolveWorkflowPath(options.planDirectory,options.cwd,options.homeDir),
+    path: resolvePlanDirectory(options),
     singleList: PLAN_LIST_NAME,
     frontmatterMode: "passthrough",
     fs: options.fs

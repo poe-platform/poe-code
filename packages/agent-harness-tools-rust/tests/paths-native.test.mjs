@@ -1,3 +1,5 @@
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -17,11 +19,16 @@ test('glob matching retains UTF-16 literals and ECMAScript Unicode casing',()=>{
   }
  assert.equal(native.harnessMatchesGlob('x.md','x.md','*.md',''),false);
 });
-test('discovery preserves filesystem failure identity and literal prototype names',async()=>{
+test('discovery preserves filesystem failure identity and literal prototype names',async(t)=>{
+ const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
  const error={code:'EACCES'},seen=[];
- const fs={async lstat(target){seen.push(target);return {isSymbolicLink:()=>false};},async readdir(target){if(target.startsWith('/repo'))return ['__proto__','constructor'];return ['__proto__','other'];}};
+ for(const [scope,names] of [['/repo',['__proto__','constructor']],['/home',['__proto__','other']]]){
+  const directory=scope+'/.poe-code/plans';await mkdirFusePath(fs,directory,{recursive:true});
+  for(const name of names)await writeFuseFile(fs,directory+'/'+name,new Uint8Array());
+ }
  assert.deepEqual(await discoverWorkflowDocs({cwd:'/repo',homeDir:'/home',subDirectory:'plans',glob:'*',fs}),['/home/.poe-code/plans/other','/repo/.poe-code/plans/__proto__','/repo/.poe-code/plans/constructor']);
- await assert.rejects(discoverWorkflowDocs({cwd:'/repo',homeDir:'/home',subDirectory:'plans',fs:{...fs,async readdir(){throw error;}}}),e=>e===error);
+ fs.lookup=async()=>{seen.push('lookup');throw error;};
+ await assert.rejects(discoverWorkflowDocs({cwd:'/repo',homeDir:'/home',subDirectory:'plans',fs}),e=>e===error);
  seen.length=0;
  await assert.rejects(discoverWorkflowDocs({cwd:'/repo',homeDir:'/home',subDirectory:'../../outside',fs}),/remain within/);
  assert.equal(seen.length,0);

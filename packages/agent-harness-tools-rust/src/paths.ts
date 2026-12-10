@@ -1,3 +1,5 @@
+import type { FuseDirectoryEntry, FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import {native} from "./native.js";
 import {assertContainedPath} from "./path-boundary.js";
@@ -8,25 +10,25 @@ export function resolveWorkflowPath(inputPath:string,cwd:string,homeDir:string):
 }
 export interface DiscoverDocsOptions {
  cwd:string;homeDir:string;subDirectory:string;glob?:string;
- fs:{lstat:(path:string)=>Promise<{isSymbolicLink():boolean}>;readdir:(path:string)=>Promise<string[]>};
+ fs:FuseFileSystem;
 }
 function missing(error:unknown):boolean {
  return typeof error==="object"&&error!==null&&Object.prototype.hasOwnProperty.call(error,"code")&&
   ((error as {code?:unknown}).code==="ENOENT"||(error as {code?:unknown}).code==="ENOTDIR");
 }
 async function discover(fs:DiscoverDocsOptions["fs"],directory:string,glob:string):Promise<{name:string;path:string}[]> {
- let entries:string[];
+ let entries:FuseDirectoryEntry[];
  try {
-  if((await fs.lstat(directory)).isSymbolicLink())return [];
-  entries=await fs.readdir(directory);
+  entries=await readFuseDirectory(fs,directory,{followFinal:false});
  }catch(error){if(missing(error))return [];throw error;}
  const docs:{name:string;path:string}[]=[];
- for(const name of entries){
+ for(const entry of entries){
+  if(entry.type==="symlink")continue;
+  const name=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(entry.name);
   const suffix=glob.startsWith("*.");
   if(!native.harnessMatchesGlob(name,suffix?name.toLowerCase():name,glob,suffix?glob.toLowerCase():glob))continue;
   const absolute=path.join(directory,name);
-  try {if(!(await fs.lstat(absolute)).isSymbolicLink())docs.push({name,path:absolute});}
-  catch(error){if(!missing(error))throw error;}
+  docs.push({name,path:absolute});
  }
  return docs;
 }

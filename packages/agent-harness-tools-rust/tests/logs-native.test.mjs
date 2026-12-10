@@ -1,5 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {mkdirFusePath,symlinkFusePath,readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import {ensureSafeRunLogDir,slugifyPlanPath,makeRunLogFileName} from '../dist/index.js';
 import {native} from '../dist/native.js';
 function slug(value){let out='';for(const char of value){const c=char.charCodeAt(0),unit=c>=65&&c<=90?String.fromCharCode(c+32):c>=97&&c<=122||c>=48&&c<=57||char==='_'?char:'-';if(unit!=='-'||out&&out.at(-1)!=='-')out+=unit;}return out.endsWith('-')?out.slice(0,-1):out;}
@@ -18,13 +20,15 @@ test('plan slug retains platform normalization and exact digest with pathologica
  assert.equal(slugifyPlanPath(input),`${label}-${digest}`);
  }
 });
-test('canonical ancestor admission prevents outside writes and preserves host error identity',async()=>{
- const writes=[],state='/home/.poe-code',error={code:'EACCES'};
- const options={homeDir:'/home',runner:'pipeline',planPath:'/repo/plan.md'};
- await assert.rejects(ensureSafeRunLogDir({...options,fs:{async mkdir(target){writes.push(target);},async realpath(target){return target===`${state}/logs/pipeline`?'/outside':target;}}}),/resolves outside/);
- assert.deepEqual(writes,[state,`${state}/logs`]);
- await assert.rejects(ensureSafeRunLogDir({...options,fs:{async mkdir(){},async realpath(){throw error;}}}),e=>e===error);
- writes.length=0;
- const result=await ensureSafeRunLogDir({...options,fs:{async mkdir(target){writes.push(target);},async realpath(target){if(target.startsWith(`${state}/logs/pipeline`))throw {code:'ENOENT'};return target;}}}).catch(e=>e);
- assert.equal(result.code,'ENOENT');assert.equal(writes.length,3);
+test('canonical ancestor admission prevents outside writes and preserves host error identity',async(t)=>{
+ const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
+ const state='/home/.poe-code',error={code:'EACCES'};
+ const options={homeDir:'/home',runner:'pipeline',planPath:'/repo/plan.md',fs};
+ await mkdirFusePath(fs,`${state}/logs`,{recursive:true});
+ await mkdirFusePath(fs,'/outside');
+ await symlinkFusePath(fs,'/outside',`${state}/logs/pipeline`);
+ await assert.rejects(ensureSafeRunLogDir(options),{code:'EACCES'});
+ assert.deepEqual(await readFuseDirectory(fs,'/outside'),[]);
+ fs.lookup=async()=>{throw error;};
+ await assert.rejects(ensureSafeRunLogDir(options),e=>e===error);
 });

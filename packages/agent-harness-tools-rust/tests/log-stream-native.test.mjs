@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import {streamLogFile,waitForExit,wrapForLogTee} from '../dist/index.js';import {native} from '../dist/native.js';
 test('shell wrapping quotes every UTF-16 argument and retains exact original script structure',()=>{
  function quote(text){return "'"+text.replaceAll("'","'\\''")+"'";}
@@ -14,13 +16,19 @@ test('UTF-8 prefix logic matches every tail byte with one to four continuation b
  for(let byte=0;byte<256;byte++)for(let count=0;count<5;count++){const bytes=Buffer.from([65,byte,...Array(count).fill(0x80)]);assert.equal(native.harnessUtf8Prefix(bytes),expected(bytes));}
  for(const value of ['0','255','9007199254740993','9'.repeat(400)])assert.equal(native.harnessDecimalExitCode(value),Number(value));
 });
-test('synchronous watch notification releases the returned watcher exactly once',async()=>{
- let log=null,closed=0;
- const fs={promises:{async readFile(target){if(target.endsWith('.log')&&log!==null)return log;throw {code:'ENOENT'};}},watch(_target,listener){log=Buffer.from('ready');listener();return {close(){closed++;}};}};
- const iterator=streamLogFile({fs},'job',{});assert.deepEqual(await iterator.next(),{value:{byteOffset:0,data:'ready'},done:false});await iterator.return();assert.equal(closed,1);
+test('synchronous watch notification releases the returned watcher exactly once',async(t)=>{
+ const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
+ await mkdirFusePath(fs,'/tmp/poe-jobs',{recursive:true});
+ await writeFuseFile(fs,'/tmp/poe-jobs/job.log',new TextEncoder().encode('ready'));
+ let visible=false,closed=0;
+ const lookup=fs.lookup.bind(fs);
+ fs.lookup=async(parent,name,context)=>{if(new TextDecoder().decode(name)==='job.log'&&!visible)throw {code:'ENOENT'};return lookup(parent,name,context);};
+ const watch=(_target,listener)=>{visible=true;listener();return {close(){closed++;}};};
+ const iterator=streamLogFile({fs,watch},'job',{});assert.deepEqual(await iterator.next(),{value:{byteOffset:0,data:'ready'},done:false});await iterator.return();assert.equal(closed,1);
 });
-test('invalid job IDs reject before any injected IO and exit polling preserves failures',async()=>{
- let calls=0;const error={code:'EACCES'},fs={promises:{async readFile(){calls++;throw error;}}};
+test('invalid job IDs reject before any injected IO and exit polling preserves failures',async(t)=>{
+ const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
+ let calls=0;const error={code:'EACCES'};fs.lookup=async()=>{calls++;throw error;};
  for(const id of ['../x','nul\0id','']){await assert.rejects(streamLogFile({fs},id,{}).next(),/Invalid job id/);await assert.rejects(waitForExit({fs},id),/Invalid job id/);}
  assert.equal(calls,0);await assert.rejects(waitForExit({fs},'safe'),e=>e===error);
 });

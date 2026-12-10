@@ -719,6 +719,23 @@ pub trait FuseFileSystem: Send + Sync {
             Err("ENOTSUP: snapshot opening unavailable".into())
         })
     }
+    /// Open a read-only half-open range without consuming its prefix. Reads use
+    /// absolute offsets and getattr describes the full file. This does not make
+    /// ordinary handles seekable. Offsets outside the admitted range reject EINVAL;
+    /// EOF is its end. Bounds fit the signed file-offset domain. Unsupported
+    /// providers reject before acquisition.
+    fn open_read_range<'a>(
+        &'a self,
+        _ino: FuseInode,
+        _start: u64,
+        _end_exclusive: Option<u64>,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            options.check()?;
+            Err("ENOTSUP: ranged read opening unavailable".into())
+        })
+    }
     /// Namespace guards are checked atomically during acquisition. They are not
     /// retained by the handle; supply guards again for each write or append.
     fn open<'a>(

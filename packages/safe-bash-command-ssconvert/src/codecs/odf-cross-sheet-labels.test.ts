@@ -41,8 +41,8 @@ it("imports a forward data-sheet declaration and evaluates native quoted label s
     '<table:label-ranges><table:label-range table:label-cell-range-address="$Labels.$A$1" table:data-cell-range-address="$Data.$A$2:.$A$5" table:orientation="column"/></table:label-ranges>') });
   const imported = await readOdf(bytes, context);
   expect(imported.sheets[0]!.labelRanges).toEqual([{ axis: "column", labels: range(0, 0, 0, 0), data: range(1, 4, 0, 0), dataSheet: imported.sheets[1]!.id }]);
-  expect(imported.sheets[0]!.size!.rows).toBe(65536);
-  expect(imported.sheets[1]!.size!.rows).toBe(65536);
+  expect(imported.sheets[0]!.size!.rows).toBe(1048576);
+  expect(imported.sheets[1]!.size!.rows).toBe(1048576);
   expect(results(recalculateWorkbook(imported, context, true))).toEqual([{ kind: "number", value: 5 }]);
 });
 
@@ -102,12 +102,12 @@ it("refuses BIFF8 export even when remote data coordinates match its inferred in
   await expect(createBiffWriter(8)({ sheets }, [], context)).rejects.toMatchObject({ code: "unsupported-feature" });
 });
 
-it("grows only the referenced sheet for a sparse remote declaration", async () => {
+it("preserves the Calc reference grid on both sheets for a sparse remote declaration", async () => {
   const bytes = await fixture({ mimetype: "application/vnd.oasis.opendocument.spreadsheet", "content.xml": content(
     '<table:table table:name="Labels"/><table:table table:name="Data"/>' +
     '<table:label-ranges><table:label-range table:label-cell-range-address="$Labels.$A$1" table:data-cell-range-address="$Data.$A$2:.$A$70001" table:orientation="column"/></table:label-ranges>') });
   const imported = await readOdf(bytes, context);
-  expect(imported.sheets.map(s => s.size!.rows)).toEqual([65536, 131072]);
+  expect(imported.sheets.map(s => s.size!.rows)).toEqual([1048576, 1048576]);
   expect(imported.sheets.map(s => s.cells)).toEqual([[], []]);
 });
 

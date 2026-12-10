@@ -101,7 +101,7 @@ const fixed = name => ({
   put(writer, value) { writer[name](value); },
   get(reader) { return reader[name](); },
 });
-const u8 = fixed("u8"), u32 = fixed("u32"), u64 = fixed("u64"), i128 = fixed("i128");
+const u32 = fixed("u32"), u64 = fixed("u64"), i128 = fixed("i128");
 const bool = fixed("bool"), bytes = fixed("bytes"), raw = fixed("raw"), string = fixed("string");
 
 function optional(type) {

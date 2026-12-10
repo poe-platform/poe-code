@@ -1196,7 +1196,9 @@
     "reflect-metadata": "0.2.2",
     "linebreak": "^1.1.0",
     "bidi-js": "1.1.0",
-    "tr46": "7.0.0"
+    "tr46": "7.0.0",
+    "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
+    "quickjs-emscripten-core": "0.32.0"
   },
   "description": "CLI tool to configure Poe API for developer workflows.",
   "packageManager": "npm@10.9.2",

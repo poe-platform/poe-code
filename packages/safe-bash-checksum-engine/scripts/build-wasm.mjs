@@ -6,7 +6,7 @@ import {resolveCargoTargetDirectory} from "../../mcp-protocol-rust/scripts/cargo
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const target = resolveCargoTargetDirectory(resolve(root, "../.."));
-execFileSync("cargo", ["rustc", "--manifest-path", resolve(root, "Cargo.toml"), "--locked", "--offline", "--lib", "--crate-type", "cdylib", "--features", "wasm", "--release", "--target", "wasm32-unknown-unknown", "--target-dir", target], {stdio: "inherit"});
+execFileSync("cargo", ["rustc", "--manifest-path", resolve(root, "Cargo.toml"), "--locked", "--lib", "--crate-type", "cdylib", "--features", "wasm", "--release", "--target", "wasm32-unknown-unknown", "--target-dir", target], {stdio: "inherit"});
 const wasm = await readFile(resolve(target, "wasm32-unknown-unknown/release/safe_bash_checksum_engine.wasm"));
 await mkdir(resolve(root, "dist"), {recursive: true});
 await writeFile(resolve(root, "dist/checksum.wasm"), wasm);

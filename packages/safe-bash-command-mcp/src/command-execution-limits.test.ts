@@ -1,5 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { HttpTransportFetch, Tool } from "tiny-mcp-client";
 import { remoteMcpCommands, type RemoteMcpCommandOptions } from "./index.js";
 
@@ -24,8 +25,8 @@ async function fixture(options: RemoteMcpCommandOptions = {}, selected = tool, l
     } : { content: [{ type: "text", text: large ? "x".repeat(1024) : "ok" }], structuredContent: request.params.arguments } },
     { headers: { "Mcp-Session-Id": "owned" } });
   });
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(await remoteMcpCommands([
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(await remoteMcpCommands([
     { name: "catalog", url: "https://mcp.invalid/limits", protocolVersion: "2025-03-26", tools: [selected] }
   ], { ...options, fetch }));
   return { shell, fs, fetch, methods, inputs, called: called.promise };
@@ -67,7 +68,7 @@ it.each(["arguments", "stdin"])("enforces a smaller CLI input budget for %s befo
   const host = await fixture();
   try {
     const json = JSON.stringify({ query: "世界".repeat(30) });
-    await host.fs.writeFile("/input.json", new TextEncoder().encode(json));
+    await writeFuseFile(host.fs, "/input.json", new TextEncoder().encode(json));
     const result = await host.shell.exec(mode === "stdin" ? "catalog --max-input-bytes=100 echo --raw - </input.json"
       : `catalog --max-input-bytes=100 echo --raw '${json}'`);
     expect(result.exitCode).toBe(2); expect(result.stdout).toBe("");
@@ -79,7 +80,7 @@ it.each(["arguments", "stdin"])("enforces a smaller CLI input budget for %s befo
 it("keeps the host input ceiling when a CLI policy requests more", async () => {
   const host = await fixture({ maxInputBytes: 100 });
   try {
-    await host.fs.writeFile("/input.json", new TextEncoder().encode(JSON.stringify({ query: "x".repeat(200) })));
+    await writeFuseFile(host.fs, "/input.json", new TextEncoder().encode(JSON.stringify({ query: "x".repeat(200) })));
     const result = await host.shell.exec("catalog --max-input-bytes=4096 echo --raw - </input.json");
     expect(result.exitCode).toBe(2); expect(result.stderr).toContain("exceeds maxBytes");
     expect(host.fetch).not.toHaveBeenCalled();

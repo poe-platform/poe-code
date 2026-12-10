@@ -1,5 +1,6 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { createRemoteMcpManagementCommand, parseRemoteMcpArtifact, type RemoteMcpManagementOptions, type InitRemoteMcpServer } from "./index.js";
 import type { HttpTransportFetch } from "tiny-mcp-client";
@@ -7,8 +8,8 @@ import type { HttpTransportFetch } from "tiny-mcp-client";
 const server = { name: "catalog", url: "https://catalog.example/mcp", protocolVersion: "2025-03-26" as const,
   tools: [{ name: "search_items", inputSchema: { type: "object" } }], auth: { type: "bearer" as const, env: "TOKEN" } };
 async function run(script: string, options: RemoteMcpManagementOptions = {}, provided: InitRemoteMcpServer = server) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, env: { TOKEN: "private-runtime-token" }, commands: new CommandRegistry([createRemoteMcpManagementCommand([provided], options)]) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { TOKEN: "private-runtime-token" }, commands: new CommandRegistry([createRemoteMcpManagementCommand([provided], options)]) });
   try { return await shell.exec(script); } finally { await shell.dispose(); }
 }
 
@@ -24,11 +25,11 @@ it("prints reproducible SDK artifacts from mcp generate without touching provide
 });
 
 it("prints an importable module through virtual shell redirection", async () => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([server])]) });
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs: fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([server])]) });
   try {
     const result = await shell.exec("mcp generate --format module > /catalog.mjs");
     expect(result.exitCode).toBe(0); expect(result.stdout).toBe("");
-    const source = await fs.readFile("/catalog.mjs", "utf8");
+    const source = await readFuseFile(fs, "/catalog.mjs");
     const module = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
     expect((await parseRemoteMcpArtifact(module.default)).schemas[0].source).toBe("provided");
   } finally { await shell.dispose(); }

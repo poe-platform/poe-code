@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import * as oauth from "mcp-oauth";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { createRemoteMcpManagementCommand, importRemoteMcpAuthentication, initRemoteMcpConfiguration, resetRemoteMcpAuthentication, type RemoteMcpCredentialImportOptions } from "./index.js";
 
@@ -28,8 +29,8 @@ it.each(cases)("retains hidden credential $field through $route $operation", asy
   Object.defineProperty(options, field, { enumerable: false });
   const run = async () => {
     if (route === "sdk") return operation === "reset" ? resetRemoteMcpAuthentication(server, options) : importRemoteMcpAuthentication(server, payload, options);
-    const fs = createMemoryFileSystem(); await fs.writeFile("/grant.json", new TextEncoder().encode(JSON.stringify(payload)));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], operation === "reset" ? { reset: options } : { credentialImport: options })]) });
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/grant.json", new TextEncoder().encode(JSON.stringify(payload)));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], operation === "reset" ? { reset: options } : { credentialImport: options })]) });
     try { const result = await shell.exec(operation === "reset" ? "mcp reset catalog --json" : "mcp import catalog --file /grant.json --json"); if (result.exitCode) throw new Error(result.stderr); return result; }
     finally { await shell.dispose(); }
   };

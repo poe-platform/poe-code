@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch, StoredOAuthSession } from "tiny-mcp-client";
 import { bindRemoteMcpConfiguration, createRemoteMcpCommands, fetchRemoteMcpSchema, initRemoteMcpConfiguration } from "./index.js";
@@ -94,7 +94,7 @@ it("rejects another cached app through a generated command with an explicit dyna
   const bound = bindRemoteMcpConfiguration(config, { env: { APP_ID: "other-client" }, oauth: { sessionStore: () => store } });
   const fetch = vi.fn<HttpTransportFetch>(async () => { throw new Error("must not send another app's token"); });
   const commands = await createRemoteMcpCommands(bound, { fetch });
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("catalog find");
     expect(result.exitCode).toBe(1); expect(result.stdout).toBe("");
@@ -112,7 +112,7 @@ it("requires configured authentication rather than reading unrelated grants afte
     "WWW-Authenticate": 'Bearer resource_metadata="https://catalog.example/.well-known/oauth-protected-resource/mcp"'
   } }));
   const commands = await createRemoteMcpCommands(bound, { fetch });
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("catalog find");
     expect(result.exitCode).toBe(1);
@@ -204,7 +204,7 @@ it("uses bound credentials through generated commands and preserves supplied-sch
   });
   const commands = await createRemoteMcpCommands(bindRemoteMcpConfiguration(configuration({ type: "bearer", env: "TOKEN" }), { env: { TOKEN: "actual-token" } }), { fetch });
   expect(fetch).not.toHaveBeenCalled();
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
   try { const result = await shell.exec("catalog find"); expect(result.exitCode).toBe(0); expect(JSON.parse(result.stdout).content[0].text).toBe("called"); }
   finally { await shell.dispose(); }
 });
@@ -248,7 +248,7 @@ it("refreshes an imported grant through actual discovery and reuses its persiste
     }, oauth: { now: () => 1000, sessionStore: () => store } });
     const commands = await createRemoteMcpCommands(bound, { fetch });
     if (run === 0) expect(fetch).not.toHaveBeenCalled();
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
     try { const result = await shell.exec("catalog find"); expect(result.exitCode).toBe(0); expect(result.stderr).toBe(""); }
     finally { await shell.dispose(); }
   }

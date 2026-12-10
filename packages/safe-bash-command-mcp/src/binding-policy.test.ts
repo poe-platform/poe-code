@@ -1,6 +1,7 @@
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import http from "node:http";
 import { EventEmitter } from "node:events";
-import { Volume, createFsFromVolume } from "memfs";
 import { expect, it, vi } from "vitest";
 import { bindRemoteMcpConfiguration, initRemoteMcpConfiguration } from "./index.js";
 
@@ -50,13 +51,13 @@ it.each(["opener", "landing page", "hidden landing page"])("captures the selecte
 });
 
 it("captures native persistence paths before the imported-grant clock runs", async () => {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemoryFuseFileSystem();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/original/auth.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   const [bound] = bindRemoteMcpConfiguration(configuration, { env, oauth: { authStore,
     now: () => { authStore.fileStore.filePath = "/replacement/auth.enc"; return 1000; } } });
   const headers = new Headers();
   await bound.oauth!.provider.authorizeRequest!({ requestUrl: new URL(resource), headers, fetch: vi.fn(async () => { throw new Error("unexpected network"); }) });
   expect(headers.get("Authorization")).toBe("Bearer original-grant");
-  expect((await fs.readdir("/original")).some(name => name.endsWith(".enc"))).toBe(true);
-  await expect(fs.stat("/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await readFuseDirectory(fs, "/original")).some(entry => new TextDecoder().decode(entry.name).endsWith(".enc"))).toBe(true);
+  await expect(statFusePath(fs, "/replacement")).rejects.toMatchObject({ code: "ENOENT" });
 });

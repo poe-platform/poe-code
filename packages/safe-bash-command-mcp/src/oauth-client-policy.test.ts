@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
 import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "./index.js";
@@ -39,7 +39,7 @@ it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map
     if (route === "command") {
       const commands = await createRemoteMcpCommands([{ ...server, tools: [tool] }], { fetch }); expect(fetch).not.toHaveBeenCalled();
       Object.defineProperty(owner, field, { value: field === "scope" ? "read write" : undefined });
-      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
       try { const result = await shell.exec("catalog echo"); expect(result.exitCode).toBe(field === "scope" ? 1 : 0);
         if (field === "scope") { expect(result.stdout).toBe(""); expect(result.stderr).toContain("scope"); } }
       finally { await shell.dispose(); }

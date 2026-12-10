@@ -1,5 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { bindRemoteMcpConfiguration, initRemoteMcpConfiguration } from "./index.js";
 vi.mock("node:crypto", async importOriginal => {
   const actual = await importOriginal<typeof import("node:crypto")>();
@@ -12,7 +12,7 @@ vi.mock("../../mcp-oauth/src/client/loopback-authorization.js", async importOrig
   createLoopbackAuthorizationSession: async () => ({ redirectUri: "http://127.0.0.1:49152/callback", waitForCode: async () => "code", close: vi.fn() }) }));
 const original = "https://resource.example/mcp", changed = "https://other.example/mcp", issuer = "https://auth.example";
 it("gives native declarative servers durable independent named URL trust histories", async () => {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemoryFuseFileSystem();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/binding.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   const bind = (url: string, name = "catalog") => bindRemoteMcpConfiguration(initRemoteMcpConfiguration([{ name, url, tools: [], auth: { type: "oauth", clientMode: "dynamic" } }]).configuration,
     { env: {}, oauth: { authStore, allowInteractive: true, now: () => 1000 } })[0].oauth!.provider;

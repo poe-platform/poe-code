@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 import { createRemoteMcpCommands, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "./index.js";
@@ -31,8 +31,8 @@ it("preserves draft-7 dependency fields through direct and recreated native comm
   });
   const artifact = await generateRemoteMcpArtifact(initRemoteMcpConfiguration([server]).configuration);
   const module = await import(`data:text/javascript;base64,${Buffer.from(artifact.module).toString("base64")}`);
-  const direct = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(await createRemoteMcpCommands([server], { fetch })) });
-  const recreated = new Shell({ fs: createMemoryFileSystem().fuse! });
+  const direct = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(await createRemoteMcpCommands([server], { fetch })) });
+  const recreated = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     await recreated.use(await remoteMcpArtifactPlugin(module.default, { binding: { env: {} }, commands: { fetch } }));
     for (const shell of [direct, recreated]) {

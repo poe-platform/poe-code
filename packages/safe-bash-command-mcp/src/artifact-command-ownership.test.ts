@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 import { createRemoteMcpCommands, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin, type RemoteMcpCommandOptions } from "./index.js";
@@ -36,7 +36,7 @@ it.each(["command", "recreation"])("captures a hidden result hook during %s gene
     value: transformToolResult, writable: true, enumerable: false
   });
   const generated = await artifact();
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     const definitions = route === "command" ? await createRemoteMcpCommands([{
       name: "catalog", url: "https://catalog.example/mcp", protocolVersion: "2025-03-26", tools: generated.schemas[0].tools
@@ -59,7 +59,7 @@ it.each((["command", "recreation"] as const).flatMap(route => (["yes", "maxInput
   "retains hidden command $field through $route", async ({ route, field }) => {
     const fetch = resource(), commands = { fetch, yes: true, maxInputBytes: field === "maxInputBytes" ? 1 : 4096, maxOutputBytes: field === "maxOutputBytes" ? 1 : 4096 };
     Object.defineProperty(commands, field, { enumerable: false });
-    const generated = await artifact(), shell = new Shell({ fs: createMemoryFileSystem().fuse!, ...(route === "command" ? {
+    const generated = await artifact(), shell = new Shell({ fs: createMemoryFuseFileSystem(), ...(route === "command" ? {
       commands: new CommandRegistry(await createRemoteMcpCommands([{ name: "catalog", url: "https://catalog.example/mcp", protocolVersion: "2025-03-26", tools: generated.schemas[0].tools }], commands))
     } : {}) });
     try {
@@ -87,7 +87,7 @@ it.each(["fetch", "input limit", "output limit", "response limit", "formats"] as
       if (mutation === "formats") formats["original-id"] = () => false;
       return { load: async () => null, save: async () => {}, clear: async () => {} };
     } } };
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() });
     try {
       shell.use(await remoteMcpArtifactPlugin(await artifact(), { binding, commands }));
       const result = await shell.exec("catalog find --query 005930");
@@ -105,7 +105,7 @@ it("does not enable artifact defaults from a credential binding callback", async
     commands.yes = true;
     return { load: async () => null, save: async () => {}, clear: async () => {} };
   } } };
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     shell.use(await remoteMcpArtifactPlugin(await artifact(), { binding, commands }));
     const result = await shell.exec("catalog find");
@@ -143,7 +143,7 @@ it.each(["matching", "conflicting", "unarchived"] as const)(
       await expect(remoteMcpArtifactPlugin(generated.artifact, { binding: { env: {} }, commands })).rejects.toThrow("registry conflict");
       return;
     }
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() });
     try {
       shell.use(await remoteMcpArtifactPlugin(generated.artifact, { binding: { env: {} }, commands }));
       const result = await shell.exec("catalog find --help");

@@ -1,12 +1,12 @@
 import type { SuperintendentCommandRuntime } from "../filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { Dashboard, DashboardOptions } from "toolcraft-design";
 import type { AcpSpawnContext, SpawnMode } from "@poe-code/agent-spawn";
 import { host } from "#superintendent-command-platform";
 import { posixPath as path } from "@poe-code/safe-fs";
-import { fsPromises, nodeSpawn, nodeSpawnSync, execShell } from "#superintendent-command-platform";
+import { nodeSpawn, nodeSpawnSync, execShell } from "#superintendent-command-platform";
 import {
   discoverPlans,
   ensureSafeRunLogDir,
@@ -1092,7 +1092,7 @@ export async function runSuperintendentCommand(
 }
 
 async function runSuperintendentInWorktree(input: {
-  options: RunCommandOptions;
+  options: RunCommandOptions & { fs: FuseFileSystem };
   selectedDocPath: string;
   selectedBuilderAgent: string;
 }): Promise<SuperintendentRunCommandResult> {
@@ -1100,7 +1100,7 @@ async function runSuperintendentInWorktree(input: {
     input.options.cwd,
     input.options.worktree ?? false
   );
-  const deps = input.options.worktreeDeps ?? createNodeWorktreeDeps();
+  const deps = input.options.worktreeDeps ?? createNodeWorktreeDeps(input.options.fs);
   const worktree = await createWorktree({
     cwd: input.options.cwd,
     name: `superintendent-${crypto.randomUUID().slice(0, 8)}`,
@@ -1307,32 +1307,16 @@ async function managedWorktreeExists(
     }
   }
   try {
-    await deps.fs.lstat(worktree.path);
+    await statFusePath(deps.fs, worktree.path, { followFinal: false });
     return true;
   } catch {
     return false;
   }
 }
 
-function createNodeWorktreeDeps(): WorktreeDeps {
+function createNodeWorktreeDeps(fs: FuseFileSystem): WorktreeDeps {
   return {
-    fs: {
-      readFile: async (targetPath, encoding) => await fsPromises.readFile(targetPath, encoding),
-      writeFile: async (targetPath, data, options) => {
-        await fsPromises.writeFile(targetPath, data, options);
-      },
-      mkdir: async (targetPath, options) => {
-        await fsPromises.mkdir(targetPath, options);
-      },
-      rmdir: fsPromises.rmdir,
-      rename: async (oldPath, newPath) => {
-        await fsPromises.rename(oldPath, newPath);
-      },
-      unlink: async (targetPath) => {
-        await fsPromises.unlink(targetPath);
-      },
-      lstat: async (targetPath) => await fsPromises.lstat(targetPath)
-    },
+    fs,
     exec: async (command, options) => {
       const result = await execShell(command, {
         cwd: options?.cwd,

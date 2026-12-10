@@ -1,4 +1,4 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs } from "../../testing/filesystem.js";
 import type { CreateWorktreeOptions } from "@poe-code/worktree";
@@ -9,13 +9,8 @@ const worktreeMocks = vi.hoisted(() => ({
   updateWorktreeEntry: vi.fn()
 }));
 const spawnMock = vi.hoisted(() => vi.fn());
-const rmdirMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@poe-code/worktree", () => worktreeMocks);
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, rmdir: rmdirMock };
-});
 vi.mock("@poe-code/agent-spawn", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@poe-code/agent-spawn")>();
   return { ...actual, spawn: spawnMock };
@@ -55,7 +50,6 @@ function createDoc(builderAgent: string): string {
 describe("superintendent run worktree mode", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    rmdirMock.mockReset();
     spawnMock.mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 });
     worktreeMocks.createWorktree.mockResolvedValue({
       name: "sup-wt",
@@ -154,18 +148,15 @@ describe("superintendent run worktree mode", () => {
     });
   });
 
-  it("supports registry lock cleanup through the default Node worktree adapter", async () => {
+  it("uses the run filesystem for native worktree registry cleanup", async () => {
     const fs = await createFs({
       "/repo/docs/plans/superintendent.md": createDoc("codex"),
       "/repo/.poe-code/worktrees/sup-wt/docs/plans/superintendent.md": createDoc("codex")
     });
-    const lockFs = createFsFromVolume(new Volume()).promises;
     const lockPath = "/registry.yaml.lock";
     const ownerPath = `${lockPath}/owner`;
-    await lockFs.mkdir(ownerPath, { recursive: true });
-    rmdirMock.mockImplementation(async (targetPath: string) => {
-      await lockFs.rmdir(targetPath);
-    });
+    await mkdirFusePath(fs, ownerPath, { recursive: true });
+    const destroy = vi.spyOn(fs, "destroy");
     const { runSuperintendentCommand } = await import("./run.js");
     await runSuperintendentCommand({
       cwd: "/repo",
@@ -188,11 +179,12 @@ describe("superintendent run worktree mode", () => {
     });
 
     const { deps } = worktreeMocks.createWorktree.mock.calls[0]![0] as CreateWorktreeOptions;
-    await expect(deps.fs.rmdir(lockPath)).rejects.toMatchObject({ code: "ENOTEMPTY" });
-    await deps.fs.rmdir(ownerPath);
-    await deps.fs.rmdir(lockPath);
-    expect(rmdirMock.mock.calls).toEqual([[lockPath], [ownerPath], [lockPath]]);
-    await expect(lockFs.lstat(lockPath)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(deps.fs).toBe(fs);
+    expect(destroy).not.toHaveBeenCalled();
+    await expect(rmdirFusePath(deps.fs, lockPath)).rejects.toMatchObject({ code: "ENOTEMPTY" });
+    await rmdirFusePath(deps.fs, ownerPath);
+    await rmdirFusePath(deps.fs, lockPath);
+    await expect(statFusePath(fs, lockPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("lets the shared spawn boundary choose failed-run cleanup mode", async () => {
@@ -201,9 +193,7 @@ describe("superintendent run worktree mode", () => {
       "/repo/.poe-code/worktrees/sup-wt/docs/plans/superintendent.md": createDoc("codex")
     });
     const worktreeDeps = {
-      fs: {
-        lstat: vi.fn().mockRejectedValue(new Error("missing"))
-      },
+      fs: await createFs(),
       exec: vi.fn(async (command: string) => {
         if (command === "git rev-parse HEAD") {
           return { stdout: "base123\n", stderr: "" };

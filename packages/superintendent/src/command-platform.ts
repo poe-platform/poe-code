@@ -1,5 +1,4 @@
 export { default as host } from "node:process";
-export * as fsPromises from "node:fs/promises";
 export { spawn as nodeSpawn, spawnSync as nodeSpawnSync } from "node:child_process";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";

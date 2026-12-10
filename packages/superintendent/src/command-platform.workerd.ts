@@ -27,8 +27,3 @@ export const resolveOutputFormat = () => "json" as const;
 export const select: typeof Native.select = unavailable;
 export const shouldUseInteractiveDashboard = () => false;
 export const text = { section: (value: string) => value };
-export const fsPromises = {
-  readFile: unavailable, writeFile: unavailable, mkdir: unavailable, unlink: unavailable,
-  rename: unavailable, stat: unavailable, lstat: unavailable, readdir: unavailable,
-  rmdir: unavailable, realpath: unavailable, chmod: unavailable
-} as unknown as typeof Native.fsPromises;

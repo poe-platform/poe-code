@@ -1,7 +1,7 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "./fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "./fuse-runtime-identity.js";
 import type { FsOptions } from "../contracts/filesystem.js";
-import type { FuseBatchFile, FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
+import type { FuseBatchFile, FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FusePublicationBackup, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { fuseAtomicInspections } from "./fuse-atomic.js";
@@ -25,6 +25,14 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     const ancestors = writable.get(ino);
     if (ancestors === undefined) throw new FsError("EACCES", { message: "inode is outside writable roots" });
     return { ...controls, ancestors: [...controls.ancestors ?? [], ...ancestors] };
+  };
+  const backupOptions = <Options extends FuseMutationOptions & { readonly backup?: FusePublicationBackup }>(controls: Options): Options => {
+    const backup = controls.backup;
+    if (!backup) return controls;
+    assertInode(backup.parent);
+    for (const binding of backup.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
+    for (const binding of backup.entries ?? []) assertInode(binding.parent);
+    return { ...controls, backup: writeOptions(backup.parent, backup) };
   };
   const inheritWriteAuthority = (entry: FuseEntry, parent: FuseInode, name?: Uint8Array): void => {
     if (writeRoots === undefined || writeRoots.has(entry.ino)) return;
@@ -299,16 +307,11 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
           const removalGuards = (settings.remove ?? []).flatMap(binding => {
             assertInode(binding.parent); return writeOptions(binding.parent, { ...settings, ...controls }).ancestors ?? [];
           });
-          if (settings.backup) {
-            assertInode(settings.backup.parent);
-            for (const binding of settings.backup.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
-          }
           if (!fuse.publish) throw new FsError("ENOTSUP");
           const creation = settings.mode === undefined && !settings.preserveIdentity && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, directoryOptions(controls))).permissions === false
             ? { ...settings, ...controls } : creationOptions({ ...settings, ...controls });
           const selected = writeOptions(parent, { ...creation, ancestors: [...(settings.ancestors ?? []), ...removalGuards] });
-          const entry = retainEntry(await dispatch(fuse.publish!, controls, parent, name, source, settings.backup === undefined ? selected :
-            { ...selected, backup: writeOptions(settings.backup.parent, settings.backup) }));
+          const entry = retainEntry(await dispatch(fuse.publish!, controls, parent, name, source, backupOptions(selected)));
           inheritWriteAuthority(entry, parent, name); return entry;
         }), async entry => {
           const results = await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)]);
@@ -368,7 +371,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     publishSymlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
       if (!fuse.publishSymlink) throw new FsError("ENOTSUP");
-      const entry = retainEntry(await dispatch(fuse.publishSymlink!, controls, parent, name, target, writeOptions(parent, { ...settings, ...controls })));
+      const entry = retainEntry(await dispatch(fuse.publishSymlink!, controls, parent, name, target, backupOptions(writeOptions(parent, { ...settings, ...controls }))));
       inheritWriteAuthority(entry, parent, name); return entry;
     }), entry => forget(entry.ino, 1), true),
     unlink: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
@@ -437,7 +440,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       assertInode(ino); assertInode(parent);
       if (!fuse.link) throw new FsError("ENOTSUP");
       return onInode(ino, () => onInode(parent, async () => {
-        const entry = retainEntry(await dispatch(fuse.link!, controls, ino, parent, name, writeOptions(ino, writeOptions(parent, controls))));
+        const entry = retainEntry(await dispatch(fuse.link!, controls, ino, parent, name, backupOptions(writeOptions(ino, writeOptions(parent, { ...settings, ...controls })))));
         inheritWriteAuthority(entry, parent, name); return entry;
       }));
     }, entry => forget(entry.ino, 1), true),

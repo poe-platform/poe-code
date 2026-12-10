@@ -171,3 +171,52 @@ test("backup allocation failure preserves names and releases unpublished snapsho
     await fs.forget(published.ino, 1);
     await fs.destroy();
 });
+
+for (const wrapper of ["memory", "scope", "mount", "devices"] as const) {
+    for (const operation of ["publish", "publishSymlink", "link"] as const) {
+        for (const symlink of [false, true]) test(`${wrapper} ${operation} displaces the original ${symlink ? "symlink" : "file"} inode into its backup`, async () => {
+            const backing = createMemoryFuseFileSystem();
+            const fs = wrapper === "memory" ? backing : wrapper === "scope" ? scopeFuseFileSystem(backing, () => {}, new AbortController().signal)
+                : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]) : createDeviceFuseFileSystem(backing);
+            if (symlink) {
+                const entry = await fs.symlink!(fs.root, bytes("file"), bytes("missing"));
+                await fs.forget(entry.ino, 1);
+            } else await writeFuseFile(fs, "/file", bytes("before"));
+            await linkFusePath(fs, "/file", "/alias");
+            await writeFuseFile(fs, "/source", bytes("after"));
+            const original = await fs.lookup(fs.root, bytes("file"));
+            const source = await fs.lookup(fs.root, bytes("source"));
+            const options = { expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("saved"), expected: null, rename: true } };
+            const published = operation === "publish" ? await fs.publish!(fs.root, bytes("file"), toByteSource(bytes("after")), options)
+                : operation === "publishSymlink" ? await fs.publishSymlink!(fs.root, bytes("file"), bytes("source"), options)
+                    : await fs.link!(source.ino, fs.root, bytes("file"), options);
+            const saved = await fs.lookup(fs.root, bytes("saved"));
+            assert.equal(await fs.sameInode!(original.ino, saved.ino), true);
+            assert.equal(saved.attr.nlink, 2n);
+            if (symlink) assert.deepEqual(await fs.readlink(saved.ino), bytes("missing"));
+            else {
+                await writeFuseFile(fs, "/alias", bytes("changed"));
+                assert.deepEqual(await readFuseFile(fs, "/saved"), bytes("changed"));
+            }
+            assert.deepEqual(await readFuseFile(fs, "/file"), bytes("after"));
+            for (const entry of [saved, published, source, original]) await fs.forget(entry.ino, 1);
+            await fs.destroy();
+            if (fs !== backing) await backing.destroy();
+        });
+    }
+}
+test("displacement rejects contradictory mode or stale guards before acquiring content", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", bytes("before"));
+    const original = await fs.lookup(fs.root, bytes("file"));
+    const backup = { parent: fs.root, name: bytes("saved"), expected: null, rename: true };
+    let acquired = 0;
+    const source = { [Symbol.asyncIterator]() { acquired++; return toByteSource(bytes("after"))[Symbol.asyncIterator](); } };
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source, { expected: original.attr.revision!, preserveIdentity: true, backup }), code("EINVAL"));
+    await writeFuseFile(fs, "/file", bytes("changed"));
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source, { expected: original.attr.revision!, backup }), code("EAGAIN"));
+    assert.equal(acquired, 0);
+    await assert.rejects(fs.lookup(fs.root, bytes("saved")), code("ENOENT"));
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("changed"));
+    await fs.forget(original.ino, 1); await fs.destroy();
+});

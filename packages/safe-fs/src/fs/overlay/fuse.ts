@@ -454,7 +454,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     options = guarded(options);
     const parentNode = node(parent), { bytes, name } = component(input);
     const backup = options.backup && guarded(options.backup);
-    if (backup && ("target" in content || options.preserveIdentity || options.expected === null)) return fail("EINVAL");
+    if (backup && ("target" in content && !backup.rename || options.preserveIdentity || options.expected === null)) return fail("EINVAL");
     if (backup && node(backup.parent) !== parentNode) return fail("ENOTSUP");
     const backupName = backup && component(backup.name);
     if (backupName?.name === name) return fail("EINVAL");
@@ -473,7 +473,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if (!current || !receipt || receipt.side.core !== current.core
             || !observed?.revision || revisions.get(observed.revision)?.revision !== receipt.revision) fail("EAGAIN");
         }
-        if (observed && observed.type !== "file" && (!("target" in content) || observed.type !== "symlink")) fail("EINVAL");
+        if (backup?.rename && !originallyUpper) return fail("ENOTSUP");
+        if (observed && observed.type !== "file" && (!("target" in content) && !backup?.rename || observed.type !== "symlink")) fail("EINVAL");
         let backupStat: FuseStat | undefined;
         if (backup) {
           try { priorBackup = await acquire(parentNode, backupName!.bytes, backup); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
@@ -772,6 +773,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       }
     },
     async link(ino, parent, input, options = {}) {
+      if (options.backup) return fail("ENOTSUP");
       const source = node(ino), destination = node(parent), { bytes, name } = component(input);
       const retained = new Set([source, destination, ...(options.ancestors ?? []).flatMap(binding => [node(binding.parent), node(binding.ino)])]);
       options = guarded(options);

@@ -282,7 +282,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
         for (const [ino, target] of removed) {
           // Commit inspection matches live acquisitions, whose tokens may differ
           // from the accounting scan after its temporary lookups were forgotten.
-          const retained = target.aliases === target.count
+          const retained = !(controls.backup?.rename && ino === prior?.ino) && target.aliases === target.count
             && (!inspection || (committing ? retiring?.(target.name)
               || [...references.keys()].some(held => inspection!.matches(target.parent, target.name, held))
               || [...handles].some(([fh, held]) => !releases.has(fh) && inspection!.matches(target.parent, target.name, held)) : live(ino)));
@@ -464,11 +464,23 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     check(controls);
     return owned.checkLink!(sourceParent, sourceName, targetParent, targetName, controls);
   };
-  if (owned.link) core.link = (ino, parent, name, controls = {}) => { name = name.slice(); return wrap(controls, async () => {
-    const attr = await owned.getattr(ino, undefined, controls);
-    await creation(parent, attr.size, controls, attr.nlink === 0n ? ino : undefined);
-    return retain(await owned.link!(ino, parent, name, controls));
-  }); };
+  if (owned.link) core.link = (ino, parent, name, controls = {}) => {
+    name = name.slice();
+    if (controls.backup) controls = { ...controls, backup: { ...controls.backup, name: controls.backup.name.slice() } };
+    return wrap(controls, async () => {
+      const attr = await owned.getattr(ino, undefined, controls);
+      if (controls.backup) {
+        if (!controls.expected) throw new FsError('EINVAL');
+        const assertSize = await publication(parent, name, { ...controls, expected: controls.expected });
+        assertSize(attr.size);
+        const inherited = (controls as typeof controls & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+        const guarded = { ...controls, [fuseCommitGuard]: () => { inherited?.(); assertSize(attr.size, true); } };
+        return retain(await owned.link!(ino, parent, name, guarded));
+      }
+      await creation(parent, attr.size, controls, attr.nlink === 0n ? ino : undefined);
+      return retain(await owned.link!(ino, parent, name, controls));
+    });
+  };
   if (owned.symlink) core.symlink = (parent, name, input, controls = {}) => {
     name = name.slice(); const target = input.slice();
     return wrap(controls, async () => { await creation(parent, BigInt(target.length), controls); return retain(await owned.symlink!(parent, name, target, controls)); });
@@ -478,6 +490,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       backup: { ...controls.backup, name: controls.backup.name.slice() },
     }) };
     return wrap(controls, async () => {
+      if (controls.preserveIdentity && controls.backup?.rename) throw new FsError('EINVAL');
       const inspection = fuseAtomicInspections.get(owned);
       const pending = new Set<Set<Uint8Array>>();
       let inspectionFailure: { reason: unknown } | undefined;
@@ -520,7 +533,13 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     name = name.slice(); const target = input.slice(); controls = { ...controls, ...(controls.backup === undefined ? {} : {
       backup: { ...controls.backup, name: controls.backup.name.slice() },
     }) };
-    return wrap(controls, async () => { const assertSize = await publication(parent, name, controls); assertSize(BigInt(target.length)); return retain(await owned.publishSymlink!(parent, name, target, controls)); });
+    return wrap(controls, async () => {
+      const assertSize = await publication(parent, name, controls), size = BigInt(target.length);
+      assertSize(size);
+      const inherited = (controls as typeof controls & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+      const guarded = { ...controls, [fuseCommitGuard]: () => { inherited?.(); assertSize(size, true); } };
+      return retain(await owned.publishSymlink!(parent, name, target, controls.backup ? guarded : controls));
+    });
   };
   for (const method of ['flush', 'fsync'] as const) {
     const operation = owned[method]; if (!operation) continue;

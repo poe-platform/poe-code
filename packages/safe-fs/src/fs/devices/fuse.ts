@@ -4,7 +4,7 @@ import { fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import { budgetKey } from "../../platform/transport-budget.js";
-import type { FuseBatchFile, FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FusePublicationBackup, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat } from "../../contracts/object.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -366,6 +366,12 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return { parent: parent.backing, name: new Uint8Array(binding.name), ino: child.backing };
     }) };
   };
+  const backupOptions = <Options extends FuseMutationOptions & { readonly backup?: FusePublicationBackup }>(options: Options): Options => {
+    const controls = mutationOptions(options), backup = options.backup;
+    if (!backup) return controls;
+    const { node, name } = mutationParent(backup.parent, backup.name);
+    return { ...controls, backup: { ...mutationOptions(backup), parent: node.backing!, name } };
+  };
   const operations: Omit<FuseFileSystem, "destroy"> = {
     root: root.token,
     ...(backing?.pathLimits === undefined ? {} : { pathLimits: backing.pathLimits }),
@@ -478,14 +484,11 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       const { node, name } = mutationParent(parent, input);
       if (!backing!.publish) fail("ENOTSUP");
-      const backup = options.backup;
       for (const binding of options.remove ?? []) mutationParent(binding.parent, binding.name);
-      const controls = {...mutationOptions(options), ...(options.remove === undefined ? {} : {
+      const controls = {...backupOptions(options), ...(options.remove === undefined ? {} : {
         remove: mutationOptions({entries: options.remove}).entries!,
       })};
-      const acquired = await dispatch(backing!.publish!, options, node.backing!, name, source, backup ? {
-        ...controls, backup: { ...mutationOptions(backup), parent: mutationParent(backup.parent, backup.name).node.backing!, name: new Uint8Array(backup.name) },
-      } : controls);
+      const acquired = await dispatch(backing!.publish!, options, node.backing!, name, source, controls);
       try {
         const entry = publish(acquired);
         return acquired.cleanup ? { ...entry, cleanup: acquired.cleanup } : entry;
@@ -500,7 +503,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       const { node, name } = mutationParent(parent, input);
       if (!backing!.publishSymlink) fail("ENOTSUP");
-      const acquired = await dispatch(backing!.publishSymlink!, options, node.backing!, name, target, mutationOptions(options));
+      const acquired = await dispatch(backing!.publishSymlink!, options, node.backing!, name, target, backupOptions(options));
       try { return publish(acquired); }
       catch (error) { await retireAcquired(() => backing!.forget(acquired.ino, 1), error); throw error; }
     },
@@ -640,7 +643,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (source === root || source.backing === undefined) throw new FsError("EPERM");
       if (!backing!.link) fail("ENOTSUP");
       return invoke(async () => {
-        const entry = await dispatch(backing!.link!, options, source.backing!, node.backing!, name, mutationOptions(options));
+        const entry = await dispatch(backing!.link!, options, source.backing!, node.backing!, name, backupOptions(options));
         try { return publish(entry); }
         catch (error) { await retireAcquired(() => backing!.forget(entry.ino, 1), error); throw error; }
       }, parent);

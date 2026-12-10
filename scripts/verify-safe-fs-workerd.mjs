@@ -104,6 +104,7 @@ async function runFixture(consumerDirectory) {
     const options = {
       absWorkingDir: consumer, stdin: { contents, resolveDir, sourcefile: fixture },
       bundle: true, platform: 'browser', format: 'esm', target: 'es2022',
+      outfile: resolve(consumer, fixture + '.bundle.js'), loader: { '.wasm': 'copy' },
       tsconfigRaw: { compilerOptions: {} }, external: ['node:*', 'cloudflare:*', 'browser-user-code.js'], write: false, logLevel: 'silent',
     };
     if (!archive) await assert.rejects(build({ ...options, conditions: ['browser'] }), error =>
@@ -124,9 +125,13 @@ async function runFixture(consumerDirectory) {
       assert.ok(Object.keys(workerdOnly.metafile.inputs).some(input => input.endsWith('/safe-fs/platform/browser.js')), 'workerd-only resolution lost the restricted authority profile');
       assert.ok(!Object.keys(workerdOnly.metafile.inputs).some(input => input.endsWith('/safe-fs/platform/node.js')), 'workerd-only resolution selected Node authority');
     }
-    const script = built.outputFiles[0]?.text;
-    assert.ok(script, 'Packaged Worker fixture bundle missing');
-    const worker = new Miniflare({ modules: true, script,
+    const entryPath = resolve(consumer, fixture + '.bundle.js');
+    assert.ok(built.outputFiles.some(output => output.path === entryPath), 'Packaged Worker fixture bundle missing');
+    const modules = [...built.outputFiles]
+      .sort((left, right) => Number(right.path === entryPath) - Number(left.path === entryPath))
+      .map(output => ({ path: output.path, type: output.path.endsWith('.wasm') ? 'CompiledWasm' : 'ESModule',
+        contents: output.path.endsWith('.wasm') ? output.contents : output.text }));
+    const worker = new Miniflare({ modules, modulesRoot: consumer,
       compatibilityDate: '2026-07-08', compatibilityFlags: ['nodejs_compat'],
       ...(archive ? { browserRendering: { binding: 'BROWSER' }, durableObjects: { ARCHIVE_PROOF: 'ArchiveProof' } } : {}),
     });

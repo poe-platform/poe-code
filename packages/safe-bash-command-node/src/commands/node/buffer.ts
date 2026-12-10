@@ -7,6 +7,10 @@ import type { NodeSafeJsCommandOptions } from "./types.js";
 // conversions cross the existing copying host bridge; no native Buffer escapes.
 export const bufferSource = `
 class Buffer extends Uint8Array {
+  constructor(value, encodingOrOffset, length) {
+    if (typeof value === "string") super(__safeBashBuffer.encode(value, encodingOrOffset));
+    else super(value, encodingOrOffset, length);
+  }
   static from(value, encodingOrOffset, length) {
     if (typeof value === "string") return new Buffer(__safeBashBuffer.encode(value, encodingOrOffset));
     if (value instanceof ArrayBuffer) return new Buffer(value, encodingOrOffset, length);

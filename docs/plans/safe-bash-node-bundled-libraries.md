@@ -546,3 +546,18 @@ support from import-only smoke tests or substitute APIs.
   remains unsupported pending a constructor fix and independent artifact checks.
   Full ExcelJS Node entry still fails at process.umask. Package CI is pending;
   no release or npm publication claimed.
+
+- Buffer.write is verified on remote main as 2b0d641a0d. Fixed legacy
+  new Buffer(string, encoding) through the shared bounded encoder. Failing-first
+  tests reproduced empty XML and numeric-string misallocation; regressions also
+  preserve array copies, shared ArrayBuffer views and zero-filled allocation.
+  The explicit SafeJS adapter is covered because it shares the Buffer source.
+- ExcelJS's actual Node streaming-writer subpath now passes independent ZIP
+  checks and native ExcelJS reload of all 100 Unicode rows, numeric values and
+  header formatting, with an explicit 10,000-operation allowance. Full ExcelJS
+  Node-entry loading still needs process.umask; no blanket ExcelJS claim.
+  Verification passes 208 unit tests, 38 integrations, scoped lint/typecheck,
+  maintained build and four existing SafeJS Buffer cases. Local workerd passes
+  the standalone libraries and optional ExcelJS writer/TypeScript bundles
+  (4,113,551 compressed bytes, five WASM modules). Package CI for the prior
+  increment is pending; no release or publication claimed.

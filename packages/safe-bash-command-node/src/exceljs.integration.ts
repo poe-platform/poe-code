@@ -43,3 +43,49 @@ test('consumer-bundled ExcelJS writes and reloads an XLSX with formatting, formu
     assert.match(text('xl/styles.xml'), /FF336699/);
   } finally { await fs.destroy(); }
 });
+
+
+test('consumer-bundled ExcelJS Node streaming writer preserves every XLSX part and Unicode row', async () => {
+  const name = 'exceljs/lib/stream/xlsx/workbook-writer';
+  const { outputFiles } = await build({
+    stdin: { contents: `module.exports = require(${JSON.stringify(name)})`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
+    bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', minify: true,
+    external: [...builtinModules, 'node:*'], define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const fs = createMemoryFuseFileSystem();
+  let stderr = '';
+  try {
+    const result = await createNodeCommand({
+      limits: { operations: 10000 },
+      libraries: [{ [name]: async () => ({ source: outputFiles[0]!.text, names: [] }) }],
+    }).execute({
+      command: 'node', args: ['--input-type=module', '-e', `
+        const WorkbookWriter = require('exceljs/lib/stream/xlsx/workbook-writer');
+        const book = new WorkbookWriter({filename:'/streamed.xlsx',useStyles:true,useSharedStrings:true});
+        const sheet = book.addWorksheet('Report');
+        sheet.columns = [{header:'Name',key:'name',width:20},{header:'Amount',key:'amount',width:12}];
+        sheet.getRow(1).font = {bold:true};
+        for(let i=0;i<100;i++) sheet.addRow({name:'café 😀 '+i,amount:i+0.5}).commit();
+        await book.commit();
+      `], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    const bytes = await readFuseFile(fs, '/streamed.xlsx');
+    const entries = readZipArchiveEntries(bytes);
+    for (const [name, content] of entries) assert.ok(content.length > 0, name);
+    const text = (name: string) => new TextDecoder().decode(entries.get(name));
+    assert.match(text('xl/worksheets/sheet1.xml'), /<v>99.5<\/v>/);
+    assert.match(text('xl/sharedStrings.xml'), /café 😀 99/);
+    const { default: ExcelJS } = await import('exceljs');
+    const reopened = new ExcelJS.Workbook();
+    await reopened.xlsx.load(bytes);
+    const sheet = reopened.getWorksheet('Report')!;
+    assert.equal(sheet.rowCount, 101);
+    assert.equal(sheet.getCell('A1').font.bold, true);
+    for (let i = 0; i < 100; i++) {
+      assert.equal(sheet.getCell('A' + (i + 2)).value, 'café 😀 ' + i);
+      assert.equal(sheet.getCell('B' + (i + 2)).value, i + 0.5);
+    }
+  } finally { await fs.destroy(); }
+});

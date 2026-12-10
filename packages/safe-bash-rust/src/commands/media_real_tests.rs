@@ -1,4 +1,5 @@
 use super::*;
+use super::super::{CommandInput, capture_write};
 use crate::vfs::fuse::FuseFileSystem;
 use crate::vfs::real::RealFuse;
 use std::os::unix::fs::{MetadataExt, symlink};
@@ -246,9 +247,9 @@ fn real_tar_retains_regular_and_followed_sources_until_open() {
         ("-hcf", "alias", "alias", "first bytes"),
         ("-cf", "nested", "nested/child", "nested bytes"),
     ] {
-        let created = super::archive::cmd_tar(&args(&[flag, "-", operand]), "", "/", &fs, &budget);
+        let created = cmd_tar(&args(&[flag, "-", operand]), "", "/", &fs, &budget);
         assert_eq!(created.exit_code, 0, "{flag} {operand}: {}", created.stderr);
-        let extracted = super::archive::cmd_tar(&args(&["-xOf", "-", member]), &created.stdout, "/", &fs, &budget);
+        let extracted = cmd_tar(&args(&["-xOf", "-", member]), &created.stdout, "/", &fs, &budget);
         assert_eq!(extracted.exit_code, 0, "{}", extracted.stderr);
         assert_eq!(extracted.stdout, expected);
     }
@@ -261,12 +262,12 @@ fn real_compression_retains_sources_until_open() {
     let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
     let budget = crate::ExecutionBudget::default();
     for command in ["gzip", "bzip2", "xz", "zstd"] {
-        let compressed = super::archive::cmd_gzip(command, &args(&["-c", "input"]), CommandInput {
+        let compressed = cmd_gzip(command, &args(&["-c", "input"]), CommandInput {
             text: &mut String::new(), file: None,
         }, "/", &fs, &budget);
         assert_eq!(compressed.exit_code, 0, "{command}: {}", compressed.stderr);
         std::fs::write(tree.0.join("compressed"), crate::vfs::stream_string_to_bytes(&compressed.stdout)).unwrap();
-        let extracted = super::archive::cmd_gzip(command, &args(&["-dc", "compressed"]), CommandInput {
+        let extracted = cmd_gzip(command, &args(&["-dc", "compressed"]), CommandInput {
             text: &mut String::new(), file: None,
         }, "/", &fs, &budget);
         assert_eq!(extracted.exit_code, 0, "{command}: {}", extracted.stderr);
@@ -281,20 +282,20 @@ fn real_zip_retains_sources_and_archive_inputs() {
     std::fs::write(tree.0.join("input"), b"source bytes\n").unwrap();
     let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
     let budget = crate::ExecutionBudget::default();
-    let created = super::archive::cmd_zip(&args(&["-q", "-", "input"]), CommandInput {
+    let created = cmd_zip(&args(&["-q", "-", "input"]), CommandInput {
         text: &mut String::new(), file: None,
     }, "/", &fs, &budget, false, &mut capture_write, &mut |_| unreachable!());
     assert_eq!(created.exit_code, 0, "{}", created.stderr);
     std::fs::write(tree.0.join("archive.zip"), crate::vfs::stream_string_to_bytes(&created.stdout)).unwrap();
-    let extracted = super::archive::try_run_archive_command("unzip", &args(&["-p", "archive.zip", "input"]), "", "/", &Default::default(), &fs, &budget).unwrap();
+    let extracted = try_run_archive_command("unzip", &args(&["-p", "archive.zip", "input"]), "", "/", &Default::default(), &fs, &budget).unwrap();
     assert_eq!(extracted.exit_code, 0, "{}", extracted.stderr);
     assert_eq!(extracted.stdout, "source bytes\n");
-    let listed = super::archive::cmd_zip(&args(&["-sf", "archive.zip"]), CommandInput {
+    let listed = cmd_zip(&args(&["-sf", "archive.zip"]), CommandInput {
         text: &mut String::new(), file: None,
     }, "/", &fs, &budget, false, &mut capture_write, &mut |_| unreachable!());
     assert_eq!(listed.exit_code, 0, "{}", listed.stderr);
     assert!(listed.stdout.contains("input"));
-    let moved = super::archive::cmd_zip(&args(&["-m", "moved.zip", "input"]), CommandInput {
+    let moved = cmd_zip(&args(&["-m", "moved.zip", "input"]), CommandInput {
         text: &mut String::new(), file: None,
     }, "/", &fs, &budget, false, &mut capture_write, &mut |_| unreachable!());
     assert_ne!(moved.exit_code, 0);

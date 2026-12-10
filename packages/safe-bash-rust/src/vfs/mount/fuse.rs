@@ -497,7 +497,7 @@ impl MountFuse {
             let parent = self.node(state, binding.parent)?;
             let child = self.node(state, binding.ino)?;
             if let Some(route) = self.route_child(parent, &binding.name) {
-                if self.routes[route].mount.is_some() {
+                if self.routes[route].mount.is_some() || child.backing.is_none() {
                     if child.route != Some(route) {
                         return Err(error("EAGAIN", "mount boundary changed"));
                     }

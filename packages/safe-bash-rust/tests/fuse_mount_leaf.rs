@@ -973,3 +973,39 @@ fn route_resolution_keeps_a_nested_provider_boundary() {
     }
     run_fuse_future(fs.destroy()).unwrap();
 }
+
+#[test]
+fn synthetic_ancestor_publication_skips_only_unbacked_routes() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+
+    for backed in [false, true] {
+        let root = Arc::new(MemoryVfs::new().fuse());
+        if backed {
+            run_fuse_future(mkdir_fuse_path(
+                root.as_ref(), b"/git", &Default::default(),
+            )).unwrap();
+        }
+        let git = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            git.as_ref(), b"/file", b"changed\n", &Default::default(),
+        )).unwrap();
+        let fs = Arc::new(MountFuse::with_leaves(vec![
+            mount("/", root, false),
+            mount("/git/docs", git.clone(), false),
+        ], vec![]).unwrap());
+        let mut shell = Shell::new(fs, ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        });
+        let result = shell.exec("sed -i s/changed/edited/ /git/docs/file").unwrap();
+        if backed {
+            assert_ne!(result.exit_code, 0);
+            assert!(result.stderr.contains("ENOTSUP: atomic ancestry spans mount cores"), "{}", result.stderr);
+        } else {
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        }
+        assert_eq!(run_fuse_future(read_fuse_file(
+            git.as_ref(), b"/file", &Default::default(),
+        )).unwrap(), if backed { b"changed\n".as_slice() } else { b"edited\n".as_slice() });
+    }
+}

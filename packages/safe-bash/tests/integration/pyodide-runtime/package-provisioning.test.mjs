@@ -3,13 +3,15 @@ import { strict as assert } from 'node:assert';
 import { Worker } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { MemoryFileSystem } from 'poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from '@poe-code/safe-fs/core';
 import { Shell, agentCommands } from '../../../src/core.ts';
 import { pythonCommands, createPythonPackageManifestStore } from '../../../src/commands/python/index.ts';
 import { createFetchTransport } from '../../../src/commands/network/fetch-transport.ts';
 
 // Explicit real-runtime acceptance: excluded from ordinary .test.ts unit discovery.
 // Runtime assets use the isolated, pinned npm install; package transport is real HTTPS.
+const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL
+  ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href;
 function createWorker() {
   const worker = new Worker(`
     const { parentPort, workerData } = require('node:worker_threads');
@@ -23,7 +25,7 @@ function createWorker() {
       } catch (error) { parentPort.postMessage({ type: 'error', message: String(error) }); }
     });`, { eval: true, execArgv: [], workerData: {
     runner: new URL('../../../src/commands/python/worker.ts', import.meta.url).href,
-    loader: new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href,
+    loader: runtimeModuleURL,
   } });
   return {
     postMessage(value) { worker.postMessage(value); },
@@ -106,9 +108,9 @@ Path('bad wheels/provision_fixture-1.0-py3-none-any.whl').write_bytes(b'not a wh
 `;
 
 test('real Pyodide package provisioning: documents, dependencies, canonical wheels, fresh-worker offline reuse and failures', async t => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work'); await fs.mkdir('/tmp');
-  const put = (path, value) => fs.writeFile('/work/' + path, new TextEncoder().encode(value));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work'); await mkdirFusePath(fs, '/tmp');
+  const put = (path, value) => writeFuseFile(fs, '/work/' + path, new TextEncoder().encode(value));
   await put('documents.py', documentScript);
   await put('local_helper.py', 'answer = 42\n');
   await put('wheels.py', wheelScript);
@@ -153,8 +155,8 @@ test('real Pyodide package provisioning: documents, dependencies, canonical whee
     assert.ok(result.stdout.includes('document profile verified'));
     assert.ok(requests.length > 0);
     assert.ok(progress.some(event => event.phase === 'download' && event.bytes > 0));
-    assert.equal(new TextDecoder().decode((await fs.readFile('/work/result.pdf')).slice(0, 5)), '%PDF-');
-    assert.deepEqual(Array.from((await fs.readFile('/work/result.docx')).slice(0, 2)), [80, 75]);
+    assert.equal(new TextDecoder().decode((await readFuseFile(fs, '/work/result.pdf')).slice(0, 5)), '%PDF-');
+    assert.deepEqual(Array.from((await readFuseFile(fs, '/work/result.docx')).slice(0, 2)), [80, 75]);
   });
   await t.test('requirements and canonical local compatible wheel retain dependencies', async () => {
     await run(shell, 'python -m pip install -r requirements.txt');
@@ -164,11 +166,11 @@ test('real Pyodide package provisioning: documents, dependencies, canonical whee
     assert.ok(result.stdout.includes('wheel package data'));
   });
   await t.test('matching native lxml wheel installs directly from canonical storage', async () => {
-    const lock = JSON.parse(await readFile(new URL('./node_modules/pyodide/pyodide-lock.json', import.meta.url), 'utf8'));
+    const lock = JSON.parse(await readFile(new URL('./pyodide-lock.json', runtimeModuleURL), 'utf8'));
     const native = lock.packages.lxml;
     const bytes = [...cache.entries.values()].find(value => createHash('sha256').update(value).digest('hex') === native.sha256);
     assert.ok(bytes, 'document installation must cache the actual matching native wheel');
-    await fs.writeFile('/work/' + native.file_name, bytes);
+    await writeFuseFile(fs, '/work/' + native.file_name, bytes);
     const nativeRequests = [];
     const nativeShell = new Shell({ fs, cwd: '/work' }).use(pythonCommands({
       createWorker, packages: ['./' + native.file_name], provisioning: {
@@ -180,8 +182,8 @@ test('real Pyodide package provisioning: documents, dependencies, canonical whee
     assert.ok(!nativeRequests.some(url => url.includes(native.file_name)), 'native wheel must come from canonical storage');
   });
   await t.test('requirements markers and relative wheel paths with spaces use canonical storage', async () => {
-    await fs.mkdir('/work/wheels with spaces');
-    await fs.writeFile('/work/wheels with spaces/provision_fixture-1.0-py3-none-any.whl', await fs.readFile('/work/provision_fixture-1.0-py3-none-any.whl'));
+    await mkdirFusePath(fs, '/work/wheels with spaces');
+    await writeFuseFile(fs, '/work/wheels with spaces/provision_fixture-1.0-py3-none-any.whl', await readFuseFile(fs, '/work/provision_fixture-1.0-py3-none-any.whl'));
     await put('wheels with spaces/requirements.txt', './provision_fixture-1.0-py3-none-any.whl\npypdf==6.18.1; python_version >= "3.14"\nsafe-bash-must-not-fetch-marker==1.0; python_version < "3.0"\n');
     await run(shell, 'python -m pip install -r "wheels with spaces/requirements.txt"');
     assert.ok(!requests.some(url => url.includes('safe-bash-must-not-fetch-marker')));
@@ -191,14 +193,14 @@ test('real Pyodide package provisioning: documents, dependencies, canonical whee
     const extraCache = memoryCache(), extraRequests = [];
     const extra = new Shell({ fs, cwd: '/work' }).use(pythonCommands({
       createWorker, packages: ['extra-fixture[feature] @ file:///work/extra_fixture-1.0-py3-none-any.whl'], provisioning: {
-        cache: extraCache, authorize: options.provisioning.authorize,
+        cache: extraCache, manifestStore, scope: 'extras-acceptance', authorize: options.provisioning.authorize,
         transport: request => { extraRequests.push(request.url); return transport(request); },
       },
     }));
     await run(extra, `python -c 'import extra_fixture, six; assert extra_fixture.answer == 73; assert six.__version__ == "1.17.0"'`);
     assert.ok(extraRequests.some(url => url.includes('six-1.17.0')));
     const offline = new Shell({ fs, cwd: '/work' }).use(pythonCommands({
-      createWorker, provisioning: { cache: extraCache, offline: true },
+      createWorker, provisioning: { cache: extraCache, manifestStore, scope: 'extras-acceptance', offline: true },
     }));
     await run(offline, `python3 -c 'import extra_fixture, six; assert six.__version__ == "1.17.0"'`);
   });
@@ -231,18 +233,33 @@ test('real Pyodide package provisioning: documents, dependencies, canonical whee
     assert.ok(result.stdout.includes('6.18.1'));
     assert.equal(offlineRequests, 0); assert.equal(requests.length, count);
   });
+  await t.test('explicit pins replace local versions and no-index reuses installed packages', async () => {
+    await run(shell, 'python -m pip install ./provision_fixture-2.0-py3-none-any.whl');
+    await run(shell, `python -c 'import importlib.metadata as m; assert m.version("provision-fixture") == "2.0"'`);
+    await run(shell, 'python -m pip install --no-index ./provision_fixture-1.0-py3-none-any.whl');
+    await run(shell, 'python -m pip install --no-index pypdf==6.18.1');
+    await run(shell, `python -c 'import pypdf, importlib.metadata as m; assert pypdf.__version__ == "6.18.1"; assert m.version("provision-fixture") == "1.0"'`);
+  });
+  await t.test('upgrade and explicit version pins replace installed distributions', async () => {
+    const upgrade = new Shell({ fs, cwd: '/work' }).use(pythonCommands({
+      createWorker, provisioning: { authorize: options.provisioning.authorize, transport },
+    }));
+    await run(upgrade, 'python -m pip install pypdf==5.0.0');
+    await run(upgrade, `python -c 'import pypdf; assert pypdf.__version__ == "5.0.0"'`);
+    await run(upgrade, 'python -m pip install --upgrade pypdf==6.18.1');
+    await run(upgrade, `python -c 'import pypdf; assert pypdf.__version__ == "6.18.1"'`);
+    await run(upgrade, 'python -m pip install pypdf==5.0.0');
+    await run(upgrade, `python -c 'import pypdf; assert pypdf.__version__ == "5.0.0"'`);
+  });
   await t.test('desktop wheels, corrupt wheels, missing packages, conflicts and unsupported pip options fail', async negative => {
     for (const [command, diagnostic] of [
       ['python -m pip install ./provision_fixture-1.0-cp314-cp314-macosx_14_0_arm64.whl', /wheel|platform|compatible|native/i],
       ['python -m pip install ./broken_fixture-1.0-py3-none-any.whl', /wheel|zip|corrupt|invalid/i],
       ['python -m pip install "./bad wheels/provision_fixture-1.0-py3-none-any.whl"', /wheel|zip|corrupt|invalid/i],
       ['python -m pip install safe-bash-deliberately-nonexistent-package-20260913==1.0', /not found|404|package|wheel/i],
-      ['python -m pip install pypdf==5.0.0', /conflict|already|version|installed/i],
-      ['python -m pip install ./provision_fixture-2.0-py3-none-any.whl', /conflict|already|version|installed/i],
       ['python -m pip install lxml==5.0.0', /conflict|already|version|installed|Can't find a pure Python 3 wheel/i],
-      ['python -m pip install ./conflict_fixture-1.0-py3-none-any.whl', /conflict|already|version|installed|requirement/i],
-      ['python -m pip install --upgrade pypdf', /unsupported|option/i],
-      ['python -m pip install --no-index pypdf', /unsupported|option/i],
+      ['python -m pip install ./conflict_fixture-1.0-py3-none-any.whl', /Python package dependencies remain missing: typing_extensions>=4\.9\.0/],
+      ['python -m pip install --unsupported-option pypdf', /unsupported|option/i],
     ]) {
       await negative.test(command, async () => {
         const before = diagnostics.length;
@@ -252,7 +269,7 @@ test('real Pyodide package provisioning: documents, dependencies, canonical whee
         assert.match(result.stderr + '\n' + hostDetails, diagnostic, command);
       });
     }
-    await run(shell, `python -c 'import pypdf, importlib.metadata as m; assert pypdf.__version__ == "6.18.1"; assert m.version("provision-fixture") == "1.0"'`);
+    await run(shell, `python -c 'import pypdf, importlib.metadata as m; assert pypdf.__version__ == "6.18.1"; assert m.version("provision-fixture") == "1.0"; assert m.version("typing-extensions") == "4.16.0"'`);
   });
   await t.test('cancellation during real wheel download can retry without accepting partial bytes', async () => {
     const controller = new AbortController();

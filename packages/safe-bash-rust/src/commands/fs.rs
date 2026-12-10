@@ -3682,8 +3682,9 @@ fn cmd_stat(
                                 }),
                                 "d" | "D" => st.identity.as_ref().map(|id| match id {
                                     EntryIdentity::Unix(dev, _)
-                                    | EntryIdentity::Host { dev, .. } => *dev,
-                                    _ => 0,
+                                    | EntryIdentity::Memory(dev, _)
+                                    | EntryIdentity::Host { dev, .. }
+                                    | EntryIdentity::OverlayDirectory { dev, .. } => *dev,
                                 }),
                                 _ => None,
                             };
@@ -8413,6 +8414,46 @@ mod tests {
             0
         );
         assert!(!metadata(&vfs, "/work/dir", false).is_ok());
+    }
+
+    #[test]
+    fn stat_reports_fuse_device_numbers_for_memory_and_overlay() {
+        for overlay in [false, true] {
+            let memory = MemoryVfs::new().fuse();
+            fixture_dir(&memory, "/dir").unwrap();
+            fixture_file(&memory, "/dir/file", b"data").unwrap();
+            let fs: std::sync::Arc<dyn FuseFileSystem> = if overlay {
+                std::sync::Arc::new(
+                    crate::vfs::overlay::OverlayFuse::new(
+                        std::sync::Arc::new(memory),
+                        std::sync::Arc::new(MemoryVfs::new().fuse()),
+                    )
+                    .unwrap(),
+                )
+            } else {
+                std::sync::Arc::new(memory)
+            };
+            for path in ["/dir", "/dir/file"] {
+                let dev = match metadata(fs.as_ref(), path, true).unwrap().identity.unwrap() {
+                    EntryIdentity::Memory(dev, _)
+                    | EntryIdentity::Unix(dev, _)
+                    | EntryIdentity::Host { dev, .. }
+                    | EntryIdentity::OverlayDirectory { dev, .. } => dev,
+                };
+                if !overlay {
+                    assert_ne!(dev, 0);
+                }
+                let result = cmd_stat(
+                    &args(&["-c", "%d:%D", path]),
+                    "/",
+                    &BTreeMap::new(),
+                    fs.as_ref(),
+                    &ExecutionBudget::default(),
+                );
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                assert_eq!(result.stdout, format!("{dev}:{dev:x}\n"));
+            }
+        }
     }
 
     #[test]

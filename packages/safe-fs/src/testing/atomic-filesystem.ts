@@ -37,9 +37,19 @@ function revision(stat: FuseStat): FuseRevision {
   return stat.revision;
 }
 function sameSnapshot(actual: FuseStat, expected: FuseStat): void {
-  for (const field of ["type", "revision", "size", "mode", "nlink", "mtimeNs", "ctimeNs"] as const) {
+  for (const field of ["type", "size", "mode", "nlink", "mtimeNs", "ctimeNs"] as const) {
     check(actual[field] === expected[field], `snapshot changed ${field}`);
   }
+}
+async function retainedSnapshot(fs: FuseFileSystem, ino: FuseInode, expected: FuseStat, fh?: FuseFileHandle): Promise<void> {
+  sameSnapshot(await fs.getattr(ino, fh, { expected: revision(expected) }), expected);
+}
+async function pathSnapshot(fs: FuseFileSystem, path: string, expected: FuseStat): Promise<void> {
+  const entry = await resolveFusePath(fs, path);
+  let failed = false;
+  try { await retainedSnapshot(fs, entry.ino, expected); }
+  catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(entry.forget, failed); }
 }
 async function bytes(fs: FuseFileSystem, path: string, expected: Uint8Array): Promise<void> {
   const actual = await readFuseFile(fs, path);
@@ -51,8 +61,8 @@ async function entries(fs: FuseFileSystem, path: string, expected: readonly stri
   check(actual.length === names.length && actual.every((name, index) => name === names[index]), `${path}: unexpected directory entries (${actual.join(", ")})`);
 }
 async function unchangedFile(fs: FuseFileSystem, entry: FuseEntry, fh: FuseFileHandle, path: Context["path"], expected: Uint8Array): Promise<void> {
-  sameSnapshot(await fs.getattr(entry.ino, fh), entry.attr);
-  sameSnapshot(await statFusePath(fs, path("file")), entry.attr);
+  await retainedSnapshot(fs, entry.ino, entry.attr, fh);
+  await pathSnapshot(fs, path("file"), entry.attr);
   const held = await fs.read(entry.ino, fh, 0n, expected.length + 1);
   check(held.length === expected.length && held.every((byte, index) => byte === expected[index]), "refused publication changed retained bytes");
   await bytes(fs, path("file"), expected); await entries(fs, path(""), ["file"]);
@@ -109,7 +119,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     const created = keep(fs, await fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(1, 2)), { expected: null, mode: 0o600 }));
     const original = { ...created.attr }, fh = await fs.open(created.ino);
     try {
-      sameSnapshot(created.attr, await fs.getattr(created.ino));
+      await retainedSnapshot(fs, created.ino, created.attr);
       const publish = () => fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(3, 4)), { expected: revision(created.attr), preserveIdentity: true });
       if (root.attr.preserveIdentityPublication !== true) {
         await refuses(publish, ["ENOTSUP"]);
@@ -117,9 +127,10 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
         return;
       }
       const updated = keep(fs, await publish());
-      check(revision(updated.attr) !== original.revision, "publication must advance revision");
+      await refuses(() => retainedSnapshot(fs, created.ino, original, fh), ["EAGAIN"]);
       sameSnapshot(created.attr, original);
-      sameSnapshot(updated.attr, await fs.getattr(created.ino, fh));
+      check(created.attr.revision === original.revision, "publication mutated the previously returned snapshot");
+      await retainedSnapshot(fs, created.ino, updated.attr, fh);
       const content = await fs.read(created.ino, fh, 0n, 8);
       check(content.length === 2 && content[0] === 3 && content[1] === 4, "identity-preserving publication must update retained handles");
       await fs.unlink(root.ino, encode("file"), { expected: revision(updated.attr) });
@@ -140,7 +151,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     check(results.filter(result => result.status === "fulfilled").length === 1, "conditional mutation must have exactly one winner");
     for (const [index, result] of results.entries()) {
       if (result.status === "fulfilled") {
-        sameSnapshot(result.value.attr, await statFusePath(clients[index]!, path("file")));
+        await pathSnapshot(clients[index]!, path("file"), result.value.attr);
         await bytes(fs, path("file"), sources[index]!); await bytes(peer, path("file"), sources[index]!);
       } else check(result.reason?.code === (existing ? "EAGAIN" : "EEXIST"), "conditional loser must reject its revision or absence conflict");
     }
@@ -150,10 +161,10 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     const created = keep(fs, await fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(1, 2)), { expected: null }));
     await writeFuseFile(peer, path("file"), Uint8Array.of(3, 4));
     const current = await statFusePath(fs, path("file"));
-    check(revision(current) !== revision(created.attr), "same-length writes must advance revisions");
+    await refuses(() => pathSnapshot(fs, path("file"), created.attr), ["EAGAIN"]);
     await refuses(() => fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(5, 6)), { expected: revision(created.attr) }), ["EAGAIN"]);
     await refuses(() => fs.unlink(root.ino, encode("file"), { expected: revision(created.attr) }), ["EAGAIN"]);
-    sameSnapshot(await statFusePath(fs, path("file")), current); await bytes(fs, path("file"), Uint8Array.of(3, 4));
+    await pathSnapshot(fs, path("file"), current); await bytes(fs, path("file"), Uint8Array.of(3, 4));
   });
 
   add("missing expected files are not recreated", async ({ fs, root, path, keep }) => {
@@ -170,7 +181,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
       await refuses(() => fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(2)), { expected }), ["EAGAIN"]);
       await refuses(() => fs.unlink(root.ino, encode("file"), { expected }), ["EAGAIN"]);
     }
-    sameSnapshot(await statFusePath(fs, path("file")), first.attr);
+    await pathSnapshot(fs, path("file"), first.attr);
     await bytes(fs, path("file"), Uint8Array.of(1)); await bytes(fs, path("other"), Uint8Array.of(9));
   });
 
@@ -286,8 +297,8 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
         return;
       }
       const updated = keep(fs, await publish());
-      check(revision(updated.attr) !== revision(original.attr), "append must advance revision");
-      sameSnapshot(updated.attr, await fs.getattr(original.ino, fh));
+      await refuses(() => retainedSnapshot(fs, original.ino, original.attr, fh), ["EAGAIN"]);
+      await retainedSnapshot(fs, original.ino, updated.attr, fh);
       await bytes(fs, path("file"), Uint8Array.of(0, 255, 128, 1));
     } finally { await fs.release(original.ino, fh); }
   });
@@ -312,6 +323,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     });
     check((updated.mode! & 0o777) === 0o700, "directory metadata must update despite child changes");
     sameSnapshot(directory.attr, original);
+    check(directory.attr.revision === original.revision, "metadata update mutated the previously returned snapshot");
     await bytes(fs, path("directory/child"), Uint8Array.of(9));
   });
 
@@ -354,7 +366,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
       check(rejected, "pre-aborted operation must reject");
     }
     check(acquired === 0, "pre-aborted publication must not acquire its producer");
-    sameSnapshot(await fs.getattr(file.ino), file.attr); await bytes(fs, path("file"), Uint8Array.of(9)); await entries(fs, path(""), ["file"]);
+    await retainedSnapshot(fs, file.ino, file.attr); await bytes(fs, path("file"), Uint8Array.of(9)); await entries(fs, path(""), ["file"]);
   });
 
   add("cancellation during staging preserves output and retires the producer", async ({ fs, root, path, keep }) => {

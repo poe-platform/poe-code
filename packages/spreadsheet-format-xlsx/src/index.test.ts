@@ -37,7 +37,7 @@ it.each(["buffered", "range"])("composes xlsx read/write with %s input", async (
 
 it("recalculates AGGREGATE invoice payments while ignoring pending prices", async () => {
   const { readFile } = await import("node:fs/promises");
-  const bytes = await readFile(new URL("../../safe-bash-rust/src/commands/spreadsheet/fixtures/aggregate-payments.xlsx", import.meta.url));
+  const bytes = await readFile(new URL("./fixtures/aggregate-payments.xlsx", import.meta.url));
   const engine = createEngine({ formats: [xlsxFormat] });
   const operation = { signal: new AbortController().signal };
   const output: Uint8Array[] = [];

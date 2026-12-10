@@ -5,6 +5,8 @@ import { createXlsxWriter } from "@poe-code/xlsx-ast";
 import * as xmlSupport from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { xlsxFormat } from "./index.js";
 
+vi.mock("@poe-code/spreadsheet-engine/codecs/xlsx-write-support", async importOriginal => ({ ...await importOriginal<typeof xmlSupport>() }));
+
 it.each(["2006", "2008"] as const)("publishes XLSX %s using caller-backed ZIP records and bounded output", async edition => {
   const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs), release = fs.release.bind(fs);
   let written = 0, largestWrite = 0, closed = 0, pendingBytes = 0;

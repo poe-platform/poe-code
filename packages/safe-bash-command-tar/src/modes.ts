@@ -133,7 +133,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
         // readArchive checks headers and all padding; copying from the same
         // retained handle preserves PAX/long-name records without retaining bodies.
         await readArchive(context, bounded(range(0, Number(expected.attr.size)), budget.limits.maxArchiveBytes, signal, budget.limits.chunkSize), deleting ? options : { ...options, mode: "t", operands: [], excludes: [] }, budget, {
-          rejectGlobal: true,
+          mutation: true,
           async member(entry, reader, selected, _root, start) {
             const end = reader.position + entry.size + (512 - entry.size % 512) % 512;
             if (!deleting || !selected) for await (const chunk of range(start, end)) await add(chunk);

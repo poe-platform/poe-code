@@ -398,11 +398,11 @@ impl MountFuse {
         if node.kind != VfsEntryKind::Directory {
             return Err(error("ENOTDIR", "mount parent is not a directory"));
         }
-        if self.mounts[node.mount].read_only || node.backing.is_none() {
-            return Err(error("EROFS", "read-only mount"));
-        }
         if self.route_child(node, name).is_some() {
             return Err(error("EBUSY", "mount route is protected"));
+        }
+        if self.mounts[node.mount].read_only || node.backing.is_none() {
+            return Err(error("EROFS", "read-only mount"));
         }
         Ok(node.clone())
     }

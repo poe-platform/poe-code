@@ -17,6 +17,29 @@ test('initial Python cwd uses authoritative symlink resolution before runtime no
  assert.deepEqual(chdir.mock.calls, [['/deep']]);
 });
 
+test('installed metadata can read parent-relative runtime files without leaving the runtime mount', () => {
+ const stat = vi.fn(() => ({dev:1,ino:2,size:17}));
+ const open = vi.fn(() => ({fd:3}));
+ const FS: Record<string, any> = {root:{},cwd:()=>'/work',chdir(){},createNode:()=>({}),mount(){},
+  ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
+ for (const method of ['lookupNode','stat','lstat','fstat','open','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ FS.stat=stat;FS.open=open;
+ const request=vi.fn((operation:string,path:string)=>operation==='realpath'?path:{type:'directory',mode:0o755});
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{ENOTSUP:138,EROFS:69},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ request.mockClear();
+ const path='/.runtime/lib/python3.14/site-packages/../../../bin/pyftsubset';
+ assert.equal(FS.stat(path).size,17);
+ assert.equal(FS.open(path,0).fd,3);
+ assert.deepEqual(stat.mock.calls,[[path]]);
+ assert.deepEqual(open.mock.calls,[[path,0,438]]);
+ assert.equal(request.mock.calls.length,0);
+ for(const escaped of ['/.runtime/../work/data','/.runtime/lib/../../work/data']){
+  assert.throws(()=>FS.stat(escaped),{errno:138});
+  assert.throws(()=>FS.open(escaped,0),{errno:138});
+ }
+ assert.throws(()=>FS.open(path,1),{errno:69});
+});
+
 test('Python stat ABI preserves block size and pre-epoch millisecond timestamps', () => {
  const bytes = new Uint8Array(128);
  writePythonStat(bytes, 0, {dev:1,ino:2,mode:33188,nlink:1,uid:0,gid:0,rdev:0,size:4,blksize:8192,blocks:1,atime:new Date(-1001),mtime:new Date(1234),ctime:new Date(0)});

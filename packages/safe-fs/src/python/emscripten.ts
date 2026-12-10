@@ -116,8 +116,7 @@ FS.open = function (inputPath: string, flags: number | string, mode = 438) {
   if (typeof inputPath !== 'string') { if ((flags & 3) !== 0 || (flags & (64 | 512))) throw new FS.ErrnoError(errno.EROFS); return originalOpen(inputPath, flags, mode); }
   if (inputPath.length === 0) throw new FS.ErrnoError(errno.ENOENT);
   const absolute = inputPath.startsWith('/') ? inputPath : `${FS.cwd()}/${inputPath}`;
-  if (absolute === runtimeMount || absolute.startsWith(runtimeMount + '/')) {
-    if (absolute.split('/').includes('..')) throw new FS.ErrnoError(errno.ENOTSUP);
+  if (bootstrapPath(inputPath)) {
     if (typeof flags !== 'number' || (flags & 3) !== 0 || (flags & (64 | 512))) throw new FS.ErrnoError(errno.EROFS);
     return originalOpen(inputPath, flags, mode);
   }
@@ -147,7 +146,15 @@ const absolutePath = (target: string): string => target.length === 0 || target.s
 const bootstrapPath = (target: string): boolean => {
   const absolute = absolutePath(target);
   const bootstrap = absolute === runtimeMount || absolute.startsWith(runtimeMount + '/');
-  if (bootstrap && absolute.split('/').includes('..')) throw new FS.ErrnoError(errno.ENOTSUP);
+  if (bootstrap) {
+    let depth = 0;
+    for (const part of absolute.slice(runtimeMount.length).split('/')) {
+      if (part === '..') {
+        if (depth === 0) throw new FS.ErrnoError(errno.ENOTSUP);
+        depth--;
+      } else if (part && part !== '.') depth++;
+    }
+  }
   return bootstrap;
 };
 for (const operation of ['stat','lstat']) {

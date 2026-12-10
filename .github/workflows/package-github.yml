@@ -1,0 +1,70 @@
+name: Isolated GitHub package
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      PACKAGE: ${{ inputs.package }}
+      NODE_AUTH_TOKEN: ${{ github.token }}
+      TURBO_TELEMETRY_DISABLED: "1"
+      TZ: UTC
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        id: node
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: '@poe-platform'
+          cache: npm
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare "$PACKAGE"
+      - name: Install published dependencies and build tools
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install Rust WebAssembly target
+        if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
+        run: rustup target add wasm32-unknown-unknown
+      - name: Identify compiler runtime
+        run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
+      - name: Restore package task cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .turbo/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
+      - name: Build, lint, and test this package
+        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE"
+      - name: Prepare publication manifest
+        if: inputs.publish
+        run: node scripts/isolated-package.mjs pack "$PACKAGE"
+      - name: Publish to GitHub Packages
+        if: inputs.publish
+        run: npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
+      - name: Verify published version
+        if: inputs.publish
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const manifest = JSON.parse(readFileSync(`packages/${process.env.PACKAGE}/package.json`, 'utf8'));
+          const version = JSON.parse(execFileSync('npm', ['view', `${manifest.name}@${manifest.version}`, 'version', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' }));
+          assert.equal(version, manifest.version);
+          console.log(`Verified ${manifest.name}@${version} on npm.pkg.github.com`);
+          NODE

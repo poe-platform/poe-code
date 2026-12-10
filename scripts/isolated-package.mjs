@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { builtinModules } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+function pinDependencies(manifest, packages) {
+  const pinned = structuredClone(manifest);
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+    for (const [name, version] of Object.entries(pinned[field] ?? {})) {
+      const dependency = packages.get(name);
+      if (!dependency || version.startsWith("npm:")) continue;
+      const published = dependency.manifest.name.startsWith("@poe-platform/")
+        ? dependency.manifest.name : "@poe-platform/" + dependency.directory;
+      const pin = version === "*" ? dependency.manifest.version
+        : version.startsWith("^") || version.startsWith("~") ? version.slice(1) : version;
+      assert.ok(pin.split(".").length === 3 && [...pin].every(character => "0123456789.".includes(character)), "Expected an exact package version: " + name);
+      pinned[field][name] = `npm:${published}@${pin}`;
+    }
+  }
+  return pinned;
+}
+
+export function isolatedPackage(root, packages, directory, configuration) {
+  const selected = [...packages.values()].find(pkg => pkg.directory === directory);
+  assert.ok(selected, "Unknown package directory: " + directory);
+  const manifest = pinDependencies(selected.manifest, packages);
+  const installation = structuredClone(root);
+  installation.private = true;
+  installation.workspaces = ["packages/" + directory];
+  installation.scripts = {};
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+    if (installation[field]) installation[field] = Object.fromEntries(
+      Object.entries(installation[field]).filter(([name]) => !packages.has(name)));
+  }
+  const tasks = {};
+  for (const task of ["build", "lint", "test:unit"]) {
+    tasks[task] = {
+      ...configuration.tasks[task],
+      ...configuration.tasks[manifest.name + "#" + task],
+      dependsOn: task === "build" ? [] : ["build"]
+    };
+  }
+  // ESLint authenticates repository-wide boundary receipts. Keep that check fresh
+  // until its complete external inputs can be represented in a package cache key.
+  tasks.lint.cache = false;
+  tasks["test:unit"].inputs = [...(tasks["test:unit"].inputs ?? ["$TURBO_DEFAULT$"]),
+    "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/tests/setup.ts", "$TURBO_ROOT$/tests/test-env.ts"];
+  return { root: installation, manifest, turbo: { ...configuration, tasks } };
+}
+
+export function publicationManifest(pkg, packages, imports) {
+  const manifest = pinDependencies(pkg.manifest, packages);
+  manifest.name = manifest.name.startsWith("@poe-platform/") ? manifest.name : "@poe-platform/" + pkg.directory;
+  delete manifest.private;
+  manifest.publishConfig = { registry: "https://npm.pkg.github.com" };
+  manifest.repository = {
+    type: "git", url: "git+https://github.com/poe-platform/poe-code.git", directory: "packages/" + pkg.directory
+  };
+  manifest.dependencies ??= {};
+  for (const specifier of imports) {
+    if (specifier.startsWith(".") || specifier.startsWith("#") || specifier.startsWith("node:") || builtinModules.includes(specifier)) continue;
+    const name = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
+    if (name === manifest.name || name === pkg.manifest.name || manifest.dependencies[name] || manifest.optionalDependencies?.[name] || manifest.peerDependencies?.[name]) continue;
+    assert.ok(manifest.devDependencies?.[name], "Undeclared runtime dependency: " + name);
+    manifest.dependencies[name] = manifest.devDependencies[name];
+  }
+  return manifest;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [command, directory] = process.argv.slice(2);
+  assert.ok(command === "prepare" || command === "pack", "Expected prepare or pack and a package directory");
+  const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
+  const write = (filename, value) => fs.writeFileSync(filename, JSON.stringify(value, null, 2) + "\n");
+  const packages = new Map(fs.readdirSync("packages").filter(directory => fs.existsSync(`packages/${directory}/package.json`))
+    .map(directory => { const manifest = read(`packages/${directory}/package.json`); return [manifest.name, { directory, manifest }]; }));
+  const selected = [...packages.values()].find(pkg => pkg.directory === directory);
+  assert.ok(selected, "Unknown package directory: " + directory);
+  if (command === "prepare") {
+    const prepared = isolatedPackage(read("package.json"), packages, directory, read("turbo.json"));
+    write("package.json", prepared.root);
+    write(`packages/${directory}/package.json`, prepared.manifest);
+    write("turbo.json", prepared.turbo);
+    fs.writeFileSync(".npmrc", "@poe-platform:registry=https://npm.pkg.github.com\n");
+  } else {
+    const { rewriteModuleSpecifiers } = await import("./module-specifiers.mjs");
+    const imports = [];
+    const dist = `packages/${directory}/dist`;
+    for (const entry of fs.readdirSync(dist, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || ![".js", ".mjs", ".cjs", ".ts"].some(extension => entry.name.endsWith(extension))) continue;
+      const filename = path.join(entry.parentPath, entry.name);
+      rewriteModuleSpecifiers(filename, fs.readFileSync(filename, "utf8"), (specifier, kind) => {
+        if (kind === "module") imports.push(specifier);
+        return specifier;
+      });
+    }
+    write(`packages/${directory}/package.json`, publicationManifest(selected, packages, imports));
+  }
+}

@@ -64,10 +64,12 @@ function workspaceImportsPlugin(): Plugin {
 
 function getPackageAliases(): Record<string, string> {
   const packagesDir = path.resolve(__dirname, "packages");
+  const workspaces: string[] = JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8")).workspaces;
   const packages = fs
     .readdirSync(packagesDir, { withFileTypes: true })
     .filter((dirent) => dirent.isDirectory())
     .map((dirent) => dirent.name)
+    .filter((pkg) => workspaces.includes("packages/*") || workspaces.includes(`packages/${pkg}`))
     .filter((pkg) => fs.existsSync(path.resolve(packagesDir, pkg, "package.json")));
 
   const mainAliases: Record<string, string> = {};
@@ -185,7 +187,8 @@ function getPackageAliases(): Record<string, string> {
     ...subpathAliases,
     ...bareMainAliases,
     ...mainAliases
-  }).sort(([left], [right]) => right.length - left.length));
+  }).filter(([, target]) => packages.some(pkg => target.startsWith(path.resolve(packagesDir, pkg) + path.sep)))
+    .sort(([left], [right]) => right.length - left.length));
 }
 
 export default defineConfig({

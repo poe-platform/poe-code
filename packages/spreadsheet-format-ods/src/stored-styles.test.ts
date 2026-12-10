@@ -6,6 +6,8 @@ import * as support from "@poe-code/spreadsheet-engine/codecs/odf-write-support"
 import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
+vi.mock("@poe-code/spreadsheet-engine/codecs/odf-write-support", async importOriginal => ({ ...await importOriginal<typeof support>() }));
+
 it.each(["strict", "extended"] as const)("stages %s cell styles without resident key/name collections or XML containers", async profile => {
   const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs), signal = new AbortController().signal;
   let written = 0, pending = 0;

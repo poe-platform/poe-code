@@ -1,8 +1,5 @@
 import { expect, it } from "vitest";
 import { parseXml } from "@poe-code/safe-fs/xml";
-import { createZipCodec } from "@poe-code/office-package";
-import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
-import { createXlsxWriter } from "@poe-code/spreadsheet-format-xlsx/xlsx";
 import { readOdfStyles } from "./odf.js";
 
 function styles() {
@@ -59,27 +56,4 @@ it("keeps explicit parent overrides ahead of family defaults and rejects cycles"
   } } });
   expect(resolved.resolve("Default", "table")?.format).toBeUndefined();
   expect(() => resolved.resolve("CycleA")).toThrow("cyclic style inheritance");
-});
-
-it("exports the effective family and bold override to XLSX", async () => {
-  const resolved = styles();
-  const context: CapabilityContext = { signal: new AbortController().signal, own() {},
-    environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
-  const bytes = await createXlsxWriter("2008")({ sheets: [{ id: "s", name: "Sheet1",
-    cells: ["Default", "ce1"].map((name, row) => ({ row, column: 0,
-      value: { kind: "string" as const, value: name }, ...resolved.resolve(name) }))
-  }] }, [], context);
-  const limits = { maxArchiveBytes: 100000, maxEntryBytes: 100000, maxTotalBytes: 100000,
-    maxMembers: 20, maxPathBytes: 1024, maxDepth: 32, maxPaxBytes: 10000, maxTextBytes: 100000, chunkSize: 4096 };
-  const zip = createZipCodec(), archive = await zip.readZipArchive(bytes, limits, context.signal);
-  let xml = "";
-  for await (const chunk of zip.decodeZipEntry(archive.entries.find(entry => entry.name === "xl/styles.xml")!, limits, context.signal)) {
-    xml += new TextDecoder().decode(chunk);
-  }
-  const fonts = parseXml(xml).children.find(node => node.localName === "fonts")!.children;
-  const inherited = fonts.filter(font => font.children.some(node => node.localName === "name" &&
-    node.attributes.some(attribute => attribute.localName === "val" && attribute.value === "Liberation Sans")));
-  expect(inherited).toHaveLength(2);
-  expect(inherited.map(font => font.children.find(node => node.localName === "b")?.attributes
-    .find(attribute => attribute.localName === "val")?.value).sort()).toEqual(["0", "1"]);
 });

@@ -5,6 +5,8 @@ import * as support from "@poe-code/spreadsheet-engine/codecs/odf-write-support"
 import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
+vi.mock("@poe-code/spreadsheet-engine/codecs/odf-write-support", async importOriginal => ({ ...await importOriginal<typeof support>() }));
+
 it.each(["strict", "extended"] as const)("stores %s retained definition identities and shapes with exact archive order", async profile => {
   const signal = new AbortController().signal, fs = createMemoryFuseFileSystem(), namespace = support.odfNamespaces.style!;
   const style = (index: number, size = index + 10) => ({ name: "style", namespace,

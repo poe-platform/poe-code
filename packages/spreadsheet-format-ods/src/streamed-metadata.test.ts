@@ -6,6 +6,10 @@ import * as support from "@poe-code/spreadsheet-engine/codecs/odf-write-support"
 import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
+vi.mock("@poe-code/spreadsheet-engine/codecs/odf-write-support", async importOriginal => ({
+  ...await importOriginal<typeof support>()
+}));
+
 it.each(["strict", "extended"] as const)("streams %s named expressions and label ranges with exact archive bytes", async profile => {
   const signal = new AbortController().signal, fs = createMemoryFuseFileSystem();
   const raw = { sheets: [{ id: "s", name: "Labels", cells: [], labelRanges: Array.from({ length: 200 }, (_, row) => ({

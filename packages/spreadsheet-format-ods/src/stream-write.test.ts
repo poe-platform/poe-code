@@ -6,6 +6,9 @@ import * as xmlSupport from "@poe-code/spreadsheet-engine/codecs/odf-write-suppo
 import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
+vi.mock("@poe-code/office-package", async importOriginal => ({ ...await importOriginal<typeof office>() }));
+vi.mock("@poe-code/spreadsheet-engine/codecs/odf-write-support", async importOriginal => ({ ...await importOriginal<typeof xmlSupport>() }));
+
 it.each(["strict", "extended"] as const)("streams %s ODF archives through caller storage", async profile => {
   const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs);
   let written = 0, largest = 0, pending = 0;

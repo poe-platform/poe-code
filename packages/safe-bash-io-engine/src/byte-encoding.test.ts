@@ -3,7 +3,7 @@ import test from "node:test";
 import { decodeBytes, encodeBytes, writeEncodedBytes } from "./byte-encoding.js";
 
 test("Base64 input matches Node's permissive raw-byte decoding", () => {
-  const inputs = ["", "A", "AA", "AAA", "AAAA", "Zg==ignored", "=Zg", "Z=g", " Z!m\n9\tv? ", "-_8=", "\u015a\u0167", "\u013dZg", "\ud85a\udc67", "\xffZg\0"];
+  const inputs = ["", "A", "AA", "AAA", "AAAA", "Zg==ignored", "=Zg", "Z=g", " Z!m\n9\tv? ", "-_8=", "\xffZg\0"];
   for (const length of [49151, 49152, 49153, 65537, 131073]) {
     const bytes = Buffer.from(Uint8Array.from({ length }, (_, index) => index * 197 + 11));
     inputs.push(bytes.toString("base64"), bytes.toString("base64url"));
@@ -15,6 +15,26 @@ test("Base64 input matches Node's permissive raw-byte decoding", () => {
     const written = writeEncodedBytes(target, input, 1, 3, encoding);
     assert.equal(written, Math.min(3, expected.length));
     assert.deepEqual(target, Uint8Array.of(99, ...expected.subarray(0, 3), ...new Uint8Array(6 - written).fill(99)));
+  }
+});
+
+test("Base64 Unicode input decodes the low byte of each UTF-16 code unit", () => {
+  // Node's Unicode handling varies by version; these raw-byte results are our contract.
+  const cases = [
+    { input: "\u015a\u0167", expected: [102] },
+    { input: "\u013dZg", expected: [] },
+    { input: "\ud85a\udc67", expected: [102] },
+    { input: "\u015a\u016d9v", expected: [102, 111, 111] },
+    { input: "\u012d\u015f8=", expected: [251, 255] }
+  ];
+  for (const { input, expected } of cases) for (const encoding of ["base64", "base64url"] as const) {
+    assert.deepEqual(encodeBytes(input, encoding), Uint8Array.from(expected));
+    for (const length of [0, 1, 2, 3]) {
+      const target = new Uint8Array(5).fill(99);
+      const written = writeEncodedBytes(target, input, 1, length, encoding);
+      assert.equal(written, Math.min(length, expected.length));
+      assert.deepEqual(target, Uint8Array.of(99, ...expected.slice(0, length), ...new Uint8Array(4 - written).fill(99)));
+    }
   }
 });
 

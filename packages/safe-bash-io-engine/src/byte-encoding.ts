@@ -72,6 +72,7 @@ export function encodeBytes(value: string | ArrayLike<number> | ArrayBufferLike,
     return Uint8Array.from(bytes);
   }
   if (encoding === "base64" || encoding === "base64url") {
+    // Preserve raw-byte decoding: mask UTF-16 code units before interpreting padding.
     const bytes = latin1Bytes(value), padding = bytes.indexOf(61);
     return decodeBase64(padding < 0 ? bytes : bytes.subarray(0, padding));
   }

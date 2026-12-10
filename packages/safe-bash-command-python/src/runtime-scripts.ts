@@ -195,6 +195,26 @@ os.scandir = _safe_scandir
 
 `;
 
+export const pythonRealPaths = `
+_safe_native_realpath = os.path.realpath
+_safe_realpath_callback = _safe_realpath_projection
+def _safe_realpath(filename, *, strict=False):
+ path = os.fspath(filename)
+ if type(path) not in (str, bytes) or strict is not False and strict is not True:
+  return _safe_native_realpath(path, strict=strict)
+ text = os.fsdecode(path)
+ if not text or text == _safe_runtime_mount or text.startswith(_safe_runtime_mount + '/'):
+  return _safe_native_realpath(path, strict=strict)
+ try:text.encode('utf-8')
+ except UnicodeEncodeError:return _safe_native_realpath(path, strict=strict)
+ value = json.loads(_safe_realpath_callback(text))
+ if 'value' in value:
+  return os.fsencode(value['value']) if isinstance(path, bytes) else value['value']
+ # Python also resolves missing suffixes and non-strict loop/permission errors.
+ return _safe_native_realpath(path, strict=strict)
+os.path.realpath = _safe_realpath
+`;
+
 export const pythonHardLinks = `
 import os, json, errno
 _safe_link_callback = _safe_hard_link

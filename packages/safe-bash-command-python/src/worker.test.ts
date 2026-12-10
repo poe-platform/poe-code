@@ -425,3 +425,61 @@ for (const transport of [false, true]) {
     } finally { wasm.instantiate = instantiate; }
   });
 }
+
+test('canonical realpath callback uses the existing worker RPC and preserves errno', async () => {
+  const instantiate = wasm.instantiate;
+  wasm.instantiate = (async () => ({})) as typeof wasm.instantiate;
+  const shared = new SharedArrayBuffer(2048);
+  const control = new Int32Array(shared, 0, 2);
+  const payload = new Uint8Array(shared, 8);
+  const globals = new Map<string, unknown>();
+  const observed: unknown[] = [];
+  let responseError: string | undefined;
+  const numbers: Record<string, number> = {EIO: 5, ENOENT: 2, EACCES: 13, ECANCELED: 125};
+  class ErrnoError extends Error {
+    constructor(readonly errno: number) { super(String(errno)); }
+  }
+  const FS = Object.fromEntries([
+    'lookupNode', 'open', 'stat', 'lstat', 'fstat', 'unlink', 'rmdir', 'chmod',
+    'truncate', 'utime', 'mkdir', 'rename', 'symlink', 'readdir', 'readlink', 'mknod', 'write',
+  ].map(name => [name, () => { throw new Error('Unexpected bootstrap FS call: '+name); }]));
+  Object.assign(FS, {root: {}, mount() {}, chdir() {}, cwd() {return '/changed';}, ErrnoError});
+  try {
+    await runPythonWorker({
+      start: {shared, invocation: {args: ['-c','pass'], cwd: '/', env: {}}, runtimeMount: '/.pyodide-runtime', maxTransferBytes: 64},
+      async loadRuntime() {
+        await wasm.instantiate(new Uint8Array(), {env: {_emscripten_system: () => 0, __syscall_socket: () => 0}});
+        return {
+          version: '314.0.6', FS,
+          _module: {LDSO: {loadedLibsByName: {}}, _Py_FinalizeEx() {}, SYSCALLS: {writeStat() {}}},
+          globals: {set(name: string,value: unknown) {globals.set(name,value);}, delete(name: string) {globals.delete(name);}},
+          runPython(source: string) {
+            if(source.includes('_safe_native_realpath =')) {
+              const resolve=globals.get('_safe_realpath_projection') as (path: string) => string;
+              for(const code of [undefined,'ENOENT','EACCES','ECANCELED']) {
+                responseError=code;
+                observed.push(JSON.parse(resolve('/work/link')));
+              }
+              responseError=undefined;
+              observed.push(JSON.parse(resolve('relative')));
+              throw new Error('stop after canonical callback');
+            }
+            return JSON.stringify(numbers);
+          },
+          setStdin() {}, setStdout() {}, setStderr() {},
+        };
+      },
+      postMessage(message) {
+        const request=message as {op?: string;args?: unknown[]};
+        if(!request.op)return;
+        assert.equal(request.op,'realpath');
+        const rejected=request.args![0]==='/work/link'&&responseError!==undefined;
+        const bytes=new TextEncoder().encode(JSON.stringify(rejected?{code:responseError}:request.args![0]==='/work/link'?'/work/target':request.args![0]==='/changed/relative'?'/changed/target':'/'));
+        payload.set(bytes);
+        Atomics.store(control,1,bytes.length);
+        Atomics.store(control,0,rejected?2:1);
+      },
+    });
+    assert.deepEqual(observed,[{value:'/work/target'},{errno:2},{errno:13},{errno:125},{value:'/changed/target'}]);
+  } finally {wasm.instantiate=instantiate;}
+});

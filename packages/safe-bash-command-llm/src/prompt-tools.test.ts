@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createLlmCommand } from "./command.js";
 import { createLlmToolRegistry } from "./tool-registry.js";
 import type { LlmRequest, LlmSourceRequest, LlmCommandsOptions, LlmInputSource } from "./types.js";
@@ -28,19 +28,19 @@ for (const fixture of fixtures) for (const source of [false, true])
       ...(source ? {completeSources: complete} : {})}],
       tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation: args => ({output: "found " + args.query})}])
     });
-    const fs = new MemoryFileSystem();
-    const result = await command.execute({command: "llm", args: fixture.argv, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    const fs = createMemoryFuseFileSystem();
+    const result = await command.execute({command: "llm", args: fixture.argv, fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: {async *[Symbol.asyncIterator]() {}},
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
     });
     assert.deepEqual({stdout, stderr, exitCode: result.exitCode}, {stdout: fixture.stdout, stderr: fixture.stderr, exitCode: fixture.exitCode});
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 
-async function run(args: string[], options: LlmCommandsOptions, fs = new MemoryFileSystem(), signal = new AbortController().signal) {
+async function run(args: string[], options: LlmCommandsOptions, fs = createMemoryFuseFileSystem(), signal = new AbortController().signal) {
   let stdout = "", stderr = "";
-  const result = await createLlmCommand(options).execute({command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal,
+  const result = await createLlmCommand(options).execute({command: "llm", args, fs: fs, cwd: "/", env: {}, signal,
     stdin: {async *[Symbol.asyncIterator]() {}},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -72,13 +72,13 @@ test("CLI accepts arbitrary Python chain-limit integers without rounding", async
 });
 
 test("three source rounds preserve pinned system, prompt, call and current-attachment ordering", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", new Uint8Array([1,2,3]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", new Uint8Array([1,2,3]));
   const seen: unknown[] = [];
   let calls = 0, disposed = 0;
   const result = await run(["hello", "-m", "fixture", "-s", "system", "--schema", "{\"type\":\"object\"}", "--at", "/input.png", "image/png", "-T", "lookup"], {
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation(args, context) {
-      assert.equal(context.fs, fs.fuse!); assert.equal(context.cwd, "/");
+      assert.equal(context.fs, fs); assert.equal(context.cwd, "/");
       return {output: "found " + args.round, attachments: [{mimeType: "image/png", source: {bytes: {async *[Symbol.asyncIterator]() {yield Uint8Array.of(9);}}, async dispose() {disposed++;}}}]};
     }}]),
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["tools", "messages", "schema"], attachmentTypes: ["image/png"]}],
@@ -113,11 +113,11 @@ test("three source rounds preserve pinned system, prompt, call and current-attac
       {role: "assistant", text: "", calls: [{name: "lookup", arguments: {round: 2}, id: "2"}]}, {role: "tool", text: "found 2", id: "2"}], attachments: [[9]]}
   ]);
   assert.equal(disposed, 2);
-  assert.deepEqual(await fs.readdir("/"), [{name: "input.png", type: "file"}]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(({name, type}) => ({name: new TextDecoder("utf-8", { ignoreBOM: true }).decode(name), type})), [{name: "input.png", type: "file"}]);
 });
 
 test("CLI live chain wire matches pinned OpenAI attachment and assistant message behavior", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.png", Uint8Array.of(1,2,3));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.png", Uint8Array.of(1,2,3));
   const requests: unknown[] = [];
   const provider = createOpenAiProvider({apiKey: "fixture", models: [{id: "fixture", endpoint: "chat", capabilities: ["messages", "tools", "schema"], attachmentTypes: ["image/png"]}],
     transport: async request => {
@@ -139,7 +139,7 @@ test("CLI live chain wire matches pinned OpenAI attachment and assistant message
 });
 
 test("large tool results stream through caller staging without materialized-input admission", async () => {
-  const fs = new MemoryFileSystem(); let calls = 0, released = 0, readBytes = 0, maximum = 0;
+  const fs = createMemoryFuseFileSystem(); let calls = 0, released = 0, readBytes = 0, maximum = 0;
   const result = await run(["hello", "-m", "fixture", "-T", "lookup"], {
     limits: {maxInputBytes: 2_000_000, maxBufferedInputBytes: 1024, maxOutputBytes: 1000},
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation: () => ({source: {
@@ -159,11 +159,11 @@ test("large tool results stream through caller staging without materialized-inpu
   assert.equal(readBytes, 1_048_576);
   assert.ok(maximum <= 16384);
   assert.equal(released, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("tool input overflow stops before a second provider call and cleans staging", async () => {
-  const fs = new MemoryFileSystem(); let calls = 0;
+  const fs = createMemoryFuseFileSystem(); let calls = 0;
   const result = await run(["hello", "-m", "fixture", "-T", "lookup"], {
     limits: {maxInputBytes: 512},
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation: () => ({output: "x".repeat(1024)})}]),
@@ -174,11 +174,11 @@ test("tool input overflow stops before a second provider call and cleans staging
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /byte limit exceeded/);
   assert.equal(calls, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("cancellation during a tool read retires its source and every command spool", async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(); let released = 0;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(); let released = 0;
   let started!: () => void; const ready = new Promise<void>(resolve => {started = resolve;});
   const running = run(["hello", "-m", "fixture", "-T", "lookup"], {
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation: () => ({source: {
@@ -192,11 +192,11 @@ test("cancellation during a tool read retires its source and every command spool
   await ready; controller.abort(new Error("cancel tool read"));
   await assert.rejects(running, {message: "cancel tool read"});
   assert.equal(released, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("saved template tool names are resolved when the template is invoked", async () => {
-  const fs = new MemoryFileSystem(); let dispatched = 0;
+  const fs = createMemoryFuseFileSystem(); let dispatched = 0;
   const options: LlmCommandsOptions = {
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}}]),
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["tools"]}], async *complete(request) {
@@ -212,9 +212,9 @@ test("saved template tool names are resolved when the template is invoked", asyn
 });
 
 for (const source of [false, true]) test(`tool prompts compose file fragments before chaining, source=${source}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/fragment", new TextEncoder().encode("piece"));
-  await fs.writeFile("/system", new TextEncoder().encode("instructions"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/fragment", new TextEncoder().encode("piece"));
+  await writeFuseFile(fs, "/system", new TextEncoder().encode("instructions"));
   const complete = async function* (request: LlmRequest | LlmSourceRequest) {
     assert.equal(typeof request.prompt === "string" ? request.prompt : await read(request.prompt), "piece\ntail");
     assert.equal(typeof request.system === "string" ? request.system : await read(request.system!), "instructions");

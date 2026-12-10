@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { executeLlmToolCalls, LlmCancelToolCall, type LlmExecutableTool } from "./tool-execution.js";
 import { streamLlmToolChain } from "./tool-chain.js";
 import fixtures from "./fixtures/async-tool-execution-0.27.1.json" with {type: "json"};
 
-const context = () => ({fs: new MemoryFileSystem().fuse!, cwd: "/", signal: new AbortController().signal});
+const context = () => ({fs: createMemoryFuseFileSystem(), cwd: "/", signal: new AbortController().signal});
 function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   const promise = new Promise<T>(done => {resolve = done;});

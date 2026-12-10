@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import {createLlmCommand} from './command.js';
 import reference from './fixtures/prompt-help-0.27.1.json' with {type:'json'};
 
@@ -12,7 +12,7 @@ function stateless(text:string):string {
 }
 for(const row of reference.cases)test(`pinned stateless prompt help ${JSON.stringify(row.args)}`,async()=>{
  let out='',err='';
- const result=await createLlmCommand().execute({command:'llm',args:row.args,fs:new MemoryFileSystem().fuse!,cwd:'/',env:{LLM_TOOLS_DEBUG:'invalid'},signal:new AbortController().signal,
+ const result=await createLlmCommand().execute({command:'llm',args:row.args,fs:createMemoryFuseFileSystem(),cwd:'/',env:{LLM_TOOLS_DEBUG:'invalid'},signal:new AbortController().signal,
  stdin:{[Symbol.asyncIterator](){return assert.fail('help acquired stdin');}},
  stdout:{async write(bytes){out+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){err+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,row.exitCode,err);

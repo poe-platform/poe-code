@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import type { LlmSourceRequest } from "./types.js";
@@ -25,7 +25,7 @@ const fixtures = [
 for (const streamed of [false, true])
   for (const [index, fixture] of fixtures.entries())
     test(`URL fragment reference ${index}, source=${streamed}`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       let calls = 0,
         error = "",
         fetches = 0;
@@ -61,7 +61,7 @@ for (const streamed of [false, true])
       const result = await command.execute({
         command: "llm",
         args: ["-f", "https://example.test/context", "question"],
-        fs: fs.fuse!,
+        fs: fs,
         cwd: "/",
         env: {},
         signal: new AbortController().signal,
@@ -93,7 +93,7 @@ for (const streamed of [false, true])
       assert.equal(result.exitCode, 0, error);
       assert.equal(calls, 1);
       assert.equal(fetches, 1);
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     });
 
 for (const redirects of [3, 4])
@@ -215,7 +215,7 @@ test("URL fragment cancellation releases a late redirected response", async () =
 
 for (const budget of ["success", "shell", "buffered", "total"] as const)
   test(`URL fragment accounts raw and decoded bytes separately: ${budget}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let error = "",
       calls = 0,
       cancelled = 0,
@@ -241,7 +241,7 @@ for (const budget of ["success", "shell", "buffered", "total"] as const)
     const result = await command.execute({
       command: "llm",
       args: ["-f", "https://example.test/context"],
-      fs: fs.fuse!,
+      fs: fs,
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
@@ -287,7 +287,7 @@ for (const budget of ["success", "shell", "buffered", "total"] as const)
     assert.equal(calls, budget === "success" ? 1 : 0);
     assert.equal(charged, 10);
     if (budget !== "success") assert.equal(cancelled, 1);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 
 for (const bytes of [[], [239], [239, 187], [239, 187, 191], [239, 187, 191, 65], [239, 65]])

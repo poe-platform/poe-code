@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { createLlmCommand } from './command.js';
 
 async function run(chunks: AsyncIterable<Uint8Array>, args: string[], consume: (source: AsyncIterable<Uint8Array>)=>Promise<void>) {
- const backing = new MemoryFileSystem();
+ const backing = createMemoryFuseFileSystem();
  let stages=0,largestWrite=0,largestRead=0,calls=0;
- const core=backing.fuse!;
+ const core=backing;
  const fs={...core,
   async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>){stages++;return core.createAnonymous!(...args);},
   async write(...args:Parameters<NonNullable<typeof core.write>>){largestWrite=Math.max(largestWrite,args[3].length);return core.write!(...args);},
@@ -15,7 +15,7 @@ async function run(chunks: AsyncIterable<Uint8Array>, args: string[], consume: (
  const command=createLlmCommand({defaultModel:'model',providers:[{name:'test',models:[{id:'model'}],complete(){throw new Error('buffered path prohibited');},async *completeSources(request){calls++;await consume(request.prompt.bytes);yield 'ok';}}]});
  const errors:Uint8Array[]=[];
  const result=await command.execute({command:'llm',args,fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:chunks,stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}}});
- assert.deepEqual(await backing.readdir('/'),[],'all caller-owned staging cleaned up');
+ assert.deepEqual(await readFuseDirectory(backing, '/'),[],'all caller-owned staging cleaned up');
  return {...result,stages,largestRead,largestWrite,calls,error:Buffer.concat(errors).toString()};
 }
 

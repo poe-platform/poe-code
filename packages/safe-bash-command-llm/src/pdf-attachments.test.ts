@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import * as llm from './index.js';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-code/safe-fs/core';
 import type {CommandContext} from 'safe-bash-contracts';
 
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/pdf-attachments-0.27.1.json',import.meta.url),'utf8')) as {cases:{kind:'content'|'path'|'url';bytes:number[];url?:string;id?:string;part:unknown}[]};
@@ -30,8 +30,8 @@ test('PDF SDK parts match pinned content/path/URL and explicit attachment IDs',a
 
 test('PDF CLI local paths and URLs preserve reference filenames and bytes',async()=>{
  for(const row of fixture.cases.filter(row=>row.kind!=='content')){
-  const fs=new MemoryFileSystem();await fs.writeFile('/document.pdf',Uint8Array.from(row.bytes));let error='',calls=0;
-  const result=await llm.createLlmCommand({providers:[provider(part=>{calls++;assert.deepEqual(part,row.part);})],defaultModel:'pdf'}).execute({command:'llm',args:['read','--no-stream','--at',row.kind==='url'?row.url!:'/document.pdf','application/pdf'],fs: fs.fuse!,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}},capabilities:{fetch:async()=>new Response(Uint8Array.from(row.bytes))}} as CommandContext);
+  const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/document.pdf',Uint8Array.from(row.bytes));let error='',calls=0;
+  const result=await llm.createLlmCommand({providers:[provider(part=>{calls++;assert.deepEqual(part,row.part);})],defaultModel:'pdf'}).execute({command:'llm',args:['read','--no-stream','--at',row.kind==='url'?row.url!:'/document.pdf','application/pdf'],fs: fs,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}},capabilities:{fetch:async()=>new Response(Uint8Array.from(row.bytes))}} as CommandContext);
   assert.equal(result.exitCode,0,error);assert.equal(calls,1);
  }
 });

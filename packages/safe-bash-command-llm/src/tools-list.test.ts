@@ -1,7 +1,7 @@
 import { readFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createLlmCommand } from "./command.js";
 import { createLlmToolRegistry, selectLlmTools } from "./tool-registry.js";
 import { executeLlmToolCalls } from "./tool-execution.js";
@@ -26,7 +26,7 @@ for (const fixture of fixtures)
     const result = await command.execute({
       command: "llm",
       args: fixture.argv,
-      fs: new MemoryFileSystem().fuse!,
+      fs: createMemoryFuseFileSystem(),
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
@@ -81,7 +81,7 @@ test("large tool schemas stream bounded JSON chunks without invoking the impleme
   const result = await createLlmCommand({ tools: createLlmToolRegistry([tool]) }).execute({
     command: "llm",
     args: ["tools", "--json"],
-    fs: new MemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     cwd: "/",
     env: {},
     signal: new AbortController().signal,
@@ -121,7 +121,7 @@ test("tool catalog output obeys the command output limit", async () => {
   }).execute({
     command: "llm",
     args: ["tools", "--json"],
-    fs: new MemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     cwd: "/",
     env: {},
     signal: new AbortController().signal,
@@ -158,7 +158,7 @@ test("cancelling catalog output stops further writes", async () => {
     }).execute({
       command: "llm",
       args: ["tools", "--json"],
-      fs: new MemoryFileSystem().fuse!,
+      fs: createMemoryFuseFileSystem(),
       cwd: "/",
       env: {},
       signal: controller.signal,
@@ -192,7 +192,7 @@ test("empty catalogs and code-point ordering remain deterministic", async () => 
     const result = await createLlmCommand({ tools }).execute({
       command: "llm",
       args: ["tools", "--json"],
-      fs: new MemoryFileSystem().fuse!,
+      fs: createMemoryFuseFileSystem(),
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
@@ -217,17 +217,17 @@ test("empty catalogs and code-point ordering remain deterministic", async () => 
 });
 
 test("selected registrations execute through the shared SDK with caller capabilities", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/city', new TextEncoder().encode('Zürich'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/city', new TextEncoder().encode('Zürich'));
   const registry = createLlmToolRegistry([{
     name:'lookup',inputSchema:{type:'object'},signature:'()',
     async implementation(_args, context) {
-      assert.equal(context.fs,fs.fuse!);
+      assert.equal(context.fs,fs);
       return {output:new TextDecoder().decode(await readFuseFile(context.fs, '/city', {maxBytes: 100}))};
     }
   }]);
   let output='';
-  await executeLlmToolCalls({tools:selectLlmTools(registry,['lookup']),calls:[{name:'lookup',arguments:{}}],context:{fs: fs.fuse!,cwd:'/',signal:new AbortController().signal}},async result=>{
+  await executeLlmToolCalls({tools:selectLlmTools(registry,['lookup']),calls:[{name:'lookup',arguments:{}}],context:{fs: fs,cwd:'/',signal:new AbortController().signal}},async result=>{
     for await(const bytes of result.output.bytes)output+=new TextDecoder().decode(bytes);
   });
   assert.equal(output,'Zürich');

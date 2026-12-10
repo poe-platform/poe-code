@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import * as llm from './index.js';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import type {CommandContext} from 'safe-bash-contracts';
 
 test('URL input leases stream owned bounded chunks and charge bytes before exposure',async()=>{
@@ -59,7 +59,7 @@ test('CLI remote sources charge aggregate total, buffered and parent input budge
   let error='',cancelled=0;
   const consume=async(attachments:readonly llm.LlmSourceAttachment[])=>{for(const attachment of attachments)for await(const bytes of attachment.source!.bytes)void bytes;};
   const provider:llm.LlmProvider={name:'fixture',models:[{id:'audio',attachmentTypes:['audio/wav']}],async *complete(request){assert.equal(request.attachments[0]!.bytes!.length,2048);yield 'ok';},...(scenario==='buffered'?{}:{async *completeSources(request:llm.LlmSourceRequest){await consume(request.attachments);yield 'ok';}})};
-  const result=await llm.createLlmCommand({providers:[provider],defaultModel:'audio',limits:{maxInputBytes:scenario==='total'?3000:10000,maxBufferedInputBytes:512}}).execute({command:'llm',args:['listen','--at','https://example.test/one','audio/wav','--at','https://example.test/two','audio/wav'],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}},...(scenario==='parent'?{inputBudget:{maxBytes:3000,check(bytes:number){if(bytes>3000)throw Error('parent input exceeded');}}}:{}),capabilities:{fetch:async()=>{let sent=false;return new Response(new ReadableStream({pull(controller){if(sent)controller.close();else{sent=true;controller.enqueue(new Uint8Array(2048));}},cancel(){cancelled++;}},{highWaterMark:0}));}}} as CommandContext);
+  const result=await llm.createLlmCommand({providers:[provider],defaultModel:'audio',limits:{maxInputBytes:scenario==='total'?3000:10000,maxBufferedInputBytes:512}}).execute({command:'llm',args:['listen','--at','https://example.test/one','audio/wav','--at','https://example.test/two','audio/wav'],fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}},...(scenario==='parent'?{inputBudget:{maxBytes:3000,check(bytes:number){if(bytes>3000)throw Error('parent input exceeded');}}}:{}),capabilities:{fetch:async()=>{let sent=false;return new Response(new ReadableStream({pull(controller){if(sent)controller.close();else{sent=true;controller.enqueue(new Uint8Array(2048));}},cancel(){cancelled++;}},{highWaterMark:0}));}}} as CommandContext);
   assert.equal(result.exitCode,scenario==='source'?0:1,error);
   if(scenario==='buffered')assert.ok(cancelled>0);
   if(scenario!=='source')assert.ok(error.includes('input')||error.includes('limit'),error);
@@ -70,7 +70,7 @@ test('CLI URL audio fetches native bytes using injected capability and preserves
  for(const typed of [true,false]){
   const methods:string[]=[];let calls=0;
   const provider=llm.createOpenAiProvider({apiKey:'fixture',models:[{id:'audio',endpoint:'chat',attachmentTypes:['audio/wav']}],transport:async request=>{calls++;let text='';for await(const bytes of request.body!)text+=new TextDecoder().decode(bytes);assert.deepEqual(JSON.parse(text).messages[0].content[1],{type:'input_audio',input_audio:{data:'AAH/',format:'wav'}});return {status:200,statusText:'OK',headers:[],body:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode('{"choices":[{"message":{"content":"heard"}}]}');}},async dispose(){}};}});
-  let error='';const result=await llm.createLlmCommand({providers:[provider],defaultModel:'audio'}).execute({command:'llm',args:['listen','--no-stream',...(typed?['--at','https://example.test/audio','audio/wav']:['-a','https://example.test/audio'])],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}},capabilities:{fetch:async(_url,init)=>{methods.push(init?.method??'');return new Response(init?.method==='HEAD'?null:Uint8Array.of(0,1,255),{headers:{'content-type':'audio/wav'}});}}} as CommandContext);
+  let error='';const result=await llm.createLlmCommand({providers:[provider],defaultModel:'audio'}).execute({command:'llm',args:['listen','--no-stream',...(typed?['--at','https://example.test/audio','audio/wav']:['-a','https://example.test/audio'])],fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}},capabilities:{fetch:async(_url,init)=>{methods.push(init?.method??'');return new Response(init?.method==='HEAD'?null:Uint8Array.of(0,1,255),{headers:{'content-type':'audio/wav'}});}}} as CommandContext);
   assert.equal(result.exitCode,0,error);assert.equal(calls,1);assert.deepEqual(methods,typed?['GET']:['HEAD','GET']);
  }
 });

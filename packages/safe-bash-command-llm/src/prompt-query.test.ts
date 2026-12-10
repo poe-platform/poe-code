@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import reference from "./fixtures/prompt-query-reference.json" with { type: "json" };
 import { selectLlmModelByQuery } from "./model-selection.js";
@@ -9,15 +9,15 @@ import { createLlmCommand } from "./command.js";
 import { createLlmConfiguration } from "./configuration.js";
 
 async function run(args: string[], alias = false) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const signal = new AbortController().signal;
-  if (alias) await createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: {}, signal }).setAlias("speed", "long-alpha");
+  if (alias) await createLlmConfiguration({ fs: fs, cwd: "/", env: {}, signal }).setAlias("speed", "long-alpha");
   let reads = 0;
   const calls: string[] = [], stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const command = createLlmCommand({ defaultModel: "long-alpha", providers: [{ name: "Fixture", models: [
     { id: "long-alpha", aliases: ["fast"] }, { id: "beta", aliases: ["fast-b"] }, { id: "zeta", aliases: ["fast-z"] },
   ], async *complete(request) { calls.push(request.model); yield request.model; } }] });
-  const result = await command.execute({ command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal,
+  const result = await command.execute({ command: "llm", args, fs: fs, cwd: "/", env: {}, signal,
     stdin: { async *[Symbol.asyncIterator]() { reads++; yield* toByteSource(""); } },
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
   });

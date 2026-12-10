@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import { createOpenAiProvider } from "./openai.js";
@@ -16,7 +16,7 @@ test("mixed OpenAI providers preserve CLI image generation alongside streamed ch
     assert.ok(request.url.endsWith("/images/generations"));
     return { status: 200, statusText: "OK", headers: [], async dispose() {}, body: toByteSource('{"data":[{"b64_json":"AQI="}]}') };
   } });
-  const result = await createLlmCommand({ defaultModel: "image", providers: [provider] }).execute({ command: "llm", args: ["draw"], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
+  const result = await createLlmCommand({ defaultModel: "image", providers: [provider] }).execute({ command: "llm", args: ["draw"], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
   assert.equal(calls, 1);

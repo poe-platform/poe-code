@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import {toByteSource} from 'safe-bash-contracts';
 import {createLlmCommand} from './command.js';
 import reference from './fixtures/plugin-diagnostics-reference.json' with {type:'json'};
@@ -17,7 +17,7 @@ for(const fixture of reference.cases)test(`complete ${fixture.args[0]} failure m
  let stdout='',stderr='',writes=0;
  const decoder=new TextDecoder('utf-8',{fatal:true});
  const result=await command().execute({
-  command:'llm',args:fixture.args,fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,
+  command:'llm',args:fixture.args,fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,
   stdin:toByteSource(''),stdout:{async write(bytes){stdout+=decoder.decode(bytes);}},
   stderr:{async write(bytes){assert.ok(bytes.length<=16384);writes++;stderr+=decoder.decode(bytes);}},
  });
@@ -32,7 +32,7 @@ test('large plugin diagnostics await each sink write and stop on cancellation',a
  const reason=new Error('stop diagnostic');
  let writes=0;
  await assert.rejects(async()=>command().execute({
-  command:'llm',args:reference.cases[0]!.args,fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:controller.signal,
+  command:'llm',args:reference.cases[0]!.args,fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:controller.signal,
   stdin:toByteSource(''),stdout:{async write(){assert.fail('unexpected output');}},
   stderr:{async write(bytes){assert.ok(bytes.length<=16384);writes++;await Promise.resolve();controller.abort(reason);}},
  }),error=>error===reason);

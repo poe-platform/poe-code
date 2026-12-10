@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import { createLlmTemplateStore, type LlmTemplateLoader } from "./templates.js";
 
 test("remote template loading accepts an unlimited byte quota", async () => {
   const store = createLlmTemplateStore({
-    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
+    command: "llm", args: [], fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     fetch: async () => new Response("prompt: remote\n"),
@@ -69,12 +69,12 @@ test("template loaders support URL fetch, plugin prefixes, byte limits, and inde
   ]);
 
   for (const item of cases) {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const store = createLlmTemplateStore(
       {
         command: "llm",
         args: [],
-        fs: fs.fuse!,
+        fs: fs,
         cwd: "/",
         env: { LLM_USER_PATH: "/settings" },
         signal: new AbortController().signal,
@@ -105,7 +105,7 @@ test("template loaders support URL fetch, plugin prefixes, byte limits, and inde
     {
       command: "llm",
       args: [],
-      fs: new MemoryFileSystem().fuse!,
+      fs: createMemoryFuseFileSystem(),
       cwd: "/",
       env: { LLM_USER_PATH: "/settings" },
       signal: controller.signal,
@@ -133,9 +133,9 @@ test("template loaders support URL fetch, plugin prefixes, byte limits, and inde
 test("templates CLI subcommands match reference loader listing, YAML formatting, COLUMNS truncation, and editor workflow", async () => {
   const loaderA = Object.assign((remainder: string) => ({ name: "a", prompt: `a:${remainder}` }), { description: "  First loader\n    indented line" });
   const loaderZ = Object.assign((remainder: string) => ({ name: "z", prompt: `z:${remainder}` }), { description: "Last loader" });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/settings/templates", { recursive: true });
-  await fs.writeFile("/settings/templates/extras.yaml", new TextEncoder().encode("prompt: hi\nextract: true\nextract_last: false\nschema_object: {type: object}\nfragments: [one]\nsystem_fragments: [two]\ntools: [three]\nfunctions: \"def x(): pass\"\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/settings/templates", { recursive: true });
+  await writeFuseFile(fs, "/settings/templates/extras.yaml", new TextEncoder().encode("prompt: hi\nextract: true\nextract_last: false\nschema_object: {type: object}\nfragments: [one]\nsystem_fragments: [two]\ntools: [three]\nfunctions: \"def x(): pass\"\n"));
   const command = createLlmCommand({
     providers: [{ name: "fixture", models: [{ id: "fixture-chat" }], async *complete(req) { yield req.prompt; } }],
     templateLoaders: new Map<string, LlmTemplateLoader>([["z-last", loaderZ], ["a-first", loaderA]]),
@@ -145,7 +145,7 @@ test("templates CLI subcommands match reference loader listing, YAML formatting,
     const res = await command.execute({
       command: "llm",
       args,
-      fs: fs.fuse!,
+      fs: fs,
       cwd: "/",
       env: { LLM_USER_PATH: "/settings", ...env },
       signal: new AbortController().signal,
@@ -154,7 +154,7 @@ test("templates CLI subcommands match reference loader listing, YAML formatting,
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
       async invoke(cmd, invokeArgs) {
         assert.equal(cmd, "sh");
-        await fs.writeFile(invokeArgs[3]!, new TextEncoder().encode("prompt: edited template\n"));
+        await writeFuseFile(fs, invokeArgs[3]!, new TextEncoder().encode("prompt: edited template\n"));
         return { exitCode: 0 };
       },
     });
@@ -170,7 +170,7 @@ test("templates CLI subcommands match reference loader listing, YAML formatting,
 
   const editRes = await run(["templates", "edit", "fresh"], { EDITOR: "my-editor" });
   assert.equal(editRes.exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/settings/templates/fresh.yaml")), "prompt: edited template\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/settings/templates/fresh.yaml")), "prompt: edited template\n");
 
   const badArgRes = await run(["templates", "list", "--", "--help"]);
   assert.equal(badArgRes.exitCode, 2);
@@ -192,7 +192,7 @@ test("remote template command defaults are unlimited and finite caps remain enfo
     });
     const result = await command.execute({
       command: "llm", args: ["-t", "https://fixture.test/template", "--no-log"],
-      fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(""), ...{ fetch: async () => new Response(`prompt: ${prompt}\n`) },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -209,15 +209,15 @@ test("remote template command defaults are unlimited and finite caps remain enfo
 });
 
 for(const limit of [Infinity,1])test(`template loader output is forwarded within command limit ${limit}`,async()=>{
- const fs=new MemoryFileSystem();let output='',error='';
+ const fs=createMemoryFuseFileSystem();let output='',error='';
  const loader:LlmTemplateLoader=async(value,signal,context)=>{
-  assert.equal(value,'value');assert.ok(context);assert.equal(context.fs,fs.fuse!);assert.equal(context.signal,signal);assert.equal(context.cwd,'/');assert.ok(context.maxBytes>0);
+  assert.equal(value,'value');assert.ok(context);assert.equal(context.fs,fs);assert.equal(context.signal,signal);assert.equal(context.cwd,'/');assert.ok(context.maxBytes>0);
   await context.stdout?.write(new TextEncoder().encode('plugin output\n'));
   await context.stderr?.write(new TextEncoder().encode('plugin diagnostic\n'));
   return {name:'native',prompt:'$input',system:'native system'};
  };
  const command=createLlmCommand({templateLoaders:new Map([['native',loader]]),limits:{maxOutputBytes:limit},defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],async *complete(request){assert.equal(request.system,'native system');yield request.prompt;}}]});
- const result=await command.execute({command:'llm',args:['-t','native:value','question'],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){output+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['-t','native:value','question'],fs: fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){output+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
  if(limit===Infinity){assert.equal(result.exitCode,0,error);assert.equal(output,'plugin output\nquestion\n');assert.equal(error,'plugin diagnostic\n');}
  else{assert.equal(result.exitCode,1);assert.equal(output,'');assert.match(error,/output byte limit exceeded/);}
 });

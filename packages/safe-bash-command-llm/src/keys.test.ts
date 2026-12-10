@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import { createLlmConfiguration } from "./configuration.js";
 
 test("llm keys CLI and configuration store manage keys.json and resolve --key for prompt requests", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const receivedKeys: (string | undefined)[] = [];
   const command = createLlmCommand({
     defaultModel: "fixture",
@@ -26,7 +26,7 @@ test("llm keys CLI and configuration store manage keys.json and resolve --key fo
     const result = await command.execute({
       command: "llm",
       args,
-      fs: fs.fuse!,
+      fs: fs,
       cwd: "/work",
       env: { LLM_USER_PATH: "/settings" },
       signal: new AbortController().signal,
@@ -74,7 +74,7 @@ test("llm keys CLI and configuration store manage keys.json and resolve --key fo
   assert.equal(missingKeyGet.exitCode, 1);
   assert.match(missingKeyGet.stderr, /Error: No key found with name 'missing'/);
 
-  const raw = JSON.parse(new TextDecoder().decode(await fs.readFile("/settings/keys.json")));
+  const raw = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/settings/keys.json")));
   assert.equal(raw["// Note"], "This file stores secret API credentials. Do not share!");
   assert.equal(raw.openai, "sk-stored-123");
   assert.equal(raw.anthropic, "sk-stdin-456");
@@ -92,7 +92,7 @@ test("llm keys CLI and configuration store manage keys.json and resolve --key fo
   assert.deepEqual(receivedKeys, ["sk-stored-123", "sk-literal-789"]);
 
   const config = createLlmConfiguration({
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/work",
     env: { LLM_USER_PATH: "/settings" },
     signal: new AbortController().signal,

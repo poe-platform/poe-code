@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import type { LlmSourceRequest } from "./types.js";
@@ -26,7 +26,7 @@ for (const mode of ["buffered", "source"] as const) {
       }] });
       let stdout = "", stderr = "";
       const result = await command.execute({ command: "llm", args: fixture.prompt ? [fixture.prompt] : [],
-        fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+        fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: toByteSource(fixture.stdin), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });

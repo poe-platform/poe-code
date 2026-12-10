@@ -57,12 +57,12 @@ test("source requests and embeddings carry structured options through declared m
 
 test("CLI options decode structured declarations before provider execution", async () => {
   const { createLlmCommand } = await import("./command.js");
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs/core");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
   const { toByteSource } = await import("safe-bash-contracts");
   let received: LlmRequest | undefined;
   const command = createLlmCommand({ defaultModel: "fixture", providers: [{ name: "fixture", models: [{ id: "fixture", options: { logit_bias: { type: "object" }, stop: { type: "array" } } }], async *complete(request) { received = request; yield "ok"; } }] });
   const chunks: Uint8Array[] = [];
-  const result = await command.execute({ command: "llm", args: ["hello", "-o", "logit_bias", '{"01":10,"1":20}', "-o", "stop", '["end"]'], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } } });
+  const result = await command.execute({ command: "llm", args: ["hello", "-o", "logit_bias", '{"01":10,"1":20}', "-o", "stop", '["end"]'], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(openAiChatOptions(received!.options), { logit_bias: { "1": 20 }, stop: ["end"] });
   assert.equal(Buffer.concat(chunks).toString(), "ok\n");

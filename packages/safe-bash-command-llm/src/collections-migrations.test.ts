@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { type FuseFileSystem, createMemoryFuseFileSystem, readFuseFile } from '@poe-code/safe-fs/core';
 import {transactSqlite,withSqliteStatement,type PrivateSqliteSession} from 'safe-bash-sqlite-engine/storage';
 import {withLlmCollections} from './collections.js';
 
 const signal=new AbortController().signal;
-const options=(fs:MemoryFileSystem)=>({fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date('2026-10-02T00:00:00Z')});
+const options=(fs:FuseFileSystem)=>({fs: fs,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date('2026-10-02T00:00:00Z')});
 const names=['m001_create_tables','m002_foreign_key','m003_add_updated','m004_store_content_hash','m005_add_content_blob'];
 // Column order and foreign keys captured from llm==0.27.1 embeddings_migrations.
 async function seed(session:PrivateSqliteSession,version:number){
@@ -21,7 +21,7 @@ async function seed(session:PrivateSqliteSession,version:number){
  await session.execute("INSERT INTO embeddings(collection_id,id,embedding) VALUES(7,'absent',X'00000000')");
 }
 for(const version of [1,2,3,4])test(`migrates reference embedding schema ${version} with streamed content hashing`,async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  await transactSqlite(options(fs),session=>seed(session,version));
  await withLlmCollections(options(fs),async catalog=>{
   assert.equal((await catalog.collection('documents',{create:false})).id,7n);
@@ -45,13 +45,13 @@ for(const version of [1,2,3,4])test(`migrates reference embedding schema ${versi
    for await(const [result]of query.rows([],['text']))assert.equal(result,'ok');
   });
  });
- const before=await fs.readFile('/embeddings.db');
+ const before=await readFuseFile(fs, '/embeddings.db');
  await withLlmCollections(options(fs),async()=>{});
- assert.deepEqual(await fs.readFile('/embeddings.db'),before);
+ assert.deepEqual(await readFuseFile(fs, '/embeddings.db'),before);
 });
 
 test('streamed migration handles empty records and serial-varint padding boundaries',async()=>{
- const fs=new MemoryFileSystem();const sizes=[0,1,50,57,58,63,64,8120,8191,8192];
+ const fs=createMemoryFuseFileSystem();const sizes=[0,1,50,57,58,63,64,8120,8191,8192];
  await transactSqlite(options(fs),async session=>{
   await seed(session,1);await session.execute('DELETE FROM embeddings');
   for(const size of sizes)await session.execute(`INSERT INTO embeddings(collection_id,id,embedding,content,metadata) VALUES(7,'${size}',X'',CAST(zeroblob(${size}) AS TEXT),NULL)`);
@@ -72,14 +72,14 @@ test('streamed migration handles empty records and serial-varint padding boundar
 });
 
 test('a failed collection callback rolls back migration and original bytes',async()=>{
- const fs=new MemoryFileSystem();await transactSqlite(options(fs),session=>seed(session,1));
- const before=await fs.readFile('/embeddings.db');
+ const fs=createMemoryFuseFileSystem();await transactSqlite(options(fs),session=>seed(session,1));
+ const before=await readFuseFile(fs, '/embeddings.db');
  await assert.rejects(withLlmCollections(options(fs),async()=>{throw new Error('caller failed');}),/caller failed/);
- assert.deepEqual(await fs.readFile('/embeddings.db'),before);
+ assert.deepEqual(await readFuseFile(fs, '/embeddings.db'),before);
 });
 
 test('migration preserves caller indexes and triggers',async()=>{
- const fs=new MemoryFileSystem();await transactSqlite(options(fs),async session=>{
+ const fs=createMemoryFuseFileSystem();await transactSqlite(options(fs),async session=>{
   await seed(session,4);
   await session.execute('CREATE INDEX custom_embedding_id ON embeddings(id)');
   await session.execute('CREATE TABLE deletions(id TEXT)');
@@ -97,14 +97,14 @@ test('migration preserves caller indexes and triggers',async()=>{
 });
 
 test('invalid migration ledger and cancellation preserve canonical bytes',async()=>{
- const fs=new MemoryFileSystem();await transactSqlite(options(fs),async session=>{
+ const fs=createMemoryFuseFileSystem();await transactSqlite(options(fs),async session=>{
   await seed(session,1);await session.execute("UPDATE _sqlite_migrations SET name='unknown'");
  });
- const before=await fs.readFile('/embeddings.db');
+ const before=await readFuseFile(fs, '/embeddings.db');
  await assert.rejects(withLlmCollections(options(fs),async()=>{}),/Unrecognized embedding migration ledger/);
- assert.deepEqual(await fs.readFile('/embeddings.db'),before);
+ assert.deepEqual(await readFuseFile(fs, '/embeddings.db'),before);
  const controller=new AbortController(),reason=new Error('cancelled migration');
  controller.abort(reason);
  await assert.rejects(withLlmCollections({...options(fs),signal:controller.signal},async()=>{}),error=>error===reason);
- assert.deepEqual(await fs.readFile('/embeddings.db'),before);
+ assert.deepEqual(await readFuseFile(fs, '/embeddings.db'),before);
 });

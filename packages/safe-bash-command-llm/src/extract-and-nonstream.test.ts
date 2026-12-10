@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import { createOpenAiProvider } from "./openai.js";
@@ -67,7 +67,7 @@ test("CLI extraction flags (-x, --extract, --xl, --extract-last) and template ex
         modes.push(request.stream);
         yield "```\nfirst\n```\n```\nlast\n```";
       };
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const command = createLlmCommand({
         defaultModel: "fixture",
         providers: [{ name: "fixture", models: [{ id: "fixture" }], complete, ...(sources ? { completeSources: complete } : {}) }],
@@ -76,7 +76,7 @@ test("CLI extraction flags (-x, --extract, --xl, --extract-last) and template ex
       const result = await command.execute({
         command: "llm",
         args: argv,
-        fs: fs.fuse!,
+        fs: fs,
         cwd: "/",
         env: {},
         signal: new AbortController().signal,

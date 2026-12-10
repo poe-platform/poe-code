@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createLlmCommand } from "./command.js";
 import { createLlmService } from "./service.js";
 import type { LlmProvider, LlmRequest, LlmInputSource } from "./types.js";
@@ -18,7 +18,7 @@ function provider(): LlmProvider {
 for (const fixture of fixtures) test(`pinned async model catalog: ${fixture.argv.join(" ")}`, async () => {
   let stdout = "", stderr = "";
   const result = await createLlmCommand({providers: [provider()], defaultModel: "plain"}).execute({
-    command: "llm", args: fixture.argv, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "llm", args: fixture.argv, fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: {[Symbol.asyncIterator]() {throw new Error("discovery cannot read stdin");}},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -81,7 +81,7 @@ test("paired model IDs remain query terms when custom display text omits them", 
   assert.equal((await selectLlmModelByQuery(service.models, ["paired"])).model.id, "paired");
   let stdout = "";
   const result = await createLlmCommand({service}).execute({command: "llm", args: ["models", "-q", "paired"],
-    fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: {[Symbol.asyncIterator]() {throw new Error("no stdin");}}, stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}
   });
   assert.equal(result.exitCode, 0); assert.equal(stdout, "Friendly\n");

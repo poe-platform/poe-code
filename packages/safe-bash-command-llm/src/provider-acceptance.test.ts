@@ -7,21 +7,21 @@ import { acceptsMimeType } from "./mime.js";
 import type { LlmProvider } from "./types.js";
 import type { HttpRequest, HttpResponse, HttpTransport } from "safe-bash-contracts/http";
 import { toByteSource, type InvocationCleanup } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 
 const image = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 0, 255);
 const video = Uint8Array.of(0, 0, 0, 20, 102, 116, 121, 112, 0, 255);
 const audio = Uint8Array.of(255, 251, 0, 128, 10, 0, 255);
 
 async function execute(provider: LlmProvider, args: readonly string[]) {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/fixture.png", image);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/fixture.png", image);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const cleanups: InvocationCleanup[] = [];
   const command = createLlmCommands({ providers: [provider], defaultModel: "configured" })[0]!;
   try {
     const result = await command.execute({
-      command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "llm", args, fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(""),
       stdout: { async write(chunk) { stdout.push(Uint8Array.from(chunk)); } },
       stderr: { async write(chunk) { stderr.push(Uint8Array.from(chunk)); } },

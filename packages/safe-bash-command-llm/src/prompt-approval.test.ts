@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {toByteSource, type CommandContext} from "safe-bash-contracts";
 import {createLlmCommand} from "./command.js";
 import {createLlmToolRegistry} from "./tool-registry.js";
@@ -9,7 +9,7 @@ import type {LlmRequest, LlmSourceRequest} from "./types.js";
 import fixtures from "./fixtures/prompt-approval-0.27.1.json" with {type: "json"};
 
 async function run(input: string, source: boolean, overrides: Partial<CommandContext> = {}, flags = ["--ta", "--no-stream"], calls = 1) {
-  const fs = new MemoryFileSystem(); let stdout = "", stderr = "", executions = 0;
+  const fs = createMemoryFuseFileSystem(); let stdout = "", stderr = "", executions = 0;
   const complete = async function* (request: LlmRequest | LlmSourceRequest) {
     const result = request.messages?.find(message => message.role === "tool");
     if (!result) {yield "thinking"; return {toolCalls: Array.from({length: calls}, (_, index) => ({name: "lookup", arguments: {q: "one"}, id: String(index)}))};}
@@ -21,13 +21,13 @@ async function run(input: string, source: boolean, overrides: Partial<CommandCon
   const result = await createLlmCommand({
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation(args) {executions++; return {output: "found " + args.q};}}]),
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["messages", "tools"]}], complete, ...(source ? {completeSources: complete} : {})}]
-  }).execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", ...flags], cwd: "/", env: {}, fs: fs.fuse!,
+  }).execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", ...flags], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(input),
     shellPredicates: {terminal: fd => fd === 0, variable: () => false, reference: () => false, option: () => false},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}, ...overrides
   });
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   return {stdout, stderr, exitCode: result.exitCode, executions};
 }
 

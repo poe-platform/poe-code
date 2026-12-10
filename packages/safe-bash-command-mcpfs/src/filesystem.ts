@@ -407,6 +407,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
         if (operation === "mcpfs/search" && node.search) {
           if (typeof params.query !== "string" || !Array.isArray(params.kinds) || !params.kinds.every(kind => namespaces.includes(kind))) fail("EINVAL");
           const matches: string[] = [], query = params.query.toLowerCase();
+          let outputBytes = 0;
           for (const namespace of params.kinds as string[]) {
             const directory = node.search === "all" ? root.children!.get(namespace)! : named.get(node.search)!.get(namespace)!;
             await directory.load?.(signal);
@@ -415,7 +416,11 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
               for (const [name, child] of children) {
                 const path = `${prefix}/${name}`;
                 if (child.children) walk(child.children, path);
-                else if (child.data && (namespace !== "skills" || child.data.uri?.endsWith("/SKILL.md")) && `${child.data.name}\n${child.data.description ?? ""}`.toLowerCase().includes(query)) matches.push(path);
+                else if (child.data && (namespace !== "skills" || child.data.uri?.endsWith("/SKILL.md")) && `${child.data.name}\n${child.data.description ?? ""}`.toLowerCase().includes(query)) {
+                  outputBytes += encoder.encode(path).length + 1;
+                  if (outputBytes > limits.maxOutputBytes) fail("EFBIG");
+                  matches.push(path);
+                }
               }
             };
             walk(directory.children!, namespace);

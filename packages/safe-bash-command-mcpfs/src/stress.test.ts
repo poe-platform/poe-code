@@ -7,6 +7,19 @@ import { fixture } from "./fixture.js";
 const server = { name: "a", url: "https://a/mcp" };
 const decode = (bytes: Uint8Array | undefined) => bytes && new TextDecoder().decode(bytes);
 
+it("stops search when its output limit is exceeded before discovering another namespace", async () => {
+  const f = fixture();
+  const fs = createMcpFileSystem({ servers: [{ ...server, tools: ["echo", "second"].map(name => ({ name, inputSchema: { type: "object" } })) }],
+    fetch: f.fetch, limits: { maxOutputBytes: 11 } });
+  const search = await openFuseFile(fs, "/search", { flag: "r" });
+  const input = (query: string, kinds: string[]) => new TextEncoder().encode(JSON.stringify({ query, kinds }));
+  try {
+    await expect(fs.ioctl!(search.ino, search.fh, "mcpfs/search", input("", ["tools", "resources"]))).rejects.toMatchObject({ code: "EFBIG" });
+    expect(f.calls).toEqual([]);
+    expect(decode(await fs.ioctl!(search.ino, search.fh, "mcpfs/search", input("echo", ["tools"])))).toBe("tools/echo\n");
+  } finally { await search.release(); await fs.destroy(); }
+});
+
 it("does not charge local supplied tool discovery against remote concurrency", async () => {
   const f = fixture();
   const fs = createMcpFileSystem({ servers: [{ ...server, tools: [{ name: "offline", inputSchema: { type: "object" } }] }], fetch: f.fetch,

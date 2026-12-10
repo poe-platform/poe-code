@@ -422,12 +422,68 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
 }
 
 #[test]
-fn restoration_retains_virtual_device_ancestors_without_panicking() {
-    use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_path;
+fn protected_device_namespace_refuses_directory_restoration_before_effects() {
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    let mut parent = resolve_fuse_path(&fs, b"/dev", &Default::default()).unwrap();
+    let entries = read_fuse_directory(&fs, b"/dev", &Default::default()).unwrap();
+    assert!(
+        block_on(fs.mkdir(
+            parent.entry.ino,
+            b"sub",
+            Some(0o700),
+            &FuseMkdirOptions {
+                mutation: FuseMutationOptions {
+                    ancestors: &parent.ancestors,
+                    ..Default::default()
+                },
+                restore_mode: Some(0o500),
+                own_cleanup: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        run_fuse_future(mkdir_fuse_path(
+            &fs,
+            b"/dev/sub/new",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.lookup(parent.entry.ino, b"sub", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    parent.forget().unwrap();
+    block_on(fs.destroy()).unwrap();
+    let fs = storage.fuse();
+    assert_eq!(
+        stat_fuse_path(&fs, b"/dev", &Default::default())
+            .unwrap()
+            .metadata,
+        parent.entry.stat.metadata
+    );
+    assert_eq!(
+        read_fuse_directory(&fs, b"/dev", &Default::default()).unwrap(),
+        entries
+    );
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn restoration_retains_mutable_ancestors_after_lookup_release() {
     let storage = MemoryVfs::new();
     run_fuse_future(mkdir_fuse_path(
         &storage.fuse(),
-        b"/dev/sub",
+        b"/parent/sub",
         &FuseMkdirPathOptions {
             recursive: true,
             ..Default::default()
@@ -435,7 +491,7 @@ fn restoration_retains_virtual_device_ancestors_without_panicking() {
     ))
     .unwrap();
     let fs = storage.fuse();
-    let mut parent = resolve_fuse_path(&fs, b"/dev/sub", &Default::default()).unwrap();
+    let mut parent = resolve_fuse_path(&fs, b"/parent/sub", &Default::default()).unwrap();
     let created = fuse_async::block_on(fs.mkdir(
         parent.entry.ino,
         b"new",
@@ -450,10 +506,12 @@ fn restoration_retains_virtual_device_ancestors_without_panicking() {
         },
     ))
     .unwrap();
+    assert_eq!(created.entry.stat.metadata.mode & 0o7777, 0o700);
     parent.forget().unwrap();
+    fs.forget(created.entry.ino, 1).unwrap();
     fuse_async::block_on(created.mode_restore.unwrap().restore()).unwrap();
     assert_eq!(
-        stat_fuse_path(&storage.fuse(), b"/dev/sub/new", &Default::default())
+        stat_fuse_path(&storage.fuse(), b"/parent/sub/new", &Default::default())
             .map(|stat| stat.metadata)
             .unwrap()
             .mode

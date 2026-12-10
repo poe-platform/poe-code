@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, type CommandContext, type CommandDefinition, type InvocationCleanup } from "safe-bash-contracts/command";
 import { parseCsvRecords } from "../../packages/safe-bash-command-csvcut/src/engine.js";
@@ -39,9 +39,9 @@ const cases: [string, () => CommandDefinition, string[], string, Record<string, 
 ];
 
 for (const [name, factory, args, input, initial] of cases) for (const cancel of [false, true]) test(`${name} ${cancel ? "cancels at a turn" : "cooperates"} with frozen clocks and no setImmediate`, async () => {
-  const fs = createMemoryFileSystem();
-  for (const [path, value] of Object.entries(initial)) await fs.writeFile(path, typeof value === "string" ? encoder.encode(value) : value);
-  const open = vi.spyOn(fs, "open");
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, value] of Object.entries(initial)) await writeFuseFile(fs, path, typeof value === "string" ? encoder.encode(value) : value);
+  const createAnonymous = vi.spyOn(fs, "createAnonymous");
   const carrier = createCommandArguments(args);
   const controller = new AbortController();
   let stdout = "", stderr = "", turns = 0, writesAfterAbort = 0;
@@ -74,12 +74,12 @@ for (const [name, factory, args, input, initial] of cases) for (const cancel of 
     expect(result.exitCode, stderr).toBe(0);
     expect(turns, `${name}: stdout=${stdout.slice(0, 100)}`).toBeGreaterThanOrEqual(2);
     if (name === "htmlq") {
-      expect(open).toHaveBeenCalled();
+      expect(createAnonymous).toHaveBeenCalled();
       expect(stdout).toBe("<p>hello</p>\n".repeat(2000));
     }
   } finally {
     await Promise.all(cleanups.map(cleanup => cleanup()));
     vi.restoreAllMocks(); vi.unstubAllGlobals();
-    if (name === "htmlq") expect(await fs.readdir("/")).toEqual([]);
+    if (name === "htmlq") expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });

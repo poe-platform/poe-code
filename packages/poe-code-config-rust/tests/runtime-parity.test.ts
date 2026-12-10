@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import * as own from "../dist/runtime.js";
@@ -17,10 +17,12 @@ for (const [name, api] of [["native companion", own], ["reference", reference]] 
     await mkdirFusePath(fs, "/outside");
     for (const path of ["/repo/.poe-code/Dockerfile", "/outside/Dockerfile"])
       await writeFuseFile(fs, path, new TextEncoder().encode("FROM scratch"));
+    const lookup = vi.spyOn(fs, 'lookup');
     try {
       const config = { runtime: api.parseRuntime({ type: "docker" }) };
       expect(await api.resolveRuntime({ cwd: "/repo", config, fs }))
         .toMatchObject({ dockerfilePath: "/repo/.poe-code/Dockerfile", buildContext: "/repo" });
+      expect(lookup).toHaveBeenCalled();
       await symlinkFusePath(fs, "/outside", "/repo/escape");
       await expect(api.resolveRuntime({ cwd: "/repo", config: { runtime: api.parseRuntime({ type: "docker", dockerfile: "escape/Dockerfile" }) }, fs }))
         .rejects.toThrow("runtime.dockerfile must remain inside runtime cwd /repo");

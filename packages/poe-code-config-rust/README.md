@@ -1,7 +1,7 @@
 # poe-code-config-rust
 
 Scoped agent configuration with a reusable Rust policy core and a self-contained
-Node addon. Asynchronous Docker path checks use Safe FS and accept a native FUSE filesystem.
+Node addon. Configuration, runtime-path validation and state storage use the shared native FUSE core.
 
 - Define typed scopes and resolve file values, environment overrides and defaults.
 - Read global/project configuration with extension chains and read-only access.
@@ -16,14 +16,19 @@ Node addon. Asynchronous Docker path checks use Safe FS and accept a native FUSE
 
 ```ts
 import { createConfigStore, defineScope } from "@poe-code/poe-code-config-rust";
-import { promises as fs } from "node:fs";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 
 const scope = defineScope("agent", {
   timeout: { type: "number", default: 30, env: "AGENT_TIMEOUT", doc: "Timeout" }
 });
-const settings = createConfigStore({ fs, filePath: "/home/user/.poe-code/config.json" });
-await settings.scope(scope).set("timeout", 60);
-console.log(await settings.scope(scope).getAll());
+const fs = await openRealFuseFileSystem("/");
+try {
+  const settings = createConfigStore({ fs, filePath: "/home/user/.poe-code/config.json" });
+  await settings.scope(scope).set("timeout", 60);
+  console.log(await settings.scope(scope).getAll());
+} finally {
+  await fs.destroy();
+}
 ```
 
 Plain data records use one native document operation with opaque references to
@@ -44,7 +49,8 @@ results are ignored.
 Rust also owns job/template validation, accepted job statuses, integer exit-code
 checks, safe job identifiers and template hash admission. Node retains registry
 I/O, mutation promises, inherited/getter behavior, array hooks, dates and locale
-ordering.
+ordering. State registries accept a native `FuseFileSystem` owned by the caller;
+without one, each registry operation opens and drains its own host filesystem.
 
 Rust owns stable file deduplication, optional primitive text normalization and
 API shape admission. The owned provider/agent catalogs share the same addon. Node

@@ -1,9 +1,10 @@
+import { readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Volume,createFsFromVolume} from 'memfs';
+import {createFs} from "./native-memory.mjs";
 import {loadConfiguredServices,saveConfiguredService,unconfigureService} from '../dist/index.js';
 test('service normalization keeps foreign iteration, map and trim hooks',async()=>{
- const fs=createFsFromVolume(Volume.fromJSON({},'/')).promises;
+ const fs=await createFs({});
  let iterations=0,maps=0,trims=0;
  const files={*[Symbol.iterator](){iterations++;yield '';yield ' a ';yield ' a ';yield '\ud800';yield 2;}};
  const urls=[' one '];urls.map=function(callback){maps++;return Array.prototype.map.call(this,callback);};
@@ -19,10 +20,10 @@ test('service normalization keeps foreign iteration, map and trim hooks',async()
 });
 test('layer removal restores the first committed layer if second layer fails',async()=>{
  const contents=JSON.stringify({configured_services:{codex:{provider:'poe',apiShape:'openai-responses',files:['a']}}});
- const volume=Volume.fromJSON({'/global.json':contents,'/project.json':contents},'/'),fs=createFsFromVolume(volume).promises;
- const rename=fs.rename.bind(fs);fs.rename=async(from,to)=>{if(to==='/project.json')throw Error('injected rename failure');return rename(from,to);};
+ const fs = await createFs({'/global.json':contents,'/project.json':contents});
+ const rename=fs.rename.bind(fs);fs.rename=async(...args)=>{if(new TextDecoder().decode(args[3])==='project.json')throw Error('injected rename failure');return rename(...args);};
  await assert.rejects(unconfigureService({fs,filePath:'/global.json',projectFilePath:'/project.json',service:'codex'}),/injected rename failure/);
  assert.equal((await loadConfiguredServices({fs,filePath:'/global.json',projectFilePath:'/project.json',readOnly:true})).codex.provider,'poe');
- assert.deepEqual(JSON.parse(await fs.readFile('/global.json','utf8')),JSON.parse(contents));
- assert.ok(!Object.keys(volume.toJSON()).some(file=>file.endsWith('.tmp')));
+ assert.deepEqual(JSON.parse(await readFuseFile(fs, '/global.json').then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))),JSON.parse(contents));
+ assert.ok(!(await readFuseDirectory(fs,'/')).some(entry=>new TextDecoder().decode(entry.name).endsWith('.tmp')));
 });

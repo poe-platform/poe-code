@@ -2,7 +2,7 @@ import {execFileSync} from "node:child_process";
 import {mkdirSync,copyFileSync,writeFileSync,readdirSync,readFileSync} from "node:fs";
 const root=new URL("../",import.meta.url),dist=new URL("dist/",root),extendsRoot=new URL("extends/",dist);
 mkdirSync(extendsRoot,{recursive:true});
-for(const name of ["index.js","resolution.js","merge-snapshot.js"])
+for(const name of ["index.js","resolution.js","merge-snapshot.js","default-filesystem.js"])
  copyFileSync(new URL("../config-extends-rust/src/"+name,root),new URL(name,extendsRoot));
 writeFileSync(new URL("native.js",extendsRoot),"export {native} from '../addon.js';\n");
 writeFileSync(new URL("addon.js",dist),"import {createRequire} from 'node:module';export const native=createRequire(import.meta.url)('./poe-code-config-rust.node');\n");

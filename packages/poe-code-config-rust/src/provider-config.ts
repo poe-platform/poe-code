@@ -1,9 +1,9 @@
-import type { FileSystem } from "./filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ApiShapeId } from "./provider-types.js";
 import { readDocument, readDocumentReadonly, writeScope } from "./store.js";
 
 export interface ProviderConfigStoreOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   filePath: string;
 }
 

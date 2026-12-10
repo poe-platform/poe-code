@@ -45,6 +45,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libfuse3-dev
+      - name: Install Zsh for completion tests
+        if: inputs.package == 'safe-bash-command-op'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
       - name: Identify compiler runtime
         run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
       - name: Restore package task cache

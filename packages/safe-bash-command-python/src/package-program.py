@@ -794,11 +794,20 @@ def _safe_removal_listing(_safe_dist):
    return result
   def compact(paths):
    result, prefixes = names(), names()
+   covered = None
    with closing(paths.ordered(key=len)) as ordered:
     for path in ordered:
-     if not any(path[:offset+1] in prefixes for offset in range(len(path)-1, -1, -1) if path[offset] == '/'):
+     if covered is not None and path.startswith(covered):continue
+     for offset in range(len(path)-1, -1, -1):
+      if path[offset] != '/':continue
+      prefix = path[:offset+1]
+      if prefix in prefixes:
+       covered = prefix
+       break
+     else:
       result.add(path)
-      prefixes.add(path.rstrip('*').rstrip('/') + '/')
+      covered = path.rstrip('*').rstrip('/') + '/'
+      prefixes.add(covered)
    return result
   files = names(str(path) for path in _safe_distribution_files(_safe_dist) if not str(path).endswith('.pyc'))
   folders = compact(names(os.path.dirname(path) for path in files if path.endswith('__init__.py') or '.dist-info' in path))

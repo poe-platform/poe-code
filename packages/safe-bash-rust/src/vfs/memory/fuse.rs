@@ -740,13 +740,23 @@ impl FuseFileSystem for MemoryFuse {
         }
         if let Some(bytes) = options.append_bytes {
             match &inode.pin {
-                Pin::Directory(_) => storage.admit_new_file(usize::try_from(bytes).map_err(|_| "EFBIG: append size overflow")?)?,
-                Pin::File(_) => {
-                    if stat.size.checked_add(bytes).is_none_or(|size| size > storage.limits.max_file_bytes as u64) {
+                Pin::Directory(_) => {
+                    let size = usize::try_from(bytes).map_err(|_| "EFBIG: append size overflow")?;
+                    if size > isize::MAX as usize { return Err("EFBIG: file too large".into()); }
+                    storage.admit_new_file(size)?;
+                    // Every named child requires an inode and a nonempty UTF-16 name.
+                    storage.ledger.admit(size + 2, 2)?;
+                }
+                Pin::File(pin) => {
+                    let size = stat.size.checked_add(bytes).ok_or("EFBIG: append size overflow")?;
+                    if size > storage.limits.max_file_bytes.min(isize::MAX as usize) as u64 {
                         return Err("EFBIG: file size budget exceeded".into());
                     }
                     if bytes > storage.limits.max_total_bytes.saturating_sub(storage.total_bytes) as u64 {
                         return Err("ENOSPC: file system byte budget exceeded".into());
+                    }
+                    if bytes != 0 {
+                        storage.files[&pin.ino].data.admit_growth(size as usize)?;
                     }
                 }
                 _ => {}
@@ -2112,6 +2122,37 @@ fn next_child(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn known_append_admits_only_available_retained_capacity() {
+        use crate::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};
+
+        for (maximum, admitted) in [(3, false), (4, true)] {
+            let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+                max_retained_bytes: maximum,
+                ..Default::default()
+            }).unwrap();
+            let fs = storage.fuse();
+            let admission = |bytes| FuseAccessOptions {
+                append_bytes: Some(bytes),
+                write_operation: Some(FuseWriteOperation::Append),
+                ..Default::default()
+            };
+            assert!(fs.access(fs.root(), 3, &admission(maximum as u64)).unwrap_err().starts_with("ENOSPC:"));
+            run_fuse_future(write_fuse_file(&fs, b"/a", b"x", &Default::default())).unwrap();
+            let entry = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
+            fs.access(entry.ino, 2, &admission(0)).unwrap();
+            let result = fs.access(entry.ino, 2, &admission(1));
+            if admitted { result.unwrap(); } else { assert!(result.unwrap_err().starts_with("ENOSPC:")); }
+            let fh = run_fuse_future(fs.open(entry.ino, &FuseOpenOptions {
+                access: FuseAccess::Write, synchronization: None, write_operation: Some(FuseWriteOperation::Append), special: None,
+            }, &Default::default())).unwrap();
+            let result = fs.append(entry.ino, fh, b"!", &Default::default());
+            if admitted { result.unwrap(); } else { assert!(result.unwrap_err().starts_with("ENOSPC:")); }
+            fs.release(entry.ino, fh, &Default::default()).unwrap();
+            fs.forget(entry.ino, 1).unwrap();
+        }
+    }
+
     #[test]
     fn fuse_device_directory_mutations_invalidate_cookies() {
         let storage = MemoryVfs::new();

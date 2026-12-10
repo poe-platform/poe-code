@@ -11692,13 +11692,14 @@ test("pdftk protects copied PDFs with distinct credentials and honors allow perm
   try {
     for(const cmd of ["pdftk in output out user_pw reader owner_pw owner",
       "pdftk in cat 1right owner_pw owner allow Printing CopyContents output out user_pw reader",
-      "pdftk out input_pw reader cat 1 output out user_pw reader owner_pw owner allow ModifyAnnotations"]){
+      "pdftk protected input_pw reader cat 1 output out user_pw reader owner_pw owner allow ModifyAnnotations"]){
       for(const [shell,files] of [[js,fs],[rust,rust.fs]]){
         const result=await shell.exec(cmd);
         assert.equal(result.exitCode,0,result.stderr);
         const bytes=await readFuseFile(files, "/out");
         assert.throws(()=>PdfDocument.load(bytes,{password:"wrong"}),/Invalid PDF password/);
         for(const password of ["reader","owner"])assert.match(PdfDocument.load(bytes,{password}).extractText(),/secret page/);
+        await writeFuseFile(files, "/protected", bytes);
       }
       const read=async files=>PdfDocument.load(await readFuseFile(files, "/out"),{password:"reader"});
       const a=await read(rust.fs),b=await read(fs);
@@ -11801,11 +11802,19 @@ test("pdftk rotate applies only the final matching rotation and keeps every orig
   const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
   for(const [p,b] of Object.entries(files))await writeFuseFile(fs, p,b);
   try {
-    for(const [mode,ranges] of [["rotate","X1-ENDRIGHTeven X2left Yr1east X99L"],["rotate","Ywestodd Xendright Xend"],["rotate","XrEnd-E"],["cat","Xend-r2L X1-99eVeN Yrightodd"],["shuffle","Xr2-rEndL Y99S"]]){
+    for(const [mode,ranges,rotations] of [["rotate","X1-ENDRIGHTeven X2left Yr1east X4L",[0,90,180,180]],["rotate","Ywestodd Xendright Xend",[270,90,180,0]],["rotate","XrEndE",[90,90,180,270]],["cat","Xend-r2L X1-4eVeN Yrightodd",[180,90,90,270,90]],["shuffle","Xr2-rEndL Y2S",[90,180,0,270]]]){
       const cmd="pdftk X=in Y=two "+mode+" "+ranges+" output result";
       for(const shell of [js,rust]){const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
       const a=await readFuseFile(rust.fs, "/result"),b=await readFuseFile(fs, "/result");
       assert.ok(Buffer.from(a).equals(b),cmd+" byte "+b.findIndex((v,i)=>a[i]!==v));
+      assert.deepEqual(PdfDocument.load(a).getPages().map(p=>p.getRotation()),rotations,cmd);
+    }
+    for(const [mode,ranges] of [["rotate","X99L"],["rotate","XrEnd-E"],["cat","X1-99eVeN"],["shuffle","Y99S"]]){
+      const cmd="pdftk X=in Y=two "+mode+" "+ranges+" output result";
+      await writeFuseFile(fs,"/result",Buffer.from("keep"));await writeFuseFile(rust.fs,"/result",Buffer.from("keep"));
+      const expected=await js.exec(cmd),actual=await rust.exec(cmd);
+      assert.equal(expected.exitCode,1,cmd);assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[expected.exitCode,expected.stdout,expected.stderr],cmd);
+      for(const f of [fs,rust.fs])assert.equal(Buffer.from(await readFuseFile(f,"/result")).toString(),"keep",cmd);
     }
   }finally{await rust.dispose();}
 });
@@ -11844,21 +11853,23 @@ test("pdftk reads inherited form values, widget states and choice options from e
 });
 
 
-test("pdftk annotation reports retain destinations, action order, and text encoding",async()=>{
+test("pdftk annotation reports retain URI action order and text encoding",async()=>{
   const {PdfDocument,cosArray:a,cosString:s,cosNumber:n,cosName:k,cosDict:d,dictSet,cosBool}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const doc=PdfDocument.create(),page=doc.addPage(),second=doc.addPage(),root=doc.cos.resolveDict(doc.cos.rootRef);
   dictSet(root,"Dests",d({Chapter:a([second.ref,k("Fit")])}));
   const action=d({S:k("GoTo"),D:k("Chapter")}),ref=doc.cos.allocateObject(action);
-  dictSet(action,"Next",a([d({S:k("URI"),URI:s("résumé")}),d({S:k("GoToR"),F:d({UF:s("file.pdf")}),D:a([n(4),k("Fit")])}),ref]));
+  dictSet(action,"Next",a([d({S:k("URI"),URI:s("résumé")}),d({S:k("GoToR"),F:d({UF:s("file.pdf")}),D:a([n(4),k("Fit")])}),d({S:k("URI"),URI:s("second")}),ref]));
   dictSet(page.pageDict,"Annots",a([d({Subtype:k("Link"),A:ref,Rect:a([1,2,3,4].map(x=>n(x))),Contents:s("café"),Open:cosBool(true),F:n(4),C:a([n(1),n(0),n(1)])}),d({Dest:a([page.ref,k("Fit")])})]));
   const files={"/in":doc.save()},fs=createMemoryFuseFileSystem(),rust=new RustWasmBash({cwd:"/",files});
   await writeFuseFile(fs, "/in",files["/in"]);const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try{
     for(const op of ["dump_data_annots","dump_data_annots_utf8"]){
       const cmd="pdftk in "+op;
-      const expected=await js.exec(cmd);assert.equal(expected.exitCode,0,expected.stderr);assert.match(expected.stdout,/AnnotActionPageNumber: 2/);
+      const expected=await js.exec(cmd);assert.equal(expected.exitCode,0,expected.stderr);assert.equal(expected.stdout, "NumberOfPages: 2\n---\nAnnotSubtype: Link\nAnnotRect: 1.0 2.0 3.0 4.0\nAnnotPageNumber: 1\nAnnotActionSubtype: URI\nAnnotActionURI: " +
+        (op.endsWith("_utf8") ? "résumé" : "r&#233;sum&#233;") +
+        "\nAnnotActionSubtype: URI\nAnnotActionURI: second\n---\nAnnotSubtype: Annot\nAnnotRect: 0.0 0.0 0.0 0.0\nAnnotPageNumber: 1\n");
       assert.equal((await rust.exec(cmd)).stdout,expected.stdout);
       assert.equal((await rust.exec(cmd+" output report")).exitCode,0);
       assert.equal(Buffer.from(await readFuseFile(rust.fs, "/report")).toString(),expected.stdout);
@@ -11930,7 +11941,7 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
 });
 
 
-test("pdftk separates output options from operands and defaults to binary stdout", async () => {
+test("pdftk separates output options from operands and requires explicit binary stdout", async () => {
   const {PdfDocument}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
@@ -11939,11 +11950,17 @@ test("pdftk separates output options from operands and defaults to binary stdout
   const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})),rust=new RustWasmBash({cwd:"/"});
   try {
     for(const f of [fs,rust.fs]) {await writeFuseFile(f, "/In",bytes);await writeFuseFile(f, "/Secret",secret);await writeFuseFile(f, "/Note",Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: sample\n"));}
-    for(const [cmd,target] of [["pdftk In",null],["pdftk In CaT",null],["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1","Result"],["pdftk Secret InPuT_Pw Key ROTATE 2east",null],["pdftk In UPDATE_INFO < Note",null],["pdftk In attach_files output Result Note TO_PAGE 1","Result"],["pdftk In Dump_Data OUTPUT old OUTPUT Report","Report"]]) {
+    for(const [cmd,target] of [["pdftk In output -",null],["pdftk In CaT output -",null],["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1","Result"],["pdftk Secret InPuT_Pw Key ROTATE 2east output -",null],["pdftk In UPDATE_INFO output - < Note",null],["pdftk In attach_files output Result Note TO_PAGE 1","Result"],["pdftk In Dump_Data OUTPUT old OUTPUT Report","Report"]]) {
       const expected=await js.exec(cmd),r=await rust.exec(cmd);
       assert.equal(expected.exitCode,0,expected.stderr);assert.equal(r.exitCode,0,r.stderr);
       const a=target?await readFuseFile(rust.fs, "/"+target):r.stdoutBytes,b=target?await readFuseFile(fs, "/"+target):expected.stdoutBytes;
       assert.ok(b.length>0);assert.ok(Buffer.from(a).equals(b),cmd);
+    }
+    for (const cmd of ["pdftk In", "pdftk In cat", "pdftk In output", "pdftk In rotate 2east", "pdftk In output In"]) {
+      const expected=await js.exec(cmd), result=await rust.exec(cmd);
+      assert.equal(expected.exitCode,1,cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr], [1,"",expected.stderr],cmd);
+      assert.deepEqual(await readFuseFile(rust.fs,"/In"),bytes);
     }
     await assert.rejects(statFusePath(rust.fs, "/old"),{code:"ENOENT"});
   } finally {await rust.dispose();}
@@ -11982,7 +11999,7 @@ test("pdftk composites stamp and background streams, resources and page transfor
   dst.setTitle("Keep the title");
   for(const [i,r] of [0,90,180,270].entries()){
     const page=dst.addPage();page.setRotation(r);page.drawText("Target "+i,{x:20,y:40});
-    dictSet(page.pageDict,"Annots",cosArray([cosDict({Subtype:cosName("Text"),Contents:cosString("keep")})]));
+    dictSet(page.pageDict,"Annots",cosArray([cosDict({Subtype:cosName("Text"),Rect:cosArray([0,0,10,10].map(n=>cosNumber(n))),Contents:cosString("keep")})]));
   }
   for(let i=0;i<2;i++){const p=src.addPage();p.drawText("Stamp "+i,{x:30,y:150});p.setRotation(90*i);}
   const shared=dst.cos.allocateObject(dst.getPage(0).getResourcesDict());
@@ -12140,7 +12157,7 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
   page.drawText("Page before filling",{x:10,y:25});
   const widget=alloc(cosDict({Subtype:cosName("Widget"),Rect:cosArray([20,30,202,64].map(n=>cosNumber(n)))}));
   const name=alloc(cosDict({T:cosString("name"),FT:cosName("Tx"),Q:cosNumber(2),Kids:cosArray([widget])}));
-  const choice=cosDict({T:cosString("choice"),FT:cosName("Ch"),Opt:cosArray([cosArray([cosString("x"),cosString("Display")])])});
+  const choice=cosDict({T:cosString("choice"),FT:cosName("Ch"),I:cosArray([cosNumber(0)]),Opt:cosArray([cosArray([cosString("x"),cosString("Display")])])});
   const button=alloc(cosDict({T:cosString("check"),FT:cosName("Btn"),AP:cosDict({N:cosDict({Off:cosDict({}),Marked:cosDict({})})})}));
   dictSet(page.pageDict,"Annots",cosArray([widget,button]));
   dictSet(d.cos.resolveDict(d.cos.rootRef),"AcroForm",alloc(cosDict({Fields:alloc(cosArray([name,choice,button])),DA:cosString("/Helv 12 Tf 0.1 0.2 0.3 rg")})));
@@ -12148,7 +12165,7 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
   const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [k,b] of Object.entries(files))await writeFuseFile(fs, k,b);
-    for(const cmd of ["pdftk in fill_form plain output out","pdftk in fill_form - output out compress need_appearances < xml","pdftk in fill_form fdf output out","pdftk secret input_pw pass fill_form report output out replacement_font /Courier uncompress","pdftk in fill_form absent output out"]){
+    for(const cmd of ["pdftk in fill_form plain output out","printf 'choice=unknown' | pdftk in fill_form - output out","pdftk in fill_form - output out compress need_appearances < xml","pdftk in fill_form fdf output out","pdftk secret input_pw pass fill_form report output out replacement_font /Courier uncompress","pdftk in fill_form absent output out"]){
       const e=await js.exec(cmd),r=await rs.exec(cmd);assert.deepEqual([r.exitCode,r.stderr],[e.exitCode,e.stderr],cmd);
       const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rs.fs, "/out");
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
@@ -12158,7 +12175,7 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
 
 
 test("pdftk flattens existing and filled widgets while preserving links and remapping appearance geometry",async()=>{
-  const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,cosStream,dictSet}=await import("@poe-code/pdf-ast");
+  const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,cosStream,dictSet,dictGet,dictDelete,parseCosDocument,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const d=PdfDocument.create(),p=d.addPage(),p2=d.addPage(),alloc=v=>d.cos.allocateObject(v),nums=a=>cosArray(a.map(v=>cosNumber(v)));
@@ -12176,7 +12193,20 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
     for(const [args,target] of [["flatten output out","out"],["output out flatten uncompress","out"],["fill_form data output out flatten compress","out"],["cat 2 1 output out flatten","out"],["stamp in output out flatten","out"],["burst output page-%d.pdf flatten","page-1.pdf"]]){
       const cmd="pdftk in "+args;
       for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
-      const expected=await readFuseFile(fs, "/"+target),actual=await readFuseFile(rs.fs, "/"+target);
+      let expected=await readFuseFile(fs, "/"+target);
+      const actual=await readFuseFile(rs.fs, "/"+target);
+      if(args.startsWith("cat ")||args.startsWith("burst ")){
+        // Native PDFtk leaves an absent widget /P absent; the TS copier adds one.
+        const doc=parseCosDocument(expected);
+        let widgets=0;
+        for(const {value} of doc.objects.values())if(value.kind==="dict"&&dictGet(value,"Subtype")?.decoded==="Widget"){
+          assert.ok(dictGet(value,"P"));
+          dictDelete(value,"P");
+          widgets++;
+        }
+        assert.equal(widgets,1);
+        expected=serializeCosDocument({objects:[...doc.objects.values()],version:doc.version,rootRef:doc.rootRef,infoRef:doc.infoRef,idArray:doc.idArray});
+      }
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
     }
   }finally{await rs.dispose();}

@@ -280,9 +280,17 @@ pub(super) fn append<'a>(
         next = next.checked_add(1).ok_or(TOO_LARGE)?;
         Ok((Some(id), None, vec![]))
     };
-    let (names_id, names_link, names) = dictionary(catalog.get(b"Names"))?;
+    let (names_id, names_link, names) = if pin {
+        (None, None, vec![])
+    } else {
+        dictionary(catalog.get(b"Names"))?
+    };
     let names = Value::Dict(names);
-    let (tree_id, tree_link, mut tree) = dictionary(names.get(b"EmbeddedFiles"))?;
+    let (tree_id, tree_link, mut tree) = if pin {
+        (None, None, vec![])
+    } else {
+        dictionary(names.get(b"EmbeddedFiles"))?
+    };
     let Value::Dict(mut names) = names else {
         unreachable!()
     };
@@ -357,6 +365,9 @@ pub(super) fn append<'a>(
         for (_, body) in changed.range((first, 0)..(next, 0)) {
             remaining = remaining.checked_sub(body.len()).ok_or(TOO_LARGE)?;
         }
+    }
+    if pin {
+        return Ok(annots);
     }
     let array = store_child(changed, array_id, Value::Array(pairs))?;
     if array_id.is_none() {

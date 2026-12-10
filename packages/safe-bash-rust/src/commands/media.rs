@@ -9319,6 +9319,18 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
         }
     }
 
+    if output.is_none_or(str::is_empty)
+        && !matches!(op.as_str(), "dump_data" | "dump_data_utf8" | "dump_data_fields"
+            | "dump_data_fields_utf8" | "dump_data_annots" | "dump_data_annots_utf8"
+            | "generate_fdf" | "burst" | "unpack_files")
+    {
+        return err_out("Error: Missing output filename.\n", 1);
+    }
+    if let Some(path) = output.filter(|path| *path != "-")
+        && source_sizes.contains_key(path)
+    {
+        return err_out(&format!("Error: The given output filename: {path}\n   matches an input filename.  Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n"), 1);
+    }
     let limit = budget.limits.max_output_bytes;
     let primary_handle = &input_order[0];
     let id_handle = if keep_final_id {
@@ -9363,13 +9375,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             if is_legacy_pdf(&bytes) {
                 return err_out("Error: Cannot encrypt a nonstandard PDF output\n", 1);
             }
-            let mask = !0xfff
-                | 192
-                | if grants == 0 {
-                    4 | 32 | 256 | 512 | 2048
-                } else {
-                    grants
-                };
+            let mask = !0xfff | 192 | grants;
             bytes = match pdf_reader::encrypt_document(
                 &bytes,
                 user.unwrap_or(""),
@@ -9454,12 +9460,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                 }
             } else if op.starts_with("dump_data_annots") {
-                let mut report = format!(
-                    "PdfID0: {}\nPdfID1: {}\nNumberOfPages: {}\n",
-                    primary.pdf_id0,
-                    primary.pdf_id1,
-                    primary.pages.len()
-                );
+                let mut report = format!("NumberOfPages: {}\n", primary.pages.len());
                 let (bytes, password) = &inputs[&input_order[0]];
                 if !is_legacy_pdf(bytes)
                     && let Err(e) = pdf_reader::PageSource::open(bytes, password, false)
@@ -9741,11 +9742,15 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             let mut handle_keys: Vec<String> = handles.keys().cloned().collect();
             handle_keys.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
 
-            let eval_spec =
-                |sp: &str| pdf_reader::pdftk_selection(sp, &handle_keys, &handles, &input_order[0]);
+            let selections = match specs.iter().map(|spec| {
+                pdf_reader::pdftk_selection(spec, &handle_keys, &handles, &input_order[0])
+            }).collect::<Result<Vec<_>, _>>() {
+                Ok(selections) => selections,
+                Err(error) => return err_out(&error, 1),
+            };
             if op == "rotate" {
                 let mut rotations = vec![None; primary.pages.len()];
-                for (_, n, r) in specs.iter().flat_map(|s| eval_spec(s)) {
+                for (_, n, r) in selections.into_iter().flatten() {
                     if r.is_some()
                         && let Some(slot) = rotations.get_mut(n - 1)
                     {
@@ -9793,7 +9798,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     }
                 }
             } else if op == "shuffle" {
-                let lists: Vec<_> = specs.iter().map(|s| eval_spec(s)).collect();
+                let lists = selections;
                 let max_len = lists.iter().map(|l| l.len()).max().unwrap_or(0);
                 for idx in 0..max_len {
                     for l in &lists {
@@ -9803,9 +9808,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     }
                 }
             } else {
-                for s in specs {
-                    chosen.extend(eval_spec(s));
-                }
+                chosen.extend(selections.into_iter().flatten());
             }
             if inputs.values().all(|(b, _)| !is_legacy_pdf(b)) {
                 let bytes = match pdf_reader::PageOutput::assemble_pdftk(

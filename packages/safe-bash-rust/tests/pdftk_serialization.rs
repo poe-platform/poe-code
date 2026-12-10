@@ -44,7 +44,8 @@ fn pdftk_stream_modes_preserve_dictionary_order_without_changing_qpdf_compressio
             ..Default::default()
         },
     );
-    // Exact dictionaries captured from independently executed JavaScript commands.
+    // PDFtk preserves dictionary order. qpdf's compression and decoded bytes
+    // are independent of dictionary key order.
     for (command, expected) in [
         (
             "pdftk in output out",
@@ -60,7 +61,7 @@ fn pdftk_stream_modes_preserve_dictionary_order_without_changing_qpdf_compressio
         ),
         (
             "qpdf in out",
-            "4 0 obj\n<<\n/Custom (keep)\n/Filter /FlateDecode\n/Length 24\n>>\nstream\n",
+            "/Filter /FlateDecode\n",
         ),
     ] {
         let result = shell.exec(command).unwrap();
@@ -81,6 +82,11 @@ fn pdftk_stream_modes_preserve_dictionary_order_without_changing_qpdf_compressio
         let text = shell
             .exec("qpdf out --show-object=4 --filtered-stream-data")
             .unwrap();
+        if command.starts_with("qpdf") {
+            for entry in ["/Custom (keep)\n", "/Length 24\n"] {
+                assert!(output.windows(entry.len()).any(|bytes| bytes == entry.as_bytes()), "{command}: missing {entry}");
+            }
+        }
         assert_eq!(
             (text.exit_code, text.stdout.as_str(), text.stderr.as_str()),
             (0, "BT (hello) Tj ET", ""),
@@ -91,4 +97,15 @@ fn pdftk_stream_modes_preserve_dictionary_order_without_changing_qpdf_compressio
             input
         );
     }
+}
+
+#[test]
+fn pdftk_flatten_leaves_content_alone_without_widgets() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", &document(), &Default::default())).unwrap();
+    let result = shell.exec("pdftk /in output /out flatten uncompress").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    let result = shell.exec("qpdf /out --show-pages").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "page 1: 3 0 R\n  content:\n    4 0 R\n");
 }

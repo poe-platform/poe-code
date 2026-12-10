@@ -116,7 +116,13 @@ impl<'a> Fill<'_, 'a> {
             _ => None,
         }
     }
-    fn draw(&mut self, d: &mut Dict<'a>, value: &str, a: &Attributes) -> Result<(), String> {
+    fn draw(
+        &mut self,
+        d: &mut Dict<'a>,
+        value: &str,
+        a: &Attributes,
+        choices: Option<(&[(String, bool)], Option<usize>)>,
+    ) -> Result<(), String> {
         let rect = self.attr(d, b"Rect").and_then(|v| {
             let Value::Array(items) = v else { return None };
             let mut r = [0.; 4];
@@ -142,6 +148,7 @@ impl<'a> Fill<'_, 'a> {
             a.align,
             a.flags,
             a.max_len,
+            choices,
             self.remaining,
         )
         .ok_or(LIMIT)?;
@@ -150,15 +157,22 @@ impl<'a> Fill<'_, 'a> {
         {
             font = f.trim_start_matches('/').into();
         }
-        let f = self.allocate()?;
-        self.values.insert(
-            f,
-            Value::Dict(vec![
-                (b"Type".into(), word(b"/Font")),
-                (b"Subtype".into(), word(b"/Type1")),
-                (b"BaseFont".into(), name(&font)),
-            ]),
-        );
+        let mut font_dict = vec![
+            (b"Type".into(), word(b"/Font")),
+            (b"Subtype".into(), word(b"/Type1")),
+            (b"BaseFont".into(), name(&font)),
+        ];
+        if !matches!(font.as_str(), "Symbol" | "ZapfDingbats") {
+            font_dict.push((b"Encoding".into(), word(b"/WinAnsiEncoding")));
+        }
+        let font = Value::Dict(font_dict);
+        let font = if choices.is_some() {
+            font
+        } else {
+            let f = self.allocate()?;
+            self.values.insert(f, font);
+            Value::Ref(f)
+        };
         let number = |n: f64| Value::Word(n.to_string().into_bytes().into());
         let mut dict = Value::Dict(vec![
             (b"Type".into(), word(b"/XObject")),
@@ -169,10 +183,14 @@ impl<'a> Fill<'_, 'a> {
                 Value::Array([0., 0., w, h].map(number).into()),
             ),
             (
+                b"Matrix".into(),
+                Value::Array([1., 0., 0., 1., 0., 0.].map(number).into()),
+            ),
+            (
                 b"Resources".into(),
                 Value::Dict(vec![(
                     b"Font".into(),
-                    Value::Dict(vec![(b"F1".into(), Value::Ref(f))]),
+                    Value::Dict(vec![(b"F1".into(), font)]),
                 )]),
             ),
         ]);
@@ -210,13 +228,85 @@ impl<'a> Fill<'_, 'a> {
         display: &str,
         a: &Attributes,
     ) -> Result<(), String> {
-        self.draw(d, display, a)?;
+        let mut choices = None;
+        let mut top = None;
+        if a.kind == "Ch" && a.flags & (1 << 17) == 0 {
+            let mut temporary = self.remaining;
+            let indices = self.attr(d, b"I");
+            let indices = if let Some(Value::Array(indices)) = indices {
+                temporary = temporary.checked_sub(indices.len().checked_mul(std::mem::size_of::<f64>()).ok_or(LIMIT)?).ok_or(LIMIT)?;
+                Some(
+                    indices
+                        .iter()
+                        .filter_map(|v| self.resolve(v)?.1.number())
+                        .filter(|n| n.is_finite() && *n >= 0. && n.fract() == 0.)
+                        .map(|n| n as usize)
+                        .collect::<BTreeSet<_>>(),
+                )
+            } else {
+                None
+            };
+            let values = match self.attr(d, b"V") {
+                Some(Value::Array(values)) => values,
+                Some(value) => vec![value],
+                None => vec![],
+            };
+            let mut selected_values = BTreeSet::new();
+            for value in &values {
+                if let Some(value) = self.resolve(value).and_then(|(_, v)| text(&v)) {
+                    temporary = temporary.checked_sub(value.len() + std::mem::size_of::<String>()).ok_or(LIMIT)?;
+                    selected_values.insert(value);
+                }
+            }
+            let options = match self.attr(d, b"Opt") {
+                Some(Value::Array(options)) => options,
+                _ => vec![],
+            };
+            choices = Some(
+                options
+                    .iter()
+                    .enumerate()
+                    .map(|(index, option)| {
+                        let option = self.resolve(option).map(|(_, v)| v);
+                        let (value, label) = match option {
+                            Some(Value::Array(pair)) => {
+                                let mut item = |i| {
+                                    pair.get(i)
+                                        .and_then(|v| self.resolve(v))
+                                        .and_then(|(_, v)| text(&v))
+                                        .unwrap_or_default()
+                                };
+                                (item(0), item(1))
+                            }
+                            Some(value) => {
+                                let value = text(&value).unwrap_or_default();
+                                (value.clone(), value)
+                            }
+                            None => (String::new(), String::new()),
+                        };
+                        let selected = indices.as_ref().map_or_else(
+                            || selected_values.contains(&value),
+                            |indices| indices.contains(&index),
+                        );
+                        temporary = temporary.checked_sub(value.len() + label.len() + std::mem::size_of::<(String, bool)>()).ok_or(LIMIT)?;
+                        Ok((label, selected))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?,
+            );
+            top = self
+                .attr(d, b"TI")
+                .and_then(|v| v.number())
+                .filter(|v| v.is_finite())
+                .map(|v| v.floor().max(0.) as usize);
+        }
+        let choices = choices.as_deref().map(|choices| (choices, top));
+        self.draw(d, display, a, choices)?;
         if let Some((_, ks)) = kids {
             for k in ks {
                 if let Some((r, Value::Dict(mut child))) = self.resolve(k)
                     && get(&child, b"T").is_none()
                 {
-                    self.draw(&mut child, display, a)?;
+                    self.draw(&mut child, display, a, choices)?;
                     self.put(r, Value::Dict(child), k);
                 }
             }
@@ -345,6 +435,9 @@ impl<'a> Fill<'_, 'a> {
                     },
                 );
                 let mut display = s.clone();
+                if a.kind == "Ch" && a.flags & (1 << 17) == 0 {
+                    set(&mut d, b"I", Value::Array(vec![]));
+                }
                 if a.kind == "Ch"
                     && let Some(Value::Array(opts)) = self.attr(&d, b"Opt")
                 {
@@ -633,5 +726,33 @@ impl<'a> Fill<'_, 'a> {
             set(cat, b"AcroForm", Value::Dict(form));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_choices_charge_repeated_indirect_labels_before_drawing() {
+        let mut objects = Objects::new(b"");
+        let mut bodies = BTreeMap::new();
+        let mut fill = Fill {
+            objects: &mut objects,
+            values: BTreeMap::from([((1, 0), pdf_string::encode(&"x".repeat(128)))]),
+            bodies: &mut bodies,
+            next: 2,
+            remaining: 2048,
+            mode: None,
+            font: None,
+            default_da: String::new(),
+        };
+        let mut field = vec![(b"Opt".as_slice().into(), Value::Array(vec![Value::Ref((1, 0)); 32]))];
+        let attrs = Attributes { kind: "Ch".into(), ..Attributes::default() };
+        assert_eq!(
+            fill.draw_widgets(&mut field, &mut None, "", &attrs),
+            Err(LIMIT.into())
+        );
+        assert!(fill.bodies.is_empty());
     }
 }

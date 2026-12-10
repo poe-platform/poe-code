@@ -41,7 +41,7 @@ fn rotation_suffix(s: &str) -> (&str, Option<Rotation>) {
         ("down", "d", true, 180),
     ] {
         let protected = matches!(s, "end" | "rend")
-            || ["-end", "-rend", "odd", "even"]
+            || ["-end", "-rend", "~end", "~rend", "odd", "even"]
                 .iter()
                 .any(|suffix| s.ends_with(suffix));
         if let Some(base) = s.strip_suffix(word).or_else(|| {
@@ -62,7 +62,7 @@ pub(in super::super) fn pdftk_selection(
     handles: &[String],
     docs: &std::collections::BTreeMap<String, super::super::PdfDoc>,
     primary: &str,
-) -> Vec<(String, usize, Option<Rotation>)> {
+) -> Result<Vec<(String, usize, Option<Rotation>)>, String> {
     fn qualifier(s: &str) -> (&str, Option<bool>) {
         if let Some(base) = s.strip_suffix("even") {
             (base, Some(true))
@@ -80,6 +80,7 @@ pub(in super::super) fn pdftk_selection(
             let (base, rot) = rotation_suffix(qualifier(&tail).0);
             (tail.is_empty()
                 || tail.as_bytes()[0].is_ascii_digit()
+                || tail.starts_with('~')
                 || ["r", "end", "odd", "even"]
                     .iter()
                     .any(|s| tail.starts_with(s))
@@ -89,52 +90,58 @@ pub(in super::super) fn pdftk_selection(
         .unwrap_or_else(|| (primary, token.to_ascii_lowercase()));
     let count = docs[handle].pages.len();
     if count == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let (range, outer) = qualifier(&range);
     let (range, rotation) = rotation_suffix(range);
     let (range, inner) = qualifier(range);
-    let endpoint = |s: &str| {
-        let s = s.trim();
+    let invalid = || format!("Error: Invalid page range: {token}\n");
+    if inner.is_some() && outer.is_some() {
+        return Err(invalid());
+    }
+    let endpoint = |s: &str, bound: &str| {
         if s == "end" {
-            return count;
+            return Ok(count);
         }
         if s == "rend" {
-            return 1;
+            return Ok(1);
         }
         let reverse = s.starts_with('r');
-        let digits = s
-            .strip_prefix('r')
-            .unwrap_or(s)
-            .trim_start()
-            .trim_start_matches('+');
-        let n = digits
-            .bytes()
-            .take_while(u8::is_ascii_digit)
-            .fold(0usize, |n, c| {
-                n.saturating_mul(10).saturating_add((c - b'0') as usize)
-            });
-        if n == 0 {
-            1
-        } else if reverse {
-            count.saturating_sub(n) + 1
-        } else {
-            count.min(n)
+        let digits = s.strip_prefix('r').unwrap_or(s);
+        if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
+            return Err(invalid());
         }
+        let n = digits.parse::<u64>().map_err(|_| invalid())?;
+        if n == 0 { return Err(invalid()); }
+        if n > count as u64 {
+            return Err(format!("Error: Range {bound} page number exceeds size of PDF\n   here: {s}\n   input PDF has: {count} pages.\n   Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n"));
+        }
+        let n = n as usize;
+        Ok(if reverse { count - n + 1 } else { n })
     };
+    let (range, excluded) = if let Some((range, excluded)) = range.split_once('~') {
+        let (a, b) = if let Some((a, b)) = excluded.split_once('-') {
+            (endpoint(a, "start")?, endpoint(b, "end")?)
+        } else {
+            let page = endpoint(excluded, "start")?;
+            (page, page)
+        };
+        (range, Some(a.min(b)..=a.max(b)))
+    } else { (range, None) };
     let (a, b) = if range.is_empty() {
         (1, count)
     } else if let Some((a, b)) = range.split_once('-') {
-        (endpoint(a), endpoint(b))
+        (endpoint(a, "start")?, endpoint(b, "end")?)
     } else {
-        let p = endpoint(range);
+        let p = endpoint(range, "start")?;
         (p, p)
     };
-    (0..=a.abs_diff(b))
+    Ok((0..=a.abs_diff(b))
         .map(|i| if a > b { a - i } else { a + i })
         .filter(|i| inner.or(outer).is_none_or(|even| (*i % 2 == 0) == even))
+        .filter(|i| excluded.as_ref().is_none_or(|range| !range.contains(i)))
         .map(|p| (handle.to_owned(), p, rotation))
-        .collect()
+        .collect())
 }
 
 struct Range {

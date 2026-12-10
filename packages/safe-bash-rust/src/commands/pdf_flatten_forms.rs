@@ -133,7 +133,10 @@ impl<'a> Fill<'_, 'a> {
         } else {
             raw
         };
-        if let Value::Dict(d) = dict {
+        if let Value::Dict(mut d) = dict {
+            if self.mode == Some(false) {
+                d.retain(|(key, _)| key.as_ref() != b"Length");
+            }
             Some((d, data.into_owned(), self.mode))
         } else {
             None
@@ -255,16 +258,22 @@ impl<'a> Fill<'_, 'a> {
         tree: &mut PageTree<'a>,
     ) -> Result<(), String> {
         let mut baked = BTreeSet::new();
+        let mut visited = BTreeSet::new();
         for &id in pages {
+            if !visited.insert(id) {
+                continue;
+            }
             let Some(Value::Dict(mut page)) = self.objects.page_dict(id, tree) else {
                 return Err(BAD.into());
             };
             let Some((owner, Value::Array(items))) =
                 get(&page, b"Annots").and_then(|v| self.resolve(v))
             else {
+                tree.insert(id, Some(Value::Dict(page)));
                 continue;
             };
             let mut keep = vec![];
+            let mut wrapped = false;
             for (i, item) in items.into_iter().enumerate() {
                 if let Some((r, Value::Dict(d))) = self.resolve(&item)
                     && (self
@@ -273,6 +282,20 @@ impl<'a> Fill<'_, 'a> {
                         || get(&d, b"FT").is_some()
                         || get(&d, b"T").is_some())
                 {
+                    if !wrapped {
+                        if let Some(contents) = get(&page, b"Contents").cloned() {
+                            let save = self.stream(Value::Dict(vec![(b"Length".into(), word(b"2"))]), b"q\n", self.mode)?;
+                            let restore = self.stream(Value::Dict(vec![(b"Length".into(), word(b"3"))]), b"\nQ\n", self.mode)?;
+                            let mut streams = vec![save];
+                            match self.resolve(&contents) {
+                                Some((_, Value::Array(items))) => streams.extend(items),
+                                _ => streams.push(contents),
+                            }
+                            streams.push(restore);
+                            set(&mut page, b"Contents", Value::Array(streams));
+                        }
+                        wrapped = true;
+                    }
                     if let Some(r) = r {
                         baked.insert((r, None));
                     } else if let Some(o) = owner {

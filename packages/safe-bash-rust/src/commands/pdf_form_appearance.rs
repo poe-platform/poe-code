@@ -9,6 +9,7 @@ pub(super) fn appearance(
     align: f64,
     flags: i32,
     max_len: Option<f64>,
+    choices: Option<(&[(String, bool)], Option<usize>)>,
     limit: usize,
 ) -> Option<(String, String)> {
     let mut font = "Helvetica".to_owned();
@@ -90,9 +91,59 @@ pub(super) fn appearance(
     } else {
         text
     };
+    if let Some((choices, top)) = choices {
+        let leading = size * 1.2;
+        let rows = ((h - 4.) / leading).floor().max(1.) as usize;
+        let selected = choices.iter().position(|(_, selected)| *selected);
+        let mut top = top
+            .map(|top| top.min(choices.len().saturating_sub(1)))
+            .unwrap_or_else(|| selected.unwrap_or(1).saturating_sub(1));
+        if let Some(selected) = selected
+            && (selected < top || selected >= top.saturating_add(rows))
+        {
+            top = selected.saturating_sub(1.min(rows - 1));
+        }
+        let width = (w - 4.).max(0.);
+        let height = (h - 4.).max(0.);
+        let color = if color.is_empty() {
+            "0 g"
+        } else {
+            color.trim_end()
+        };
+        let mut out = format!("/Tx BMC q 2 2 {width} {height} re W n\n");
+        for (row, (label, selected)) in choices.iter().skip(top).take(rows).enumerate() {
+            let y = h - 2. - (row + 1) as f64 * leading;
+            if *selected {
+                writeln!(out, "q 0.75 g 2 {y} {width} {leading} re f Q").ok()?;
+            }
+            write!(
+                out,
+                "BT {color} /F1 {size} Tf 1 0 0 1 2 {} Tm <",
+                y + size * 0.2
+            )
+            .ok()?;
+            for byte in super::pdf_render::win_ansi(label) {
+                write!(out, "{byte:02x}").ok()?;
+                if out.len() > limit {
+                    return None;
+                }
+            }
+            out.push_str("> Tj ET\n");
+            if out.len() > limit {
+                return None;
+            }
+        }
+        out.push_str("Q EMC\n");
+        return (out.len() <= limit).then_some((font, out));
+    }
     let mut out = format!("/Tx BMC q BT {color}/F1 {size} Tf ");
     let escape = |s: &str, out: &mut String| {
-        for ch in s.chars() {
+        for byte in super::pdf_render::win_ansi(s) {
+            if !(32..127).contains(&byte) {
+                write!(out, "\\{byte:03o}").unwrap();
+                continue;
+            }
+            let ch = char::from(byte);
             if matches!(ch, '(' | ')' | '\\') {
                 out.push('\\');
             }
@@ -160,4 +211,58 @@ pub(super) fn appearance(
     }
     out.push_str(" ET Q EMC\n");
     Some((font, out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::appearance;
+
+    #[test]
+    fn text_appearance_uses_win_ansi_literal_bytes() {
+        let (font, paint) = appearance("Zoë (€)", 120., 20., "", 0., 0, None, None, 1024).unwrap();
+        assert_eq!(font, "Helvetica");
+        assert_eq!(
+            paint,
+            "/Tx BMC q BT /F1 11 Tf 2 4 Td (Zo\\353 \\(\\200\\)) Tj ET Q EMC\n"
+        );
+    }
+
+    #[test]
+    fn list_appearance_scrolls_to_selected_rows_and_clips() {
+        let choices = [
+            ("offscreen".into(), false),
+            ("Zoë".into(), true),
+            ("last".into(), false),
+        ];
+        let (_, paint) = appearance(
+            "",
+            120.,
+            20.,
+            "/Helv 10 Tf 0.2 g",
+            0.,
+            0,
+            None,
+            Some((&choices, Some(2))),
+            1024,
+        )
+        .unwrap();
+        assert_eq!(
+            paint,
+            "/Tx BMC q 2 2 116 16 re W n\nq 0.75 g 2 6 116 12 re f Q\nBT 0.2 g /F1 10 Tf 1 0 0 1 2 8 Tm <5a6feb> Tj ET\nQ EMC\n"
+        );
+        assert!(
+            appearance(
+                "",
+                120.,
+                20.,
+                "/Helv 10 Tf",
+                0.,
+                0,
+                None,
+                Some((&choices, None)),
+                32
+            )
+            .is_none()
+        );
+    }
 }

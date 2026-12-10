@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import { runner } from '../tests/support.js';
 
 // Byte-for-byte results verified with native Git, including the committed blob.
@@ -16,8 +16,8 @@ const cases = [
 
 for (const fixture of cases) {
   test(`merge preserves ${fixture.name} in the worktree and committed blob`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir('/repo');
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, '/repo');
     const run = runner(fs);
     const ok = async (args: string[]) => {
       const result = await run(args);
@@ -25,7 +25,7 @@ for (const fixture of cases) {
       return result.stdout;
     };
     const commit = async (hex: string, message: string) => {
-      await fs.writeFile('/repo/f', Buffer.from(hex, 'hex'));
+      await writeFuseFile(fs, '/repo/f', Buffer.from(hex, 'hex'));
       await ok(['add', 'f']);
       await ok(['commit', '-m', message]);
     };
@@ -41,9 +41,9 @@ for (const fixture of cases) {
     await ok(['merge', 'topic']);
     assert.equal((await ok(['rev-parse', 'HEAD^1'])).trim(), ours);
     assert.equal((await ok(['rev-parse', 'HEAD^2'])).trim(), topic);
-    assert.equal(Buffer.from(await fs.readFile('/repo/f')).toString('hex'), fixture.merged);
+    assert.equal(Buffer.from(await readFuseFile(fs, '/repo/f')).toString('hex'), fixture.merged);
     const oid = (await ok(['rev-parse', 'HEAD:f'])).trim();
-    const object = inflateSync(await fs.readFile(`/repo/.git/objects/${oid.slice(0, 2)}/${oid.slice(2)}`));
+    const object = inflateSync(await readFuseFile(fs, `/repo/.git/objects/${oid.slice(0, 2)}/${oid.slice(2)}`));
     const expected = Buffer.from(fixture.merged, 'hex');
     assert.deepEqual(object, Buffer.concat([Buffer.from(`blob ${expected.length}\0`), expected]));
     assert.equal(await ok(['status', '--porcelain']), '');
@@ -51,8 +51,8 @@ for (const fixture of cases) {
 }
 
 test('merge keeps distinct invalid bytes conflicting and preserves the original versions', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/repo');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo');
   const run = runner(fs);
   const ok = async (args: string[]) => {
     const result = await run(args);
@@ -60,7 +60,7 @@ test('merge keeps distinct invalid bytes conflicting and preserves the original 
     return result.stdout;
   };
   const commit = async (hex: string, message: string) => {
-    await fs.writeFile('/repo/f', Buffer.from(hex, 'hex'));
+    await writeFuseFile(fs, '/repo/f', Buffer.from(hex, 'hex'));
     await ok(['add', 'f']);
     await ok(['commit', '-m', message]);
   };
@@ -75,11 +75,11 @@ test('merge keeps distinct invalid bytes conflicting and preserves the original 
   const result = await run(['merge', topic]);
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(await ok(['rev-parse', 'HEAD']), head);
-  assert.deepEqual(Buffer.from(await fs.readFile('/repo/f')), Buffer.concat([
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/repo/f')), Buffer.concat([
     Buffer.from('<<<<<<< main\n'), Buffer.from('ff0a', 'hex'),
     Buffer.from('=======\n'), Buffer.from('fe0a', 'hex'), Buffer.from(`>>>>>>> ${topic}\n`),
   ]));
   await ok(['merge', '--abort']);
-  assert.equal(Buffer.from(await fs.readFile('/repo/f')).toString('hex'), 'ff0a');
+  assert.equal(Buffer.from(await readFuseFile(fs, '/repo/f')).toString('hex'), 'ff0a');
   assert.equal(await ok(['status', '--porcelain']), '');
 });

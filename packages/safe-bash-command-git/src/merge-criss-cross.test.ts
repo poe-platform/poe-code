@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { runner } from '../tests/support.js';
 
 async function repository() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/repo', { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo', { recursive: true });
   const run = runner(fs);
   const ok = async (args: string[]) => {
     const result = await run(args);
@@ -13,7 +13,7 @@ async function repository() {
     return result.stdout.trim();
   };
   const write = async (path: string, text: string) => {
-    await fs.writeFile(`/repo/${path}`, new TextEncoder().encode(text));
+    await writeFuseFile(fs, `/repo/${path}`, new TextEncoder().encode(text));
     await ok(['add', path]);
   };
   const commitTree = async (message: string, parents: string[]) => {
@@ -57,7 +57,7 @@ test('recursive merge bases preserve deletions and changes through nested criss-
   await ok(['merge', b]);
   assert.equal(await ok(['show', 'HEAD:x']), 'changed x');
   assert.equal(await ok(['ls-tree', '-r', '--name-only', 'HEAD']), 'shared\nu\nv\nx\nz');
-  await assert.rejects(fs.stat('/repo/y'), { code: 'ENOENT' });
+  await assert.rejects(statFusePath(fs, '/repo/y'), { code: 'ENOENT' });
   assert.equal(await ok(['status', '--porcelain']), '');
 });
 
@@ -81,8 +81,8 @@ for (const resolution of ['same', 'different']) {
     await ok(['reset', '--hard', u]);
     const result = await run(['merge', v]);
     assert.equal(result.exitCode, resolution === 'same' ? 0 : 1, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile('/repo/u')), 'u\n');
-    assert.equal(new TextDecoder().decode(await fs.readFile('/repo/v')), 'v\n');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/u')), 'u\n');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/v')), 'v\n');
     if (resolution === 'same') {
       assert.equal(await ok(['show', 'HEAD:shared']), 'resolved');
       assert.equal(await ok(['status', '--porcelain']), '');
@@ -90,7 +90,7 @@ for (const resolution of ['same', 'different']) {
       const stages = await ok(['ls-files', '--stage']);
       for (const stage of [1, 2, 3]) assert.ok(stages.includes(` ${stage}\tshared`), stages);
       assert.ok(!stages.includes(' 0\tshared'), stages);
-      const shared = new TextDecoder().decode(await fs.readFile('/repo/shared'));
+      const shared = new TextDecoder().decode(await readFuseFile(fs, '/repo/shared'));
       for (const marker of ['<<<<<<<', 'resolved\n', '=======', 'other\n', '>>>>>>>']) {
         assert.ok(shared.includes(marker), shared);
       }
@@ -131,12 +131,12 @@ for (const reverse of [false, true]) {
       const result = await run(['merge', v]);
       assert.equal(result.exitCode, conflict ? 1 : 0, result.stderr);
       for (const path of ['x', 'y', 'u', 'v']) {
-        assert.equal(new TextDecoder().decode(await fs.readFile(`/repo/${path}`)), `${path}\n`);
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/repo/${path}`)), `${path}\n`);
       }
       if (conflict) {
         assert.equal(await ok(['rev-parse', 'HEAD']), u);
-        assert.equal(new TextDecoder().decode(await fs.readFile('/repo/.git/MERGE_HEAD')).trim(), v);
-        const shared = new TextDecoder().decode(await fs.readFile('/repo/shared'));
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/.git/MERGE_HEAD')).trim(), v);
+        const shared = new TextDecoder().decode(await readFuseFile(fs, '/repo/shared'));
         for (const marker of ['<<<<<<<', 'ours\n', '=======', 'theirs\n', '>>>>>>>']) {
           assert.ok(shared.includes(marker), shared);
         }
@@ -146,7 +146,7 @@ for (const reverse of [false, true]) {
         if (reverse) {
           await ok(['merge', '--abort']);
           assert.equal(await ok(['rev-parse', 'HEAD']), u);
-          assert.equal(new TextDecoder().decode(await fs.readFile('/repo/shared')), 'ours\n');
+          assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/shared')), 'ours\n');
           assert.equal(await ok(['status', '--porcelain']), '');
           return;
         }

@@ -2231,7 +2231,7 @@
           "devDependencies": {
             "safe-bash-contracts": "*",
             "@poe-code/ts-ast": "*",
-            "yaml": "2.8.1",
+            "yaml": "2.9.0",
             "picomatch": "^4.0.3",
             "@types/picomatch": "^4.0.2",
             "@poe-code/safe-fs": "*"

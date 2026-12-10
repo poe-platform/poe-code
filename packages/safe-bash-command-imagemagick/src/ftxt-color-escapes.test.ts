@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -26,15 +27,16 @@ const cases = [
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each(cases)(`expands FTXT color escapes (${mode}): $name`, async ({ input, options, format, expected }) => {
-        const files = new Map([["/in", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in", input);
+        const files = new Map([["/in", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in", input);
         const args = ["/in", ...options, "-define", `ftxt:format=${format}`, "ftxt:-"];
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "buffered" ? await runConvertCli(args, files)
-            : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -50,12 +52,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
 for (const mode of ["buffered", "retained"] as const) {
     it(`keeps FTXT escape state across stored chunks and writes files (${mode})`, async () => {
         const input = new TextEncoder().encode(`P2\n1 4097\n65535\n${"4660\n".repeat(4097)}`);
-        const files = new Map([["/in", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in", input);
+        const files = new Map([["/in", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in", input);
         const args = ["/in", "-define", "ftxt:format=\\x/\\y=\\o|\\p|\\f\\n", "ftxt:/out"];
-        const result = await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-        const bytes = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out");
+        const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out");
         const lines = new TextDecoder().decode(bytes).trimEnd().split("\n");
         expect(lines).toHaveLength(4097);
         expect(lines[0]).toBe("0/0=0.071107|7.1107%|0x1.234p+12");

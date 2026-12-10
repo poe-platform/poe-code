@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
@@ -21,11 +22,12 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     ["rgba(10,20,30,0.5)", "0a0a14141e1effff"]
   ])(`preserves XPM palette precision in 16-bit RGBA (${mode}, %s)`, async (color, expected) => {
     const input = new TextEncoder().encode(`/* XPM */\nstatic char *tile[] = {"1 1 1 1", "A c ${color}", "A"};`);
-    const files = new Map([["/tile.xpm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/tile.xpm", input);
+    const files = new Map([["/tile.xpm", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/tile.xpm", input);
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/pixel.raw") : files.get("/pixel.raw")!;
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/pixel.raw") : files.get("/pixel.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
   });
 }
@@ -33,11 +35,12 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`preserves functional XPM alpha when None enables transparency (${mode})`, async () => {
     const input = new TextEncoder().encode('/* XPM */\nstatic char *tile[] = {"2 1 2 1", "A c rgba(10,20,30,0.5)", "B c None", "AB"};');
-    const files = new Map([["/tile.xpm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/tile.xpm", input);
+    const files = new Map([["/tile.xpm", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/tile.xpm", input);
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/pixel.raw") : files.get("/pixel.raw")!;
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/pixel.raw") : files.get("/pixel.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe("0a0a14141e1e80000000000000000000");
   });
 }

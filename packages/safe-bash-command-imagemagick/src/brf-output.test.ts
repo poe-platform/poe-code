@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, including its odd-width cell sampling.
@@ -13,13 +14,15 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
             { output: "out.brf", options: [], hex: "57696474683a20340a4865696768743a20350a0a2a270a41200a" },
             { output: "pbm:-", options: [], hex: "50340a3320350a8040208060" },
         ])(`writes native BRF destinations and PBM control (${mode}, write=${write}): $output`, async ({ output, options, hex }) => {
-            const fs = new MemoryFileSystem(), files = new Map([["in.ppm", input]]);
-            await fs.writeFile("/in.ppm", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const files = new Map([["in.ppm", input]]);
+            await writeFuseFile(fs, "/in.ppm", input);
             const args = ["in.ppm", ...options, ...(write ? ["-write", output, "null:"] : [output])];
             let stdout = Buffer.alloc(0), stderr = "";
             if (mode === "command") {
                 const result = await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout = Buffer.concat([stdout, bytes]); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -27,7 +30,7 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
                 expect(result.exitCode).toBe(0);
             } else {
                 const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
                 expect(result.exitCode).toBe(0);
                 stdout = Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
                 stderr = result.stderr;
@@ -35,10 +38,10 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
             expect(stderr).toBe("");
             const path = output.endsWith(":-") ? undefined : output === "out.brf" ? "out.brf" : "out.bin";
             const buffered = mode === "sync" || mode === "buffered";
-            const bytes = path ? buffered ? files.get(path) : await fs.readFile(`/${path}`) : stdout;
+            const bytes = path ? buffered ? files.get(path) : await readFuseFile(fs, `/${path}`) : stdout;
             expect(Buffer.from(bytes ?? []).toString("hex")).toBe(hex);
             if (path) expect(stdout.length).toBe(0);
-            expect((buffered ? [...files.keys()] : (await fs.readdir("/")).map(entry => entry.name)).sort()).toEqual(["in.ppm", ...(path ? [path] : [])].sort());
+            expect((buffered ? [...files.keys()] : (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).sort()).toEqual(["in.ppm", ...(path ? [path] : [])].sort());
         });
     }
 }
@@ -52,9 +55,10 @@ for (const mode of ["buffered", "retained"] as const) {
         { width: 2051, height: 7, hash: "fee403e7d46d48b16b81994e0749c23b0b2039f3c0958d75ea1c704a6615af95" },
     ])(`matches native BRF cells for $width x $height (${mode})`, async ({ width, height, hash }) => {
         const bitmap = Buffer.from(`P1\n${width} ${height}\n${Array.from({ length: width * height }, (_, i) => (i * 17 + Math.floor(i / width) * 13) % 31 < 14 ? 1 : 0).join(" ")}\n`);
-        const files = new Map([["/in.pbm", bitmap]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.pbm", bitmap);
-        const result = await runConvertCli(["/in.pbm", "brf:-"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map([["/in.pbm", bitmap]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.pbm", bitmap);
+        const result = await runConvertCli(["/in.pbm", "brf:-"], mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(createHash("sha256").update(result.stdoutBytes!).digest("hex")).toBe(hash);
     });

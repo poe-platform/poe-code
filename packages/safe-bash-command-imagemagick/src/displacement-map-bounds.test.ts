@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,16 +15,17 @@ it.each([8, 16])(`${route}: ${operation} ${compose} ${size} map, depth=%s`, asyn
         ? ["-respect-parentheses", "-size", "4x3", "xc:red", "(", "-size", size, "xc:#808080", "-compose", compose, ")", "-flatten"]
         : ["-size", "4x3", "xc:red", "-size", size, "xc:#808080", "-compose", compose, "-composite"];
     argv.push("-depth", String(depth), "-endian", "MSB", "rgba:-");
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, new Map())
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const expected = Array.from({ length: 12 }, (_, pixel) => {

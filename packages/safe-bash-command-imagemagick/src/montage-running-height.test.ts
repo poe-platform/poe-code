@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -22,14 +23,15 @@ it.each([
   { order: "baab", tile: "2x1", gravity: "South", tops: [0, 2, 0, 0], width: 5, height: 4 },
 ])(`${mode}, ${input}: aligns offset-only tiles in input order: $order $tile $gravity`, async ({ order, tile, gravity, tops, width, height }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   for (const [name, image] of Object.entries(tiles)) {
     const pixels = Array.from({ length: image.width * image.height }, () => [...image.color, 255]).flat();
     const bytes = input === "ppm"
       ? Buffer.concat([Buffer.from(`P6\n${image.width} ${image.height}\n255\n`), Buffer.from(Array.from({ length: image.width * image.height }, () => image.color).flat())])
       : encodeImage({ ...image, data: new Uint8Array(pixels), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
     files.set(`/${name}`, bytes);
-    await fs.writeFile(`/${name}`, bytes);
+    await writeFuseFile(fs, `/${name}`, bytes);
   }
   const args = [...Array.from(order, name => `${input === "png:" ? "png:" : ""}/${name}`), "-tile", tile, "-geometry", "+0+0", "-gravity", gravity, "-depth", "8", "ppm:-"];
   let output: Uint8Array;
@@ -39,7 +41,7 @@ it.each([
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
@@ -48,7 +50,7 @@ it.each([
     output = Buffer.concat(chunks);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,17 +20,18 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const input = new TextEncoder().encode("P3\n3 1\n255\n15 80 145 17 152 231 195 208 65\n");
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["/a.ppm", input], ["/out", original]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["/a.ppm", operator, geometry, "-endian", "MSB", "-depth", "16", "rgb:/out"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
         expect.soft(result.exitCode).toBe(expected ? 0 : 1);
-        const output = mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected ?? "4b454550");
     });
 }

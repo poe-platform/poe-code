@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { crc32 } from "node:zlib";
 import { runConvertCli } from "./index.js";
@@ -38,14 +39,16 @@ for (const little of [false, true]) for (const input of ["jpeg", "png"] as const
   const fixture = Uint8Array.from([...data.subarray(0, split), ...segment, ...data.subarray(split)]);
   for (const mode of ["buffered", "retained"] as const) for (const output of ["jpg", "png"]) {
     it.each(["rewrite", "orient", "strip", "remove", "remove-all"])(`EXIF %s ${little}/${input}/${mode}/${output}`, async operation => {
-      const fs = new MemoryFileSystem(), files = new Map([["/input", fixture]]);
-      await fs.writeFile("/input", fixture);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      const files = new Map([["/input", fixture]]);
+      await writeFuseFile(fs, "/input", fixture);
       const path = `/output.${output}`;
       const options = operation === "orient" ? ["-auto-orient"] : operation === "strip" ? ["-strip"] : operation === "remove" ? ["+profile", "exif"] : operation === "remove-all" ? ["+profile", "*"] : [];
-      expect(await runConvertCli(["/input", ...options, path], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      const bytes = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
+      expect(await runConvertCli(["/input", ...options, path], mode === "buffered" ? files : { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      const bytes = mode === "buffered" ? files.get(path)! : await readFuseFile(fs, path);
       expect(decodeImage(bytes).data).toEqual(new Uint8Array(24).fill(255));
-      expect(await fs.readFile("/input")).toEqual(fixture);
+      expect(await readFuseFile(fs, "/input")).toEqual(fixture);
       expect(files.get("/input")).toEqual(fixture);
       const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:DateTime]|%[orientation]|%wx%h", "-"], { input: bytes, encoding: "utf8" });
       expect(native.status, native.stderr).toBe(0);

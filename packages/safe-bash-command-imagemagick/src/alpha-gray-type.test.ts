@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,17 +25,18 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
     ].map(entry => ({ color: "#123456", ...entry })))(`${execution}: $color Gray with alpha '$alpha' then $operations`, async ({ color, alpha, operations, expected }) => {
         const argv = [`xc:${color}${alpha}`, "-colorspace", "Gray", ...operations,
             "-format", "%[type]|%[channels]", "info:"];
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const files = new Map<string, Uint8Array>();
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : execution === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect("stdout" in result ? result.stdout : stdout).toBe(expected);

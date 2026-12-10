@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,12 +15,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 const header = new TextEncoder().encode(`P6\n2 1\n${sourceDepth === 8 ? 255 : 65535}\n`);
                 const samples = [32, 128, 64, 255, 34, 0];
                 const input = Uint8Array.from([...header, ...samples.flatMap(value => sourceDepth === 8 ? [value] : [value, value])]);
-                const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/in.ppm", input);
+                const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, "/in.ppm", input);
                 const args = ["/in.ppm", "-colorspace", "Lab", ...(depth === undefined ? [] : ["-depth", String(depth)]), output];
                 let stdout = "", stderr = "";
-                const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" }) : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" }) : await createMagickCommand().execute({
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -27,7 +29,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 expect(result.exitCode, stderr).toBe(0);
                 const text = output === "txt:-"
                     ? "stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout
-                    : new TextDecoder().decode(mode === "command" || mode === "retained" ? await fs.readFile("/out.txt") : files.get("/out.txt"));
+                    : new TextDecoder().decode(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.txt") : files.get("/out.txt"));
                 const highDepth = (depth ?? sourceDepth) > 8;
                 const lines = text.split("\n");
                 expect(lines[0]).toBe(`# ImageMagick pixel enumeration: 2,1,0,${highDepth ? 65535 : 255},cielab`);

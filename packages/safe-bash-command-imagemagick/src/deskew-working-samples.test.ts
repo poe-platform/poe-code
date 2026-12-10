@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 it.each(["buffered", "retained", "sync", "magick"])("thresholds fractional deskew samples (%s)", async mode => {
@@ -17,19 +18,20 @@ it.each(["buffered", "retained", "sync", "magick"])("thresholds fractional deske
         [true, `${800 / 65535 * 100}%`, false], [true, `${820 / 65535 * 100}%`, true]
     ] as const) {
         const files = new Map([["in.ppm", input], ["out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, data] of files) await fs.writeFile("/" + name, data);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [name, data] of files) await writeFuseFile(fs, "/" + name, data);
         const args = ["in.ppm", ...(divide ? ["-evaluate", "Divide", "7"] : []), "-deskew", threshold,
             "-format", "%wx%h %X,%Y %[deskew:angle]", "info:out"];
         let stderr = "";
         const result = mode === "magick" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         const reference = spawnSync("magick", ["-", ...args.slice(1, -1), "info:"], { input });
         if (!reference.error) {
             expect(reference.status, reference.stderr.toString()).toBe(0);

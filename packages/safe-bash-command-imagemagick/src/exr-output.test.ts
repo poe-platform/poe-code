@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const sync of [false, true]) for (const destination of ["out.exr", "EXR:out.bin", "exr:-"]) for (const write of [false, true]) {
@@ -11,14 +12,15 @@ for (const sync of [false, true]) for (const destination of ["out.exr", "EXR:out
         // Native ImageMagick PNG24 fixture for the RGB grid above.
         const input = Buffer.from("89504e470d0a1a0a0000000d4948445200000008000000020802000000eaf60aba0000001b4944415408d76364e0d21094d7c7442c1d3f2a047fe82321281700f30f0d9a8f67c0c40000000049454e44ae426082", "hex");
         const files = new Map<string, Uint8Array>([["input", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input", input);
         const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const path = destination === "out.exr" ? "out.exr" : "out.bin";
-        const output = Buffer.from((destination === "exr:-" ? result.stdoutBytes : sync ? files.get(path) : await filesystem.readFile("/" + path))!);
+        const output = Buffer.from((destination === "exr:-" ? result.stdoutBytes : sync ? files.get(path) : await readFuseFile(filesystem, "/" + path))!);
         expect(output.readUInt32LE(0)).toBe(20000630);
         expect(output.readUInt32LE(4)).toBe(2);
         let offset = 8;

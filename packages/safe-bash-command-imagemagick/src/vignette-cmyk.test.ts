@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,20 +23,21 @@ const cases = [
 for (const mode of ["buffered", "retained", "sync", "command"] as const)
 it.each(cases)(`${mode}: renders CMYK $name`, async ({ vignette, options, output, format, pixels, sha256 }) => {
     const keep = new TextEncoder().encode("KEEP");
-    const files = new Map([["/out", keep]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out", keep);
+    const files = new Map([["/out", keep]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out", keep);
     const args = ["-size", "6x4", "xc:#3876b4", "-colorspace", "CMYK", "-background", "#d29153",
         ...options, ...(vignette ? ["-vignette", "0x0+1+1"] : []), ...output, "-depth", "8", `${format}:/out`];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(bytes.length).toBe(pixels * (format === "cmyka" ? 5 : 4));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(sha256);
 });

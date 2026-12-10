@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,21 +15,22 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
         { space: "sRGB", compose: "Over", background: "#bd355670", relabel: false, depth: "16", expected: "462d34825656b880bdbd353556567070" },
         { space: "Lab", compose: "Over", background: "#bd355670", relabel: false, depth: "8", expected: "007492b800ffff70" },
     ])(`${route}: extent $compose in $space at depth $depth (relabel=$relabel)`, async ({ space, compose, background, relabel, depth, expected }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["xc:#12345680", "-colorspace", space, "-background", background,
             "-compose", compose, "-extent", "2x1", ...(relabel ? ["-set", "colorspace", "sRGB"] : []),
             "-depth", depth, "-endian", "MSB", "rgba:/out"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : route === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr })
             .toEqual({ exitCode: 0, stderr: "" });
-        const output = route === "command" || route === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = route === "command" || route === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

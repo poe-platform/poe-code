@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,20 +27,21 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each(cases)(`${mode}: $channel $operation on $input`, async ({ channel, input, operation, format, expected }) => {
         const keep = Buffer.from("KEEP");
         const files = new Map([["out", keep]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", keep);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", keep);
         const argv = [...input, "-channel", channel, operation, "+channel", "+append", "-depth", "8", `${format}:out`];
         const args = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const actual = { stdout, stderr, ...result };
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         if (expected === undefined) {
             expect(actual.exitCode).toBe(1);
             expect(actual.stderr).toContain("unrecognized channel type");

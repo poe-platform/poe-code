@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runMagickCliSync } from "./index.js";
 
@@ -17,8 +18,9 @@ const fixtures = [
 for (const { name, colors, depth, png } of fixtures) {
   it(`reports exact effective depth for ${name} without changing source pixels`, async () => {
     const bytes = new Uint8Array(Buffer.from(png, "base64"));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
     const format = "%k|%[type]|%z|%[bit-depth]";
     const expected = `${colors}|GrayscaleAlpha|16|${depth}`;
     for (const command of [createIdentifyCommand(), createMagickCommand()]) {
@@ -27,13 +29,13 @@ for (const { name, colors, depth, png } of fixtures) {
         : ["/input.png", "-format", format, "info:"]);
       let stdout = "", stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       expect({ ...result, stdout: stdout.trimEnd(), stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
-      expect(await fs.readFile("/input.png")).toEqual(bytes);
+      expect(await readFuseFile(fs, "/input.png")).toEqual(bytes);
     }
     const files = new Map([["/input.png", bytes]]);
     expect(await runIdentifyCli(["-format", format, "/input.png"], files))

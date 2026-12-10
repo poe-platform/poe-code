@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 import fixtures from "./white-balance-fixtures.json" with { type: "json" };
@@ -36,9 +37,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             bytes = await (image.hasAlpha ? repeated : repeated.removeAlpha()).png().toBuffer();
         }
         const files = new Map([["input.png", bytes]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", bytes);
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", bytes);
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file white balance forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
@@ -53,7 +55,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         }) : mode === "sync" ? runConvertCliSync(args, files)
             : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage((mode === "retained" || mode === "command") ? await fs.readFile("/output.png") : files.get("output.png")!);
+        const output = decodeImage((mode === "retained" || mode === "command") ? await readFuseFile(fs, "/output.png") : files.get("output.png")!);
         const original = decodeImage(bytes);
         expect([output.width, output.height]).toEqual([original.width, original.height]);
         expect(Buffer.from(output.data).toString("hex")).toBe(rgba.repeat(copies));
@@ -72,19 +74,20 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             raw: { width: 4, height: 1, channels: 3 }
         }).png().toBuffer();
         const files = new Map([["input.png", bytes]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", bytes);
         const args = ["input.png", ...operations, "-white-balance", "PNG64:output.png"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage((mode === "retained" || mode === "command") ? await fs.readFile("/output.png") : files.get("output.png")!);
+        const output = decodeImage((mode === "retained" || mode === "command") ? await readFuseFile(fs, "/output.png") : files.get("output.png")!);
         const expected = Buffer.from(rgba, "hex");
         expect(Array.from(output.data16!)).toEqual(Array.from({ length: expected.length / 2 }, (_, index) => expected.readUInt16LE(index * 2)));
     });

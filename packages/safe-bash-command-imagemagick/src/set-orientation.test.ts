@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -10,15 +11,17 @@ const input = encodeImage({ width: 2, height: 1, data: pixels, format: "png",
 
 for (const mode of ["buffered", "retained", "command"]) {
   async function convert(options: string[], beforeInput = false) {
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/input.png", input]]);
+    await writeFuseFile(fs, "/input.png", input);
     const args = [...(beforeInput ? [...options, "/input.png"] : ["/input.png", ...options]), "/output.tiff"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-    return { result, output: mode === "buffered" ? files.get("/output.tiff") : await fs.readFile("/output.tiff").catch(() => undefined) };
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    return { result, output: mode === "buffered" ? files.get("/output.tiff") : await readFuseFile(fs, "/output.tiff").catch(() => undefined) };
   }
 
   it.each(["TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"])(`sets %s without transforming pixels (${mode})`, async name => {

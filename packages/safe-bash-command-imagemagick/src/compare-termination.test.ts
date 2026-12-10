@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -14,8 +15,9 @@ for (const [input, stderr, exitCode] of [
             const b = a.slice();
             b[b.length - 5] = 200;
             const files = new Map([["a.pgm", a], ["b.pgm", b]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const argv = ["-metric", "RMSE", "a.pgm", input, "diff.ppm"];
             if (mode === "compare" || mode === "magick") {
                 const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
@@ -24,7 +26,7 @@ for (const [input, stderr, exitCode] of [
                 const stderrChunks: Uint8Array[] = [];
                 const result = await command.execute({
                     command: command.name, args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdoutChunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderrChunks.push(bytes.slice()); } }
@@ -34,7 +36,7 @@ for (const [input, stderr, exitCode] of [
                 expect(Buffer.concat(stderrChunks)).toEqual(Buffer.from(stderr));
             } else {
                 const result = mode === "sync" ? runCompareCliSync(argv, files)
-                    : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result).toEqual({ exitCode, stdout: "", stderr });
             }
         });

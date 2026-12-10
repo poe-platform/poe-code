@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createRequire } from "node:module";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -10,16 +11,17 @@ const keep = new TextEncoder().encode("KEEP");
 for (const mode of ["command", "sync"] as const) {
     async function execute(argv: string[], files: Map<string, Uint8Array>) {
         if (mode === "sync") return { ...runMagickCliSync(argv, files), read: async (path: string) => files.get(path)! };
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
-        return { ...result, stderr, read: (path: string) => fs.readFile(path) };
+        return { ...result, stderr, read: (path: string) => readFuseFile(fs, path) };
     }
 
     it(`writes separate RGB partitions without replacing the named output (${mode})`, async () => {

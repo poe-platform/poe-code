@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const palette = [[240,20,30,255], [40,210,60,255], [70,80,230,255], [200,170,90,255]];
@@ -29,12 +30,13 @@ for (const fixture of fixtures) for (const mode of ["sync", "buffered", "retaine
     it(`decodes ${fixture.name} (${mode})`, async () => {
         const bytes = Buffer.from(fixture.base64, "base64");
         const files = new Map<string, Uint8Array>([["/in.bmp", bytes]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.bmp", bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.bmp", bytes);
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(fixture.indices.flatMap(index => palette[index]!));
     });
 }
@@ -43,8 +45,9 @@ for (const packets of [[0], [0,3,1], [0,2,1], [4,1,0,1], [0,2,0,3,0,1], [3,1]]) 
     it(`rejects truncated or out-of-bounds RLE packets ${packets}`, async () => {
         const bytes = rleFixture(8, 3, 2, packets);
         expect(() => decodeImage(bytes)).toThrow(/BMP RLE/);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.bmp", bytes);
-        expect(await runConvertCli(["/in.bmp", "/out.png"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 1 });
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.bmp", bytes);
+        expect(await runConvertCli(["/in.bmp", "/out.png"], { filesystem:filesystem, cwd: "/" })).toMatchObject({ exitCode: 1 });
     });
 }

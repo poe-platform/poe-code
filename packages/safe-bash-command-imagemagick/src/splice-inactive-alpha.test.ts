@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -13,8 +14,9 @@ for (const execution of ["buffered", "retained", "command"]) {
                 async alpha => {
                     const input = Buffer.from(depth === 8 ? "2020204040404080808080ff" : "202020202020401240404040404080ab808080808080ffff", "hex");
                     const files = new Map<string, Uint8Array>([["in.raw", input]]);
-                    const filesystem = new MemoryFileSystem();
-                    await filesystem.writeFile("/in.raw", input);
+                    const filesystem = createMemoryFuseFileSystem();
+                    onTestFinished(() => filesystem.destroy());
+                    await writeFuseFile(filesystem, "/in.raw", input);
                     const args = ["-size", "3x1", "-depth", String(depth), "-endian", "MSB", "rgba:in.raw",
                         "-alpha", alpha, "-background", background, "-splice", "1x0+1+0",
                         "-alpha", "extract", "-depth", String(depth), "gray:out"];
@@ -22,17 +24,17 @@ for (const execution of ["buffered", "retained", "command"]) {
                         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                         let stderr = "";
                         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                             stdin: (async function* () {})(), stdout: { async write() {} },
                             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
                         expect(result.exitCode).toBe(0);
                         expect(stderr).toBe("");
                     } else {
-                        const result = await runMagickCli(args, execution === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                        const result = await runMagickCli(args, execution === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
                         expect(result.exitCode).toBe(0);
                         expect(result.stderr).toBe("");
                     }
-                    const output = execution === "buffered" ? files.get("out")! : await filesystem.readFile("/out");
+                    const output = execution === "buffered" ? files.get("out")! : await readFuseFile(filesystem, "/out");
                     const opaque = alpha === "off" || alpha === "disassociate" && background === "black";
                     const fill = background === "black" ? "ff" : "70";
                     const expected = depth === 8

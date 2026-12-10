@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFile } from "node:fs/promises";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runConvertCli, runIdentifyCli, runMagickCli } from "./index.js";
 
@@ -18,13 +19,14 @@ it.each(["fixture", "alpha", "16-bit", "large palette"])("counts unique colors f
         0, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 128
       ]) : pixels, { raw: { width: kind === "alpha" ? 6 : 300, height: 1, channels: 4 } }).png().toBuffer();
   const expected = kind === "alpha" ? "5" : kind === "16-bit" ? "2" : kind === "large palette" ? "300" : "3";
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", bytes);
   const format = "%[opaque]|%[colors]|%k|%[COLORS]|%%[colors]|%%k";
   const argumentValues = createCommandArguments(["-format", format, "/input.png"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -36,15 +38,16 @@ it.each(["fixture", "alpha", "16-bit", "large palette"])("counts unique colors f
   expect(await runMagickCli(["/input.png", "-format", "%k|%[colors]", "info:"], files))
     .toEqual({ exitCode: 0, stdout: `${expected}|${expected}`, stderr: "" });
   for (const run of [runIdentifyCli, runConvertCli]) {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.png", bytes);
     const args = run === runIdentifyCli
       ? ["-format", format, "/input.png"]
       : ["/input.png", "-format", format, "info:"];
-    expect(await run(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual({
+    expect(await run(args, { filesystem:filesystem, cwd: "/" })).toEqual({
       exitCode: 0, stdout, stderr: ""
     });
-    expect(await filesystem.readdir("/")).toEqual([{ name: "input.png", type: "file" }]);
-    expect(await filesystem.readFile("/input.png")).toEqual(new Uint8Array(bytes));
+    expect((await readFuseDirectory(filesystem, "/")).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })).sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: "input.png", type: "file" }]);
+    expect(await readFuseFile(filesystem, "/input.png")).toEqual(new Uint8Array(bytes));
   }
 });

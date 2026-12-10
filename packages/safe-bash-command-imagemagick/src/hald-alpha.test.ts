@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,14 +18,15 @@ it.each([
         ["/h.ppm", Buffer.concat([Buffer.from("P6\n8 8\n255\n"), Buffer.from(Array.from({ length: 192 }, (_, index) => (13 + 37 * index) % 256))])],
         ["/out", Buffer.from("KEEP")],
     ]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const args = ["/a.ppm", "/h.ppm", ...selection, "-hald-clut", ...output];
     if (mode === "command") {
         const values = createCommandArguments(args);
         let stdout = "", stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -33,8 +35,8 @@ it.each([
         expect(stderr).toBe("");
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    expect(Buffer.from(mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!)).toEqual(expected);
+    expect(Buffer.from(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!)).toEqual(expected);
 });

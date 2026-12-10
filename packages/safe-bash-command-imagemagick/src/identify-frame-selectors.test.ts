@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -17,20 +18,21 @@ it.each([
   [" 1 , 0 - 1 ", "1;0;1;1;"],
   ["0-1 ", "0;1;1;"], ["-2--1 ", "0;1;1;"], ["1,0-1,", "1;0;1;1;"]
 ])("identifies ordered input scenes [%s] across SDK and commands", async (selector, stdout) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/movie.gif", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/movie.gif", bytes);
   const files = new Map([["/movie.gif", bytes]]);
   const args = ["-format", "%s;", `/movie.gif[${selector}]`];
   const expected = { exitCode: 0, stdout, stderr: "" };
   expect(runIdentifyCliSync(args, files)).toEqual(expected);
-  for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
+  for (const input of [files, { filesystem: fs, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual(expected);
   }
   for (const command of [createIdentifyCommand(), createMagickCommand()]) {
     const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

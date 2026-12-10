@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -25,8 +26,10 @@ for (const mode of ["map", "command"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const mapResult = mode === "map" ? await runConvertCli(args, new Map()) : undefined;
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = mapResult ?? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { chunks.push(bytes.slice()); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -41,17 +44,19 @@ for (const mode of ["map", "command"] as const) {
 
 for (const rule of ["", "invalid", "nonzero fill-rule"]) {
     it(`rejects invalid fill-rule '${rule}' without replacing the output`, async () => {
-        const fs = new MemoryFileSystem(), original = new TextEncoder().encode("keep");
-        await fs.writeFile("/out.gray", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const original = new TextEncoder().encode("keep");
+        await writeFuseFile(fs, "/out.gray", original);
         let stderr = "";
         const args = ["-size", "9x9", "xc:white", "-draw", `point 0,0 fill-rule ${rule}`, "-depth", "8", "/out.gray"];
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         });
         expect(result.exitCode).toBe(1);
         expect(stderr).toContain("fill-rule");
-        expect(await fs.readFile("/out.gray")).toEqual(original);
+        expect(await readFuseFile(fs, "/out.gray")).toEqual(original);
     });
 }

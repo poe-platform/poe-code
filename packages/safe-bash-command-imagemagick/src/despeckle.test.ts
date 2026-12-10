@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -32,20 +33,22 @@ const fixtures = [
 for (const route of ["command", "buffered", "sync", "retained"] as const) {
     it.each(fixtures)(`despeckles $name with native border and alpha behavior (${route})`, async fixture => {
         const input = Buffer.from(fixture.input, "base64");
-        const fs = new MemoryFileSystem(), files = new Map([["/in.png", input]]);
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map([["/in.png", input]]);
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["/in.png", "-despeckle", "PNG32:/out.png"];
         const stderr: string[] = [];
         const arguments_ = createCommandArguments(args);
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
         }) : route === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         expect(stderr).toEqual([]);
-        const output = decodeImage(route === "buffered" || route === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+        const output = decodeImage(route === "buffered" || route === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
         expect([output.width, output.height]).toEqual([fixture.width, fixture.height]);
         expect(Buffer.from(output.data).toString("hex")).toBe(fixture.rgba);
     });
@@ -55,11 +58,12 @@ for (const retained of [false, true]) {
     it(`despeckles images in place with mogrify (retained=${retained})`, async () => {
         const fixture = fixtures[0]!;
         const input = Buffer.from(fixture.input, "base64"), files = new Map([["/in.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        const result = await runMogrifyCli(["-despeckle", "/in.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
+        const result = await runMogrifyCli(["-despeckle", "/in.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/in.png") : files.get("/in.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/in.png") : files.get("/in.png")!);
         expect(Buffer.from(output.data).toString("hex")).toBe(fixture.rgba);
     });
 
@@ -68,11 +72,12 @@ for (const retained of [false, true]) {
         [["-despeckle", "-despeckle"], "df01000001df01000101e301dfdfe3df"],
     ])(`captures channel selection and applies repeated filters (retained=${retained}, %j)`, async (options, expected) => {
         const input = Buffer.from(fixtures[2]!.input, "base64"), files = new Map([["/in.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        const result = await runConvertCli(["/in.png", ...options, "PNG32:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
+        const result = await runConvertCli(["/in.png", ...options, "PNG32:/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect(Buffer.from(output.data).toString("hex")).toBe(expected);
     });
 
@@ -81,11 +86,12 @@ for (const retained of [false, true]) {
         const pixels = Buffer.alloc(samples.length * 2);
         samples.forEach((sample, i) => pixels.writeUInt16BE(sample, i * 2));
         const input = Buffer.concat([Buffer.from("P6\n3 2\n65535\n"), pixels]);
-        const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        const result = await runConvertCli(["/in.ppm", "-channel", "R", "-despeckle", "+channel", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        const result = await runConvertCli(["/in.ppm", "-channel", "R", "-despeckle", "+channel", "/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         const expected = Buffer.from("01e607d00bb8ffffda50753061a8ffff0b9c13881770ffff13501f402328ffff1f082af82ee0ffff26bc36b03a98ffff", "hex");
         expect(Array.from(output.data16!)).toEqual(Array.from({ length: expected.length / 2 }, (_, i) => expected.readUInt16BE(i * 2)));
     });

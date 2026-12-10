@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native PNG32: transparent 5x4 canvas, red rectangle 1,1 3,2, lime bKGD.
@@ -15,10 +16,11 @@ it.each(["buffered", "retained", "sync"])("inherits PNG shadow background and ho
         { bytes: input, options: ["-background", "blue"], color: [0, 0, 255] },
         { bytes: withoutBackground, options: [], color: [255, 255, 255] },
     ]) {
-        const files = new Map([["/input.png", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", bytes);
+        const files = new Map([["/input.png", bytes]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", bytes);
         const args = ["/input.png", ...options, "-shadow", "60x0+0+0", "png:-"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(result.stdoutBytes!);
         expect([output.width, output.height]).toEqual([5, 4]);

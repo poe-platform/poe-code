@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,18 +19,20 @@ const transforms = [
 ];
 
 async function convert(mode: string, bytes: Uint8Array, operations: string[]) {
-  const fs = createMemoryFileSystem(), files = new Map([["/in.png", bytes]]);
-  await fs.writeFile("/in.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const files = new Map([["/in.png", bytes]]);
+  await writeFuseFile(fs, "/in.png", bytes);
   const args = ["/in.png", ...operations, "/out.png"];
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   }) : mode === "sync" ? runConvertCliSync(args, files)
-    : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
   expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-  return decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+  return decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
 }
 
 for (const mode of ["buffered", "retained", "sync", "command"]) {

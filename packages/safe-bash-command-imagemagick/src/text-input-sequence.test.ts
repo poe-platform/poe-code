@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 
@@ -12,12 +13,14 @@ for (const mode of ["buffered", "sync", "magick", "convert"] as const) {
             { operation: "append", suffix: ["+append", "-format", "%wx%h", "info:"], expected: "70x64" },
             { operation: "pixels", suffix: ["+append", "out.png"], expected: "" }
         ])(`${mode}: keeps same-size ${coder} inputs separate ($operation)`, async ({ suffix, expected, operation }) => {
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const files = new Map<string, Uint8Array>();
             const args = ["-pointsize", "12", "-size", "35x64", "xc:red", `${coder}:Hi`, ...suffix];
             let stdout = "", stderr = "";
             const result = mode === "sync" ? runMagickCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : {
                 ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                    command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -25,7 +28,7 @@ for (const mode of ["buffered", "sync", "magick", "convert"] as const) {
             };
             expect(result).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
             if (operation === "pixels") {
-                const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png"));
+                const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
                 expect([image.width, image.height]).toEqual([70, 64]);
                 expect(image.data.every((sample, index) => Math.floor(index / 4) % image.width >= 35
                     || sample === [255, 0, 0, 255][index % 4])).toBe(true);

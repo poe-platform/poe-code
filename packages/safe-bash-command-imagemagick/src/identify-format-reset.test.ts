@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -18,17 +19,18 @@ it.each([
         ["a.ppm", new TextEncoder().encode("P3\n1 1\n255\n255 0 0\n")],
         ["b.ppm", new TextEncoder().encode("P3\n2 1\n255\n0 0 255 0 255 0\n")]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
     let result;
     if (mode === "sync") result = runIdentifyCliSync(options, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(options, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(options, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     else {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...options]);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -47,9 +49,10 @@ it.each([
 it("preserves the input format when identify expands multiple frames", async () => {
     const files = new Map<string, Uint8Array>();
     expect(runConvertCliSync(["-size", "3x2", "xc:red", "xc:blue", "movie.tiff"], files)).toMatchObject({ exitCode: 0 });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/movie.tiff", files.get("movie.tiff")!);
-    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/movie.tiff", files.get("movie.tiff")!);
+    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
         const result = await runIdentifyCli(["-format", "one;", "movie.tiff", "+format", "movie.tiff"], input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(result.stdout.split("\n")).toHaveLength(3);

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,15 +12,16 @@ const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAABBAMAAAAlVzNsAAAABGdBT
 for (const mode of ["command", "buffered", "sync"] as const) {
     it(`${mode}: interprets linear palette PNG samples before conversion and alpha removal`, async () => {
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const run = async (argv: string[]) => {
             if (mode === "sync") return runMagickCliSync(argv, files);
             if (mode === "buffered") return runMagickCli(argv, files);
             const args = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -36,8 +38,8 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const options = ["-colorspace", "sRGB", "-background", "#808080", "-alpha", "remove", "-alpha", "off"];
         expect(await run(["/input.png", ...options, "/out.png"])).toMatchObject({ exitCode: 0, stderr: "" });
         expect(await run(["/input.png", "-set", "colorspace", "RGB", ...options, "/control.png"])).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!;
-        const control = mode === "command" ? await fs.readFile("/control.png") : files.get("/control.png")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
+        const control = mode === "command" ? await readFuseFile(fs, "/control.png") : files.get("/control.png")!;
         const pixels = decodeImage(output).data;
         expect(pixels).toEqual(decodeImage(control).data);
         // Native ImageMagick selected pixels after sRGB conversion and compositing.

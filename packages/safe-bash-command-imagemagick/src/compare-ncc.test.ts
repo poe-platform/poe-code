@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli } from "./index.js";
 
 const gradient = [[16, 32, 64], [54, 70, 99], [93, 109, 134], [131, 147, 170], [170, 186, 205], [208, 224, 240]];
@@ -20,10 +21,11 @@ for (const retained of [false, true]) {
             const images = await Promise.all([rowsA, rowsB].map(rows =>
                 sharp(Uint8Array.from(rows.flatMap(row => Array.from({ length: 8 }, () => row).flat())), { raw: { width: 8, height: rows.length, channels: rows[0]!.length as 3 | 4 } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             for (const [name, bytes] of files)
-                await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", "NCC", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                await writeFuseFile(filesystem, `/${name}`, bytes);
+            const result = await runCompareCli(["-metric", "NCC", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(exitCode);
             expect(result.stderr).toBe(expected);
         });

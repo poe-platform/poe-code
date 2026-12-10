@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { decodeImage, encodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runConvertCli } from "./index.js";
@@ -32,18 +33,20 @@ for (const mode of ["buffered", "command"] as const) {
     const additions = variant === "control" ? [first.bytes]
       : variant === "duplicate" ? [first.bytes, second.bytes] : [second.bytes, first.bytes];
     const input = new Uint8Array(Buffer.concat([untagged.subarray(0, 33), ...additions, untagged.subarray(33)]));
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/input.png", input]]);
+    await writeFuseFile(fs, "/input.png", input);
     const args = ["/input.png", "/output.png"];
     let stderr = "";
     const result = mode === "buffered" ? await runConvertCli(args, files)
       : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
     const warning = "stderr" in result ? result.stderr : stderr;
     expect(result.exitCode, String(warning)).toBe(0);
-    const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+    const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
     expect(chunks(output).filter(chunk => chunk.name === "pHYs").map(chunk => chunk.data)).toEqual([first.data]);
     if (variant === "duplicate") expect(warning).toContain("pHYs: duplicate");
     else if (variant === "bad-crc") expect(warning).toContain("PNG pHYs CRC mismatch");
@@ -55,17 +58,18 @@ for (const mode of ["buffered", "retained", "command"]) {
   for (const present of [false, true]) {
     it.each([[], ["-strip"], ["-define", "png:exclude-chunk=pHYs"], ["-define", "png:exclude-chunk=tEXt,pHYs"]])(
       `writes only applicable PNG resolution (${mode}, present=${present}, %j)`, async (...operation) => {
-        const input = present ? tagged : untagged, fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const input = present ? tagged : untagged, fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const files = new Map([["/input.png", input]]);
         const args = ["/input.png", ...operation, "/output.png"];
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-          args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+        const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
         expect(chunks(output).filter(chunk => chunk.name === "pHYs").map(chunk => chunk.data))
           .toEqual(present && operation.length === 0 ? chunks(tagged).filter(chunk => chunk.name === "pHYs").map(chunk => chunk.data) : []);
       });
@@ -83,14 +87,16 @@ it("writes an explicit encoder density even without input resolution", () => {
 
 for (const retained of [false, true]) {
   it(`captures chunk exclusion for intermediate and numbered writes (retained=${retained})`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", tagged]]);
-    await fs.writeFile("/input.png", tagged);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/input.png", tagged]]);
+    await writeFuseFile(fs, "/input.png", tagged);
     const result = await runConvertCli(["/input.png", "-define", "png:exclude-chunk=pHYs", "-write", "/excluded.png",
       "-define", "png:exclude-chunk=", "-write", "/preserved.png", "-strip", "/frame-%d.png"],
-      retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     for (const [path, present] of [["/excluded.png", false], ["/preserved.png", true], ["/frame-0.png", false]] as const) {
-      const output = retained ? await fs.readFile(path) : files.get(path)!;
+      const output = retained ? await readFuseFile(fs, path) : files.get(path)!;
       expect(chunks(output).some(chunk => chunk.name === "pHYs"), path).toBe(present);
     }
   });
@@ -106,16 +112,18 @@ for (const mode of ["buffered", "retained", "command"]) {
   ])(`does not invent PNG32 resolution from units: $name (${mode})`, async ({ before, after, physical }) => {
     const input = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGO4wyX3HxkzEBQAAGT5GCWP9zVLAAAAAElFTkSuQmCC", "base64"));
     expect(chunks(input).some(chunk => chunk.name === "pHYs")).toBe(false);
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/input.png", input]]);
+    await writeFuseFile(fs, "/input.png", input);
     const args = [...before, "/input.png", ...after, "PNG32:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+    const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
     const resolution = chunks(output).filter(chunk => chunk.name === "pHYs").map(({ data }) => {
       expect(data.byteLength).toBe(9);
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);

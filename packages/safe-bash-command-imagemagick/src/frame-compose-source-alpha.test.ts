@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,19 +14,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { alpha: "Off", compose: "Over", geometry: "1x1+0+0", size: 3, corner: "20402040", source: "4080c0ff", hash: "8b3f7a596e5df19fb8d6665db2aee4db48f2719fb4bb334e4a44171d59b9f667" },
         { alpha: "On", compose: "Copy", geometry: "1x1+0+0", size: 3, corner: "20402040", source: "4080c080", hash: "49d8efe99a58d9d33fbf36ebbf13d2da4ac7a2d0f5293655e89c0c5dc2144e30" },
     ])(`${mode}: matches native $compose frame with alpha $alpha`, async ({ alpha, compose, geometry, size, corner, source, hash }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const argv = ["xc:#4080c080", "-alpha", alpha, "-colorspace", "sRGB", "-mattecolor", "#20402040",
             "-compose", compose, "-frame", geometry, "-colorspace", "sRGB", "-depth", "8", "rgba:-"];
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks));

@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./identify-cmyk-statistics-fixtures.json" with { type: "json" };
 
@@ -15,12 +16,13 @@ const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 for (const mode of ["sync", "buffered", "retained"] as const) {
     async function setup() {
         const files = new Map([["/input.jpg", jpeg], ["/alpha.raw", Uint8Array.from(fixtures.alpha.pixels)], ["/alpha16.raw", Uint8Array.from(fixtures.alpha16.pixels)]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         return {
             run: (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" }),
-            read: async (path: string) => mode === "retained" ? filesystem.readFile(path) : files.get(path)!
+                : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" }),
+            read: async (path: string) => mode === "retained" ? readFuseFile(filesystem, path) : files.get(path)!
         };
     }
 

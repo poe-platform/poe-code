@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
@@ -25,16 +26,17 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     const input = inputs[options[0] === "-orient" ? 1 : 0]!;
     const sentinel = Uint8Array.of(1, 2, 3);
     const files = new Map([["/input.png", input], ["/output.png", sentinel]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/input.png", ...options, "PNG64:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-    const output = mode === "buffered" || mode === "sync" ? files.get("/output.png")! : await fs.readFile("/output.png");
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const output = mode === "buffered" || mode === "sync" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
     expect(result.exitCode).toBe(orientation === undefined ? 1 : 0);
     if (orientation === undefined) {
       expect(output).toEqual(sentinel);
@@ -47,19 +49,20 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
 
   it(`uses the first image and retains the expanded setting for later inputs (${mode})`, async () => {
     const files = new Map([["/left.png", inputs[0]!], ["/right.png", inputs[1]!]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/right.png", "/left.png", "-orient", "%[orientation]", "/left.png", "PNG64:/out-%d.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     for (let index = 0; index < 3; index++) {
       const path = `/out-${index}.png`;
-      const output = mode === "buffered" || mode === "sync" ? files.get(path)! : await fs.readFile(path);
+      const output = mode === "buffered" || mode === "sync" ? files.get(path)! : await readFuseFile(fs, path);
       expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, orientation: 6, data16 });
     }
   });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -19,8 +20,9 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
       ...(canvas ? { virtualCanvas: canvas } : {})
     }, { format: "png" }).data;
     const files = new Map([["/page.png", png], ["/movie.gif", gif]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/page.png", "/movie.gif"];
     let result;
     if (route === "identify" || route === "magick") {
@@ -28,14 +30,14 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
       const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       result = { ...status, stdout, stderr };
     } else result = route === "sync" ? runIdentifyCliSync(args, files)
-      : await runIdentifyCli(args, route === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runIdentifyCli(args, route === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(result.stdout.trimEnd().split("\n").map(line => line.split(" ").slice(0, 4).join(" "))).toEqual([
       `/page.png PNG 50x40 ${geometry}`,

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, describe, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,17 +16,18 @@ describe.each(["command", "buffered", "retained", "sync"] as const)("bilateral g
         ["1001,3,64,1", "Bilateral blur window exceeds limit"], ["3/1001/64/1", "Bilateral blur window exceeds limit"],
     ])("reads %s", async (geometry, expectedError) => {
         const args = ["/in.ppm", "-bilateral-blur", geometry, "-depth", "8", "rgb:-"];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", input);
         const files = new Map([["/in.ppm", input]]);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         const error = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
         expect(result.exitCode, error).toBe(expectedError ? 1 : 0);
         if (expectedError) expect(error.toLowerCase()).toContain(expectedError.toLowerCase());

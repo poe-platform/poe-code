@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,19 +17,20 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
       { name: "single frame", source: "/pair.gif[0]", options: [], delay: 170, disposal: 2 },
     ])(`${mode} ${operation} preserves animation controls in $name`, async ({ source, options, delay, disposal }) => {
       const files = new Map<string, Uint8Array>([["/pair.gif", input]]);
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/pair.gif", input);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/pair.gif", input);
       const args = [source, ...options, operation, "/out.gif"];
       const result = mode === "command"
         ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
-      const bytes = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
+      const bytes = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await readFuseFile(fs, "/out.gif");
       const output = decodeImage(bytes, { page: 0, coalesce: false });
       expect(output.delay).toEqual([delay]);
       expect(output.disposal).toBe(disposal);

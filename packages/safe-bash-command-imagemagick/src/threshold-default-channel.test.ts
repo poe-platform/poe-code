@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,8 +23,9 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const input = encodeImage({ width: 2, height: 1, data: Uint8Array.from([37, 120, 203, 30, 203, 160, 37, 200]), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
         for (const [operator, expected] of [["-black-threshold", black], ["-white-threshold", white]] as const) {
             const files = new Map([["input.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.png", input);
             const args = ["input.png", ...channels, operator, "50%", "+channel", "PNG32:out.png"];
             if (mode === "command") {
                 const argumentValues = createCommandArguments(args);
@@ -32,16 +34,16 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} },
                     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                    registerCleanup() {}, fs: filesystem.fuse!,
-                } as unknown as CommandContext;
+                    registerCleanup() {}, fs: filesystem,
+                } satisfies CommandContext;
                 expect(await createMagickCommand().execute(context)).toMatchObject({ exitCode: 0 });
                 expect(stderr).toBe("");
             } else {
                 const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result).toMatchObject({ exitCode: 0 });
             }
-            const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected);
         }
     });

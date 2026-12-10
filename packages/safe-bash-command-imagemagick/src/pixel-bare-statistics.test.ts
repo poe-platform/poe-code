@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,13 +17,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         ["pixel:mean+u.mean", "srgb(85,170,170)"],
     ])(`${mode}: formats red pixel %s`, async (property, expected) => {
         const argv = ["xc:red", "-format", `%[${property}]`, "info:"];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         let result;
         if (mode === "command") {
             const argumentValues = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const execution = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -30,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             result = { ...execution, stdout, stderr };
         } else {
             result = mode === "sync" ? runMagickCliSync(argv, new Map())
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         }
         expect(result).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
     });

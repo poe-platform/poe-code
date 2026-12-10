@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -17,16 +18,17 @@ for (const mode of ["sync", "public"] as const) {
             const keep = new TextEncoder().encode("KEEP");
             for (const destination of ["info", "png", "flatten"]) {
                 const files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", keep]]);
-                const filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/input.png", input);
-                await filesystem.writeFile("/out.png", keep);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/input.png", input);
+                await writeFuseFile(filesystem, "/out.png", keep);
                 const args = [...options, ...(destination === "flatten" ? ["-background", "black", "-flatten"] : []),
                     "-format", "%wx%h|%g", destination === "info" ? "info:" : "PNG32:/out.png"];
                 let stdout = "", stderr = "", exitCode: number;
                 if (mode === "public") {
                     const argumentValues = createCommandArguments(args);
                     const result = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -36,7 +38,7 @@ for (const mode of ["sync", "public"] as const) {
                     ({ exitCode, stdout, stderr } = runConvertCliSync(args, files));
                 }
                 expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-                const output = mode === "public" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+                const output = mode === "public" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
                 if (destination === "info") {
                     expect(stdout).toBe("3x2|4x3+1+2");
                     expect(output).toEqual(keep);

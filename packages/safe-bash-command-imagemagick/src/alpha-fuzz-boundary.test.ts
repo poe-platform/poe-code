@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,21 +17,22 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(`${mode}: ${operation} includes the Q16 alpha 
         hasAlpha: true, space: "srgb", depth: "ushort", data16,
         data: Uint8Array.from(data16, value => Math.round(value / 257)) }, { format: "png" }).data;
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", source);
     const args = ["/input.png", "-fuzz", String(fuzz),
         ...(operation.endsWith("opaque") ? ["-fill", "white"] : []),
         operation, "#27104e207530ffff", "PNG64:/output.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
         : mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "retained" || mode === "command"
-        ? await fs.readFile("/output.png") : files.get("/output.png")!;
+        ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
     const expected = Array.from(data16);
     for (let index = 0; index < 9; index++) {
         const matched = index < 8 && index <= fuzz;

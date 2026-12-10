@@ -1,15 +1,17 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true])
 it(`excludes absent alpha from opaque gradient auto-level (retained=${retained})`, async () => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-    expect(await runConvertCli(["-size", "1x2", "gradient:rgb(50,100,150)-rgb(150,200,220)", "-auto-level", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    expect(await runConvertCli(["-size", "1x2", "gradient:rgb(50,100,150)-rgb(150,200,220)", "-auto-level", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data))
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data))
         .toEqual([0, 75, 150, 255, 150, 225, 255, 255]);
 });
 
@@ -18,11 +20,12 @@ it(`levels the original native 16-bit PNG reproduction (retained=${retained})`, 
     // magick -size 3x1 xc:#20406080 -fill '#808080c0' -draw 'point 1,0'
     //   -fill '#e0c0a040' -draw 'point 2,0' -strip png:-
     const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAYAAABLcMj3AAAAIklEQVQI12NUUHBwSEhoaAjab64lPTXh/++sP+7/lQ8wAgByuAqOOvnl1gAAAABJRU5ErkJggg==", "base64");
-    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    expect(await runConvertCli(["input.png", "-auto-level", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    expect(await runConvertCli(["input.png", "-auto-level", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
+    const actual = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data;
     const native = [0, 43, 85, 128, 110, 116, 122, 255, 102, 111, 119, 170];
     // Analysis works on 8-bit samples; allow one byte of input quantization error.
     for (let i = 0; i < native.length; i++) expect(Math.abs(actual[i]! - native[i]!)).toBeLessThanOrEqual(1);
@@ -36,11 +39,12 @@ it.each([
     // ImageMagick 7.1.2 output for the reproduction's pixels quantized to 8-bit RGBA.
     const pixels = Uint8Array.from([32, 64, 96, 128, 114, 119, 123, 224, 109, 115, 122, 160]);
     const bytes = await sharp(pixels, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    expect(await runConvertCli(["input.png", ...operators, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    expect(await runConvertCli(["input.png", ...operators, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });
 
 // Frozen from the established whole-image interpreter before retained analysis.
@@ -331,18 +335,19 @@ for (const { operators, hash, channels, constant } of vectors) {
     it(`preserves whole-image analysis for ${operators.join(" ")}, channels=${channels}, constant=${constant}`, async () => {
         const pixels = Uint8Array.from({ length: 97 * 113 * channels }, (_, i) => constant ?? Math.floor(i / 16384) * 70 + i % 53);
         const bytes = await sharp(pixels, { raw: { width: 97, height: 113, channels } }).png().toBuffer();
-        const args = ["input", ...operators, "out.png"], files = new Map([["input", bytes]]), fs = new MemoryFileSystem();
+        const args = ["input", ...operators, "out.png"], files = new Map([["input", bytes]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const digest = (bytes: Uint8Array) => createHash("sha256").update(decodeImage(bytes).data).digest("hex");
         expect(await runConvertCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(digest(files.get("out.png")!)).toBe(hash);
-        await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        await writeFuseFile(fs, "/input", bytes);
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file analysis forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
         expect(await runConvertCli(args, { filesystem, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        expect(digest(await fs.readFile("/out.png"))).toBe(hash);
-        expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["input", "out.png"]);
+        expect(digest(await readFuseFile(fs, "/out.png"))).toBe(hash);
+        expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input", "out.png"]);
     });
 }

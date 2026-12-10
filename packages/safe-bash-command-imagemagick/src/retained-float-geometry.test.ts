@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 it.each([
@@ -9,10 +10,11 @@ it.each([
     ["-emboss", "1"],
 ])("bounds retained floating-point reads for %s", async (...operations) => {
     const input = Uint8Array.from([...new TextEncoder().encode("P5\n513 2\n255\n"), ...Array.from({ length: 1026 }, (_, i) => i % 251)]);
-    const files = new Map([["/input.pgm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.pgm", input);
+    const files = new Map([["/input.pgm", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.pgm", input);
     const args = ["/input.pgm", "-gamma", "1.4", ...operations, "/out.png"];
     expect(await runConvertCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(decodeImage(await filesystem.readFile("/out.png"))).toEqual(decodeImage(files.get("/out.png")!));
+    expect(await runConvertCli(args, { filesystem:filesystem, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(decodeImage(await readFuseFile(filesystem, "/out.png"))).toEqual(decodeImage(files.get("/out.png")!));
 });

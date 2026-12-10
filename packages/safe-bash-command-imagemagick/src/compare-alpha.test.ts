@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -23,8 +24,9 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
                     data: Uint8Array.of(red, 120, 200, alpha)
                 }, { format: "png" }).data);
             }
-            const filesystem = new MemoryFileSystem();
-            for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
             const args = ["-metric", "AE", ...operands, "null:"];
             let result;
             if (mode === "compare" || mode === "magick") {
@@ -32,17 +34,17 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({
                 exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric
             });
-            for (const [path, bytes] of files) expect(await filesystem.readFile(`/${path}`)).toEqual(bytes);
+            for (const [path, bytes] of files) expect(await readFuseFile(filesystem, `/${path}`)).toEqual(bytes);
         });
     }
 }
@@ -51,15 +53,16 @@ for (const options of [["-alpha"], ["-alpha", "bogus"]]) {
     it(`rejects invalid alpha arguments before reading images: ${options.join(" ")}`, async () => {
         const args = ["missing.png", "missing.png", "diff.png", ...options];
         const keep = Uint8Array.of(1, 2, 3);
-        const files = new Map([["diff.png", keep]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/diff.png", keep);
+        const files = new Map([["diff.png", keep]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/diff.png", keep);
         const stderr = options.length === 1 ? "compare: missing an argument for option '-alpha'\n"
             : "compare: Unsupported alpha mode: bogus\n";
         for (const result of [runCompareCliSync(args, files), await runCompareCli(args, files),
-            await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })]) {
+            await runCompareCli(args, { filesystem:filesystem, cwd: "/" })]) {
             expect(result).toEqual({ exitCode: 2, stdout: "", stderr });
         }
         expect(files.get("diff.png")).toEqual(keep);
-        expect(await filesystem.readFile("/diff.png")).toEqual(keep);
+        expect(await readFuseFile(filesystem, "/diff.png")).toEqual(keep);
     });
 }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -17,19 +18,20 @@ for (const [operation, wide, small] of [
         const input = await sharp(Uint8Array.from({ length: 72 }, (_, i) => (Math.floor(i / 3) + 1) * 10), {
             raw: { width: 6, height: 4, channels: 3 }
         }).png().toBuffer();
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const files = new Map([["/input.png", input]]);
         const args = ["/input.png", operation, geometry, "/output.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-            signal: new AbortController().signal, fs:fs.fuse!,
+            signal: new AbortController().signal, fs:fs,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-        } as unknown as CommandContext;
+        } satisfies CommandContext;
         const result = mode === "public" ? await createMagickCommand().execute(context) : runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "public" ? await fs.readFile("/output.png") : files.get("/output.png")!);
+        const output = decodeImage(mode === "public" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         expect([...output.data]).toEqual(gray.flatMap(value => [value, value, value, 255]));
     });

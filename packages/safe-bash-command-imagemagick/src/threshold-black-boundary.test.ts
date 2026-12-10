@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
@@ -17,8 +18,9 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 data: Uint8Array.from([0, 1, 50, 99, 100, 101, 254, 255].flatMap(value => [value, value, value, 255])),
                 format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false,
             }, { format: "png" }).data;
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.png", input);
             const files = new Map([["/in.png", input]]);
             const argv = ["/in.png", ...channels, "-black-threshold", threshold, "PNG32:/out.png"];
             if (mode === "command") {
@@ -26,19 +28,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 let stderr = "";
                 const context = {
                     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                    signal: new AbortController().signal, fs: filesystem.fuse!,
+                    signal: new AbortController().signal, fs: filesystem,
                     stdin: (async function* () {})(), stdout: { async write() {} },
                     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
                     registerCleanup() {},
-                } as unknown as CommandContext;
+                } satisfies CommandContext;
                 expect(await createMagickCommand().execute(context)).toMatchObject({ exitCode: 0 });
                 expect(stderr).toBe("");
             } else {
                 const result = mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             }
-            const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected.flatMap(value => [value, value, value, 255]));
         });
     }

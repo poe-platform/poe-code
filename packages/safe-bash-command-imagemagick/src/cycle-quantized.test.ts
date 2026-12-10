@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Indexed red, green, blue, yellow PNG; native ImageMagick 7.1.2-35
@@ -20,13 +21,14 @@ for (const mode of ["buffered", "retained", "sync"]) {
         [["-colors", "1", "-cycle", "1"], Array(4).fill([128, 128, 64, 255])],
     ] as const) {
         it(`retains the quantized palette for ${args.join(" ")} (${mode})`, async () => {
-            const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.png", input);
+            const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.png", input);
             const argv = ["in.png", ...args, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected.flat());
         });
     }

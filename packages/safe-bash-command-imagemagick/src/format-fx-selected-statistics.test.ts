@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -16,14 +17,15 @@ it.each([
   { input: "in.ppm", options: ["-channel", "R", "+channel"], expression: "standard_deviation", expected: "0.282329" },
 ])("formats $expression for $input with $options", async ({ input, options, expression, expected }) => {
   // ImageMagick 7 Q16-HDRI reference output, including empty-channel extrema.
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const header = new TextEncoder().encode("P6\n5 5\n255\n");
   const pixels = Array.from({ length: 25 }, (_, i) => [(i * 37 + 19) % 256, (i * 17 + 23) % 256, (i * 59 + 5) % 256]).flat();
-  await fs.writeFile("/in.ppm", new Uint8Array([...header, ...pixels]));
+  await writeFuseFile(fs, "/in.ppm", new Uint8Array([...header, ...pixels]));
   const argumentValues = createCommandArguments([input, "-colorspace", "sRGB", ...options, "-format", `%[fx:${expression}]`, "info:-"]);
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

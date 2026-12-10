@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,18 +16,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       { filename: "/placed.png", input: placed, expected: "0.0762002|0.0254001" }
     ])(`${mode}: ${prefix}printsize uses raster dimensions and each resolution axis ($filename)`, async ({ filename, input, expected }) => {
       // Expected values verified against ImageMagick 7.1.2-35 Q16-HDRI.
-      const files = new Map([[filename, input]]), fs = new MemoryFileSystem();
-      await fs.writeFile(filename, input);
+      const files = new Map([[filename, input]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, filename, input);
       const args = ["-format", `%[${prefix}printsize.x]|%[${prefix}printsize.y]`, filename];
       const argumentValues = createCommandArguments(["identify", ...args]);
       let stdout = "", stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect("stdout" in result ? result : { ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
   }
@@ -36,32 +38,34 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     { density: "0x200", expected: "3e+12|0.01|3e+12|0.01" },
     { density: "100x0", expected: "0.03|2e+12|0.03|2e+12" }
   ])(`${mode}: printsize follows density edits before info output ($density)`, async ({ density, expected }) => {
-    const files = new Map([["/tile.ppm", tile]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/tile.ppm", tile);
+    const files = new Map([["/tile.ppm", tile]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/tile.ppm", tile);
     const args = ["/tile.ppm", "-units", "PixelsPerInch", "-density", density, "-repage", "9x7+2+1",
       "-format", "%[printsize.x]|%[printsize.y]|%[fx:printsize.x]|%[fx:printsize.y]", "info:"];
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect("stdout" in result ? result : { ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
   });
 }
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
   it(`${mode}: pixel FX can calculate the ratio of physical dimensions`, async () => {
-    const files = new Map([["/placed.png", placed]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/placed.png", placed);
+    const files = new Map([["/placed.png", placed]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/placed.png", placed);
     const args = ["/placed.png", "-fx", "printsize.y/printsize.x", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     expect([...output.data]).toEqual(Array.from({ length: 6 }, () => [85, 85, 85, 255]).flat());
   });
 }

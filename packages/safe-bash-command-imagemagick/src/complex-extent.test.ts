@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -34,11 +35,12 @@ it.each([
         expected: ["6060a0a0e0e0ffff6060a0a0e0e0ffff", "181830304848ffff181830304848ffff"],
     },
 ])(`${mode}: complex $name`, async ({ sizes, operation, settings, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     for (const index of [0, 1]) {
         const path = `/r-${index}.png`, seed = new TextEncoder().encode("KEEP");
         files.set(path, seed);
-        await fs.writeFile(path, seed);
+        await writeFuseFile(fs, path, seed);
     }
     const argv = [
         ...["#406080", "#102030", "#204060", "#081018"].flatMap((color, index) =>
@@ -48,16 +50,16 @@ it.each([
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     for (const [index, pixels] of expected.entries()) {
         const path = `/r-${index}.png`;
-        const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile(path) : files.get(path)!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!);
         expect([output.width, output.height]).toEqual(sizes[index]!.split("x").map(Number));
         expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(pixels);
     }

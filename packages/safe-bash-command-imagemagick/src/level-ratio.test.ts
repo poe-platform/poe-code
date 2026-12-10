@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,16 +20,17 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const input = encodeImage({ width: 7, height: 1, format: "png", space: "srgb", channels: 3,
             density: 72, hasAlpha: false, depth: "ushort", data16: Uint16Array.from(samples),
             data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
-        const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         const argv = ["/in.png", operator, endpoints, "/out.png"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-            argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            argumentValues: args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
             : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         expect(output.depth).toBe("ushort");
         expect(Array.from(output.data16 ?? [])).toEqual(expected.flatMap(value => [value, value, value, 65535]));
     });

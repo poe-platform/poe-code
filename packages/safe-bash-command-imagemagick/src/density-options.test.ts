@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,17 +15,19 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const before of [true, false]) {
       for (const remove of [[], ["+define", "density"], ["+set", "option:density"]]) {
         it(`applies density ${option.join(" ")} before=${before} remove=${remove.join(" ")} (${mode})`, async () => {
-          const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+          const fs = createMemoryFuseFileSystem();
+          onTestFinished(() => fs.destroy());
+          const files = new Map<string, Uint8Array>();
           const args = [...(before ? [...option, "xc:red"] : ["xc:red", ...option]), ...remove,
             "-write", "PNG24:/output.png", "-format", "%x/%y/%U;", "info:/output.txt"];
           const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-            args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} } })
             : mode === "sync" ? runConvertCliSync(args, files)
-              : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+              : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
           expect(result).toMatchObject({ exitCode: 0 });
-          const output = mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+          const output = mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
           const png = new DataView(output.buffer, output.byteOffset, output.byteLength);
           const physical = [];
           for (let offset = 8; offset < output.length; offset += 12 + png.getUint32(offset)) {
@@ -32,7 +35,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
               physical.push([png.getUint32(offset + 8), png.getUint32(offset + 12), png.getUint8(offset + 16)]);
           }
           expect(physical).toEqual(expectedPhysical);
-          const info = mode === "sync" || mode === "buffered" ? files.get("/output.txt")! : await fs.readFile("/output.txt");
+          const info = mode === "sync" || mode === "buffered" ? files.get("/output.txt")! : await readFuseFile(fs, "/output.txt");
           expect(new TextDecoder().decode(info)).toBe(expectedInfo);
         });
       }

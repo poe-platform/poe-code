@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { execFileSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -14,16 +15,18 @@ for (const mode of ["buffered", "retained", "command"]) {
       const options = [...(page ? ["-repage", page] : []), "-auto-orient"];
       const native = execFileSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["jpeg:-", ...options, "png:-"], { input });
       const expected = decodeImage(native);
-      const fs = new MemoryFileSystem(), files = new Map([["/input.jpg", input]]);
-      await fs.writeFile("/input.jpg", input);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      const files = new Map([["/input.jpg", input]]);
+      await writeFuseFile(fs, "/input.jpg", input);
       const args = ["/input.jpg", ...options, "/output.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = decodeImage(mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png"));
+      const output = decodeImage(mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png"));
       expect(output).toMatchObject({ width: expected.width, height: expected.height, data: expected.data });
       expect(output.orientation).toBe(expected.orientation);
       expect(output.virtualCanvas).toEqual(expected.virtualCanvas);

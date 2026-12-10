@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-palette-statistics-fixtures.json" with { type: "json" };
 
@@ -8,10 +9,11 @@ import fixtures from "./identify-palette-statistics-fixtures.json" with { type: 
 for (const route of ["sync", "map", "sdk"] as const) {
     it.each(fixtures)(`reports palette depth and statistics for $name (${route})`, async ({ png, depth, statistics }) => {
         const bytes = Buffer.from(png, "base64"), path = "/input.png";
-        const files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile(path, bytes);
+        const files = new Map([[path, bytes]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, path, bytes);
         const identify = (args: string[]) => route === "sync" ? runIdentifyCliSync(args, files)
-            : runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem, cwd: "/" });
         const verbose = await identify(["-verbose", path]);
         expect(verbose).toMatchObject({ exitCode: 0, stderr: "" });
         expect(verbose.stdout).toContain(`  Depth: ${depth}-bit\n`);

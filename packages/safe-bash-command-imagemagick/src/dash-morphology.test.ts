@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,19 +14,21 @@ it(`accepts dash as an ignored ${method} kernel cell (${mode})`, async () => {
         pixels.set([value, value, value, 255], (y * 16 + x) * 4);
     }
     const input = await sharp(pixels, { raw: { width: 16, height: 12, channels: 4 } }).png().toBuffer();
-    const fs = new MemoryFileSystem(), files = new Map([["/in.png", input]]);
-    await fs.writeFile("/in.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/in.png", input]]);
+    await writeFuseFile(fs, "/in.png", input);
     const kernel = method === "Erode" || method === "Dilate" ? "3x3: -,1,- 1,1,1 -,1,-" : "3x3: 0,0,0 -,1,- 1,1,1";
     const outputs: Uint8Array[] = [];
     for (const spelling of ["nan", "-"]) {
         const args = ["/in.png", "-morphology", method, kernel.replaceAll("-", spelling), "/out.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        outputs.push(decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png")).data);
+        outputs.push(decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png")).data);
     }
     expect(outputs[1]).toEqual(outputs[0]);
     // Native ImageMagick counts for the block-and-tail fixture.

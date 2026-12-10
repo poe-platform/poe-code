@@ -1,14 +1,16 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const header = "Objects (id: bounding-box centroid area mean-color):\n";
 for (const mode of ["buffered", "retained", "sync"] as const) {
  async function run(args: string[], bytes?: Uint8Array) {
-  const files = new Map(bytes ? [["input.png", bytes]] : []), fs = new MemoryFileSystem();
-  if (bytes) await fs.writeFile("/input.png", bytes);
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const files = new Map(bytes ? [["input.png", bytes]] : []), fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  if (bytes) await writeFuseFile(fs, "/input.png", bytes);
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   return { result, files, fs };
  }
  for (const [space, colors, expected] of [

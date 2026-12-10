@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,18 +17,19 @@ it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("expands
         const outputs: Uint8Array[] = [];
         for (const geometry of [literal, expression]) {
             const files = new Map([["input.png", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/input.png", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/input.png", input);
             const args = ["input.png", ...prefix, "-emboss", geometry, "PNG32:o.png"];
             let stdout = "", stderr = "";
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-            outputs.push(decodeImage(mode === "buffered" || mode === "sync" ? files.get("o.png")! : await fs.readFile("/o.png")).data);
+            outputs.push(decodeImage(mode === "buffered" || mode === "sync" ? files.get("o.png")! : await readFuseFile(fs, "/o.png")).data);
         }
         expect(outputs[1], expression).toEqual(outputs[0]);
         // ImageMagick 7.1.2-35: the reported radius expression produces 1x1.

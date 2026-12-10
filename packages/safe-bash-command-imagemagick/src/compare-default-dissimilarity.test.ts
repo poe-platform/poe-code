@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 distinguishes UndefinedErrorMetric from explicit RMSE
@@ -13,16 +14,17 @@ for (const threshold of [undefined, "0", "1"] as const) {
             const args = ["-subimage-search", ...(threshold === undefined ? [] : ["-dissimilarity-threshold", threshold]), "a.png", "p.png", output];
             for (const entry of ["sync", "async", "filesystem"]) {
                 const files = new Map([["a.png", a.slice()], ["p.png", p.slice()]]);
-                const filesystem = new MemoryFileSystem();
-                for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
                 const result = entry === "sync" ? runCompareCliSync(args, files)
-                    : await runCompareCli(args, entry === "async" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                    : await runCompareCli(args, entry === "async" ? files : { filesystem:filesystem, cwd: "/" });
                 expect(result).toEqual({
                     exitCode: 0,
                     stdout: "",
                     stderr: "0 (0) @ 1,0 [0]" + (threshold === "0" ? "" : "compare: images too dissimilar 'a.png'\n")
                 });
-                const names = entry === "filesystem" ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()];
+                const names = entry === "filesystem" ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()];
                 expect(names.some(name => name.startsWith("diff"))).toBe(output !== "null:");
             }
         });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,18 +16,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                         Buffer.from(samples.flatMap(value => depth === 8 ? [value] : [value >>> 8, value & 255]))]);
                     const argv = ["input." + format, "-channel", "G", "-solarize", "50%", "+channel", ...operation, "-depth", String(depth), "-endian", "MSB", "rgb:out"];
                     const files = new Map([["input." + format, input as Uint8Array]]);
-                    const fs = new MemoryFileSystem();
-                    await fs.writeFile("/input." + format, input);
+                    const fs = createMemoryFuseFileSystem();
+                    onTestFinished(() => fs.destroy());
+                    await writeFuseFile(fs, "/input." + format, input);
                     const args = createCommandArguments(argv);
                     let stderr = "";
                     const result = mode === "command" ? await createMagickCommand().execute({
-                        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                     }) : mode === "sync" ? runConvertCliSync(argv, files)
-                        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-                    const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+                    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
                     const expected = depth === 8
                         ? operation.length === 0 ? "000000404040ff00ff" : format === "pgm" ? "000000404040ffffff" : "000000e1e1e1ff00ff"
                         : operation.length === 0 ? "000000000000400140014001ffff0000ffff" : format === "pgm" ? "000000000000400140014001ffffffffffff" : "000000000000e0b3e0b3e0b3ffff0000ffff";

@@ -1,39 +1,41 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["command", "montage", "retained", "buffered", "sync"] as const) {
   async function montage(options: string[], inputs = ["/a.ppm"]) {
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     for (const [name, width, height, color] of [
       ["a", 3, 2, [255, 0, 0]], ["b", 2, 4, [0, 255, 0]], ["c", 1, 3, [0, 0, 255]]
     ] as const) {
       const bytes = Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`), Buffer.from(Array.from({ length: width * height }, () => color).flat())]);
       files.set(`/${name}.ppm`, bytes);
-      await fs.writeFile(`/${name}.ppm`, bytes);
+      await writeFuseFile(fs, `/${name}.ppm`, bytes);
     }
     const args = [...inputs, ...options];
     if (mode === "command" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
       const stdout: Uint8Array[] = [], stderr: unknown[] = [];
       const result = await (mode === "command" ? createMagickCommand() : createMontageCommand()).execute({
-        command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
       });
       expect(result.exitCode, String(stderr)).toBe(0);
       expect(stderr).toEqual([]);
-      return { output: Buffer.concat(stdout), read: (name: string) => fs.readFile(name) };
+      return { output: Buffer.concat(stdout), read: (name: string) => readFuseFile(fs, name) };
     }
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    return { output: result.stdoutBytes!, read: async (name: string) => mode === "retained" ? fs.readFile(name) : files.get(name)! };
+    return { output: result.stdoutBytes!, read: async (name: string) => mode === "retained" ? readFuseFile(fs, name) : files.get(name)! };
   }
 
   it.each([

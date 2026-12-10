@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodePngImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -24,17 +25,19 @@ for (const mode of ["buffered", "command"] as const) {
       ...chunks(tagged).filter(chunk => chunk.name !== "pHYs").flatMap(chunk =>
         (placement === "valid" && chunk.name === "IDAT") || (placement === "late" && chunk.name === "IEND")
           ? [physical.bytes, chunk.bytes] : [chunk.bytes]) ]));
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/input.png", input]]);
+    await writeFuseFile(fs, "/input.png", input);
     const args = ["/input.png", "/output.png"];
     let stderr = "";
     const result = mode === "buffered" ? await runConvertCli(args, files)
       : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
     expect(result.exitCode).toBe(0);
-    const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+    const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
     expect(chunks(output).filter(chunk => chunk.name === "pHYs").map(chunk => chunk.data))
       .toEqual(placement === "valid" ? [physical.data] : []);
     expect(decodeImage(output)).toMatchObject({ width: 1, height: 1, data: Uint8Array.of(17, 34, 51, 255) });

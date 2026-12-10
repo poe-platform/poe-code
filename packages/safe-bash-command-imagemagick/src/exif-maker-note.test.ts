@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
@@ -21,14 +22,15 @@ for (const route of ["sync", "buffered", "retained"] as const) {
     // Conversion updates EXIF pixel dimensions; both opaque payloads stay intact.
     expect(outputExif.subarray(300, 544)).toEqual(originalExif.subarray(300, 544));
     expect(outputExif.subarray(1002, 6818)).toEqual(originalExif.subarray(1002, 6818));
-    const fs = new MemoryFileSystem();
-    for (const [path, data] of files) await fs.writeFile(path, data);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, data] of files) await writeFuseFile(fs, path, data);
     const run = async (args: string[]) => {
       if (route === "sync") return runIdentifyCliSync(args, files);
       if (route === "buffered") return runIdentifyCli(args, files);
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
-      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
       return { ...result, stdout, stderr };
     };
     const properties = { MakerNote: "OLYMP", PrintImageMatching: "PrintIM", Make: "OLYMPUS CORPORATION    " };
@@ -45,7 +47,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
         }
       }
     }
-    expect(await fs.readFile("/input.jpg")).toEqual(bytes);
+    expect(await readFuseFile(fs, "/input.jpg")).toEqual(bytes);
     expect(files.get("/input.jpg")).toEqual(bytes);
   });
 }

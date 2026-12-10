@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,22 +20,24 @@ const cases = [
 for (const route of ["command", "buffered", "sync", "retained"] as const)
 for (const operation of [["-median", "3"], ["-statistic", "Median", "3"]])
 it.each(cases)(`${route}: ${operation.join(" ")} honors $name borders`, async ({ settings, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/in.ppm", input]]);
+    await writeFuseFile(fs, "/in.ppm", input);
     // Later settings must not change the border selected for this operation.
     const args = ["-quiet", "/in.ppm", ...settings, ...operation,
         "-virtual-pixel", "edge", "-background", "black", "-depth", "8", "rgba:/out.raw"];
     const stderr: string[] = [];
     const arguments_ = createCommandArguments(args);
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
     }) : route === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toEqual([]);
     if (route !== "command") expect(result).toMatchObject({ stdout: "", stderr: "" });
-    const output = route === "buffered" || route === "sync" ? files.get("/out.raw")! : await fs.readFile("/out.raw");
+    const output = route === "buffered" || route === "sync" ? files.get("/out.raw")! : await readFuseFile(fs, "/out.raw");
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

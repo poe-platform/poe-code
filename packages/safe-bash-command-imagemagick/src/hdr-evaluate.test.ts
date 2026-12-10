@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
@@ -11,19 +12,20 @@ const hdr = new Uint8Array([...new TextEncoder().encode("#?RGBE\nFORMAT=32-bit_r
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     async function convert(input: Uint8Array, operations: string[], output = "PNG32:/out.png") {
-        const files = new Map([["/input", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input);
+        const files = new Map([["/input", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input", input);
         const args = ["/input", ...operations, output];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
         const path = output.slice(output.indexOf(":") + 1);
-        return decodeImage(mode === "retained" || mode === "command" ? await fs.readFile(path) : files.get(path)!);
+        return decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, path) : files.get(path)!);
     }
 
     // Native ImageMagick Q16-HDRI RGBA8 values for the supplied EXR.

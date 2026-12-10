@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,16 +13,18 @@ it(`${route}: ${operation.join(" ")} preserves RGBA16 background #${background}`
     const argv = ["(", "xc:red", "-repage", merge ? "3x1-1+0" : "3x1+0+0", ")",
         "(", "xc:blue", "-repage", merge ? "3x1+1+0" : "3x1+2+0", ")",
         "-background", `#${background}`, ...operation, "-depth", "16", "-endian", "MSB", "rgba:-"];
-    const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const files = new Map<string, Uint8Array>();
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = route === "command" ? Buffer.concat(stdout)

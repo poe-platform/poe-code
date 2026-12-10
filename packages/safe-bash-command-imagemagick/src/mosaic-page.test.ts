@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,18 +18,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       { reset: "negative", width: 3, height: 2, ax: -1, ay: -1, bx: -1, by: -1 },
       { reset: "single", width: 12, height: 10, ax: 3, ay: 4, bx: 7, by: 2 }
     ])(`${mode} ${operation.join(" ")} anchors and extends the first canvas ($reset)`, async ({ reset, width, height, ax, ay, bx, by }) => {
-      const files = new Map<string, Uint8Array>([["a.png", a], ["b.png", b]]), fs = new MemoryFileSystem();
-      for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+      const files = new Map<string, Uint8Array>([["a.png", a], ["b.png", b]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
       const args = ["a.png", ...(reset === "first" ? ["+repage"] : []), ...(reset === "single" ? [] : ["b.png"]),
         ...(reset === "both" ? ["+repage"] : reset === "negative" ? ["-repage", "2x2-1-1"] : []), "-background", "none", ...operation, "PNG32:out.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
-      const output = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+      const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
       // Geometry and origin verified with native ImageMagick.
       expect([output.width, output.height]).toEqual([width, height]);
       expect(output.virtualCanvas ?? { width, height, x: 0, y: 0 }).toEqual({ width, height, x: 0, y: 0 });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -21,20 +22,21 @@ for (const mode of ["command", "retained", "buffered", "sync", "mogrify"] as con
         { page: "40x30+5+7", amplitude: 8, height: 22, canvas: { width: 40, height: 110, x: 5, y: 26 } },
         { page: "18x12-2-3", amplitude: 8, height: 22, canvas: { width: 18, height: 44, x: -2, y: -11 } },
     ])(`${mode}: scales wave page $page with amplitude $amplitude`, async ({ page, amplitude, height, canvas }) => {
-        const files = new Map<string, Uint8Array>([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map<string, Uint8Array>([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const options = ["-repage", page, "-wave", `${amplitude}x6`];
         const args = mode === "mogrify" ? [...options, "/input.png"] : ["/input.png", ...options, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result, stderr).toMatchObject({ exitCode: 0 });
         const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")!
-            : await filesystem.readFile(mode === "mogrify" ? "/input.png" : "/out.png"));
+            : await readFuseFile(filesystem, mode === "mogrify" ? "/input.png" : "/out.png"));
         expect([output.width, output.height]).toEqual([9, height]);
         expect(output.virtualCanvas).toEqual(canvas);
         if (amplitude === 0) expect(output.data).toEqual(decodeImage(input).data);

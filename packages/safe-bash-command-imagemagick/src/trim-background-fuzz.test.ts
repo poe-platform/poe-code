@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,8 +17,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: percentage trim background=$background fuzz=$fuzz explicit=$explicit`, async ({ background, fuzz, explicit, empty }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/out", keep]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", keep);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", keep);
         const argv = [`xc:${background}`, "xc:#803060", `xc:${background}`, "+append", "-fuzz", fuzz,
             "-define", "trim:percent-background=50",
             ...(explicit ? ["-define", `trim:background-color=${background}`] : []),
@@ -25,13 +27,13 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(new TextDecoder().decode(output)).toBe(empty ? "1x1|3x1-1-1" : "1x1|3x1+1+0");
         expect({ stdout, stderr, ...result }).toEqual({
             exitCode: 0, stdout: "", stderr: empty ? `magick: geometry does not contain image '${background}'\n` : "",

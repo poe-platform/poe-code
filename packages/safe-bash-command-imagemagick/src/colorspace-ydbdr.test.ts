@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 
@@ -19,17 +20,18 @@ it.each([
         expect(result.exitCode, result.stderr).toBe(0);
         expect(Buffer.from(files.get("/out.raw")!).toString("hex")).toBe(expected);
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
     });
     expect(result.exitCode, stderr).toBe(0);
-    expect(Buffer.from(await fs.readFile("/out.raw")).toString("hex")).toBe(expected);
+    expect(Buffer.from(await readFuseFile(fs, "/out.raw")).toString("hex")).toBe(expected);
 });
 
 it("recognizes mixed case and preserves alpha through YDbDr", async () => {

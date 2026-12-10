@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runMogrifyCli } from "./index.js";
 import fixtures from "./encipher-fixtures.json" with { type: "json" };
 
@@ -10,12 +11,13 @@ for (const retained of [false, true]) {
   for (const fixture of fixtures) {
     it(`deciphers native pixels: ${fixture.key}, ${fixture.coder}, ${fixture.size}, retained=${retained}`, async () => {
       const files = new Map([["/cipher.png", Buffer.from(fixture.cipher, "base64")], ["/key.txt", Buffer.from(fixture.key)]]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-      const result = await runConvertCli(["/cipher.png", "-decipher", "/key.txt", "/recovered.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+      const result = await runConvertCli(["/cipher.png", "-decipher", "/key.txt", "/recovered.png"], retained ? { filesystem: fs, cwd: "/" } : files);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
-      const actual = decodeImage(retained ? await fs.readFile("/recovered.png") : files.get("/recovered.png")!);
+      const actual = decodeImage(retained ? await readFuseFile(fs, "/recovered.png") : files.get("/recovered.png")!);
       const expected = decodeImage(Buffer.from(fixture.source, "base64"));
       if (fixture.coder === "PNG") {
         // This native fixture saves grayscale ciphertext as RGB, changing its
@@ -32,12 +34,13 @@ for (const retained of [false, true]) {
   }
   it(`reports a missing key without writing output, retained=${retained}`, async () => {
     const files = new Map([["/cipher.png", Buffer.from(fixtures[0]!.cipher, "base64")]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/cipher.png", "-decipher", "/missing.key", "/recovered.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const result = await runConvertCli(["/cipher.png", "-decipher", "/missing.key", "/recovered.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("/missing.key");
-    if (retained) await expect(fs.stat("/recovered.png")).rejects.toThrow();
+    if (retained) await expect(statFusePath(fs, "/recovered.png")).rejects.toThrow();
     else expect(files.has("/recovered.png")).toBe(false);
   });
 }

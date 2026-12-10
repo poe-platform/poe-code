@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,8 +18,9 @@ it.each([
     { geometry: "%[fx:u[1].w/3]x1+1+0", radii: [2, 2] },
     { geometry: "%[fx:t+1]x1+1+0", radii: [1, 2] },
 ])(`${mode}, grouped=${grouped}: evaluates $geometry against the current image list`, async ({ geometry, radii }) => {
-    const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     const argv = [
         ...(grouped ? ["-size", "1x1", "xc:red", "("] : []),
         "/in.ppm", grouped ? "/in.ppm" : "+clone", "-unsharp", geometry,
@@ -28,15 +30,15 @@ it.each([
     const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
     const pixels = mode === "command" ? new Uint8Array(Buffer.concat(chunks))
-        : mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;
+        : mode === "retained" ? await readFuseFile(fs, "/pixels") : files.get("/pixels")!;
     expect(pixels).toHaveLength(144);
     if (radii.every(radius => radius === 2)) {
         // ImageMagick 7.1.2-35 Q16-HDRI, including the literal 2x1+1+0 control.

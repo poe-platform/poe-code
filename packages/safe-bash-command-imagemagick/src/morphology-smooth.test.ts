@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -11,16 +12,17 @@ const expected = Buffer.from("19239c19239c19213a19213a19213a08333a08333a19239c19
 for (const mode of ["command", "buffered", "retained"] as const)
 for (const methods of [["Smooth"], ["Open", "Close"]])
 it(`opens then closes all Smooth pixels (${mode}, ${methods.join(" + ")})`, async () => {
-    const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     const args = ["/in.ppm", ...methods.flatMap(method => ["-morphology", method, "Square:1"]), "/out.ppm"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "buffered" ? files.get("/out.ppm")! : await fs.readFile("/out.ppm"));
+    const output = decodeImage(mode === "buffered" ? files.get("/out.ppm")! : await readFuseFile(fs, "/out.ppm"));
     expect([output.width, output.height]).toEqual([7, 5]);
     expect([...output.data.filter((_, index) => index % 4 !== 3)]).toEqual([...expected]);
 });

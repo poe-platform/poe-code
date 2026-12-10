@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
@@ -16,11 +17,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   ])(`swaps preceding montage inputs via ${mode}: $inputs`, async ({ inputs, order }) => {
     const pixels = [[255, 0, 0, 255, 0, 255, 0, 255], [0, 0, 255, 255, 255, 255, 255, 255]];
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     for (const [index, name] of ["a.png", "b.png"].entries()) {
       const bytes = await sharp(new Uint8Array(pixels[index]!), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
       files.set(name, bytes);
-      await fs.writeFile("/" + name, bytes);
+      await writeFuseFile(fs, "/" + name, bytes);
     }
     const args = ["-geometry", "+0+0", "-tile", `${order.length}x1`, ...inputs, "png:-"];
     let output: Uint8Array;
@@ -28,16 +30,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const argumentValues = createCommandArguments(["montage", ...args.slice(0, -1), "sheet.png"]);
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
       };
       expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
       expect(stderr).toEqual([]);
-      output = await fs.readFile("/sheet.png");
+      output = await readFuseFile(fs, "/sheet.png");
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -65,8 +67,10 @@ for (const mode of ["sync", "retained"] as const) {
     { tail: ["-reverse"], pixels: [0, 0, 255, 0, 255, 0, 255, 0, 0] },
   ])(`matches native montage RGB ordering via ${mode}: $tail`, async ({ tail, pixels }) => {
     const args = ["-background", "white", "-geometry", "1x1+0+0", "-tile", "3x", "xc:red", "xc:lime", "xc:blue", ...tail, "-depth", "8", "rgb:-"];
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+      : await runMontageCli(args, { filesystem: (fixtureFs1), cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(Array.from(result.stdoutBytes!)).toEqual(pixels);
   });
@@ -78,8 +82,10 @@ for (const mode of ["sync", "retained"] as const) {
       ["-size", "50x3", "-label", "B", "xc:blue", "-size", "40x2", "-label", "A", "xc:red"],
     ]) {
       const args = ["-geometry", "+0+0", "-tile", "2x1", ...inputs, "png:-"];
+      const fixtureFs2 = createMemoryFuseFileSystem();
+      onTestFinished(() => fixtureFs2.destroy());
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+        : await runMontageCli(args, { filesystem: (fixtureFs2), cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       outputs.push(decodeImage(result.stdoutBytes!));
     }

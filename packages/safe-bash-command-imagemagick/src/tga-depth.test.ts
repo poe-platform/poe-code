@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli } from "./index.js";
 
 // Independent bytes from ImageMagick 7.1.2-35 Q16-HDRI.
@@ -9,13 +10,14 @@ for (const retained of [false, true]) {
       for (const alpha of ["80", "40", ""]) {
         it.each([4, 5, 6, 8])(`writes depth %i (retained=${retained}, write=${write}, rle=${rle}, alpha=${alpha})`, async depth => {
           const files = new Map<string, Uint8Array>();
-          const filesystem = new MemoryFileSystem();
+          const filesystem = createMemoryFuseFileSystem();
+          onTestFinished(() => filesystem.destroy());
           const result = await runConvertCli([`xc:#123456${alpha}`, "-depth", String(depth),
             "-compress", rle ? "RLE" : "None",
             ...(write ? ["-write", "/out.tga", "/final.png"] : ["/out.tga"])],
-          retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          retained ? { filesystem:filesystem, cwd: "/" } : files);
           expect(result).toMatchObject({ exitCode: 0 });
-          const bytes = retained ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
+          const bytes = retained ? await readFuseFile(filesystem, "/out.tga") : files.get("/out.tga")!;
           const rgb = depth === 4 ? [0x55, 0x33, 0x11] : depth === 6 ? [0x55, 0x35, 0x10] : [0x56, 0x34, 0x12];
           const opacity = alpha === "80" ? { 4: 0x88, 6: 0x82, 8: 0x80 } : { 4: 0x44, 6: 0x41, 8: 0x40 };
           expect([...bytes.subarray(16)]).toEqual([

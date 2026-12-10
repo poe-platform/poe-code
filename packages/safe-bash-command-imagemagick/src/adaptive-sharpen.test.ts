@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -35,13 +36,14 @@ const cases = [
 
 for (const mode of ["command", "buffered", "sync", "retained"] as const)
 it.each(cases)(`matches native $option $geometry (${mode})`, async ({ option, geometry, expected }) => {
-    const files = new Map([["/image.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/image.ppm", input);
+    const files = new Map([["/image.ppm", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/image.ppm", input);
     const args = ["/image.ppm", option, geometry, "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out.rgb"];
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new Proxy(fs.fuse!, { get(target, key) {
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O is forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
@@ -50,20 +52,21 @@ it.each(cases)(`matches native $option $geometry (${mode})`, async ({ option, ge
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    const output = mode === "command" ? Buffer.concat(chunks) : mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
+    const output = mode === "command" ? Buffer.concat(chunks) : mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });
 
 for (const mode of ["sync", "retained"] as const)
 it.each(["bad", "", "2x1junk", "5000x1"])(`rejects invalid adaptive sharpening without replacing output (${mode}, %j)`, async geometry => {
     const previous = new TextEncoder().encode("keep this output");
-    const files = new Map<string, Uint8Array>([["/image.ppm", input], ["/out.rgb", previous]]), fs = new MemoryFileSystem();
-    for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+    const files = new Map<string, Uint8Array>([["/image.ppm", input], ["/out.rgb", previous]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
     const args = ["/image.ppm", "-adaptive-sharpen", geometry, "rgb:/out.rgb"];
-    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
     expect(result.exitCode).not.toBe(0);
-    expect(mode === "sync" ? files.get("/out.rgb") : await fs.readFile("/out.rgb")).toEqual(previous);
+    expect(mode === "sync" ? files.get("/out.rgb") : await readFuseFile(fs, "/out.rgb")).toEqual(previous);
 });

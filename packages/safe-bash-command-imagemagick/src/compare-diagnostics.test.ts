@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
 for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
@@ -12,12 +13,13 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
             let expectedStderr = "";
             for (const options of [[], ["-quiet"], ["-regard-warnings"], ["-verbose"], ["-quiet", "-verbose"], ["-verbose", "+verbose"], ["+quiet", "+regard-warnings"]]) {
                 const files = new Map([["a.png", a], ["b.png", identical ? a : b]]);
-                const filesystem = new MemoryFileSystem();
-                for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
                 const args = [...options, "a.png", "b.png", "o.png"];
                 const result = entry === "sync" ? runCompareCliSync(args, files)
                     : entry === "magick" ? await runMagickCli(["compare", ...args], files)
-                    : await runCompareCli(args, entry === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runCompareCli(args, entry === "filesystem" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode).toBe(identical ? 0 : 1);
                 expect(result.stdout).toBe("");
                 if (options.length === 0) expectedStderr = result.stderr;
@@ -27,7 +29,7 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
                     expect(result.stderr).toContain("Image: a.png\n  Channel distortion: Undefined\n");
                     expect(result.stderr).toContain("a.png=>o.png PNG 2x1");
                 } else expect(result.stderr).toBe(expectedStderr);
-                const bytes = entry === "filesystem" ? await filesystem.readFile("/o.png") : files.get("o.png")!;
+                const bytes = entry === "filesystem" ? await readFuseFile(filesystem, "/o.png") : files.get("o.png")!;
                 const pixels = [...await sharp(bytes).ensureAlpha().raw().toBuffer()];
                 if (!expectedPixels) expectedPixels = pixels;
                 expect(pixels).toEqual(expectedPixels);
@@ -58,9 +60,11 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
     for (const metric of ["RMSE", "MAE"]) {
         it(`reports channel values for ${metric} through ${entry}`, async () => {
             const args = ["-verbose", "-metric", metric, "xc:red", "xc:blue", "null:"];
+            const fixtureFs1 = createMemoryFuseFileSystem();
+            onTestFinished(() => fixtureFs1.destroy());
             const result = entry === "sync" ? runCompareCliSync(args, new Map())
                 : entry === "magick" ? await runMagickCli(["compare", ...args], new Map())
-                : await runCompareCli(args, entry === "filesystem" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+                : await runCompareCli(args, entry === "filesystem" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
             expect(result.stderr).toContain("    red: 65535 (1)\n    green: 0 (0)\n    blue: 65535 (1)\n");
             expect(result.stderr).not.toContain("alpha:");
         });

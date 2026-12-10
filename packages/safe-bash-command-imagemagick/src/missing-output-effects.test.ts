@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,20 +14,21 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                     const sentinel = new TextEncoder().encode("preserve existing output");
                     const files = new Map<string, Uint8Array>([["/input.png", input], ["50%", sentinel]]);
 
-                    const filesystem = new MemoryFileSystem();
-                    for (const [path, bytes] of files) await filesystem.writeFile(path.startsWith("/") ? path : `/${path}`, bytes);
+                    const filesystem = createMemoryFuseFileSystem();
+                    onTestFinished(() => filesystem.destroy());
+                    for (const [path, bytes] of files) await writeFuseFile(filesystem, path.startsWith("/") ? path : `/${path}`, bytes);
                     const args = [...prefix, "/input.png", ...effects, ...tail];
                     const argumentValues = createCommandArguments(args);
                     let stdout = "", stderr = "";
                     const result = mode === "magick" || mode === "convert"
                         ? await (mode === "convert" ? createConvertCommand() : createMagickCommand()).execute({
-                            command: mode === "convert" ? "convert" : "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                            command: mode === "convert" ? "convert" : "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                             signal: new AbortController().signal, stdin: (async function* () {})(),
                             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                         }) : mode === "sync" ? runMagickCliSync(args, files)
-                            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-                    const read = async (path: string) => mode === "buffered" || mode === "sync" ? files.get(path) : filesystem.readFile(path.startsWith("/") ? path : `/${path}`);
+                            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+                    const read = async (path: string) => mode === "buffered" || mode === "sync" ? files.get(path) : readFuseFile(filesystem, path.startsWith("/") ? path : `/${path}`);
                     const succeeds = tail.at(-1) === "null:" || tail.length === 1 && tail[0] === "-exit";
                     expect(result.exitCode).toBe(succeeds ? 0 : tail.length > 1 ? 11 : 1);
                     expect("stdout" in result ? result.stdout : stdout).toBe(effects.includes("-print") ? "QA prior output\n" : "");
@@ -36,7 +38,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                     expect(await read("50%")).toEqual(sentinel);
                     const expected = ["50%", "input.png", ...(effects.includes("-write") ? ["copy.png"] : [])].sort();
                     if (mode === "buffered" || mode === "sync") expect([...files.keys()].map(path => path.startsWith("/") ? path.slice(1) : path).sort()).toEqual(expected);
-                    else expect((await filesystem.readdir("/")).map(entry => entry.name).sort()).toEqual(expected);
+                    else expect((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(expected);
                 }
             }
         });

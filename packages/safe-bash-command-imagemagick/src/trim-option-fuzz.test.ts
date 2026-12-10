@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,21 +18,22 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const input = new Uint8Array([...new TextEncoder().encode("P6\n7 5\n255\n"),
             ...Array.from({ length: 35 }, (_, i) => pixel(i % 7, Math.floor(i / 7))).flat()]);
         const files = new Map([["/in.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
         const args = ["/in.ppm", ...options, "-format", "%@", "-write", "info:/bounds",
             "-trim", "-depth", "8", "-write", "rgb:/pixels", "-format", "%wx%h %g", "info:/geometry"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const outputs = await Promise.all(["/bounds", "/pixels", "/geometry"].map(path =>
-            mode === "command" || mode === "retained" ? filesystem.readFile(path) : files.get(path)!));
+            mode === "command" || mode === "retained" ? readFuseFile(filesystem, path) : files.get(path)!));
         expect(new TextDecoder().decode(outputs[0])).toBe(fuzzy ? "2x2+3+2" : "4x3+1+1");
         expect(new TextDecoder().decode(outputs[2])).toBe(fuzzy ? "2x2 7x5+3+2" : "4x3 7x5+1+1");
         const [w, h, x, y] = fuzzy ? [2, 2, 3, 2] as const : [4, 3, 1, 1] as const;

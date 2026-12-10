@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,18 +22,19 @@ for (const sync of [false, true]) for (const [depth, maxval, hex] of [
         expect(result.exitCode).toBe(0);
         expect(Buffer.from(files.get("out.ppm")!)).toEqual(expected);
     } else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        expect(Buffer.from(await fs.readFile("/out.ppm"))).toEqual(expected);
+        expect(Buffer.from(await readFuseFile(fs, "/out.ppm"))).toEqual(expected);
     }
 });
 
@@ -40,11 +42,12 @@ for (const sync of [false, true]) it(`resets output to quantum depth and capture
     const input = Buffer.concat([Buffer.from("P6\n1 1\n255\n"), Buffer.from([17, 68, 136])]);
     const argv = ["in.ppm", "-depth", "4", "-write", "low.ppm", "+depth", "out.ppm"];
     const files = new Map<string, Uint8Array>([["in.ppm", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
-    const result = sync ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
+    const result = sync ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    expect(Buffer.from(sync ? files.get("out.ppm")! : await fs.readFile("/out.ppm"))).toEqual(Buffer.concat([Buffer.from("P6\n1 1\n65535\n"), Buffer.from([17, 17, 68, 68, 136, 136])]));
-    expect(Buffer.from(sync ? files.get("low.ppm")! : await fs.readFile("/low.ppm"))).toEqual(Buffer.concat([Buffer.from("P6\n1 1\n15\n"), Buffer.from([1, 4, 8])]));
+    expect(Buffer.from(sync ? files.get("out.ppm")! : await readFuseFile(fs, "/out.ppm"))).toEqual(Buffer.concat([Buffer.from("P6\n1 1\n65535\n"), Buffer.from([17, 17, 68, 68, 136, 136])]));
+    expect(Buffer.from(sync ? files.get("low.ppm")! : await readFuseFile(fs, "/low.ppm"))).toEqual(Buffer.concat([Buffer.from("P6\n1 1\n15\n"), Buffer.from([1, 4, 8])]));
 });

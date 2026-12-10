@@ -1,9 +1,10 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createConvertCommand, createMontageCommand, runMagickCli, runConvertCli, runConvertCliSync, runMontageCli, runMontageCliSync } from "./index.js";
 
 // RGBA8 from ImageMagick 7.1.2 Q16-HDRI: sticker.png -thumbnail SIZE -depth 8 rgba:-.
@@ -15,24 +16,26 @@ for (const [size, digest] of [
 ] as const) for (const mode of ["buffered", "retained", "sync", "convert", "montage"] as const) {
     it(`matches native sticker thumbnail ${size}: ${mode}`, async () => {
         const input = readFileSync(new URL("./fixtures/sticker.png", import.meta.url));
-        const filesystem = new MemoryFileSystem(), files = new Map([["/in.png", input]]);
-        await filesystem.writeFile("/in.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const files = new Map([["/in.png", input]]);
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", ...(mode === "montage" ? ["-tile", "1x1", "-geometry", `${size}x${size}+0+0`] : ["-thumbnail", `${size}x${size}`]), "/out.png"];
         let result;
         if (mode === "convert" || mode === "montage") {
             const argumentValues = createCommandArguments(args);
             const context = {
                 command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                signal: new AbortController().signal, fs: filesystem.fuse!,
+                signal: new AbortController().signal, fs: filesystem,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-            } as unknown as CommandContext;
+            } satisfies CommandContext;
             result = await (mode === "convert" ? createConvertCommand() : createMontageCommand()).execute(context);
         } else {
             result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         }
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
+        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(filesystem, "/out.png"));
         expect([output.width, output.height]).toEqual([size, size]);
         // Quantize Q16 PNG samples like native RGBA8 export, rather than taking their high byte.
         const rgba = output.data16 ? Uint8Array.from(output.data16, value => Math.round(value / 257)) : output.data;
@@ -54,12 +57,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             ["-thumbnail", [169, 106, 0, 255, 0, 106, 169, 255]],
             ["-resize", [156, 100, 0, 255, 0, 100, 156, 255]]
         ] as const) {
-            const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             const args = ["png:-", operation, "2x1!", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files, input);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             expect([output.width, output.height]).toEqual([2, 1]);
             expect([...output.data]).toEqual(expected);
         }
@@ -76,14 +80,15 @@ for (const [operation, geometry, gray] of [
         const montage = operation === "montage";
         const pixels = Uint8Array.from({ length: 8 * 8 * 3 }, (_, i) => ((Math.floor(i / 3) % 8 + Math.floor(i / 24)) % 2) * 255);
         const input = await sharp(pixels, { raw: { width: 8, height: 8, channels: 3 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", ...(montage ? ["-tile", "1x1", "-geometry", "4x4+0+0"] : ["-" + operation, geometry]), "out.png"];
         const expected = gray ? gray.flatMap(value => [value, value, value, 255]) : resized;
         const result = mode === "sync" ? (montage ? runMontageCliSync : runConvertCliSync)(args, files)
-            : await (montage ? runMontageCli : runConvertCli)(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await (montage ? runMontageCli : runConvertCli)(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual(geometry === "3x5!" ? [3, 5] : [4, 4]);
         expect([...output.data]).toEqual(expected);
     });
@@ -95,13 +100,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const input = await sharp(Uint8Array.from([255, 0, 0, 255, 0, 0, 255, 255]), {
                 raw: { width: vertical ? 1 : 2, height: vertical ? 2 : 1, channels: 4 }
             }).png().toBuffer();
-            const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
+            const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.png", input);
             const args = ["input.png", "-filter", "point", "-resize", vertical ? "1x3!" : "3x1!", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             // Native ImageMagick 7: red, blue, blue along either axis.
             expect([...output.data]).toEqual([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
         });
@@ -115,12 +121,13 @@ for (const [source, target, selected] of [
     it(`samples native pixels ${source}->${target} along ${axis}, ${mode}`, async () => {
         const pixels = Uint8Array.from(Array.from({ length: source }, (_, i) => [255 - i * 30, i * 20, i * 30, 255 - i * 10]).flat());
         const input = await sharp(pixels, { raw: { width: axis === "x" ? source : 1, height: axis === "y" ? source : 1, channels: 4 } }).png().toBuffer();
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["png:-", "-sample", axis === "x" ? `${target}x1!` : `1x${target}!`, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files, input)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files, input);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         const decoded = decodeImage(input).data;
         expect([...output.data]).toEqual(selected.flatMap(i => [...decoded.slice(i * 4, i * 4 + 4)]));
     });
@@ -147,12 +154,13 @@ for (const [pixels, target, expected] of [
             width: vertical ? 1 : source, height: vertical ? source : 1, channels: 4
         } }).png().toBuffer();
         for (const filter of [[], ["-filter", "point"]]) {
-            const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             const args = ["png:-", ...filter, "-scale", vertical ? `1x${target}!` : `${target}x1!`, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files, input);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             expect([output.width, output.height]).toEqual(vertical ? [1, target] : [target, 1]);
             expect([...output.data]).toEqual(expected);
         }
@@ -173,12 +181,13 @@ for (const [channels, target, filter, expected] of [
         const input = await sharp(Uint8Array.from(pixels), { raw: {
             width: vertical ? 1 : 3, height: vertical ? 3 : 1, channels
         } }).png().toBuffer();
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["png:-", ...filter, "-resize", vertical ? `1x${target}!` : `${target}x1!`, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files, input)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files, input);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect([...output.data]).toEqual(expected);
     });
 }
@@ -188,12 +197,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const input = await sharp(Uint8Array.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 0, 255, 255, 255, 0, 255]), {
             raw: { width: 3, height: 2, channels: 3 }
         }).png().toBuffer();
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["png:-", "-resize", "6x4!", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files, input)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files, input);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         // Native ImageMagick 7 Q16-HDRI, RGB six-color input.
         expect([...output.data]).toEqual([255, 0, 0, 255, 195, 58, 0, 255, 65, 195, 0, 255, 0, 197, 58, 255, 0, 64, 193, 255, 0, 0, 255, 255, 255, 57, 0, 255, 194, 112, 12, 255, 63, 212, 43, 255, 10, 195, 113, 255, 44, 63, 211, 255, 65, 0, 255, 255, 255, 190, 0, 255, 192, 211, 44, 255, 60, 245, 142, 255, 43, 192, 212, 255, 143, 61, 243, 255, 198, 0, 255, 255, 255, 255, 0, 255, 191, 255, 62, 255, 58, 255, 197, 255, 60, 190, 255, 255, 197, 60, 255, 255, 255, 0, 255, 255]);
     });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCli } from "./index.js";
 
@@ -19,18 +20,19 @@ for (const mode of ["map", "command"] as const)
 for (const base of [opaque, translucent])
 it.each(cases)(`${mode}, PNG type ${base[25]}: preserves colored drawing on grayscale PNG: $args`, async ({ args, point, pixel }) => {
   expect([0, 4]).toContain(base[25]);
-  const files = new Map<string, Uint8Array>([["/base.png", base]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/base.png", base);
+  const files = new Map<string, Uint8Array>([["/base.png", base]]), fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/base.png", base);
   const argv = ["/base.png", ...args, "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(argv, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "convert", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
   expect(result.exitCode).toBe(0);
   expect(stderr).toBe("");
-  const bytes = mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png");
+  const bytes = mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
   const output = decodeImage(bytes), offset = (point[1]! * output.width + point[0]!) * 4;
   expect(Array.from(output.data.subarray(offset, offset + 4))).toEqual(pixel);
   expect([2, 3, 6]).toContain(bytes[25]);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -8,19 +9,20 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const entry of ["convert", "magick convert"] as const) {
         async function run(args: string[]) {
             const files = new Map([["in.ppm", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.ppm", input);
             const argv = entry === "convert" ? args : ["convert", ...args];
             if (mode !== "command") {
                 return mode === "sync" ? (entry === "convert" ? runConvertCliSync : runMagickCliSync)(argv, files)
-                    : (entry === "convert" ? runConvertCli : runMagickCli)(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : (entry === "convert" ? runConvertCli : runMagickCli)(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             }
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = await (entry === "convert" ? createConvertCommand() : createMagickCommand()).execute({
                 command: entry === "convert" ? "convert" : "magick", args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             });

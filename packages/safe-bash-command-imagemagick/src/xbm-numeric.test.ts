@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,15 +12,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     ["0201, 01, 02, 00", "00ffffffffffffff00ff00ffffffffffffff"]
   ])(`reads XBM numeric tokens as hexadecimal (${mode}, %s)`, async (values, expected) => {
     const input = new TextEncoder().encode(`#define tile_width 9\n#define tile_height 2\nstatic unsigned char tile_bits[] = { ${values} };`);
-    const files = new Map([["/tile.xbm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/tile.xbm", input);
+    const files = new Map([["/tile.xbm", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/tile.xbm", input);
     const args = ["/tile.xbm", "-depth", "8", "gray:/out.raw"];
     if (mode === "command") {
       const arguments_ = createCommandArguments(["/tile.xbm", "-depth", "8", "gray:-"]);
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -27,8 +29,8 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
       expect(Buffer.concat(stdout).toString("hex")).toBe(expected);
     } else {
-      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      const output = mode === "retained" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      const output = mode === "retained" ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
       expect(Buffer.from(output).toString("hex")).toBe(expected);
     }
   });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -20,7 +21,8 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     { inputs: ["-duplicate", "0", "xc:red", "xc:blue"], bytes: red, hex: "ff00000000ff" },
   ])(`${mode}: montage defers leading duplication: $inputs`, async ({ inputs, bytes, hex }) => {
     const args = [...inputs, "-geometry", "+0+0", "-tile", "x1", "-depth", "8", "rgb:-"];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const stdin = (async function* () {
       // Split both a header and a pixel across stream chunks.
       yield bytes.subarray(0, 4);
@@ -34,7 +36,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
       const result = await command.execute({
         command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin,
+        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin,
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { errors.push(chunk.slice()); } },
       });
@@ -44,7 +46,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, new Map(), bytes)
         : mode === "buffered" ? await runMontageCli(args, new Map(), bytes)
-        : await runMontageCli(args, { filesystem:filesystem.fuse!, cwd: "/", stdin });
+        : await runMontageCli(args, { filesystem:filesystem, cwd: "/", stdin });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -55,24 +57,25 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     const args = ["-duplicate", value, "xc:red", "-geometry", "+0+0", "rgb:sheet.rgb"];
     const original = new Uint8Array([42]);
     const files = new Map([["sheet.rgb", original]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/sheet.rgb", original);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/sheet.rgb", original);
     if (mode === "magick" || mode === "montage") {
       const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const result = await command.execute({
         command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
       });
       expect(result.exitCode).toBe(1);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain("invalid");
     }
     expect(files.get("sheet.rgb")).toEqual(original);
-    expect(await filesystem.readFile("/sheet.rgb")).toEqual(original);
+    expect(await readFuseFile(filesystem, "/sheet.rgb")).toEqual(original);
   });
 }

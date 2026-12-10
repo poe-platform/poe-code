@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -22,8 +23,9 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
                 ["wide.ppm", new TextEncoder().encode("P3\n3 1\n255\n255 0 0 255 0 0 0 0 255\n")],
                 ["edge.ppm", new TextEncoder().encode("P3\n2 1\n255\n0 0 255 255 0 0\n")]
             ]);
-            const filesystem = new MemoryFileSystem();
-            for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
             const args = ["-metric", metric, "-subimage-search", "-dissimilarity-threshold", threshold,
                 "wide.ppm", "edge.ppm", "null:"];
             let result;
@@ -32,13 +34,13 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result).toEqual({
                 exitCode: 1,
                 stdout: "",

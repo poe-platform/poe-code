@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
 
@@ -27,15 +28,16 @@ it(`${route}: composite ${transform.args.join(" ")} ${placement}`, async () => {
         ["in.ppm", Buffer.concat([Buffer.from("P6\n2 1\n255\n"), Buffer.from([10, 20, 30, 90, 110, 130])])],
         ["base.ppm", Buffer.concat([Buffer.from("P6\n5 1\n255\n"), Buffer.from(Array.from({ length: 5 }, () => [160, 110, 60]).flat())])]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
     let output: Uint8Array | undefined;
     if (route === "command") {
         const args = createCommandArguments(["composite", ...argv]);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -44,7 +46,7 @@ it(`${route}: composite ${transform.args.join(" ")} ${placement}`, async () => {
         output = Buffer.concat(chunks);
     } else {
         const result = route === "sync" ? runCompositeCliSync(argv, files)
-            : await runCompositeCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runCompositeCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
         output = result.stdoutBytes;
     }

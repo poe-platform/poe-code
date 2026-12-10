@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 const width = 128, height = 96;
@@ -24,11 +25,13 @@ function tableSize(bytes: Uint8Array) {
 
 for (const restart of [0, 2]) for (const retained of [false, true]) for (const progressive of [false, true]) {
   it(`optimizes Huffman tables without changing pixels, restart=${restart}, retained=${retained}, progressive=${progressive}`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
-    await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-write", "optimized.jpg", "-define", "jpeg:optimize-coding=false", "-write", "standard.jpg", "-define", "jpeg:optimize-coding=true", "+define", "jpeg:optimize-coding", "reset.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["grid.png", png]]);
+    await writeFuseFile(fs, "/grid.png", png);
+    const result = await runConvertCli(["grid.png", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-write", "optimized.jpg", "-define", "jpeg:optimize-coding=false", "-write", "standard.jpg", "-define", "jpeg:optimize-coding=true", "+define", "jpeg:optimize-coding", "reset.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const [optimized, standard, reset] = await Promise.all(["optimized.jpg", "standard.jpg", "reset.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
+    const [optimized, standard, reset] = await Promise.all(["optimized.jpg", "standard.jpg", "reset.jpg"].map(path => retained ? readFuseFile(fs, `/${path}`) : files.get(path)!));
     expect(tableSize(standard!)).toBe(416);
     expect(tableSize(optimized!)).toBeLessThan(416);
     expect(optimized!.length).toBeLessThan(standard!.length);

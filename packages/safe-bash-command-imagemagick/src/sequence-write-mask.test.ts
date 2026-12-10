@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,19 +19,20 @@ const cases = [
 for (const mode of ["buffered", "sync", "retained", "command"])
 for (const test of cases)
 it(`${test.name} (${mode})`, async () => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const keep = new TextEncoder().encode("KEEP");
     files.set("/out.raw", keep);
-    await fs.writeFile("/out.raw", keep);
+    await writeFuseFile(fs, "/out.raw", keep);
     const argv = [...test.args, "-depth", "16", "-endian", "MSB", "PNG64:/out.raw"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
     expect(result.exitCode).toBe(test.hex ? 0 : 1);
     if (!test.hex) {
         expect(bytes).toEqual(keep);

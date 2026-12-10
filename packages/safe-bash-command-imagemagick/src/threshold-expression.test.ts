@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,16 +12,17 @@ const modes = ["command", "retained", "buffered", "sync"] as const;
 
 async function run(mode: typeof modes[number], argv: string[]) {
     const files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = createCommandArguments([...argv, "PNG32:/out.png"]);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync([...argv, "PNG32:/out.png"], files)
-        : await runConvertCli([...argv, "PNG32:/out.png"], mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+        : await runConvertCli([...argv, "PNG32:/out.png"], mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
     return { result, output };
 }
 

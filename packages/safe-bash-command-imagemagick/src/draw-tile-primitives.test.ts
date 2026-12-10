@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -20,16 +21,17 @@ for (const [drawing, hash] of [
 ]) it(`matches native tile drawing: ${mode}, ${drawing}`, async () => {
     const args = ["xc:red", "xc:blue", "+append", "-write", "tile.miff", "+delete", "-size", "6x3", "xc:white", "-tile", "tile.miff", "-draw", drawing!, "-depth", "8", "rgb:out.rgb"];
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const argumentValues = createCommandArguments(args);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs.fuse!,
-    } as unknown as CommandContext;
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs,
+    } satisfies CommandContext;
     const result = mode === "command" ? await createMagickCommand().execute(context)
-        : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = mode === "map" ? files.get("out.rgb")! : await fs.readFile("/out.rgb");
+    const bytes = mode === "map" ? files.get("out.rgb")! : await readFuseFile(fs, "/out.rgb");
     expect(bytes.length).toBe(54);
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(hash);
 });

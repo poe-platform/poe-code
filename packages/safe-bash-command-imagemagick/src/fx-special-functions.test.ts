@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI: magick xc:gray -format '%[fx:EXPRESSION]' info:
@@ -26,8 +27,10 @@ const cases = [
 for (const mode of ["buffered", "retained", "sync"] as const) {
   it.each(cases)(`${mode}: formats native FX %s`, async (expression, stdout) => {
     const args = ["xc:gray", "-format", `%[fx:${expression}]`, "info:"];
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = mode === "sync" ? runConvertCliSync(args, new Map())
-      : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+      : await runConvertCli(args, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
     expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout });
   });
 
@@ -45,11 +48,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   ] as const)(`${mode}: applies native -fx %s to image pixels`, async (expression, values) => {
     const args = ["-size", "4x1", "gradient:black-white", "-fx", expression, "-depth", "8", "/out.png"];
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(values.flatMap(value => [value, value, value, 255]));
   });
 }

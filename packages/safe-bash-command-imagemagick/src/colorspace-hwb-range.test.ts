@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -13,13 +14,14 @@ for (const alpha of ["ff", "80"]) {
         ["100%", "d03030"], ["110%", "d09030"], ["125%", "d08030"],
         ["150%", "d0d030"], ["175%", "d08030"], ["200%", "d03030"],
     ])(`converts HWB hue %s to native sRGB with alpha ${alpha}`, async (hue, rgb) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const args = createCommandArguments([`xc:#d03060${alpha}`, "-colorspace", "HWB", "-channel", "R",
             "-evaluate", "set", hue, "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:-"]);
         const output: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { output.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,14 +40,15 @@ it.each([
     for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) {
         pixels.set((y - Math.floor(x / 8) + 7) % 7 < 2 ? [12, 32, 74] : [237, 249, 218], (y * 32 + x) * 3);
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", Buffer.concat([Buffer.from("P6\n32 16\n255\n"), pixels]));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", Buffer.concat([Buffer.from("P6\n32 16\n255\n"), pixels]));
     const args = createCommandArguments(["/in.ppm", "-colorspace", "HWB", ...sampling,
         "-deskew", "40%", "-colorspace", "sRGB", "-depth", "8", "rgba:-"]);
     const output: Uint8Array[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

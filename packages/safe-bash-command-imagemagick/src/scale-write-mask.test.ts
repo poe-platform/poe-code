@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,19 +22,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "active alpha", ops: ["-alpha", "on", ...attach, "-scale", "2x2!", "+write-mask"], width: 2, height: 2, expected: "00000000".repeat(4) },
         { name: "later edit", ops: [...attach, "-scale", "2x2!", "-negate", "+write-mask"], width: 2, height: 2, expected: "ffffffff".repeat(4) },
     ])(`${mode}: masked scale matches native for $name`, async ({ ops, width, height, expected }) => {
-        const files = new Map([["/input.ppm", input], ["/mask.pgm", mask]]), filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-        await filesystem.writeFile("/out.png", new TextEncoder().encode("KEEP"));
+        const files = new Map([["/input.ppm", input], ["/mask.pgm", mask]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+        await writeFuseFile(filesystem, "/out.png", new TextEncoder().encode("KEEP"));
         files.set("/out.png", Buffer.from("KEEP"));
         const args = ["/input.ppm", ...ops, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         expect(Buffer.from(output.data).toString("hex")).toBe(expected);
     });
@@ -43,11 +45,12 @@ for (const retained of [false, true]) {
     it(`preserves masked scale depth across pixel chunks (retained=${retained})`, async () => {
         const data16 = Uint16Array.from({ length: 48 }, (_, i) => i % 4 === 3 ? 65535 : (Math.floor(i / 4) * 3 + i % 4) * 7 * 257);
         const bytes = encodeImage({ width: 4, height: 3, format: "png", space: "srgb", channels: 3, depth: "ushort", density: 72, hasAlpha: false, data: Uint8Array.from(data16, value => value / 257), data16 }, { format: "png" }).data;
-        const files = new Map([["/input.png", bytes], ["/mask.pgm", mask]]), filesystem = new MemoryFileSystem();
-        for (const [path, data] of files) await filesystem.writeFile(path, data);
-        const result = await runConvertCli(["/input.png", ...attach, "-scale", "2051x2!", "+write-mask", "-depth", "16", "PNG64:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map([["/input.png", bytes], ["/mask.pgm", mask]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
+        const result = await runConvertCli(["/input.png", ...attach, "-scale", "2051x2!", "+write-mask", "-depth", "16", "PNG64:/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([2051, 2]);
         expect(output.data16).toEqual(Uint16Array.from({ length: 2051 * 2 * 4 }, (_, i) => i % 4 === 3 ? 65535 : 0));
     });

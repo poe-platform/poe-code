@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -18,19 +19,20 @@ for (const mode of ["public", "sync"]) {
         { geometry: "0x1", expected: [], format: "PNG32", hash: "d0c30f6b7c9e78be8a19920616891a44ac0bc3441282b52843a5907aa771bf21" },
         { geometry: "", expected: [], format: "PNG64", hash: "320820e1fbcb0a38a381a40c58afb358a4a94e668c3fb95deb2591b60a4d727f" }
     ])(`preserves native charcoal $geometry precision in $format (${mode})`, async ({ geometry, expected, format, hash }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["/input.png", ...(geometry ? ["-charcoal", geometry] : []), `${format}:/out.png`];
         const argumentValues = createCommandArguments(args);
         const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-        } as unknown as CommandContext;
+        } satisfies CommandContext;
         const result = mode === "public" ? await createMagickCommand().execute(context) : runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         if (expected.length) expect(Array.from(output.data16!)).toEqual(expected.flatMap(value => [value, value, value, 65535]));
         else {
             const bytes = format === "PNG32" ? output.data : Uint8Array.from(Array.from(output.data16!).flatMap(value => [value >>> 8, value & 255]));

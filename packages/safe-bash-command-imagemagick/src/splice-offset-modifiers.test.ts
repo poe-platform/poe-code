@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,18 +23,19 @@ const cases = [
 for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     for (const format of ["rgb", "info"]) {
         it.each(cases)(`preserves splice modifiers between offsets (${mode}, ${format}): $geometry`, async ({ geometry, dimensions, hex }) => {
-            const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const argv = ["xc:#123456", "xc:#8badcf", "xc:#fedcba", "+append", "-background", "red",
                 "-splice", geometry, "-depth", "8", "-format", "%wx%h", `${format}:-`];
             let stdout = new Uint8Array(), stderr = "";
             const args = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout = Uint8Array.from([...stdout, ...chunk]); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
             if (format === "info") {
                 expect("stdout" in result ? result.stdout : new TextDecoder().decode(stdout)).toBe(dimensions);

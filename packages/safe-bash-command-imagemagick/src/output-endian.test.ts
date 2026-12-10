@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
@@ -13,12 +14,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const options = ["-depth", "16", "-endian", endian];
                 const native = spawnSync(magick, ["png:-", ...options, `${coder}:-`], { input });
                 expect(native.status).toBe(0);
-                const files = new Map([["in.png", new Uint8Array(input)]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/in.png", input);
+                const files = new Map([["in.png", new Uint8Array(input)]]), fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, "/in.png", input);
                 const args = ["in.png", ...options, "-write", `${coder}:out.bin`, `${coder}:-`];
-                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
-                const written = mode === "retained" ? await fs.readFile("/out.bin") : files.get("out.bin")!;
+                const written = mode === "retained" ? await readFuseFile(fs, "/out.bin") : files.get("out.bin")!;
                 for (const bytes of [written, result.stdoutBytes!]) {
                     if (coder === "png") {
                         const decoded = spawnSync(magick, ["png:-", "-depth", "16", "-endian", "MSB", "rgb:-"], { input: bytes });

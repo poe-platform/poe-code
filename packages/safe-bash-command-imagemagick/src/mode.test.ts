@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,22 +18,23 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     async function run(args: string[]) {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.ppm", input], ["/out.rgb", keep]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         let stderr = "";
         const stdout: number[] = [];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? {
             ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout.push(...bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
             }), stderr, stdoutBytes: Uint8Array.from(stdout),
         } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         const outputPath = args[0] === "mogrify" && result.exitCode === 0 ? "/in.rgb" : "/out.rgb";
-        return { ...result, output: mode === "command" || mode === "retained" ? await filesystem.readFile(outputPath) : files.get(outputPath)! };
+        return { ...result, output: mode === "command" || mode === "retained" ? await readFuseFile(filesystem, outputPath) : files.get(outputPath)! };
     }
 
     for (const { geometry, expected } of cases) {

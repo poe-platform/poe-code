@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI: bare Meta is distinct from Meta0.
@@ -14,16 +15,17 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { name: "invalid channel preserves destination", expected: "4b454550", args: ["xc:#274d93af", "-channel", "Banana", "-separate", "+channel", "-depth", "8", "gray:out"], invalid: true },
     ])(`${mode}: $name`, async ({ args, expected, ...test }) => {
         const original = new TextEncoder().encode("KEEP");
-        const files = new Map([["out", original]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/out", original);
+        const files = new Map([["out", original]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", original);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             signal: new AbortController().signal,
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const diagnostic = "stderr" in result ? result.stderr : stderr;
         if ("invalid" in test && test.invalid) {
             expect(result.exitCode).not.toBe(0);
@@ -32,7 +34,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             expect(result.exitCode).toBe(0);
             expect(diagnostic).toBe("");
         }
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

@@ -1,31 +1,33 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const output of ["/out.psb", "PSB:/out.bin", "psb:-"]) for (const sequence of [false, true]) for (const intermediate of [false, true]) {
         it(`writes PSB composite and layer pixels to the requested destination (${mode}, ${output}, sequence=${sequence}, write=${intermediate})`, async () => {
-            const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const args = ["xc:red", ...(sequence ? ["xc:blue"] : []), "-depth", "8", ...(intermediate ? ["-write", output, "null:"] : [output])];
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const argumentValues = createCommandArguments(args);
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stderr, stdoutBytes: Buffer.concat(chunks) } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            }), stderr, stdoutBytes: Buffer.concat(chunks) } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
             const stdout = result.stdoutBytes ?? new Uint8Array();
             const path = output.startsWith("PSB:") ? output.slice(4) : output;
             const retained = mode === "retained" || mode === "command";
-            const names = retained ? (await fs.readdir("/")).map(entry => entry.name) : [...files.keys()].map(name => name.slice(1));
+            const names = retained ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].map(name => name.slice(1));
             expect(names).toEqual(output === "psb:-" ? [] : [path.slice(1)]);
             if (output !== "psb:-") expect(stdout.length).toBe(0);
-            const bytes = output === "psb:-" ? stdout : retained ? await fs.readFile(path) : files.get(path)!;
+            const bytes = output === "psb:-" ? stdout : retained ? await readFuseFile(fs, path) : files.get(path)!;
             expect(Buffer.from(bytes.subarray(0, 8)).toString("hex")).toBe("3842505300020000");
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
             expect([view.getUint32(14), view.getUint32(18), view.getUint16(22), view.getUint16(24)]).toEqual([1, 1, 8, 3]);

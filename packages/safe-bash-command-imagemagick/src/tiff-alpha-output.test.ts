@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => {
@@ -11,13 +12,14 @@ const input = sharp(pixels, { raw: { width: 48, height: 40, channels: 4 } }).png
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each(["associated", "unassociated", "unspecified"])(`writes TIFF alpha tag and native sample bytes (${mode}, %s)`, async alpha => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", "-define", `tiff:alpha=${alpha}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73;
             const ifd = view.getUint32(4, little), tags = new Map<number, number>();
             for (let i = 0; i < view.getUint16(ifd, little); i++) {
@@ -42,11 +44,12 @@ it("resets the alpha definition to unassociated", () => {
 
 for (const gray of [false, true]) {
     it.each(["none", "lzw", "zip", "rle"])(`matches retained and buffered associated samples across tiled pages (gray=${gray}, %s)`, async compression => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", "/in.png", ...(gray ? ["-colorspace", "gray"] : []), "-define", "tiff:alpha=associated", "-define", "tiff:tile-geometry=32x16", "-compress", compression, "/out.tif"];
         expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(await filesystem.readFile("/out.tif")).toEqual(files.get("/out.tif"));
+        expect(await runConvertCli(args, { filesystem:filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(await readFuseFile(filesystem, "/out.tif")).toEqual(files.get("/out.tif"));
     });
 }

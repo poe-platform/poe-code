@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { runMagickCli, runMagickCliSync, createMagickCommand } from "./index.js";
 
@@ -29,22 +30,23 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     ])(`${mode}: label $text $size`, async ({ text, size, expected, auto, hash }) => {
         const argv = ["-font", "font.ttf", ...(auto ? [] : ["-pointsize", "12"]), ...size, "label:" + text, "-depth", "8", "-write", "rgba:pixels", "-format", "%wx%h", "info:out"];
         const files = new Map([["font.ttf", font]]);
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/work");
-        await fs.writeFile("/work/font.ttf", font);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await mkdirFusePath(fs, "/work");
+        await writeFuseFile(fs, "/work/font.ttf", font);
         let stderr = "";
         const args = createCommandArguments(argv);
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/work", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/work", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode, stderr || ("stderr" in result && typeof result.stderr === "string" ? result.stderr : "")).toBe(0);
-        const output = mode === "command" ? await fs.readFile("/work/out") : files.get("out")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/work/out") : files.get("out")!;
         expect(new TextDecoder().decode(output)).toBe(expected);
-        const pixels = mode === "command" ? await fs.readFile("/work/pixels") : files.get("pixels")!;
+        const pixels = mode === "command" ? await readFuseFile(fs, "/work/pixels") : files.get("pixels")!;
         if (hash) expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);
         const rows = text.split("\n").length;
         for (let row = 0; row < rows; row++) {

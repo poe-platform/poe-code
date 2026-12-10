@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,20 +19,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: $name`, async ({ setup, operator, operand, expected }) => {
         const original = new TextEncoder().encode("keep");
         const files = new Map<string, Uint8Array>([["/out", original]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", original);
         const argv = ["xc:#345caa80", ...setup, "-channel", "R", "-evaluate", operator, operand,
             "+channel", "-depth", "16", "-endian", "MSB", "rgba:/out"];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const error = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(result.exitCode, error).toBe(expected === undefined ? 1 : 0);
         if (expected === undefined) {
             expect(error).toContain("invalid argument '-evaluate' 'bogus'");
@@ -52,13 +54,14 @@ for (const mode of ["retained", "sync"] as const) {
         { name: "selected meta channel", input: ["xc:#404040", "-duplicate", "4", "-combine", "-channel", "Meta0"], operand: "%[fx:8192]", after: ["-channel", "Meta0", "-separate"], expected: "200020002000ffff" },
         { name: "unselected meta channel", input: ["xc:#404040", "-duplicate", "4", "-combine", "-channel", "R"], operand: "%[fx:8192]", after: ["-channel", "Meta0", "-separate"], expected: "404040404040ffff" },
     ])(`${mode}: expands against $name`, async ({ input, operand, after, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const argv = [...input, "-evaluate", "Set", operand, "+channel", ...after,
             "-depth", "16", "-endian", "MSB", "rgba:/out"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(argv, { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runCompareCli, runCompareCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -33,19 +34,20 @@ for (const mode of ["magick", "convert", "buffered", "retained", "sync"] as cons
         { operations: ["-negate", "-negate"], expected: "CMYK 0.0980392 0.0392157 0.784314 0.588235" },
     ])(`${mode}: CMYK $operations`, async ({ operations, expected, source = input, format = "%[colorspace] %[fx:u.r] %[fx:u.k] %[fx:p{1,0}.r] %[fx:p{1,0}.k]" }) => {
         const files = new Map([["ink.pam", source], ["out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
         const args = ["ink.pam", ...operations, "+channel", "-interpolate", "integer", "-format", format, "info:out"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         expect(new TextDecoder().decode(output)).toBe(expected);
     });
 }
@@ -55,11 +57,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const negative = input.slice();
         [245, 105, 54, 0].forEach((black, index) => { negative[negative.length - 13 + index * 4] = black; });
         const files = new Map([["ink.pam", input], ["negative.pam", negative]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile("/" + name, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, "/" + name, bytes);
         const args = ["(", "ink.pam", "-channel", "K", "-negate", "+channel", ")", "negative.pam", "null:"];
         const result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
 }

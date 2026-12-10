@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,18 +14,19 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             { option: "+bogus", exitCode: 11 }
         ])(`matches native status and RGB output for $option (${mode}, ${destination})`, async ({ option, exitCode }) => {
             const original = new TextEncoder().encode("KEEP");
-            const files = new Map([["out", original]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/out", original);
+            const files = new Map([["out", original]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/out", original);
             const args = ["xc:red", "xc:blue", "+append", option, "-depth", "8", `rgb:${destination}`];
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const argumentValues = createCommandArguments(args);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result.exitCode).toBe(exitCode);
             expect("stderr" in result ? result.stderr : stderr).toBe(exitCode === 0 ? ""
                 : exitCode === 1 ? `magick: option deprecated, unable to execute '${option}'\n`
@@ -34,7 +36,7 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
                 ? result.stdoutBytes : "stdout" in result && typeof result.stdout === "string"
                     ? new TextEncoder().encode(result.stdout) : Buffer.concat(stdout);
             expect(Array.from(output)).toEqual(exitCode === 0 && destination === "-" ? Array.from(pixels) : []);
-            expect(mode === "buffered" || mode === "sync" ? files.get("out") : await filesystem.readFile("/out"))
+            expect(mode === "buffered" || mode === "sync" ? files.get("out") : await readFuseFile(filesystem, "/out"))
                 .toEqual(exitCode === 0 && destination === "out" ? pixels : original);
         });
     }

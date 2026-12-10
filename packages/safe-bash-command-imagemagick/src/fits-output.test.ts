@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -24,24 +25,26 @@ function checkFits(bytes: Uint8Array): void {
 for (const retained of [false, true]) for (const output of ["/out.fits", "FITS:/out.bin", "/out.fts", "FTS:/out.bin"]) for (const write of [false, true]) {
   it(`writes FITS primary image (${output}, retained=${retained}, write=${write})`, async () => {
     const files = new Map<string, Uint8Array>([["/in.pgm", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pgm", input);
-    const result = await runConvertCli(["/in.pgm", ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.pgm", input);
+    const result = await runConvertCli(["/in.pgm", ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const path = output.includes(":") ? output.slice(output.indexOf(":") + 1) : output;
-    checkFits(retained ? await filesystem.readFile(path) : files.get(path)!);
+    checkFits(retained ? await readFuseFile(filesystem, path) : files.get(path)!);
   });
 }
 
 it("writes FITS through the public magick command", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.pgm", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.pgm", input);
   const argumentValues = createCommandArguments(["/in.pgm", "/out.fits"]);
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
+    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);
-  checkFits(await fs.readFile("/out.fits"));
+  checkFits(await readFuseFile(fs, "/out.fits"));
 });

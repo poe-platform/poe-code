@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 
@@ -11,11 +12,12 @@ const cmyk = new Uint8Array(readFileSync(new URL("./fixtures/icc/default_cmyk.ic
 for (const retained of [false, true]) {
   async function convert(options: string[], output = "cmyk:/out.raw", depth = "8", pixels: Uint8Array = input) {
     const files = new Map<string, Uint8Array>([["/in.ppm", pixels], ["/srgb.icc", srgb], ["/cmyk.icc", cmyk]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/in.ppm", ...options, "-depth", depth, output], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const result = await runConvertCli(["/in.ppm", ...options, "-depth", depth, output], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    return retained ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
+    return retained ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
   }
 
   it.each(["-black-point-compensation", "+black-point-compensation"])(`accepts %s without a profile, retained=${retained}`, async option => {
@@ -50,11 +52,12 @@ for (const retained of [false, true]) {
 
   it(`snapshots compensation at each profile operation, retained=${retained}`, async () => {
     const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/srgb.icc", srgb], ["/cmyk.icc", cmyk]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    expect(await runConvertCli(["/in.ppm", "-depth", "8", "-intent", "relative", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-write", "cmyk:/on.raw", "+black-point-compensation", "cmyk:/off.raw"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    expect(await runConvertCli(["/in.ppm", "-depth", "8", "-intent", "relative", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-write", "cmyk:/on.raw", "+black-point-compensation", "cmyk:/off.raw"], retained ? { filesystem: fs, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    for (const path of ["/on.raw", "/off.raw"]) expect(retained ? await fs.readFile(path) : files.get(path))
+    for (const path of ["/on.raw", "/off.raw"]) expect(retained ? await readFuseFile(fs, path) : files.get(path))
       .toEqual(new Uint8Array(Buffer.from("00ffff00d942ff20e0c40000", "hex")));
   });
 
@@ -68,22 +71,24 @@ for (const retained of [false, true]) {
   it(`leaves the destination untouched when the transform profile is invalid, retained=${retained}`, async () => {
     const invalid = cmyk.slice(0, 128);
     const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/srgb.icc", srgb], ["/bad.icc", invalid], ["/out.png", Uint8Array.of(42)]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/in.ppm", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/bad.icc", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const result = await runConvertCli(["/in.ppm", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/bad.icc", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
-    expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(Uint8Array.of(42));
+    expect(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")).toEqual(Uint8Array.of(42));
   });
 
 
   it.each([true, false])(`retains per-image compensation across scoped parentheses, before=%s, retained=${retained}`, async before => {
     const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/srgb.icc", srgb], ["/cmyk.icc", cmyk]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const group = before ? ["-black-point-compensation", "/in.ppm"] : ["/in.ppm", "-black-point-compensation"];
-    expect(await runConvertCli(["-respect-parentheses", "(", ...group, ")", "-intent", "relative", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-depth", "8", "cmyk:/out.raw"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    expect(await runConvertCli(["-respect-parentheses", "(", ...group, ")", "-intent", "relative", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-depth", "8", "cmyk:/out.raw"], retained ? { filesystem: fs, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(retained ? await fs.readFile("/out.raw") : files.get("/out.raw"))
+    expect(retained ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw"))
       .toEqual(new Uint8Array(Buffer.from("00ffff00d942ff20e0c40000", "hex")));
   });
 
@@ -93,15 +98,16 @@ for (const retained of [false, true]) {
 it.each(["sync", "command"])("honors compensation through the public %s entry point", async mode => {
   const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/srgb.icc", srgb], ["/cmyk.icc", cmyk]]);
   const args = ["/in.ppm", "-intent", "relative", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-depth", "8", "cmyk:/out.raw"];
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   let stderr = "";
   const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });
   expect(result, stderr).toMatchObject({ exitCode: 0 });
-  expect(mode === "sync" ? files.get("/out.raw") : await fs.readFile("/out.raw"))
+  expect(mode === "sync" ? files.get("/out.raw") : await readFuseFile(fs, "/out.raw"))
     .toEqual(new Uint8Array(Buffer.from("00ffff00d942ff20e0c40000", "hex")));
 });

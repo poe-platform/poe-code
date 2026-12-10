@@ -1,23 +1,25 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const)
 it.each(["1.2.3", "1e", "5+", "2++", "bad", "1x1+1", "1e-1x1+1", "1.x1+1", ".5x1+1", "1x1++1"])(`${mode}: validates vignette %s before replacing output`, async geometry => {
     const sentinel = new TextEncoder().encode("KEEP");
-    const files = new Map([["/out", sentinel]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out", sentinel);
+    const files = new Map([["/out", sentinel]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out", sentinel);
     const args = ["-size", "6x4", "xc:#3876b4", "-background", "#d29153", "-vignette", geometry, "-depth", "8", "rgba:/out"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
         : mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-    const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     const valid = geometry.includes("x");
     expect(result.exitCode).toBe(valid ? 0 : 1);
     if (valid) {

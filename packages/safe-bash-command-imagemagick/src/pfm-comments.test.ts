@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -12,14 +13,15 @@ const fixtures = [
 for (const sync of [false, true]) for (const format of ["pfm", "phm"]) for (const comment of [undefined, "", "first line\nsecond line"]) {
     it.each(fixtures)(`writes $magic as ${format} with unchanged samples, comment=${JSON.stringify(comment)}, sync=${sync}`, async fixture => {
         const input = Buffer.concat([Buffer.from(`${fixture.magic}\n${fixture.dimensions}\n1.0\n`), Buffer.from(fixture.raster, "hex")]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pfm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.pfm", input);
         const args = createCommandArguments(["in.pfm", ...(comment === undefined ? [] : ["-set", "comment", comment]), `${format}:-`]);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const syncResult = sync ? runMagickCliSync(args.args, new Map([["in.pfm", input]])) : undefined;
         const result = syncResult ?? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

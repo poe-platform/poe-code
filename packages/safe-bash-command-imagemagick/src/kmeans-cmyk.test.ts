@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -14,22 +15,23 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         [null, ["-colorspace", "sRGB"], "rgba:out", "ff0000ff00ff00ff0000ffff"],
     ] as const)(`${mode}: clusters CMYK into %s colors with %j`, async (colors, options, destination, expected) => {
         const sentinel = new TextEncoder().encode("KEEP");
-        const files = new Map([["out", sentinel]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/out", sentinel);
+        const files = new Map([["out", sentinel]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", sentinel);
         const argv = ["-seed", "7", "xc:red", "xc:lime", "xc:blue", "+append", "-colorspace", "CMYK",
             ...(colors === null ? [] : ["-kmeans", colors]), ...options, "-depth", "8", destination];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString(destination.startsWith("info:") ? "utf8" : "hex")).toBe(expected);
     });
 }
@@ -42,24 +44,26 @@ for (const retained of [false, true]) {
             view.setUint16(pixel * 10 + channel * 2, 10001 + channel * 10000 + (pixel % 2) * 2);
             expectedView.setUint16(pixel * 10 + channel * 2, 10002 + channel * 10000);
         }
-        const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input);
+        const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input", input);
         const result = await runMagickCli(["-size", `${width}x1`, "-depth", "16", "-endian", "MSB",
-            "cmyka:input", "-kmeans", "1", "cmyka:out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            "cmyka:input", "-kmeans", "1", "cmyka:out"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        expect(retained ? await fs.readFile("/out") : files.get("out")).toEqual(expected);
+        expect(retained ? await readFuseFile(fs, "/out") : files.get("out")).toEqual(expected);
     });
 }
 
 for (const retained of [false, true]) {
     it(`replaces CMYK inks through mogrify (retained=${retained})`, async () => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const source = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const source = retained ? { filesystem: fs, cwd: "/" } : files;
         const prepared = await runMagickCli(["xc:red", "xc:lime", "xc:blue", "+append", "input.png"], source);
         expect(prepared.exitCode, prepared.stderr).toBe(0);
         const result = await runMogrifyCli(["-colorspace", "CMYK", "-kmeans", "1", "-format", "cmyk", "-depth", "8", "input.png"], source);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = retained ? await fs.readFile("/input.cmyk") : files.get("input.cmyk")!;
+        const output = retained ? await readFuseFile(fs, "/input.cmyk") : files.get("input.cmyk")!;
         expect(Buffer.from(output).toString("hex")).toBe("aaaaaa00aaaaaa00aaaaaa00");
     });
 }

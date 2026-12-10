@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -27,14 +28,15 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { name: "center", coefficients: "2,0,1.5,0.5", pixels: "bf9f200080006040df60f79200ff80579ff1" },
         { name: "affine control", method: "AffineProjection", coefficients: "1,0,0,1,1,0", pixels: "000000ff000000ff00000000ffff0000ffff" },
     ])(`renders $name via ${mode}`, async ({ coefficients, pixels, geometry = "3x2 3x2+0+0", operator = "-distort", method = "Polar", options = ["-filter", "point"] }) => {
-        const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
+        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
         const args = ["/in.ppm", "-virtual-pixel", "black", ...options, operator, method, coefficients, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out"];
         if (mode === "command") {
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -44,11 +46,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             expect(Buffer.concat(chunks)).toEqual(Buffer.concat([Buffer.from(geometry + ";"), Buffer.from(pixels, "hex")]));
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
             expect(result.stdout).toBe(geometry + ";");
-            expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!).toString("hex")).toBe(pixels);
+            expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!).toString("hex")).toBe(pixels);
         }
     });
 }
@@ -60,11 +62,12 @@ it.each([
 ])("rejects invalid Polar coefficients %s without replacing the destination", async (coefficients, diagnostic) => {
     for (const retained of [false, true]) for (const operator of ["-distort", "+distort"]) {
         const original = new TextEncoder().encode("KEEP"), files = new Map([["/in.ppm", input], ["/out.png", original]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, data] of files) await filesystem.writeFile(path, data);
-        const result = await runMagickCli(["/in.ppm", operator, "Polar", coefficients, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
+        const result = await runMagickCli(["/in.ppm", operator, "Polar", coefficients, "/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(diagnostic);
-        expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
+        expect(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")).toEqual(original);
     }
 });

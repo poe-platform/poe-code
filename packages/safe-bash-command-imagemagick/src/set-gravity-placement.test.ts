@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -32,22 +33,23 @@ for (const mode of ["public", "buffered", "sync"] as const) {
     for (const operation of operations) {
         for (const setting of settings) {
             it(`${mode}: ${operation.option} uses ${setting.name}`, async () => {
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in.ppm", input);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, "/in.ppm", input);
                 const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
                 const args = ["/in.ppm", ...setting.args, operation.option, operation.geometry, "-depth", "8", "rgb:/out"];
                 const argumentValues = createCommandArguments(args);
                 let stderr = "";
                 const context = {
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(value: string | Uint8Array) { stderr += typeof value === "string" ? value : new TextDecoder().decode(value); } }, registerCleanup() {}
-                } as unknown as CommandContext;
+                } satisfies CommandContext;
                 const result = mode === "public" ? await createMagickCommand().execute(context)
                     : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
-                const output = mode === "public" ? await fs.readFile("/out") : files.get("/out")!;
+                const output = mode === "public" ? await readFuseFile(fs, "/out") : files.get("/out")!;
                 expect(output.length).toBe(operation.length);
                 expect(createHash("sha256").update(output).digest("hex")).toBe(setting.southeast ? operation.southeast : operation.northwest);
             });

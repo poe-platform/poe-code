@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // PNG fixtures and formatted output captured with ImageMagick 7.1.2-35 Q16-HDRI.
@@ -16,25 +17,27 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     { name: "colors.png", expected: "DirectClass sRGB Alpha|srgba 4.0|5" }
   ])(`reports storage class and the independent index channel via ${mode}: $name`, async ({ name, expected }) => {
     const input = Buffer.from(fixtures[name]!, "base64");
-    const files = new Map([[name, input]]), filesystem = new MemoryFileSystem();
-    if (mode === "retained") await filesystem.writeFile(`/${name}`, input);
+    const files = new Map([[name, input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    if (mode === "retained") await writeFuseFile(filesystem, `/${name}`, input);
     for (const identify of [false, true]) {
       const args = identify
         ? ["identify", "-format", "%r|%[channels]|%k", name]
         : [name, "-format", "%r|%[channels]|%k", "info:"];
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
     }
   });
 
   it(`reports the palette created by -colors via ${mode}`, async () => {
     const input = Buffer.from(fixtures["colors.png"]!, "base64");
-    const files = new Map([["colors.png", input]]), filesystem = new MemoryFileSystem();
-    if (mode === "retained") await filesystem.writeFile("/colors.png", input);
+    const files = new Map([["colors.png", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    if (mode === "retained") await writeFuseFile(filesystem, "/colors.png", input);
     const args = ["colors.png", "-colors", "3", "-format", "%r|%[channels]|%k", "info:"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "PseudoClass sRGB Alpha|srgba 5.0|3" });
   });
 }

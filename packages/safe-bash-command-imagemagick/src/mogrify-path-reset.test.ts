@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,9 +19,10 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             ["a/color.v1.ppm", encoder.encode("P3\n1 1\n255\n170 70 30\n")]
         ]);
         const originals = new Map(files);
-        const filesystem = new MemoryFileSystem();
-        for (const dir of ["a", "b", "dest"]) await filesystem.mkdir(`/${dir}`);
-        for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const dir of ["a", "b", "dest"]) await mkdirFusePath(filesystem, `/${dir}`);
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
         const argv = ["mogrify", "-negate", "-path", "dest", "a/x.ppm", ...reset, missing ? "b/missing.ppm" : "b/x.ppm"];
         const retained = mode === "retained" || mode === "command";
         let result;
@@ -29,7 +31,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const arguments_ = createCommandArguments(argv);
             const command = createMagickCommand();
             const status = await command.execute({
-                command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -37,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             result = { ...status, stdout, stderr };
         } else {
             result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, retained ? { filesystem:filesystem, cwd: "/" } : files);
         }
         expect(result).toEqual({
             exitCode: missing ? 1 : 0, stdout: "",
@@ -45,17 +47,17 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         });
         const paths = retained
             ? (await Promise.all(["a", "b", "dest"].map(async dir =>
-                (await filesystem.readdir(`/${dir}`)).map(entry => `${dir}/${entry.name}`)))).flat()
+                (await readFuseDirectory(filesystem, `/${dir}`)).map(entry => `${dir}/${new TextDecoder().decode(entry.name)}`)))).flat()
             : [...files.keys()];
         expect(paths.sort()).toEqual(["a/color.v1.ppm", "a/x.ppm", "b/x.ppm", "dest/x.ppm"]);
         for (const path of ["a/x.ppm", "a/color.v1.ppm"]) {
-            expect(retained ? await filesystem.readFile(`/${path}`) : files.get(path)).toEqual(originals.get(path));
+            expect(retained ? await readFuseFile(filesystem, `/${path}`) : files.get(path)).toEqual(originals.get(path));
         }
         for (const [path, pixels] of [
             ["dest/x.ppm", [0, 255, 255, 255]],
             ["b/x.ppm", missing ? [0, 0, 255, 255] : [255, 255, 0, 255]]
         ] as const) {
-            const bytes = retained ? await filesystem.readFile(`/${path}`) : files.get(path)!;
+            const bytes = retained ? await readFuseFile(filesystem, `/${path}`) : files.get(path)!;
             expect(Array.from(decodeImage(bytes).data)).toEqual(pixels);
         }
     });

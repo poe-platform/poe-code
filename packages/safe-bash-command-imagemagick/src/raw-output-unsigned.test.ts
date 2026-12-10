@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([
@@ -29,21 +30,22 @@ for (const mode of ["sync", "buffered", "command"] as const) {
                 const outputs = frames === 1 ? ["/out", "/copy"] : ["/out-0", "/copy-0", "/out-1", "/copy-1"];
                 for (const path of outputs) files.set(path, keep);
                 if (frames === 2) files.set("/next.pam", Buffer.concat([Buffer.from("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n"), Buffer.from([255, 255, 255])]));
-                const fs = new MemoryFileSystem();
-                for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
                 const suffix = frames === 1 ? "" : "-%d";
                 const args = ["/in.pam", ...(frames === 2 ? ["/next.pam"] : []), "-define", "quantum:format=unsigned", "-depth", String(depth), ...(endian === "default" ? [] : ["-endian", endian]), "-write", `${coder}:/copy${suffix}`, `${coder}:/out${suffix}`];
                 let stderr = "";
                 const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                    command: "magick", args, fs:fs.fuse!, cwd: "/", env: {},
+                    command: "magick", args, fs:fs, cwd: "/", env: {},
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 });
                 expect(result.exitCode, stderr).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
-                expect((mode === "command" ? (await fs.readdir("/")).map(entry => entry.name) : [...files.keys()].map(path => path.slice(1))).sort()).toEqual(["in.pam", ...(frames === 2 ? ["next.pam"] : []), ...outputs.map(path => path.slice(1))].sort());
+                expect((mode === "command" ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].map(path => path.slice(1))).sort()).toEqual(["in.pam", ...(frames === 2 ? ["next.pam"] : []), ...outputs.map(path => path.slice(1))].sort());
                 for (const path of outputs) {
-                    const bytes = mode === "command" ? await fs.readFile(path) : files.get(path)!;
+                    const bytes = mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
                     const frame = path.endsWith("-1") ? Buffer.alloc(depth / 8 * (coder === "rgb" ? 3 : 1), 255) : expected;
                     expect(Buffer.from(bytes)).toEqual(frame);
                 }
@@ -59,10 +61,11 @@ for (const mode of ["sync", "command"] as const) {
             const pixels = Buffer.concat(Array.from({ length: 1000 }, () => input.subarray(input.length - 24)));
             const pam = Buffer.concat([Buffer.from(`P7\nWIDTH ${width}\nHEIGHT ${height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n`), pixels]);
             const native = Buffer.from(hex, "hex"), expected = Buffer.concat(Array.from({ length: 1000 }, () => native));
-            const files = new Map<string, Uint8Array>([["/in.pam", pam]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.pam", pam);
+            const files = new Map<string, Uint8Array>([["/in.pam", pam]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.pam", pam);
             const args = ["/in.pam", "-define", "quantum:format=unsigned", "-depth", String(depth), "-interlace", interlace, "rgb:/out"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const runs: Uint8Array[] = [];
             if (interlace === "None") runs.push(expected);
@@ -76,7 +79,7 @@ for (const mode of ["sync", "command"] as const) {
             }
             const paths = interlace === "Partition" ? ["/out.R", "/out.G", "/out.B"] : ["/out"];
             for (const [index, path] of paths.entries()) {
-                const bytes = mode === "sync" ? files.get(path)! : await fs.readFile(path);
+                const bytes = mode === "sync" ? files.get(path)! : await readFuseFile(fs, path);
                 expect(Buffer.from(bytes)).toEqual(interlace === "Partition" ? runs[index] : Buffer.concat(runs));
             }
         });

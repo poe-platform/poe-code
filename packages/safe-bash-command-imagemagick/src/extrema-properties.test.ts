@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli } from "./index.js";
 
 it.each([false, true])("formats quantum extrema separately from normalized FX extrema (retained=%s)", async retained => {
@@ -16,9 +17,10 @@ it.each([false, true])("formats quantum extrema separately from normalized FX ex
     },
     { path: "/solid.png", bytes: solid, expected: "16448|32896|0.25098|0.501961" }
   ]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
-    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([[path, bytes]]);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, path, bytes);
+    const input = retained ? { filesystem: fs, cwd: "/" } : new Map([[path, bytes]]);
     for (const format of ["%[minima]|%[maxima]|%[fx:minima]|%[fx:maxima]", "%[MINIMA]|%[MAXIMA]|%[fx:minima]|%[fx:maxima]"]) {
       expect(await runMagickCli(["identify", "-format", format, path], input))
         .toEqual({ exitCode: 0, stdout: expected, stderr: "" });

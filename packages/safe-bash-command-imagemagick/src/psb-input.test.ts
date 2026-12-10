@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 import fixtures from "../../../tests/fixtures/media/psb-input-fixtures.json" with { type: "json" };
@@ -14,14 +15,15 @@ for (const format of ["psb", "psd"] as const) for (const compression of ["none",
                 const fixture = Buffer.from(fixtures[`${format}_${compression}`], "base64");
                 const path = `/in.${format}`;
                 const files = new Map([[path, fixture]]);
-                const fs = new MemoryFileSystem();
-                await fs.writeFile(path, fixture);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, path, fixture);
                 const argv = [`${prefix}${path}${selector}`, "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out"];
                 const args = createCommandArguments(argv);
                 const chunks: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

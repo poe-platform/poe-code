@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -10,7 +11,8 @@ for (const operators of [["-coalesce"], ["-layers", "Coalesce"], []])
 for (const inactive of [false, true])
 for (const format of ["rgba", "PNG32"])
 it(`${mode} ${format}: ${operators.join(" ") || "no coalesce"}, alpha ${inactive ? "Off" : "active"}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const files = new Map<string, Uint8Array>();
     const argv = ["-respect-parentheses", "(", "xc:#ff000080", ")",
         "(", "xc:#0000ff80", ...(inactive ? ["-alpha", "Off"] : []), ")",
@@ -18,12 +20,12 @@ it(`${mode} ${format}: ${operators.join(" ") || "no coalesce"}, alpha ${inactive
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+    const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(Buffer.from(format === "rgba" ? output : decodeImage(output).data).toString("hex")).toBe(inactive ? "0000ffff" : operators.length ? "5500aac0" : "0000ff80");
 });

@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -23,18 +24,19 @@ for (const mode of ["buffered", "retained", "command"]) {
     const input = new Uint8Array(control);
     if (offset !== undefined) input.fill(0, offset, offset + 2);
     const keep = new TextEncoder().encode("keep");
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.gif", input);
-    await fs.writeFile("/out.gif", keep);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.gif", input);
+    await writeFuseFile(fs, "/out.gif", keep);
     const files = new Map([["/in.gif", input], ["/out.gif", keep]]);
     const args = ["/in.gif", "/out.gif"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-    const output = mode === "buffered" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
+    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const output = mode === "buffered" ? files.get("/out.gif")! : await readFuseFile(fs, "/out.gif");
     if (offset !== undefined) {
       expect(result.exitCode).toBe(1);
       expect("stderr" in result ? result.stderr : stderr).toContain("negative or zero image size");

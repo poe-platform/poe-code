@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,8 +14,9 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                     Buffer.from(format === "P5" ? samples : samples.flatMap(value => [value, value, value])),
                 ]);
                 const files = new Map<string, Uint8Array>([["input.pnm", input]]);
-                const filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/input.pnm", input);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/input.pnm", input);
                 const argv = ["input.pnm", "-channel", "RGB", operator, threshold, "-depth", "8", "rgb:output"];
                 const args = createCommandArguments(argv);
                 let stderr = "";
@@ -23,13 +25,13 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                         stdin: (async function* () {})(), stdout: { async write() {} },
                         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                        registerCleanup() {}, fs: filesystem.fuse!,
-                    } as unknown as CommandContext)
+                        registerCleanup() {}, fs: filesystem,
+                    } satisfies CommandContext)
                     : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
-                const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/output") : files.get("output")!;
+                const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/output") : files.get("output")!;
                 // Native ImageMagick 7.1.2 Q16-HDRI output for the same PGM/PPM bytes and arguments.
                 expect(Buffer.from(output).toString("hex")).toBe(operator === "-black-threshold"
                     ? "000000000000000000c0c0c0ffffff"

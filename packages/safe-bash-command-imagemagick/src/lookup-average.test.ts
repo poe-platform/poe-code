@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,21 +27,22 @@ it.each([
         files.set(path, encodeImage({ ...image, depth: "ushort", data16: Uint16Array.from(image.data, value => value * 257) }, { format: "png" }).data);
     }
     files.set("/out", Buffer.from("KEEP"));
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const args = ["/a.ppm", "/lut.ppm", "-interpolate", method, operation, "-endian", "MSB", "-depth", "8", "rgb:/out"];
     let stdout = "", stderr = "";
     const result = mode === "command" ? {
         ...await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr,
     } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });
 
@@ -53,11 +55,12 @@ it(`preserves 16-bit lookup colors and alpha: ${method} ${operation}, alpha=${al
     const lookup = encodeImage({ width: 1, height: 1, format: "png", space: "srgb", channels: 4,
         depth: "ushort", density: 72, hasAlpha: true, data16: samples,
         data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
-    const files = new Map([["/lut.png", lookup]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/lut.png", lookup);
+    const files = new Map([["/lut.png", lookup]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/lut.png", lookup);
     const args = ["xc:#4080c0ff", "/lut.png", "-channel", "RGBA", "-interpolate", method, operation, "PNG64:/out.png"];
-    expect(retained ? await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" }) : runMagickCliSync(args, files))
+    expect(retained ? await runMagickCli(args, { filesystem:filesystem, cwd: "/" }) : runMagickCliSync(args, files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     expect(output.data16).toEqual(alpha ? samples : new Uint16Array(4));
 });

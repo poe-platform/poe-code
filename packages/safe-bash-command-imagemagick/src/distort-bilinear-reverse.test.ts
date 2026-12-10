@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,24 +21,26 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     ])(`matches native $name (${mode})`, async testCase => {
         const { operator, method, points: controls, expected } = testCase;
         const filter = "filter" in testCase ? testCase.filter : "point";
-        const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map([["/in.ppm", input]]);
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", filter, operator, method, controls, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out"];
         let result;
         if (mode === "command") {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "3x2 3x2+0+0;", stderr: "" });
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }
@@ -50,12 +53,14 @@ it.each([
 ])("rejects invalid reverse controls without replacing the destination: %s", async (controls, diagnostic) => {
     for (const retained of [false, true]) for (const operator of ["-distort", "+distort"]) {
         const original = new TextEncoder().encode("KEEP");
-        const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input], ["/out.png", original]]);
-        await fs.writeFile("/in.ppm", input);
-        await fs.writeFile("/out.png", original);
-        const result = await runMagickCli(["/in.ppm", operator, "BilinearReverse", controls!, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map([["/in.ppm", input], ["/out.png", original]]);
+        await writeFuseFile(fs, "/in.ppm", input);
+        await writeFuseFile(fs, "/out.png", original);
+        const result = await runMagickCli(["/in.ppm", operator, "BilinearReverse", controls!, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(diagnostic);
-        expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(original);
+        expect(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")).toEqual(original);
     }
 });

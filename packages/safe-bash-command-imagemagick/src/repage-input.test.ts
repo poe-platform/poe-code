@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,18 +24,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const input = encodeImage({ width: 3, height: 2, data: pixels, format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png", forceOpaque: true }).data;
         const sentinel = new TextEncoder().encode("KEEP");
         const files = new Map([["/input.png", input], ["/output.png", sentinel]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        await filesystem.writeFile("/output.png", sentinel);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        await writeFuseFile(filesystem, "/output.png", sentinel);
         const argv = [...args, "PNG32:/output.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
-        const output = mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await filesystem.readFile("/output.png");
+            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+        const output = mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await readFuseFile(filesystem, "/output.png");
         if (error) {
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain(`no images found for operation '${error}'`);

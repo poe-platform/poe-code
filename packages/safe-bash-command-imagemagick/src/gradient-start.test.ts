@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,7 +14,8 @@ for (const execution of ["sync", "buffered", "retained", "command"]) {
         { define: "direction=East", hex: "0055aaff0055aaff0055aaff" },
         { define: "angle=45", hex: "6699ccff336699cc00336699" }
     ])(`matches gradient:$define start pixel (${execution})`, async ({ define, hex }) => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const files = new Map<string, Uint8Array>();
         const argv = ["-size", "4x3", "-define", `gradient:${define}`, "gradient:black-white", "-depth", "8", "gray:-"];
         let bytes: Uint8Array;
@@ -25,14 +27,14 @@ for (const execution of ["sync", "buffered", "retained", "command"]) {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(Buffer.from(chunk)); } },
-                stderr: { async write(chunk) { stderr += Buffer.from(chunk).toString(); } }, fs: filesystem.fuse!
+                stderr: { async write(chunk) { stderr += Buffer.from(chunk).toString(); } }, fs: filesystem
             });
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");
             bytes = Buffer.concat(chunks);
         } else {
             const result = execution === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             bytes = result.stdoutBytes!;
         }

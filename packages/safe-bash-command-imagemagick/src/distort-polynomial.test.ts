@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -10,8 +11,9 @@ const input = new TextEncoder().encode("P3\n3 2\n255\n255 0 0 0 255 0 0 0 255\n2
 const keep = new TextEncoder().encode("KEEP");
 for (const mode of ["command", "sync"] as const) {
     async function run(method: string, points: string, output = "rgb:-", filter = "point") {
-        const files = new Map([["/in.ppm", input], ["/out.rgb", keep]]), fs = new MemoryFileSystem();
-        for (const [path, data] of files) await fs.writeFile(path, data);
+        const files = new Map([["/in.ppm", input], ["/out.rgb", keep]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, data] of files) await writeFuseFile(fs, path, data);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", filter, "-distort", method, points,
             "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", output];
         let stdout = "", stderr = "";
@@ -23,14 +25,14 @@ for (const mode of ["command", "sync"] as const) {
             stderr = result.stderr;
         } else {
             const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
             exitCode = result.exitCode;
         }
-        return { exitCode, stdout, stderr, output: mode === "sync" ? files.get("/out.rgb") : await fs.readFile("/out.rgb") };
+        return { exitCode, stdout, stderr, output: mode === "sync" ? files.get("/out.rgb") : await readFuseFile(fs, "/out.rgb") };
     }
     it.each([
         ["Polynomial", "2 0,0 0,0 1,0 1,0 2,0 2,0 0,1 0,1 1,1 2,1 0,2 0,2", "df0000609f00009f609f9f00dfdf00dfff20"],

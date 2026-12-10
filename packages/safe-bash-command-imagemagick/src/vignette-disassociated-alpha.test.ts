@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,20 +15,22 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 ...(coder === "gray" ? ["-alpha", "extract"] : []),
                 ...(coder === "info" ? ["-format", "%[channels]|%[opaque]"] : ["-depth", "8"]),
                 `${coder}:${mode === "command" ? "-" : "/out"}`];
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const files = new Map<string, Uint8Array>();
             const args = createCommandArguments(argv), chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const output = mode === "command" ? Buffer.concat(chunks)
-                : mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+                : mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             const pixels = coder === "PNG32" ? decodeImage(output).data : output;
             expect(Buffer.from(pixels).toString(coder === "info" ? "utf8" : "hex")).toBe(
                 coder === "info" ? "srgba 4.0|False" : coverage.map(a => coder === "gray" ? a : rgb + a).join(""));

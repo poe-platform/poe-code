@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli } from "./index.js";
 
 const cases = [
@@ -19,13 +20,14 @@ async function images() {
 for (const { args, pixels } of cases) {
     it(`matches native difference pixels in memory and retained execution: ${args.join(" ") || "defaults"}`, async () => {
         const [a, b] = await images();
-        const files = new Map([["a.png", a!], ["b.png", b!]]), fs = new MemoryFileSystem();
+        const files = new Map([["a.png", a!], ["b.png", b!]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         for (const [name, bytes] of files)
-            await fs.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
+            await writeFuseFile(fs, `/${name}`, bytes);
+        for (const input of [files, { filesystem: fs, cwd: "/" }]) {
             expect(await runCompareCli(["-metric", "AE", ...args, "a.png", "b.png", "diff.png"], input))
                 .toMatchObject({ exitCode: 1, stderr: "0.254902 (0.127451)" });
-            expect([...decodeImage(input === files ? files.get("diff.png")! : await fs.readFile("/diff.png")).data]).toEqual(pixels);
+            expect([...decodeImage(input === files ? files.get("diff.png")! : await readFuseFile(fs, "/diff.png")).data]).toEqual(pixels);
         }
     });
 }

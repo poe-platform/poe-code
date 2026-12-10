@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 const operators = [
@@ -24,10 +25,11 @@ it.each([false, true])("uses palette RGBA with dithering %s", async (dither) => 
             expect((await runConvertCli(argv, files)).exitCode).toBe(0);
             const pixels = await sharp(files.get("out.png")!).ensureAlpha().raw().toBuffer();
             expect(Array.from(pixels)).toEqual(palette.startsWith("gradient:") ? [255, 0, 0, expectedAlpha] : [0, 0, 255, expectedAlpha]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input", input);
-            expect((await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
-            expect(decodeImage(await filesystem.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input", input);
+            expect((await runConvertCli(argv, { filesystem:filesystem, cwd: "/" })).exitCode).toBe(0);
+            expect(decodeImage(await readFuseFile(filesystem, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
         }
     }
 });
@@ -39,11 +41,12 @@ it.each([false, true])("distinguishes palette colors differing only in alpha wit
     const argv = ["input", ...(dither ? ["-dither", "FloydSteinberg"] : ["+dither"]), "-remap", "palette", "out.png"];
     expect((await runConvertCli(argv, files)).exitCode).toBe(0);
     expect(Array.from(await sharp(files.get("out.png")!).ensureAlpha().raw().toBuffer())).toEqual(Array.from(pixels));
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input", input);
-    await filesystem.writeFile("/palette", palette);
-    expect((await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
-    expect(decodeImage(await filesystem.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input", input);
+    await writeFuseFile(filesystem, "/palette", palette);
+    expect((await runConvertCli(argv, { filesystem:filesystem, cwd: "/" })).exitCode).toBe(0);
+    expect(decodeImage(await readFuseFile(filesystem, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 it("preserves native remap pixel vectors", async () => {
     const bytes = await fixture(), hashes: string[] = [];
@@ -67,17 +70,19 @@ it("preserves native remap pixel vectors", async () => {
     `);
 });
 it.each(operators.flatMap(args => [[53, 37], [1031, 3], [1, 1], ...(args === operators[0] ? [[12001, 3]] : [])].map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
-    const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes], ["palette", await paletteFixture()]]);
-    await fs.writeFile("/input", bytes);
-    await fs.writeFile("/palette", await paletteFixture());
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width, height), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["input", bytes], ["palette", await paletteFixture()]]);
+    await writeFuseFile(fs, "/input", bytes);
+    await writeFuseFile(fs, "/palette", await paletteFixture());
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file remap I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 
 for (const execution of ["buffered", "retained", "sync", "command"] as const) {
@@ -86,9 +91,10 @@ for (const execution of ["buffered", "retained", "sync", "command"] as const) {
         const png = await sharp(pixels, { raw: { width: 3, height: 1, channels: 3 } }).png().toBuffer();
         const sentinel = new TextEncoder().encode("sentinel");
         const files = new Map([["rgb.png", png], ["out.png", sentinel]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/rgb.png", png);
-        await filesystem.writeFile("/out.png", sentinel);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/rgb.png", png);
+        await writeFuseFile(filesystem, "/out.png", sentinel);
         const argv = ["rgb.png", "+dither", "-remap", palette, "out.png"];
         let stderr = "";
         const args = createCommandArguments(argv);
@@ -97,11 +103,11 @@ for (const execution of ["buffered", "retained", "sync", "command"] as const) {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                fs: filesystem.fuse!,
+                fs: filesystem,
             })
             : execution === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-        const output = execution === "command" || execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            : await runConvertCli(argv, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const output = execution === "command" || execution === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         if (palette === "missing.png") {
             expect(output).toEqual(sentinel);
             expect(result.exitCode).toBe(1);

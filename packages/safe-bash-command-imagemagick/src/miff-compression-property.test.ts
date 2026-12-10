@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 144 }, (_, i) => (i * 67 + 19) % 256);
@@ -13,18 +14,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         it(`keeps MIFF compression properties separate from packet encoding in ${mode}, ${output}`, async () => {
             for (const setting of [[], ["-compress", "RLE"], ["-set", "compression", "RLE"], ["-set", "option:compression", "RLE"], ["-set", "compression", "RLE", "+set", "compression"]]) {
                 const files = new Map([["in.ppm", source]]);
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in.ppm", source);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, "/in.ppm", source);
                 const args = ["in.ppm", ...setting, ...(output === "final" ? ["miff:-"] : [output, "out.miff", "null:"])];
                 const chunks: Uint8Array[] = [];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }, stderr: { async write() {} }
                 }) : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const bytes = output === "final" ? mode === "command" ? Buffer.concat(chunks) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()
-                    : mode === "command" || mode === "retained" ? await fs.readFile("/out.miff") : files.get("out.miff")!;
+                    : mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.miff") : files.get("out.miff")!;
                 const encoded = bytes;
                 const end = encoded.indexOf(26) + 1;
                 const property = setting.length === 3 && setting[1] === "compression";

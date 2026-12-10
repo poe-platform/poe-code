@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { runConvertCli } from "./index.js";
 
@@ -8,11 +9,12 @@ for (const mode of ["buffered", "retained"] as const) {
     it.each([false, true])(`converts TIFF directory orientation to ${format} without EXIF (${mode}, auto-orient=%s)`, async autoOrient => {
       const pixels = Uint8Array.from([10, 40, 70, 100, 130, 160].flatMap(value => [value, value, value, 255]));
       const { data } = encodeImage({ width: 3, height: 2, data: pixels, format: "tiff", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false, orientation: 6 }, { format: "tiff" });
-      const files = new Map([["/input.tif", data]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.tif", data);
+      const files = new Map([["/input.tif", data]]), filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      await writeFuseFile(filesystem, "/input.tif", data);
       const output = `/output.${format}`;
-      expect(await runConvertCli(["/input.tif", ...(autoOrient ? ["-auto-orient"] : []), output], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      const bytes = mode === "buffered" ? files.get(output)! : await filesystem.readFile(output);
+      expect(await runConvertCli(["/input.tif", ...(autoOrient ? ["-auto-orient"] : []), output], mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      const bytes = mode === "buffered" ? files.get(output)! : await readFuseFile(filesystem, output);
       const metadata = readImageMetadata(bytes);
       expect([metadata.width, metadata.height]).toEqual(autoOrient ? [2, 3] : [3, 2]);
       expect(metadata.exif).toBeUndefined();

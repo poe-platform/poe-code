@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 import { chopRegion, regionContains } from "./region.js";
@@ -35,19 +36,20 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { name: "selection removed", region: "2x1+2+1", chop: "2x1+2+1", width: 5, landmarks: [[1, 1, "10f069ff"], [2, 1, "13ed7eff"], [3, 1, "14ec85ff"]] },
         { name: "cut after selection", region: "2x2+1+1", chop: "1x1+5+4", width: 6, landmarks: [[1, 1, "f608c700"], [2, 1, "f509c000"], [3, 1, "0bf546ff"]] },
     ] as const)(`carries the region mask with surviving pixels: $name (${mode})`, async ({ region, chop, width, landmarks }) => {
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-region", region, "-chop", chop, "-negate", "+region", "PNG32:/out.png"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, 4]);
         // Stable landmarks in 24 native ImageMagick 7.1.2-35 Q16-HDRI runs.
         // Other native pixels vary, so do not assert a whole-image snapshot.
@@ -63,18 +65,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { operations: ["-roll", "+3+2"], expected: "ffff0000ff00000000000000000000ffff0000ff" },
         { operations: ["-chop", "1x1+1+1"], expected: "0000000000ffff0000000000" },
     ])(`preserves surviving selected pixels: $operations (${mode})`, async ({ operations, expected }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["-size", "5x4", "xc:black", "-region", "3x2+1+1", ...operations, "-negate", "+region", "-depth", "8", "gray:/out.gray"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gray") : files.get("/out.gray")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.gray") : files.get("/out.gray")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

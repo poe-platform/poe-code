@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,7 +17,8 @@ const cases = [
 for (const mode of ["buffered", "retained", "sync", "command"] as const)
 for (const output of ["rgb", "working"] as const)
 it.each(cases)(`${mode}: ${output} after $space CLUT $table`, async ({ space, table, expected, working }) => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const files = new Map<string, Uint8Array>();
     const args = ["xc:#4080c0", "-colorspace", space, ...table, ...(table.length ? ["-clut"] : []),
         ...(output === "working" ? ["-format", "%[fx:u.r] %[fx:u.g] %[fx:u.b]", "info:/out"]
@@ -25,7 +27,7 @@ it.each(cases)(`${mode}: ${output} after $space CLUT $table`, async ({ space, ta
         const values = createCommandArguments(args);
         let stdout = "", stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -33,10 +35,10 @@ it.each(cases)(`${mode}: ${output} after $space CLUT $table`, async ({ space, ta
         expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
     if (output === "rgb") expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     else {
         const actual = new TextDecoder().decode(bytes).split(" ").map(Number);
@@ -50,11 +52,12 @@ it.each([
     { space: "HSL", expected: "0.12549 0.503937 0.501961" },
     { space: "Lab", expected: "0.12549 0.500415 0.345117" },
 ])(`retained=${retained}: CLUT preserves unselected $space working samples`, async ({ space, expected }) => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const files = new Map<string, Uint8Array>();
     const args = ["xc:#4080c0", "-colorspace", space, "xc:#20b040", "-channel", "R", "-clut", "+channel",
         "-format", "%[fx:u.r] %[fx:u.g] %[fx:u.b]", "info:/out"];
-    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+    expect(await runMagickCli(args, retained ? { filesystem:filesystem, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(new TextDecoder().decode(retained ? await filesystem.readFile("/out") : files.get("/out")!)).toBe(expected);
+    expect(new TextDecoder().decode(retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!)).toBe(expected);
 });

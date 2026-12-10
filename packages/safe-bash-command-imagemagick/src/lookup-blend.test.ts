@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,18 +19,19 @@ for (const [operation, method, expected] of [
         ["/h.ppm", Buffer.concat([Buffer.from("P6\n8 8\n255\n"), Buffer.from(Array.from({ length: 192 }, (_, i) => (13 + 37 * i) % 256))])],
         ["/out", Buffer.from("KEEP")],
     ]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const args = ["/a.ppm", operation === "-clut" ? "/lut.ppm" : "/h.ppm", "-interpolate", method, operation, "-endian", "MSB", "-depth", "8", "rgb:/out"];
     const argumentValues = createCommandArguments(args);
     const context = {
-        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-    } as unknown as CommandContext;
+    } satisfies CommandContext;
     const result = mode === "public" ? await createMagickCommand().execute(context) : runConvertCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect(Buffer.from(mode === "public" ? await filesystem.readFile("/out") : files.get("/out")!).toString("hex")).toBe(expected);
+    expect(Buffer.from(mode === "public" ? await readFuseFile(filesystem, "/out") : files.get("/out")!).toString("hex")).toBe(expected);
 });
 
 for (const retained of [false, true])
@@ -40,8 +42,9 @@ it(`blend weights translucent lookup colors at quarter boundaries, retained=${re
         ...(highDepth ? { data16: Uint16Array.from(data, value => value * 257) } : {}),
         format: "png", space: "srgb", channels: 4, depth: highDepth ? "ushort" : "uchar", density: 72, hasAlpha: true,
     }, { format: "png" }).data;
-    const files = new Map([["/lut.png", lut]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/lut.png", lut);
+    const files = new Map([["/lut.png", lut]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/lut.png", lut);
     // Native Q16-HDRI: middle-half colors are alpha-weighted; source alpha stays opaque.
     for (const [color, expected] of [
         ["#3f3f3f", "ffff00000000ffff"],
@@ -51,8 +54,8 @@ it(`blend weights translucent lookup colors at quarter boundaries, retained=${re
         ["#c0c0c0", "00000000ffffffff"],
     ]) {
         const args = [`xc:${color}`, "/lut.png", "-interpolate", "blend", "-clut", "-endian", "MSB", "-depth", highDepth ? "16" : "8", "rgba:/out"];
-        expect((await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-        const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
+        expect((await runConvertCli(args, retained ? { filesystem:filesystem, cwd: "/" } : files)).exitCode).toBe(0);
+        const output = retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         const native = Buffer.from(expected!, "hex");
         expect(Buffer.from(output)).toEqual(highDepth ? native : Buffer.from([native[0]!, native[2]!, native[4]!, native[6]!]));
     }

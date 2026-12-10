@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,16 +19,17 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const argv = ["/in.png", "-channel", channel, "-function", "Polynomial", first,
                 "-function", "Polynomial", second, "-depth", "8", "PNG32:/out.png"];
             const files = new Map([["/in.png", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.png", input);
             const args = createCommandArguments(argv);
             const result = mode === "sync" ? runConvertCliSync(argv, files)
                 : mode === "buffered" ? await runConvertCli(argv, files)
                 : await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    cwd: "/", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
-            const output = mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
             expect(output[24]).toBe(8);
             expect([...decodeImage(output).data]).toEqual([...pixels]);
         }

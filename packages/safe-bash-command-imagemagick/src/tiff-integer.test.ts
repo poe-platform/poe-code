@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 function integerTiff(signed: boolean, little: boolean): Uint8Array {
@@ -29,12 +30,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     for (const little of [true, false]) {
         it.each([false, true])(`converts 32-bit integer TIFF intensities (signed=%s) (${mode}, ${little ? "little" : "big"} endian)`, async signed => {
             const input = integerTiff(signed, little), files = new Map([["/in.tif", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.tif", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.tif", input);
             const args = ["/in.tif", "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect(Array.from(decodeImage(output).data)).toEqual((signed ? [128, 191, 0, 64, 128] : [0, 64, 128, 191, 255]).flatMap(gray => [gray, gray, gray, 255]));
         });
     }

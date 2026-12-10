@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -24,23 +25,25 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["flush SVG drawing before restoring clip", `${definition}\npush graphic-context\nclip-path "url(#limit)"\npoint 5,3\npop graphic-context\nrectangle 1,1 3,2`, rectangleHash],
         ["SVG clip geometry", `push clip-path limit\npath 'M 1,1 H 3 V 2 H 1 Z'\npop clip-path\n${clipped}`, rectangleHash],
     ])(`${mode}: %s`, async (_name, drawing, expected) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         const stdout: Uint8Array[] = [];
         const argv = ["-size", "6x4", "xc:white", "-stroke", "none", "-fill", "black", "-draw", drawing,
             "-depth", "8", mode === "command" ? "rgb:-" : "rgb:out.rgb"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = mode === "command" ? Buffer.concat(stdout)
-            : mode === "retained" ? await fs.readFile("/out.rgb") : files.get("out.rgb")!;
+            : mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("out.rgb")!;
         expect(output).toHaveLength(72);
         expect(createHash("sha256").update(output).digest("hex")).toBe(expected);
     });

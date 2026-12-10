@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,20 +27,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const input = new Uint8Array([...new TextEncoder().encode("P6\n6 5\n255\n"), ...pixels.flat()]);
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.ppm", input], ["/out", keep], ["/geometry", keep]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
         const args = ["/in.ppm", ...settings, "-trim", "-write", "PNG32:/out", "-format", "%wx%h %g", "info:/geometry"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
-        const geometry = mode === "command" || mode === "retained" ? await filesystem.readFile("/geometry") : files.get("/geometry")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        const geometry = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/geometry") : files.get("/geometry")!;
         // Native ImageMagick 7.1.2-35 Q16-HDRI geometry and exact RGBA8 crop.
         expect(new TextDecoder().decode(geometry)).toBe(`${width}x${height} 6x5+${left}+${top}`);
         const decoded = decodeImage(output);
@@ -61,20 +63,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     ] as const)(`honors percentage trim settings: %s (${mode})`, async (_name, settings, geometry) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/out", keep]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out", keep);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/out", keep);
         const args = ["-size", "6x5", "xc:white", "-fill", "red", "-draw", "rectangle 2,1 3,2",
             ...settings, "-trim", "-format", "%wx%h %g;", "info:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         // Native ImageMagick 7.1.2-35 Q16-HDRI crop dimensions and page offsets.
         expect(new TextDecoder().decode(output)).toBe(geometry);
     });

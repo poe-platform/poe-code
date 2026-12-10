@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -38,22 +39,23 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const input = encodeImage({ width: 8, height: 2, data: pixels, format: "png", space: "srgb",
             channels: 4, density: 72, hasAlpha: true, depth: "uchar" }, { format: "png" }).data;
         const files = new Map([["/in.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         for (const [index, stage] of stages.entries()) {
             const argv = [index === 0 ? "/in.png" : "/out.png", ...stage, "PNG32:/out.png"];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(0);
         }
-        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
         expect(output.depth).toBe("uchar");
         expect([...output.data]).toEqual(gray.flatMap((value, index) => [value, value, value, alpha[index]!]));
-        expect(mode === "sync" || mode === "buffered" ? files.get("/in.png") : await fs.readFile("/in.png")).toEqual(input);
+        expect(mode === "sync" || mode === "buffered" ? files.get("/in.png") : await readFuseFile(fs, "/in.png")).toEqual(input);
     });
 }

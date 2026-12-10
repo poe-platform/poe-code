@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,21 +23,22 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { input: gray, options: ["-define", "ftxt:format=\\c", "+define", "ftxt:format"], target: "ftxt:/out.dat", expected: "0,0:4660\n1,0:4661\n2,0:65535\n" },
         { input: gray, options: ["-define", "ftxt:format=\\c"], target: "/out.ftxt", expected: "4660466165535" }
     ])(`writes FTXT (${mode}): $target $options`, async ({ input, options, target, expected }) => {
-        const files = new Map([["/in", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in", input);
+        const files = new Map([["/in", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in", input);
         const args = ["/in", ...options, target];
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         if (target === "ftxt:-") expect(result.stdout).toBe(expected);
         else {
             const path = target.startsWith("ftxt:") ? target.slice(5) : target;
-            const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile(path) : files.get(path);
+            const bytes = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, path) : files.get(path);
             expect(bytes).toBeDefined();
             expect(new TextDecoder().decode(bytes)).toBe(expected);
             expect(files.has(`ftxt:${path}`)).toBe(false);

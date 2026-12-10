@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,8 +15,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { compose: "Copy", channel: "R", pixel: "40804060" },
             { compose: "Copy", channel: "", pixel: "4080c080" },
         ])(`${mode}: extent $compose selects $channel (evaluate=${evaluate})`, async ({ compose, channel, pixel }) => {
-            const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/out", files.get("/out")!);
+            const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/out", files.get("/out")!);
             const args = ["-size", "4x3", "xc:#4080c080", ...(evaluate ? ["-evaluate", "Add", "0"] : []),
                 "-background", "#20804060", "-compose", compose, ...(channel ? ["-channel", channel] : []),
                 "-extent", "6x5", "+channel", "+repage", "-depth", "8", "-write", "rgba:/canvas",
@@ -23,16 +25,16 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr })
                 .toEqual({ exitCode: 0, stderr: "" });
-            const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             expect(Buffer.from(output).toString("hex")).toBe(pixel);
-            const canvas = mode === "command" || mode === "retained" ? await filesystem.readFile("/canvas") : files.get("/canvas")!;
+            const canvas = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/canvas") : files.get("/canvas")!;
             expect(Buffer.from(canvas).toString("hex")).toBe(Array.from({ length: 30 }, (_, i) =>
                 i % 6 < 4 && Math.floor(i / 6) < 3 ? pixel : "20804060").join(""));
         });

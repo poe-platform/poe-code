@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native: -size 20x16 xc:gray50 -strip -define png:bit-depth=DEPTH PNG00:-
@@ -13,13 +14,14 @@ it.each(["buffered", "retained", "sync"] as const)("converts colored vignette ba
     for (const [depth, fixture] of fixtures) for (const rgb of [false, true]) {
         const gray = Buffer.from(fixture, "base64");
         const input = rgb ? encodeImage({ ...decodeImage(gray), space: "srgb", channels: 3 }, { format: "png" }).data : gray;
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-background", "red", "-vignette", "0x1+3+2", "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
         // Native Q16-HDRI: gray red = 0x3670; the RGB control stays red.
         const samples = depth === 16 ? output.data16! : output.data;
         const maximum = depth === 16 ? 65535 : 255, corner = depth === 16 ? 0x3670 : 54;

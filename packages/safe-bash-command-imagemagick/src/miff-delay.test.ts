@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native GIF frames: red at 16 centiseconds, blue at 36 centiseconds.
@@ -19,19 +20,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { args: [...Array.from({ length: 17 }, () => ["a.gif", "b.gif"]).flat(), "-set", "delay", "7x20"], timing: Array.from({ length: 34 }, () => [7, 20]) },
     ])(`preserves MIFF delay counts and tick rates in ${mode}: $args`, async ({ args, timing }) => {
         const files = new Map<string, Uint8Array>([["a.gif", red], ["b.gif", blue], ["out.miff", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
         const argv = [...args, "out.miff"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argv, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argv, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.miff") : files.get("out.miff")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.miff") : files.get("out.miff")!;
         let offset = 0;
         for (const [index, [delay, ticks]] of timing.entries()) {
             const end = output.indexOf(26, offset);

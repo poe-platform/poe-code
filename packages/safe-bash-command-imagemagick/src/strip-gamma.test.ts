@@ -1,9 +1,10 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -37,16 +38,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             input.writeUInt32BE(crc32(input.subarray(offset + 4, offset + 12)), offset + 12);
           }
           const original = Buffer.from(input);
-          const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/input.png", input]]);
-          await fs.writeFile("/input.png", input);
+          const fs = createMemoryFuseFileSystem();
+          onTestFinished(() => fs.destroy());
+          const files = new Map<string, Uint8Array>([["/input.png", input]]);
+          await writeFuseFile(fs, "/input.png", input);
           const args = ["/input.png", ...options, "-write", "/intermediate.png", "-write", "/numbered-%d.png", numbered ? "/final-%d.png" : "/output.png"];
           let stderr = "";
           const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
           }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
           expect(result.exitCode).toBe(0);
           expect("stderr" in result ? result.stderr : stderr).toBe("");
           const pixels = decodeImage(input).data;
@@ -54,7 +57,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ? pixels.map((value, index) => index % 4 === 3 ? value : Math.round(255 * (value / 255 <= 0.0031308
               ? 12.92 * value / 255 : 1.055 * (value / 255) ** (1 / 2.4) - 0.055))) : pixels;
           for (const path of ["/intermediate.png", "/numbered-0.png", numbered ? "/final-0.png" : "/output.png"]) {
-            const output = mode === "command" || mode === "retained" ? await fs.readFile(path) : files.get(path)!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
             expect(decodeImage(output).data, path).toEqual(expected);
             const actualOffset = gammaOffset(output);
             if (options.includes("-strip") || gamma === undefined) expect(actualOffset, path).toBeUndefined();

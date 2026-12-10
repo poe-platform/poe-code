@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-intent-fixtures.json" with { type: "json" };
@@ -11,8 +12,9 @@ import fixtures from "./identify-intent-fixtures.json" with { type: "json" };
 // PerlMagick/t/tiff/input_truecolor_stripped.tiff; native LZW/Zip and Gray controls.
 it.each(fixtures)("reports the rendering intent for $name through every route", async fixture => {
     const bytes = Buffer.from(fixture.bytes, "base64"), path = `/input.${fixture.format}`;
-    const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const files = new Map([[path, bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, path, bytes);
     const args = ["-verbose", path];
     const verify = (result: { exitCode: number; stdout: string; stderr: string }) => {
         expect(result.exitCode, result.stderr).toBe(0);
@@ -23,14 +25,14 @@ it.each(fixtures)("reports the rendering intent for $name through every route", 
     };
     verify(runIdentifyCliSync(args, files));
     verify(await runIdentifyCli(args, files));
-    verify(await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" }));
+    verify(await runIdentifyCli(args, { filesystem: fs, cwd: "/" }));
     for (const command of [createIdentifyCommand(), createMagickCommand()]) {
         const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
-        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         verify({ ...result, stdout, stderr });
     }
-    expect(await fs.readFile(path)).toEqual(new Uint8Array(bytes));
+    expect(await readFuseFile(fs, path)).toEqual(new Uint8Array(bytes));
 });
 
 it("keeps rendering intent out of ordinary and custom identify output", async () => {

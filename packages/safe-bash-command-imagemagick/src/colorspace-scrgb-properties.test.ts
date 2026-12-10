@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 
@@ -17,17 +18,19 @@ it.each([
     { options: ["-quantize", "RGB", "-colors", "4"], expected: "RGB|PseudoClass RGB " },
     { options: ["-colorspace", "LinearGray", "-colorspace", "scRGB"], expected: "scRGB|DirectClass scRGB " },
 ])(`${mode}: reports colorspace after $options`, async ({ options, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     const argv = ["xc:#123456", ...options, "-format", "%[colorspace]|%r", "info:"];
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect("stdout" in result ? result.stdout : stdout).toBe(expected);
@@ -51,12 +54,14 @@ it.each([
 ])(`${mode}: preserves linear samples through %j`, async (...operation) => {
     const outputs: Uint8Array[] = [];
     for (const space of ["RGB", "scRGB"]) {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         const result = await runConvertCli(["-size", "3x3", "gradient:#123456-#abcdef", "-colorspace", space,
             ...operation, "-colorspace", "sRGB", "-depth", "16", "rgb:/out"],
-        mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        outputs.push(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!);
+        outputs.push(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
     }
     expect(outputs[1]).toEqual(outputs[0]);
 });
@@ -67,8 +72,10 @@ it.each([
     { output: "txt:", options: [], expected: "scrgb(0.604883%,3.43398%,9.3059%)" },
     { output: "histogram:info:", options: ["-format", "%c"], expected: "scrgb(0.604883%,3.43398%,9.3059%)" },
 ])(`${mode}: names linear pixels in $output`, async ({ output, options, expected }) => {
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = await runConvertCli(["xc:#123456", "-colorspace", "scRGB", ...options, output],
-        mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+        mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain(expected);
 });

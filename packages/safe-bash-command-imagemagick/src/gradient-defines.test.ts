@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 // Native ImageMagick 7 reference samples for a non-square image.
@@ -19,10 +20,11 @@ const cases = [
 for (const retained of [false, true]) {
     it.each(cases)(`honors gradient:$define (retained=${retained})`, async ({ define, expected }) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
-        expect(await runConvertCli(["-size", "5x3", "-define", `gradient:${define}`, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        expect(await runConvertCli(["-size", "5x3", "-define", `gradient:${define}`, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         const actual = Array.from(image.data).filter((_, i) => i % 4 === 0);
         // Native Q16 output can differ by one after conversion to 8-bit.
         actual.forEach((value, i) => expect(Math.abs(value - expected[i]!)).toBeLessThanOrEqual(1));
@@ -36,10 +38,11 @@ for (const retained of [false, true]) {
         { options: ["-define", "gradient:direction=east", "+define", "gradient:direction"], expected: [0, 0, 0, 0, 0] }
     ])(`honors define precedence and reset $options (retained=${retained})`, async ({ options, expected }) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
-        expect(await runConvertCli(["-size", "5x3", ...options, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        expect(await runConvertCli(["-size", "5x3", ...options, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect(Array.from(image.data.slice(0, 20)).filter((_, i) => i % 4 === 0)).toEqual(expected);
     });
 }

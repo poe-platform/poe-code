@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runMagickCli } from "./index.js";
 
 // Native: magick -size 9x7 xc:white -define png:exclude-chunks=date,time white.png
@@ -13,12 +14,13 @@ for (const retained of [false, true]) {
         [Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHAQAAAADy4FrNAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAANSURBVAjXY/jfwICBAG/ICnqgWcn1AAAAAElFTkSuQmCC", "base64"), 255],
     ])("preserves native one-bit grayscale empty-trim pixels (retained=" + retained + ")", async (input, value) => {
         expect(decodeImage(input).bitsPerSample).toBe(1);
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
         expect((await runConvertCli(["input.png", "-trim", "out.png"], backend)).exitCode).toBe(0);
         expect((await runMagickCli(["identify", "-format", "%wx%h %g", "out.png"], backend)).stdout).toBe("1x1 9x7-1-1");
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect(output.data).toEqual(new Uint8Array([value, value, value, 0]));
     });
 
@@ -28,14 +30,15 @@ for (const retained of [false, true]) {
         [["-repage", "20x30+4+5"], [], "1x1 9x7-1-1"],
     ])("preserves empty trim page with %j then %j (retained=" + retained + ")", async (before, after, expected) => {
         const input = await sharp({ create: { width: 9, height: 7, channels: 4, background: "white" } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
         expect((await runConvertCli(["input.png", ...before, "-trim", ...after, "out.png"], backend)).exitCode).toBe(0);
         const result = await runMagickCli(["identify", "-format", "%wx%h %g", "out.png"], backend);
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe(expected);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect(output.data).toEqual(new Uint8Array([255, 255, 255, 0]));
     });
 
@@ -50,25 +53,27 @@ for (const retained of [false, true]) {
             pixels.set([255, 0, 0, 255], (y * 5 + x) * 4);
         }
         const input = await sharp(pixels, { raw: { width: 5, height: 5, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
         expect((await runConvertCli(["input.png", ...before, "-trim", ...after, "out.png"], backend)).exitCode).toBe(0);
         const result = await runMagickCli(["identify", "-format", "%wx%h %X %Y %[page]", "out.png"], backend);
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe(expected);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect(output.data).toEqual(new Uint8Array(Array.from({ length: 9 }, () => [255, 0, 0, 255]).flat()));
     });
 
     for (const background of ["white", "black", "red", "transparent"]) {
         it(`trims uniform ${background} to transparent white (retained=${retained})`, async () => {
             const input = await sharp({ create: { width: 5, height: 5, channels: 4, background } }).png().toBuffer();
-            const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
-            const result = await runConvertCli(["input.png", "-trim", "+repage", "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.png", input);
+            const result = await runConvertCli(["input.png", "-trim", "+repage", "out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             expect([output.width, output.height]).toEqual([1, 1]);
             expect(output.hasAlpha).toBe(true);
             expect(output.data).toEqual(new Uint8Array([255, 255, 255, 0]));
@@ -86,11 +91,12 @@ for (const retained of [false, true]) {
                 pixels.set([255, 0, 0, 255], (y * 5 + x) * 4);
             }
             const input = await sharp(pixels, { raw: { width: 5, height: 5, channels: 4 } }).png().toBuffer();
-            const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
-            const result = await runConvertCli(["input.png", "-fuzz", fuzz, "-trim", "+repage", "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.png", input);
+            const result = await runConvertCli(["input.png", "-fuzz", fuzz, "-trim", "+repage", "out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             const size = fuzz === "0%" ? 4 : 3;
             const left = fuzz === "0%" && cornerX === 0 ? 0 : 1, top = fuzz === "0%" && cornerY === 0 ? 0 : 1;
             expect([output.width, output.height]).toEqual([size, size]);
@@ -112,11 +118,12 @@ for (const retained of [false, true]) for (const fuzz of ["0%", "1%"]) {
             data: Uint8Array.from(data16, value => Math.round(value / 257)),
             format: "png", space: "srgb", channels: 3, depth: "ushort", density: 72, hasAlpha: false,
         }, { format: "png" }).data;
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
         expect((await runConvertCli(["input.png", "-fuzz", fuzz, "-trim", "out.png"], backend)).exitCode).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         if (fuzz === "0%") {
             expect([output.width, output.height]).toEqual([4, 4]);
             expect(output.data16).toEqual(Uint16Array.from(Array.from({ length: 16 }, () => [0x4020, 0x4020, 0x4020, 65535]).flat()));

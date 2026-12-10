@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { formatSignificantMetric } from "./compare-kernel.js";
 import { createMagickCommand, runIdentifyCli, runMagickCli } from "./index.js";
@@ -9,10 +10,11 @@ it.each([
   ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPg4eH5DwABcAEkntN06wAAAABJRU5ErkJggg==", "18696.8"]
 ])("rounds exact RGBA mean ties to even (%s)", async (base64, expected) => {
   const bytes = Buffer.from(base64, "base64");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", bytes);
   const args = ["-format", "%[mean]", "/input.png"];
-  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     expect(await runMagickCli(["/input.png", "-format", "%[mean]", "info:"], input))
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
@@ -20,7 +22,7 @@ it.each([
   const argumentValues = createCommandArguments(["identify", ...args]);
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

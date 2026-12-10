@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,27 +13,29 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     ])(`preserves the destination or writes a valid average via ${mode}: $input`, async ({ input, expected, exitCode }) => {
         const args = [...input, "-depth", "8", "rgba:out"];
         const files = new Map([["out", new TextEncoder().encode("KEEP")]]);
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/out", files.get("out")!);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", files.get("out")!);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
         expect.soft(result.exitCode).toBe(exitCode);
-        const output = mode === "map" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const output = mode === "map" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         expect(Array.from(output)).toEqual(expected);
     });
 
     it.each([["-average"], ["-evaluate-sequence", "Mean"]])(`averages the sequence via ${mode}: %s`, async (...operator) => {
         const args = ["-size", "2x2", "xc:red", "-size", "2x2", "xc:blue", ...operator, "-format", "%wx%h %[pixel:p{0,0}]\\n", "info:"];
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         let stdout = "", stderr = "";
         let exitCode: number;
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -40,7 +43,7 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
             ({ exitCode, stdout, stderr } = result);
         }
         expect(exitCode).toBe(0);

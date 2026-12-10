@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixture from "./grayscale-working-space-fixtures.json" with { type: "json" };
@@ -20,22 +21,23 @@ const cases = [
 for (const execution of ["command", "retained", "buffered", "sync"] as const) {
     it.each(cases)(`${execution}: computes $method from $space samples`, async ({ space, method, input: encoded, rgba }) => {
         const input = Buffer.from(encoded, "base64");
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         const argv = ["in.png", "-colorspace", space, "-grayscale", method, "PNG32:out.png"];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = execution === "sync" ? runMagickCliSync(argv, files)
             : execution === "buffered" ? await runMagickCli(argv, files)
-            : execution === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+            : execution === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = execution === "command" || execution === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
+        const output = execution === "command" || execution === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(rgba);
     });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Exact P6 streams verified with ImageMagick 7.1.2-35 Q16-HDRI.
@@ -17,14 +18,15 @@ for (const sync of [false, true]) for (const input of inputs) for (const { depth
     for (const destination of ["out.pnm", "pnm:out.bin", "pnm:-"]) for (const write of [false, true]) {
         it(`keeps color PNM binary with -compress None: ${input.subarray(0, 2)}, depth=${depth}, ${destination}, sync=${sync}, write=${write}`, async () => {
             const files = new Map<string, Uint8Array>([["in.pnm", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.pnm", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.pnm", input);
             const args = ["in.pnm", "-depth", String(depth), "-compress", "None", ...(write ? ["-write", destination, "null:"] : [destination])];
-            const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.pnm" ? "out.pnm" : "out.bin";
-            const actual = destination === "pnm:-" ? result.stdoutBytes : sync ? files.get(path) : await filesystem.readFile("/" + path);
+            const actual = destination === "pnm:-" ? result.stdoutBytes : sync ? files.get(path) : await readFuseFile(filesystem, "/" + path);
             expect(Buffer.from(actual!)).toEqual(Buffer.from(bytes, "hex"));
         });
     }
@@ -37,10 +39,11 @@ for (const sync of [false, true]) for (const fixture of [
 ]) it(`preserves plain ${fixture.tokens[0]} output with -compress None, sync=${sync}`, async () => {
     const input = Buffer.concat([Buffer.from("P6\n2 1\n255\n"), Buffer.from(fixture.pixels, "hex")]);
     const files = new Map([["in.pnm", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pnm", input);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.pnm", input);
     const args = ["in.pnm", "-depth", "8", "-compress", "None", `${fixture.format}:-`];
-    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(result.stdoutBytes!).toString().trim().split(/\s+/)).toEqual(fixture.tokens);

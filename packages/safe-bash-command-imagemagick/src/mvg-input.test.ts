@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,23 +15,24 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             const result = mode === "sync" ? runMagickCliSync(argv, files, bytes) : await runMagickCli(argv, files, bytes);
             return { ...result, destination: files.get("out.png")! };
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/drawing.mvg", bytes);
-        await fs.writeFile("/out.png", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/drawing.mvg", bytes);
+        await writeFuseFile(fs, "/out.png", original);
         if (mode === "retained") {
-            const result = await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" }, bytes);
-            return { ...result, destination: await fs.readFile("/out.png") };
+            const result = await runMagickCli(argv, { filesystem: fs, cwd: "/" }, bytes);
+            return { ...result, destination: await readFuseFile(fs, "/out.png") };
         }
         const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
-        return { ...result, stderr, stdoutBytes: Buffer.concat(chunks), destination: await fs.readFile("/out.png") };
+        return { ...result, stderr, stdoutBytes: Buffer.concat(chunks), destination: await readFuseFile(fs, "/out.png") };
     }
 
     it.each(["mvg:drawing.mvg", "MVG:drawing.mvg", "mvg:-"])(`${mode}: renders explicit %s as four opaque red pixels`, async operand => {

@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick MONO bytes, independent of the safe-bash writer.
@@ -18,24 +19,26 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             { width: 259, input: wide, hash: "3073be48303ddd682a2750abd7b5f000034daa8fdab8b2cb20c7b1cc5c2e81b8" }
         ])(`decodes native $width-pixel MONO rows (${mode}, ${name})`, async ({ width, input, hash }) => {
             const path = name.startsWith("MONO:") ? name.slice(5) : name;
-            const files = new Map<string, Uint8Array>([[path, input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile(path, input);
+            const files = new Map<string, Uint8Array>([[path, input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, path, input);
             const argv = ["-size", `${width}x12`, name, "-depth", "8", "gray:/out"];
-            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             expect(output.length).toBe(width * 12);
             expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
         });
     }
     it(`requires size without replacing the destination (${mode})`, async () => {
-        const files = new Map([["/in.mono", narrow], ["/out", Buffer.from("KEEP")]]), filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const files = new Map([["/in.mono", narrow], ["/out", Buffer.from("KEEP")]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const argv = ["/in.mono", "gray:/out"];
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("must specify image size");
-        expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!).toString()).toBe("KEEP");
+        expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!).toString()).toBe("KEEP");
     });
 }
 
@@ -49,11 +52,12 @@ for (const mode of ["sync", "retained"] as const) {
         { options: ["-size", "8x1+1"], input: [255, 1], expected: "00ffffffffffffff" },
         { options: ["-size", "11x2"], input: [1], expected: "00ffffffffffffff0000000000000000000000000000" }
     ])(`matches native MONO settings and trailing/missing bytes (${mode}, $options)`, async ({ options, input, expected }) => {
-        const files = new Map([["/in.mono", Uint8Array.from(input)]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.mono", files.get("/in.mono")!);
+        const files = new Map([["/in.mono", Uint8Array.from(input)]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.mono", files.get("/in.mono")!);
         const argv = ["-size", "8x1", ...options, "/in.mono", "-interlace", "None", "-depth", "8", "gray:/out"];
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem:filesystem, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!).toString("hex")).toBe(expected);
+        expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!).toString("hex")).toBe(expected);
     });
 }

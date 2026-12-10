@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -26,18 +27,20 @@ for (const mode of ["public", "sync"] as const) {
         const argumentValues = createCommandArguments([
             "-size", "1x1", "xc:red", "xc:lime", "xc:blue", "xc:white", ...options, "+append", "PNG24:out.png",
         ]);
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files)
             : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const image = decodeImage(mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png"));
+        const image = decodeImage(mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
         expect([image.width, image.height]).toEqual([order.length, 1]);
         expect([...image.data]).toEqual([...order].flatMap(color => colors[color as keyof typeof colors]));
     });

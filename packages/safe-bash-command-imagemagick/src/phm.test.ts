@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,13 +15,14 @@ it("reads PHM metadata and decodes half floats in display row order", () => {
 
 for (const sync of [false, true]) it(`converts native PHM to PNG, sync=${sync}`, async () => {
     const files = new Map<string, Uint8Array>([["in.phm", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.phm", input);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.phm", input);
     const args = ["in.phm", "out.png"];
-    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    const output = sync ? files.get("out.png")! : await filesystem.readFile("/out.png");
+    const output = sync ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png");
     const image = decodeImage(output);
     expect([image.width, image.height]).toEqual([8, 2]);
     expect(Array.from(image.data)).toEqual(expected);

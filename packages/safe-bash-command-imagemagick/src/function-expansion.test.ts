@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, describe, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,17 +16,18 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("function co
     { input: ["xc:#808080", "-duplicate", "4", "-combine", "-channel", "R"], coefficients: "%[fx:1/2],0", output: ["-channel", "Meta0", "-separate", "+channel", "rgba:-"], expected: "808080ff" }
   ])("expands $coefficients with $input", async ({ input, coefficients, expected, exitCode = 0, output = ["rgba:-"] }) => {
     const argv = [...input, "-function", "Polynomial", coefficients, "-depth", "8", ...output];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const argumentValues = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(exitCode);
     if (exitCode === 0) expect("stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe("");
     else expect("stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toContain("invalid list of numbers");

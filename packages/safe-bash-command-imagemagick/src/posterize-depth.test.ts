@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,17 +20,18 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 data: Uint8Array.from(data16, value => Math.round(value / 257)),
                 hasAlpha: false, channels: 3, space: "srgb", depth: "ushort", format: "png"
             }, { format: "png" }).data;
-            const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.png", input);
             const args = ["in.png", ...dither, "-posterize", String(levels), "out.png"];
             const argumentValues = createCommandArguments(args);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} },
             }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
             const samples = output.data16 ?? Uint16Array.from(output.data, value => value * 257);
             expect([...samples]).toEqual([...expected, 65535]);
             if (levels === 17 || levels > 256) expect(output.data16).toBeDefined();
@@ -44,17 +46,18 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             data: Uint8Array.from(data16, value => Math.round(value / 257)),
             hasAlpha: true, channels: 4, space: "srgb", depth: "ushort", format: "png"
         }, { format: "png" }).data;
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", "+dither", "-channel", "R", "-posterize", "17", "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(output.data16).toEqual(Uint16Array.from(data16, (value, i) => i % 4 === 0 ? 0x4000 : value));
     });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,16 +14,17 @@ for (const route of ["sync", "map", "filesystem", "command"]) {
   ])(`expands disposal in the correct image context (${route}): $args`, async ({ args, expected }) => {
     const format = args.includes("-dispose") ? "%D;" : "%D|%[dispose]|%[option:dispose];";
     const argv = [...args, "-format", format, "info:-"];
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     let result;
     if (route === "sync") result = runMagickCliSync(argv, files);
     else if (route === "map") result = await runMagickCli(argv, files);
-    else if (route === "filesystem") result = await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
+    else if (route === "filesystem") result = await runMagickCli(argv, { filesystem: fs, cwd: "/" });
     else {
       const command = createMagickCommand(), argumentValues = createCommandArguments(argv);
       let stdout = "", stderr = "";
       const execution = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -36,19 +37,20 @@ for (const [option, amount, geometry] of [
         const input = await sharp(pixels, { raw: { width: 9, height: 7, channels: 4 } }).png().toBuffer();
         const files = new Map([["/input.png", input]]);
         expect(runConvertCliSync(["/input.png", option!, amount!, "/expected.png"], files).exitCode).toBe(0);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const argv = mode === "mogrify" ? ["mogrify", option!, geometry!, "/input.png"] : ["/input.png", option!, geometry!, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "buffered" ? await runConvertCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} }
             });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/out.png")!
-            : await filesystem.readFile(mode === "mogrify" ? "/input.png" : "/out.png"));
+            : await readFuseFile(filesystem, mode === "mogrify" ? "/input.png" : "/out.png"));
         const expected = decodeImage(files.get("/expected.png")!);
         expect([output.width, output.height]).toEqual([expected.width, expected.height]);
         expect(output.data).toEqual(expected.data);

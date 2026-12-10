@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runMagickCli } from "./index.js";
 
@@ -8,12 +9,13 @@ it.each([3, 4] as const)("identify reports Q16 separately from %i-channel PNG de
   const bytes = await sharp(new Uint8Array([200, 100, 50, 128].slice(0, channels)), {
     raw: { width: 1, height: 1, channels }
   }).png().toBuffer();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", bytes);
   const argumentValues = createCommandArguments(["-format", "%q|%z|%[bit-depth]|%[fx:depth]", "/input.png"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -27,13 +29,14 @@ for (const red of [20, 200]) {
       const bytes = await sharp(new Uint8Array([red, 100, 50, 128].slice(0, channels)), {
         raw: { width: 1, height: 1, channels }
       }).png().toBuffer();
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input.png", bytes);
       const format = "%[fx:quantumrange]|%[fx:depth]|%[fx:depth*2]|%[fx:quantumrange/255]";
       const argumentValues = createCommandArguments(["-format", format, "/input.png"]);
       let stdout = "", stderr = "";
       const result = await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -50,9 +53,10 @@ for (const red of [20, 200]) {
 
 it("uses the 16-bit PNG source depth in FX expressions", async () => {
   const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAIAAAAr0DSeAAAAFUlEQVQI12MUMgmrmLXnzYoUhTszACHGBfjAwcGSAAAAAElFTkSuQmCC", "base64");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
-  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", bytes);
+  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
     expect(await runIdentifyCli(["-format", "%[fx:quantumrange]|%[fx:depth]", "/input.png"], input))
       .toEqual({ exitCode: 0, stdout: "65535|16", stderr: "" });
   }

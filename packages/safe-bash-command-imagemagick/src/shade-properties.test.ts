@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,14 +17,16 @@ for (const options of [
     ["-resize", "6x4!", "-shade", "%[fx:w*5]x%[fx:h*10+5]", "-resize", "3x2!"]
 ]) {
     it.each(["public", "buffered", "sync"])(`expands ${options.join(" ")} through %s`, async mode => {
-        const fs = new MemoryFileSystem(), files = new Map([["/i.ppm", input]]);
-        await fs.writeFile("/i.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map([["/i.ppm", input]]);
+        await writeFuseFile(fs, "/i.ppm", input);
         const args = ["/i.ppm", ...options, "-depth", "8", "rgb:/o.rgb"];
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -33,7 +36,7 @@ for (const options of [
             const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
             expect(result).toMatchObject({ exitCode: 0 });
         }
-        const output = mode === "public" ? await fs.readFile("/o.rgb") : files.get("/o.rgb");
+        const output = mode === "public" ? await readFuseFile(fs, "/o.rgb") : files.get("/o.rgb");
         if (options[0] === "-resize") {
             const literalFiles = new Map([["/i.ppm", input]]);
             expect(runConvertCliSync(["/i.ppm", "-resize", "6x4!", "-shade", "30x45", "-resize", "3x2!", "-depth", "8", "rgb:/o.rgb"], literalFiles).exitCode).toBe(0);
@@ -43,11 +46,12 @@ for (const options of [
 }
 
 it.each(["sync", "stored"])("rejects an invalid expanded angle without replacing output through %s", async mode => {
-    const files = new Map([["/i.ppm", input], ["/o.rgb", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/i.ppm", input);
-    await fs.writeFile("/o.rgb", input);
+    const files = new Map([["/i.ppm", input], ["/o.rgb", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/i.ppm", input);
+    await writeFuseFile(fs, "/o.rgb", input);
     const args = ["/i.ppm", "-set", "option:angle", "bad", "-shade", "%[option:angle]", "rgb:/o.rgb"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
     expect(result.exitCode).not.toBe(0);
-    expect(mode === "sync" ? files.get("/o.rgb") : await fs.readFile("/o.rgb")).toEqual(input);
+    expect(mode === "sync" ? files.get("/o.rgb") : await readFuseFile(fs, "/o.rgb")).toEqual(input);
 });

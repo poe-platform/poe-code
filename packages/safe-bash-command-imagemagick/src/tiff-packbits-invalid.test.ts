@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Two independently specified RGB rows in a classic little-endian TIFF.
@@ -35,19 +36,20 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it(`handles TIFF PackBits ${name} without publishing a partial raster (${mode})`, async () => {
       const input = fixture(payload), original = new TextEncoder().encode("keep");
       const files = new Map([["in.tif", input], ["out.png", original]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.tif", input); await filesystem.writeFile("/out.png", original);
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      await writeFuseFile(filesystem, "/in.tif", input); await writeFuseFile(filesystem, "/out.png", original);
       const args = ["in.tif", "out.png"];
       let result;
       if (mode === "command") result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
       });
       else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
       expect(result.exitCode).toBe(valid ? 0 : 1);
-      const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+      const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
       if (!valid) expect(output).toEqual(original);
       else {
         const row = name === "valid repeat" ? [16, 16, 16, 255, 16, 16, 16, 255] : [16, 32, 48, 255, 64, 80, 96, 255];

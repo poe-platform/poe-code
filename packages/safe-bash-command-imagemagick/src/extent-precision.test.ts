@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,21 +17,22 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
                 { geometry: "5x4+0+0", gravity: "Center", compose: true, width: 5, height: 4, left: 1, top: 1 },
                 { geometry: "5x4+0+0", gravity: "SouthEast", compose: true, width: 5, height: 4, left: 2, top: 2 },
             ])(`preserves blend precision for $geometry/$gravity (${mode}, ${depth}-bit, ${background})`, async ({ geometry, gravity, compose, width, height, left, top }) => {
-                const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/in.png", input);
+                const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/in.png", input);
                 const args = ["/in.png", "-background", background, "-gravity", gravity,
                     ...(compose ? ["-compose", "Over"] : []), "-extent", geometry, `PNG${depth === 8 ? 32 : 64}:/out.png`];
                 const argumentValues = createCommandArguments(args);
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
-                const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+                const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
                 expect(bytes[24]).toBe(depth);
                 const output = decodeImage(bytes);
                 expect([output.width, output.height]).toEqual([width, height]);

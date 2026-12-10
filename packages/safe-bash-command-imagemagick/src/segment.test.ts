@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -10,17 +11,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { options: ["(", "+segment", ")"], position: 8 },
         { options: ["-segment", "1x1"], position: 0 },
     ])(`${mode}: matches native segment status for $options`, async ({ options, position }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         const argv = ["-size", "32x32", "xc:red", "xc:lime", "xc:blue", "+append", ...options, "-format", "COLORS=%k", "info:"];
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect.soft(result.exitCode).toBe(position ? 1 : 0);
         expect.soft("stderr" in result ? result.stderr : stderr).toBe(position
             ? `magick: option deprecated, unable to execute '+segment' at CLI arg ${position}\n` : "");
@@ -47,20 +50,22 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             info: `96x32 ${segmented ? 1 : 3}`,
         }))),
     ])(`${mode}: $input segmented=$segmented`, async ({ input, segmented, pixels, info, coder, after }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         const argv = [...input, ...(segmented ? ["-segment", "1x1"] : []), ...(after ?? []), "-depth", "8", "-write", `${coder ?? "rgb"}:/pixels`, "-format", "%wx%h %k", "info:/info"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;
-        const metadata = mode === "command" || mode === "retained" ? await fs.readFile("/info") : files.get("/info")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/pixels") : files.get("/pixels")!;
+        const metadata = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/info") : files.get("/info")!;
         expect(Buffer.from(output).toString("hex")).toBe(pixels);
         expect(new TextDecoder().decode(metadata)).toBe(info);
     });

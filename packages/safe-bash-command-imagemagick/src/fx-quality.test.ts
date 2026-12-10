@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,18 +15,19 @@ for (const mode of ["buffered", "retained", "sync", "identify", "magick"] as con
     { path: "/photo.jpg", bytes: photo, stdout: "83|83" },
     { path: "/progressive.jpg", bytes: sharp(tile).jpeg({ quality: 83, progressive: true }).toBufferSync(), stdout: "83|83" }
   ])(`reports stored FX quality independently of the %Q fallback (${mode}): $path`, async ({ path, bytes, stdout }) => {
-    const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const files = new Map([[path, bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, path, bytes);
     const args = ["-format", "%[fx:quality]|%Q", path];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     else {
       const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
       let output = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -38,13 +40,14 @@ for (const mode of ["buffered", "retained", "sync", "identify", "magick"] as con
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
   it("uses stored quality in pixel FX arithmetic (" + mode + ")", async () => {
-    const files = new Map([["/photo.jpg", photo]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/photo.jpg", photo);
+    const files = new Map([["/photo.jpg", photo]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/photo.jpg", photo);
     const args = ["/photo.jpg", "-fx", "quality/100", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(Array.from({ length: 6 }, () => [212, 212, 212, 255]).flat());
   });
 }

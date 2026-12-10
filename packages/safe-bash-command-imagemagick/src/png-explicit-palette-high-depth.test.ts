@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,8 +17,9 @@ it(`checks high-depth indexed PNG admission: ${mode}, ${control}`, async () => {
   const original = source.slice();
   const sentinel = new TextEncoder().encode("existing destination");
   const files = new Map<string, Uint8Array>([["/input.png", source], ["/output.png", sentinel]]);
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   const args = ["/input.png",
     ...(control === "storage depth" ? ["-define", "png:bit-depth=8"] : control === "depth" ? ["-depth", "8"] : control === "colors" ? ["-colors", "256"] : []),
     ...(control === "png8" || control === "ordinary" ? [] : ["-define", "png:color-type=3"]),
@@ -25,16 +27,16 @@ it(`checks high-depth indexed PNG admission: ${mode}, ${control}`, async () => {
   const argumentValues = createCommandArguments(args);
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   }) : mode === "sync" ? runMagickCliSync(args, files)
-    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-  const output = mode === "command" || mode === "retained" ? await fs.readFile("/output.png") : files.get("/output.png")!;
+    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+  const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
   const error = "stderr" in result ? result.stderr : stderr;
   expect(files.get("/input.png")).toEqual(original);
-  expect(await fs.readFile("/input.png")).toEqual(original);
+  expect(await readFuseFile(fs, "/input.png")).toEqual(original);
   if (control === "indexed" || control === "storage depth") {
     expect(result.exitCode).toBe(1);
     expect(error).toContain("Cannot write PNG8 or color-type 3; colormap is NULL");

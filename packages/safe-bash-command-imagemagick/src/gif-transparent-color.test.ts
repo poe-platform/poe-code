@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeGifImage, decodeGifToStorage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 const source = Buffer.from("R0lGODlhCQALAIEAABEhMf8AAADIAAAA3CH+C3NvdXJjZSBub3RlACH5BAEAAAAALAAAAAAJAAsAAAgmAAEEEDBAIEEABwcWHGhw4cGEEBtKhOhQokKEDitevEjRoMWDAQEAOw==", "base64");
@@ -29,11 +30,12 @@ for (const retained of [false, true]) for (const coalesce of [false, true]) {
 for (const retained of [false, true]) {
   it(`preserves transparent GIF colors when rewriting a palette image, retained=${retained}`, async () => {
     const files = new Map([["/alpha.gif", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/alpha.gif", source);
-    const result = await runConvertCli(["/alpha.gif", "/out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/alpha.gif", source);
+    const result = await runConvertCli(["/alpha.gif", "/out.gif"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = retained ? await fs.readFile("/out.gif") : files.get("/out.gif")!;
+    const bytes = retained ? await readFuseFile(fs, "/out.gif") : files.get("/out.gif")!;
     // Inspect the palette independently of our decoder: the encoder reserves index 255.
     expect(Array.from(bytes.subarray(13 + 255 * 3, 13 + 256 * 3))).toEqual([17, 33, 49]);
     const image = decodeGifImage(bytes);

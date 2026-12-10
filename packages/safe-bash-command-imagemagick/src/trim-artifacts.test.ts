@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,20 +21,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const input = new Uint8Array([...new TextEncoder().encode("P6\n7 5\n255\n"),
             ...Array.from({ length: 35 }, (_, i) => Array(3).fill(pixel(i % 7, Math.floor(i / 7)))).flat()]);
         const files = new Map([["/b.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/b.ppm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/b.ppm", input);
         const args = [...inputs, "-trim", "-depth", "8", "-write", "gray:/pixels", "-format", "%wx%h%X%Y;", "info:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
-        const pixels = mode === "command" || mode === "retained" ? await filesystem.readFile("/pixels") : files.get("/pixels")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        const pixels = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/pixels") : files.get("/pixels")!;
         // Native ImageMagick geometry, page offsets, and exact retained grayscale pixels.
         expect(new TextDecoder().decode(output)).toBe(crops.map(([w, h, x, y]) => `${w}x${h}+${x}+${y};`).join(""));
         expect(pixels).toEqual(new Uint8Array(crops.flatMap(([w, h, x, y]) =>

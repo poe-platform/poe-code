@@ -1,8 +1,8 @@
 use super::{CommandInput, collect_operand, operand_stat};
 use crate::budget::ExecutionBudget;
-use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseFileSystem, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions};
+use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationBackup, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions};
 use crate::vfs::fuse_runtime::{
-    FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, ResolvedFusePath, open_fuse_output, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
+    FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, FusePublicationTarget, ResolvedFusePath, resolve_fuse_publication_target, open_fuse_output, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
     resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
 };
 use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
@@ -162,6 +162,37 @@ fn optional_operand_stat(
         Err(error) if error.starts_with("ENOENT:") => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+fn with_publication_target<T>(
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str, follow_final: bool,
+    operation: impl FnOnce(&FusePublicationTarget<'_>, &FuseOptions<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut resolution = budget.fuse_path_options(path)?;
+    resolution.follow_final = follow_final;
+    let mut target = resolve_fuse_publication_target(fs, &stream_string_to_bytes(path), &resolution)?;
+    let result = operation(&target, &resolution.operation);
+    combine_cleanup(result, target.forget())
+}
+
+fn expected_revision(entry: Option<&FuseEntry>) -> Result<Option<FuseRevision>, String> {
+    entry.map(|entry| entry.stat.revision.clone().ok_or_else(|| "ENOTSUP: entry has no conditional revision".to_owned())).transpose()
+}
+
+fn rename_observed(
+    fs: &dyn FuseFileSystem, controls: &FuseOptions<'_>,
+    from: &FusePublicationTarget<'_>, source: FuseRevision,
+    to: &FusePublicationTarget<'_>, destination: Option<FuseRevision>, no_replace: bool,
+) -> Result<(), String> {
+    let entries = [
+        FuseEntryBinding { parent: from.parent, name: from.name.clone(), expected: Some(source) },
+        FuseEntryBinding { parent: to.parent, name: to.name.clone(), expected: destination },
+    ];
+    let mut ancestors = from.ancestors.clone();
+    ancestors.extend_from_slice(&to.ancestors);
+    run_fuse_future(fs.rename(from.parent, &from.name, to.parent, &to.name, &FuseRenameOptions {
+        no_replace, mutation: FuseMutationOptions { operation: controls.clone(), entries: &entries, ancestors: &ancestors, ..Default::default() },
+    }))
 }
 
 fn read_link_operand(
@@ -2857,15 +2888,14 @@ fn cmd_ln(
         false
     } else {
         let syscall = if follow_dir { "stat" } else { "lstat" };
-        match fs.inspect_command_entry(&target_operand, follow_dir, syscall) {
-            Ok((_, st)) => st.kind == VfsEntryKind::Directory,
+        match operand_stat(fs, budget, &target_operand, follow_dir) {
+            Ok(st) => st.metadata.kind == VfsEntryKind::Directory,
             Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => false,
             Err(e)
                 if follow_dir
                     && (e.starts_with("ELOOP:") || e.starts_with("ENOTDIR:"))
-                    && fs
-                        .inspect_command_entry(&target_operand, false, "lstat")
-                        .is_ok_and(|(_, st)| st.kind == VfsEntryKind::Symlink) =>
+                    && operand_stat(fs, budget, &target_operand, false)
+                        .is_ok_and(|st| st.metadata.kind == VfsEntryKind::Symlink) =>
             {
                 false
             }
@@ -2899,23 +2929,6 @@ fn cmd_ln(
         }
         dst
     };
-    for operand in &eff_operands[..eff_operands.len() - 1] {
-        let dst = destination_for(operand);
-        let entry = fs
-            .access_path(&dst, symbolic)
-            .unwrap_or_else(|_| dst.clone());
-        let supported = if symbolic {
-            fs.supports_symbolic_links(&entry)
-        } else {
-            fs.supports_hard_links(&entry)
-        };
-        if !supported {
-            return err_out(
-                &format!("ln: ENOTSUP: operation not supported, ln '{dst}'\n"),
-                1,
-            );
-        }
-    }
     let mut stdout = String::new();
     let mut stderr = String::new();
     let mut code = 0;
@@ -2924,208 +2937,94 @@ fn cmd_ln(
 
     for src_op in &eff_operands[..eff_operands.len() - 1] {
         let destination = destination_for(src_op);
-        let resolved = match fs.access_path(&destination, false) {
-            Ok(path) => Some(path),
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => None,
-            Err(e) => {
-                stderr.push_str(&format!("ln: {}\n", copy_error(&e, "lstat", &destination)));
-                code = 1;
-                continue;
-            }
-        };
-        let existing = resolved.as_ref().and_then(|p| fs.lstat(p).ok());
-        let link_path = resolved.unwrap_or_else(|| destination.clone());
-        let disp_target = if directory {
-            child_disp_path(last_op, &basename_posix_path(src_op))
-        } else {
-            last_op.clone()
-        };
-        let replacing =
-            existing.is_some() && (force || interactive || backup_mode != BackupMode::None);
-        let operand = if !symbolic || replacing {
-            match command_operand(cwd, src_op) {
-                Ok(p) => p,
-                Err(e) => {
-                    stderr.push_str(&format!("ln: {e}\n"));
-                    code = 1;
-                    continue;
+        let display = if directory { child_disp_path(last_op, &basename_posix_path(src_op)) } else { last_op.clone() };
+        let result = with_publication_target(fs, budget, &destination, false, |target, controls| {
+            let old = target.entry.as_ref();
+            let replace = old.is_some() && (force || interactive || backup_mode != BackupMode::None);
+            let source_path = if !symbolic || replace {
+                command_operand(cwd, src_op)?
+            } else if relative && src_op.is_empty() { cwd.to_owned() } else { absolute_operand(cwd, src_op) };
+            let source = if !symbolic {
+                Some(resolve_operand(fs, budget, &source_path, logical)?)
+            } else { None };
+            let mut source = source;
+            let action = (|| {
+                if let Some(existing) = old {
+                    if !replace { return Err(format!("EEXIST: file already exists, link '{source_path}' -> '{destination}'")); }
+                    if existing.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("EISDIR: illegal operation on a directory '{destination}'")); }
+                    if source_path == destination || source.as_ref().is_some_and(|e| e.canonical_path == target.canonical_path) {
+                        return Err(format!("EEXIST: source and destination are the same file '{destination}'"));
+                    }
+                    if interactive {
+                        stderr.push_str(&format!("ln: replace {}? ", display_operand(&display)));
+                        if !answers.yes(true)? { declined = true; return Ok(()); }
+                    }
                 }
-            }
-        } else if relative && src_op.is_empty() {
-            cwd.to_owned()
-        } else {
-            absolute_operand(cwd, src_op)
-        };
-        let (src_full, source_stat) = if symbolic {
-            (operand, None)
-        } else {
-            let syscall = if logical {
-                "realpath"
-            } else if replacing {
-                "lstat"
-            } else {
-                "link"
-            };
-            match fs.inspect_command_entry(&operand, logical, syscall) {
-                Ok((path, stat)) => (path, Some(stat)),
-                Err(e) => {
-                    stderr.push_str(&format!("ln: {}\n", copy_error(&e, syscall, &operand)));
-                    code = 1;
-                    continue;
-                }
-            }
-        };
-        if !symbolic
-            && (if logical {
-                src_full == destination
-            } else {
-                absolute_operand(cwd, src_op) == destination
-            })
-        {
-            stderr.push_str(&format!(
-                "ln: EEXIST: file already exists '{destination}'\n"
-            ));
-            code = 1;
-            continue;
-        }
-        let relative_target = if relative {
-            let target = match canonicalize_posix_path(&src_full, 'm', false, fs, budget) {
-                Ok(path) => path,
-                Err(e) => {
-                    stderr.push_str(&format!("ln: {e}\n"));
-                    code = 1;
-                    continue;
-                }
-            };
-            Some(relative_posix_path(
-                &crate::vfs::dirname_posix_path(&link_path),
-                &target,
-            ))
-        } else {
-            None
-        };
-        let mut moved_backup = None;
-        // Let symlink validate its text and the original destination before a collision.
-        if let Some(existing) = existing.filter(|_| replacing || !symbolic) {
-            let src_entry = fs.access_path(&src_full, false);
-            if (force || interactive || backup_mode != BackupMode::None)
-                && src_entry.is_ok_and(|src| {
-                    fs.access_path(&link_path, false)
-                        .is_ok_and(|dst| src == dst)
-                })
-            {
-                stderr.push_str(&format!(
-                    "ln: EEXIST: source and destination are the same file '{link_path}'\n"
-                ));
-                code = 1;
-                continue;
-            }
-            if !force && !interactive && backup_mode == BackupMode::None {
-                stderr.push_str(&format!(
-                    "ln: EEXIST: file already exists, link '{src_full}' -> '{destination}'\n"
-                ));
-                code = 1;
-                continue;
-            }
-            if existing.kind == VfsEntryKind::Directory {
-                stderr.push_str(&format!(
-                    "ln: EISDIR: illegal operation on a directory '{link_path}'\n"
-                ));
-                code = 1;
-                continue;
-            }
-            if interactive {
-                stderr.push_str(&format!("ln: replace {}? ", display_operand(&disp_target)));
-                let accepted = match answers.yes(true) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        stderr.push_str(&format!("ln: {e}\n"));
-                        code = 1;
-                        continue;
+                let stored = if relative {
+                    let canonical = canonicalize_posix_path(&source_path, 'm', false, fs, budget)?;
+                    relative_posix_path(&crate::vfs::dirname_posix_path(&bytes_to_stream_string(&target.canonical_path)), &canonical)
+                } else { src_op.clone() };
+                let backup = if replace && backup_mode != BackupMode::None {
+                    Some(backup_path(&destination, backup_mode, backup_suffix, fs, budget)?.0)
+                } else { None };
+                let write = |backup: Option<&FusePublicationTarget<'_>>| -> Result<(), String> {
+                    let expected = expected_revision(old)?;
+                    if let Some(b) = backup {
+                        if b.canonical_path == target.canonical_path || source.as_ref().is_some_and(|src| src.canonical_path == b.canonical_path) {
+                            return Err("EINVAL: backup would overwrite source or destination".into());
+                        }
+                        if let (Some(src), Some(other)) = (source.as_ref(), b.entry.as_ref())
+                            && fs.same_inode(src.entry.ino, other.ino, controls)? != Some(false) {
+                            return Err("EINVAL: backup would overwrite source".into());
+                        }
+                    }
+                    if symbolic {
+                        let text = stream_string_to_bytes(&stored);
+                        let created = if replace {
+                            let backup = backup.map(|b| Ok::<_,String>(FusePublicationBackup {
+                                mutation: FuseMutationOptions { operation: controls.clone(), ancestors: &b.ancestors, ..Default::default() },
+                                parent: b.parent, name: b.name.clone(), expected: expected_revision(b.entry.as_ref())?,
+                            })).transpose()?;
+                            run_fuse_future(fs.publish_symlink(target.parent, &target.name, &text, &FusePublicationOptions {
+                                mutation: FuseMutationOptions { operation: controls.clone(), ancestors: &target.ancestors, ..Default::default() },
+                                expected, backup, ..Default::default()
+                            }))?
+                        } else {
+                            run_fuse_future(fs.symlink(target.parent, &target.name, &text, &FuseMutationOptions { operation: controls.clone(), ..Default::default() }))?
+                        };
+                        return fs.forget(created.ino, 1);
+                    }
+                    let source = &source.as_ref().unwrap().entry;
+                    if let Some(b) = backup {
+                        rename_observed(fs, controls, target, expected.clone().unwrap(), b, expected_revision(b.entry.as_ref())?, false)?;
+                    }
+                    let result = run_fuse_future(fs.link(source.ino, target.parent, &target.name, &FuseLinkOptions {
+                        mutation: FuseMutationOptions { operation: controls.clone(), ancestors: if replace { &target.ancestors } else { &[] }, ..Default::default() },
+                        expected: if backup.is_some() { FuseExpected::Absent } else { expected.map_or(FuseExpected::Absent, FuseExpected::Revision) },
+                    }));
+                    match result {
+                        Ok(entry) => fs.forget(entry.ino, 1),
+                        Err(error) => {
+                            if let Some(b) = backup {
+                                let moved = fs.getattr(old.unwrap().ino, None, controls)?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
+                                return combine_cleanup(Err(error), rename_observed(fs, controls, b, moved, target, None, true));
+                            }
+                            Err(hard_link_error(&error, &source_path, &destination))
+                        }
                     }
                 };
-                if !accepted {
-                    declined = true;
-                    continue;
+                if let Some(backup) = backup { with_publication_target(fs, budget, &backup, false, |b,_| write(Some(b)))?; }
+                else { write(None)?; }
+                if verbose {
+                    stdout.push_str(&format!("{} {} {}\n", display_operand(&display), if symbolic { "->" } else { "=>" }, display_operand(&stored)));
                 }
-            }
-            if backup_mode != BackupMode::None {
-                let (backup, _) = match backup_path(&link_path, backup_mode, backup_suffix, fs, budget) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        stderr.push_str(&format!("ln: {e}\n"));
-                        code = 1;
-                        continue;
-                    }
-                };
-                if backup == src_full || backup == link_path {
-                    stderr.push_str(&format!(
-                        "ln: EINVAL: backup would overwrite source or destination '{backup}'\n"
-                    ));
-                    code = 1;
-                    continue;
-                }
-                if !symbolic && let Ok(b) = fs.lstat(&backup) {
-                    if !source_stat.as_ref().is_some_and(|s| {
-                        s.identity.is_some() && b.identity.is_some() && s.identity != b.identity
-                    }) {
-                        stderr.push_str(&format!(
-                            "ln: EINVAL: backup would overwrite source '{backup}'\n"
-                        ));
-                        code = 1;
-                        continue;
-                    }
-                }
-                if let Err(e) = fs.rename(&link_path, &backup, false) {
-                    stderr.push_str(&format!("ln: {e}, rename '{link_path}' -> '{backup}'\n"));
-                    code = 1;
-                    continue;
-                }
-                if fs.lstat(&link_path).is_err() {
-                    moved_backup = Some(backup);
-                }
-            } else if let Err(e) = unlink_destination(&link_path, fs, budget) {
-                stderr.push_str(&format!("ln: {e}\n"));
-                code = 1;
-                continue;
-            }
-        }
-        let stored_target = relative_target.as_deref().unwrap_or(src_op);
-        let result = if symbolic {
-            fs.symlink(stored_target, &destination)
-        } else {
-            fs.hard_link(&src_full, &link_path)
-        };
-        if let Err(e) = result {
-            if let Some(backup) = moved_backup
-                && let Err(e) = fs.rename(&backup, &link_path, true)
-            {
-                stderr.push_str(&format!(
-                    "ln: {e}, restoring '{backup}' -> '{destination}'\n"
-                ));
-            }
-            if !symbolic && e.starts_with("EEXIST:") {
-                stderr.push_str(&format!(
-                    "ln: EEXIST: file already exists, link '{src_full}' -> '{destination}'\n"
-                ));
-            } else if !symbolic {
-                stderr.push_str(&format!(
-                    "ln: {}\n",
-                    hard_link_error(&e, &src_full, &link_path)
-                ));
-            } else {
-                stderr.push_str(&format!("ln: {e}\n"));
-            }
+                Ok(())
+            })();
+            combine_cleanup(action, source.as_mut().map_or(Ok(()), |entry| entry.forget()))
+        });
+        if let Err(error) = result {
             code = 1;
-            continue;
-        }
-        if verbose {
-            let arrow = if symbolic { "->" } else { "=>" };
-            stdout.push_str(&format!(
-                "{} {arrow} {}\n",
-                display_operand(&disp_target),
-                display_operand(stored_target)
-            ));
+            stderr.push_str(&format!("ln: {error}\n"));
         }
     }
     BuiltinOutcome {

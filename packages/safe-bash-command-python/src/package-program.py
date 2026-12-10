@@ -349,18 +349,23 @@ def _safe_distribution_version(distribution):
   return _safe_metadata.Distribution.version.fget(SimpleNamespace(metadata=headers))
 
 class _SafePreloaded:
+ @staticmethod
+ def _decode(message):
+  value = _safe_json.loads(message)
+  if 'error' in value: raise RuntimeError(value['error'])
+  return value.get('value')
  @classmethod
  async def snapshot(cls):
-  await _safe_package_preloaded('start')
+  cls._decode(await _safe_package_preloaded('start'))
   for distribution in _safe_metadata.distributions():
    with _safe_distribution_metadata(distribution) as headers:name = headers.get('Name')
    if name:
-    await _safe_package_preloaded('add', _safe_name(name))
-  await _safe_package_preloaded('seal')
+    cls._decode(await _safe_package_preloaded('add', _safe_name(name)))
+  cls._decode(await _safe_package_preloaded('seal'))
   return cls()
  def __contains__(self, name):
   from pyodide.ffi import run_sync
-  return run_sync(_safe_package_preloaded('has', name))
+  return self._decode(run_sync(_safe_package_preloaded('has', name)))
 _safe_preloaded = await _SafePreloaded.snapshot()
 from micropip._compat import compatibility_layer as _safe_compat
 from micropip.package_manager import PackageManager as _SafePackageManager
@@ -378,6 +383,7 @@ class _SafePackageCompatibility(_safe_compat):
  @staticmethod
  async def fetch_string_and_headers(url, kwargs):
   value = _safe_json.loads(await _safe_package_metadata(url))
+  if 'error' in value: raise RuntimeError(value['error'])
   return value['text'], value['headers']
 
 async def _safe_wheel_fetch(self, url, kwargs, compat):

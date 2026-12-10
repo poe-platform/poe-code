@@ -23,20 +23,68 @@ function nativeFixture(extract:(name:string,read:(offset:number,length:number)=>
 }
 
 test('installer preserves host transport failure when micropip masks it as missing metadata',async()=>{
- const globals=new Map<string,unknown>();let committed=false;
+ const globals=new Map<string,unknown>();let committed=false;let metadata:string|undefined;let rejection:unknown;let preloaded:string|undefined;let preloadedRejection:unknown;
  const integrity=new Error('Package cache integrity mismatch: https://packages.example/metadata');
  const runtime={version:'314.0.6',_api:{lockfile_packages:{},packageManager:{defaultChannel:'default',async installPackage(_metadata:unknown,bytes:Uint8Array){return bytes;},async downloadPackage(){return new Uint8Array();}}},
   globals:{set(name:string,value:unknown){globals.set(name,value);},delete(name:string){globals.delete(name);}},async loadPackage(){},
   async runPythonAsync(){
-   try {await (globals.get('_safe_package_metadata') as (url:string)=>unknown)('https://packages.example/metadata');}
-   catch {throw new Error("Can't fetch metadata for 'fixture'");}
+   try {metadata=await (globals.get('_safe_package_metadata') as (url:string)=>Promise<string>)('https://packages.example/metadata');}
+   catch(error) {rejection=error;}
+   try {preloaded=await (globals.get('_safe_package_preloaded') as (operation:string,name:string)=>Promise<string>)('has','fixture');}
+   catch(error) {preloadedRejection=error;}
+   throw new Error("Can't fetch metadata for 'fixture'");
   },runPython(_source?:string):string{return '[]';}};
  await assert.rejects(installPythonPackages(runtime as never,{session:'1',requirements:['fixture==1'],offline:true},op=>{
   if(op==='package-open')throw integrity;
   if(op==='package-commit')committed=true;
  },64),error=>error===integrity);
  assert.equal(committed,false);assert.equal(globals.size,0);
+ assert.equal(rejection,undefined,'metadata transport must not reject through a suspended Python frame');
+ assert.deepEqual(JSON.parse(metadata!),{error:String(integrity)});
+ assert.equal(preloadedRejection,undefined,'preloaded queries after metadata failure must not reject through Python');
+ assert.deepEqual(JSON.parse(preloaded!),{error:String(integrity)});
  await assert.rejects(runtime._api.packageManager.downloadPackage(),/only available during installation/);
+});
+
+test('metadata and preloaded transport failures become Python exceptions before micropip consumes the response',async()=>{
+ const {runtime}=nativeFixture(async()=>{});let program='';
+ runtime.runPythonAsync=async source=>{program=source;return undefined;};
+ await installPythonPackages(runtime as never,{session:'1',requirements:['fixture'],offline:true},()=>null,64);
+ const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
+import ast,asyncio,json,sys,types
+from unittest.mock import patch
+tree=ast.parse(json.load(sys.stdin))
+compat=next(node for node in ast.walk(tree) if isinstance(node,ast.ClassDef) and node.name=='_SafePackageCompatibility')
+async def metadata(url):
+ return json.dumps({'error':'Offline package cache miss'})
+namespace={'_safe_compat':object,'_safe_json':json,'_safe_package_metadata':metadata}
+exec(compile(ast.Module(body=[compat],type_ignores=[]),'<metadata>','exec'),namespace)
+async def run():
+ try:
+  await namespace['_SafePackageCompatibility'].fetch_string_and_headers('https://example.org',{})
+ except RuntimeError as error:
+  assert str(error)=='Offline package cache miss'
+ else:
+  raise AssertionError('metadata error was consumed as a successful response')
+asyncio.run(run())
+preloaded=next(node for node in ast.walk(tree) if isinstance(node,ast.ClassDef) and node.name=='_SafePreloaded')
+exec(compile(ast.Module(body=[preloaded],type_ignores=[]),'<preloaded>','exec'),namespace)
+ffi=types.ModuleType('pyodide.ffi')
+ffi.run_sync=lambda value:value
+with patch.dict(sys.modules,{'pyodide.ffi':ffi}):
+ for value in [True,False]:
+  namespace['_safe_package_preloaded']=lambda *args:json.dumps({'value':value})
+  assert ('fixture' in namespace['_SafePreloaded']()) is value
+ namespace['_safe_package_preloaded']=lambda *args:json.dumps({'error':'Offline package cache miss'})
+ try:
+  'fixture' in namespace['_SafePreloaded']()
+ except RuntimeError as error:
+  assert str(error)=='Offline package cache miss'
+ else:
+  raise AssertionError('preloaded lookup consumed a failed response')
+`],{input:JSON.stringify(program),encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);
+ assert.equal(result.status,0,result.stdout+result.stderr);
 });
 
 test('empty package environment never loads installer or runtime extensions',async()=>{

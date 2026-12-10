@@ -159,10 +159,18 @@ sys.path.insert(0, str(_package_loader.SITE_PACKAGES))
   }
   await loadPackages(['micropip',...start.bootstrapPackages??[]]);
   bind('_safe_package_native',loadPackages);
-  bind('_safe_package_preloaded',(operation:string,name?:string)=>transfer(async()=>request('package-index',start.session,'names-'+operation,...name===undefined?[]:[name])));
+  bind('_safe_package_preloaded',async(operation:string,name?:string)=>{
+   try {return JSON.stringify({value:await transfer(async()=>request('package-index',start.session,'names-'+operation,...name===undefined?[]:[name]))});}
+   catch(error){if(!accepting)throw error;return JSON.stringify({error:String(error)});}
+  });
   bind('_safe_package_bytes',async(url:string,hash?:string)=>(await fetch(url,hash)).bytes);
   bind('_safe_package_metadata',async(url:string)=>{
-   const result=await fetch(url,undefined,'metadata');return JSON.stringify({text:new TextDecoder().decode(result.bytes),headers:Object.fromEntries(result.headers.map(([name,value])=>[name.toLowerCase(),value]))});
+   try {
+    const result=await fetch(url,undefined,'metadata');return JSON.stringify({text:new TextDecoder().decode(result.bytes),headers:Object.fromEntries(result.headers.map(([name,value])=>[name.toLowerCase(),value]))});
+   }catch(error){
+    // Raise inside Python; rejecting through its suspended frame can abort Pyodide.
+    return JSON.stringify({error:String(error)});
+   }
   });
   bind('_safe_package_wheel_download',async(url:string,expected:string|undefined)=>withArtifact(url,expected,undefined,async(opened,read)=>{
    const hash=pythonPackageUrlHash(url);

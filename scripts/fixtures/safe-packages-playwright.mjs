@@ -1,7 +1,8 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, agentCommands, commandRuntimeIdentity, CommandArgumentIdentityError } from '@poe-platform/safe-bash';
 import * as contracts from '@poe-platform/safe-bash/contracts/command';
 import { shellValueFromBytes } from '@poe-platform/safe-bash/contracts/value';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 import { createPlaywrightCli, PlaywrightCheckpointError, PlaywrightResourceLimitError } from '@poe-platform/safe-bash/commands/playwright';
 import * as alias from '@poe-platform/safe-bash/playwright';
 const assert = (value, message) => { if (!value) throw new Error(message); };
@@ -13,8 +14,8 @@ export const verification = (async () => {
   assert(alias.createPlaywrightCli === createPlaywrightCli, 'public command route identity');
   assert(alias.PlaywrightCheckpointError === PlaywrightCheckpointError, 'checkpoint error identity');
   assert(alias.PlaywrightResourceLimitError === PlaywrightResourceLimitError, 'resource error identity');
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   assert((await shell.exec('true')).exitCode === 0, 'default commands installed');
   assert(!shell.commands.has('playwright-cli'), 'optional command is absent from defaults');
   const cli = createPlaywrightCli();
@@ -31,7 +32,7 @@ export const verification = (async () => {
   });
   await shell.exec('playwright-cli --help "$(raw-byte)"');
   assert(argvBytes?.length === 1 && argvBytes[0] === 255, 'Shell-created raw argv identity');
-  await fs.writeFile('/help.sh', new TextEncoder().encode('playwright-cli --help | cat'));
+  await writeFuseFile(fs, '/help.sh', new TextEncoder().encode('playwright-cli --help | cat'));
   const help = await shell.exec('sh /help.sh');
   assert(help.exitCode === 0 && help.stdout.includes('playwright-cli'), 'VFS script and pipeline');
   assert((await shell.exec('playwright-cli open https://offline.invalid')).exitCode === 1, 'no implicit browser capability');
@@ -56,7 +57,7 @@ export const verification = (async () => {
         onClosed() { return () => {}; }, async release() { releases++; } };
     },
   } });
-  const injectedShell = new Shell({ fs: new MemoryFileSystem().fuse }).use(injected.plugin);
+  const injectedShell = new Shell({ fs: createMemoryFuseFileSystem() }).use(injected.plugin);
   const opened = await injectedShell.exec('playwright-cli -s=packed open');
   assert(opened.exitCode === 0, 'injected browser acquisition: ' + opened.stdout + opened.stderr);
   assert(sessions.length === 1 && sessions[0] === 'packed', 'session identity through packed adapter');

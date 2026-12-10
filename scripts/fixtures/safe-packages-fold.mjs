@@ -1,3 +1,4 @@
+import { writeFuseFile, mkdirFusePath } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { createFoldEngine, parseFoldArguments, FoldError, adjustFoldColumn, portableWidth } from '@poe-platform/safe-bash/commands/fold';
@@ -17,9 +18,9 @@ const root = await import('@poe-platform/safe-bash');
 const contracts = await import('@poe-platform/safe-bash/contracts');
 const { createFoldCommand, fold, foldCommands } = await import('@poe-platform/safe-bash/commands/fold');
 assert.equal(createFoldCommand().runtimeIdentity, contracts.commandRuntimeIdentity);
-const fs = root.createMemoryFileSystem();
-await fs.writeFile('/input', new TextEncoder().encode('界界界\n'));
-const shell = new root.Shell({ fs: fs.fuse });
+const fs = root.createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new TextEncoder().encode('界界界\n'));
+const shell = new root.Shell({ fs: fs });
 try {
   assert.equal((await shell.exec('fold /input')).exitCode, 127);
   shell.use(root.agentCommands());
@@ -28,7 +29,7 @@ try {
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, '界\n界\n界\n'); assert.equal(result.stderr, '');
   const pipeline = await shell.exec("printf abcdef | fold -w3");
   assert.equal(pipeline.stdout, 'abc\ndef'); assert.equal(pipeline.exitCode, 0);
-  await fs.writeFile('/run.sh', new TextEncoder().encode('fold -c -w2 /input'));
+  await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('fold -c -w2 /input'));
   assert.equal((await shell.exec('sh /run.sh')).stdout, '界界\n界\n');
   const failure = await shell.exec('fold -w5 /missing /input');
   assert.equal(failure.exitCode, 1); assert.equal(failure.stdout, '界界\n界\n');
@@ -52,7 +53,7 @@ console.log('Installed opt-in fold command and SDK passed');
 // Direct SDK hosts may implement cleanup as a receiver-dependent capability.
 let registrations = 0;
 const direct = {
-  command: 'fold', args: [], cwd: '/', env: {}, fs: fs.fuse,
+  command: 'fold', args: [], cwd: '/', env: {}, fs: fs,
   signal: new AbortController().signal,
   stdin: (async function* () { yield Uint8Array.of(97); })(),
   stdout: { async write(bytes) { assert.deepEqual(bytes, Uint8Array.of(97)); } },
@@ -79,10 +80,10 @@ for (const route of ['stdin', 'file', 'short-read']) {
     const output = [], cleanups = [];
     let fileCloses = 0;
     const input = (async function* () { yield bytes; bytes.fill(120); })();
-    const memory = root.createMemoryFileSystem();
-    await memory.mkdir('/vfs');
-    await memory.writeFile('/vfs/-literal', new Uint8Array());
-    const native = memory.fuse;
+    const memory = root.createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, '/vfs');
+    await writeFuseFile(memory, '/vfs/-literal', new Uint8Array());
+    const native = memory;
     const releaseFile = native.release.bind(native);
     native.read = async (_ino, _fh, position, maximum, options) => {
       assert.notEqual(route, 'stdin', 'Unexpected VFS read');
@@ -118,9 +119,9 @@ console.log('Installed cross-realm CLI/SDK byte input routes passed');
   const draining = new Promise(resolve => { closing = resolve; });
   const barrier = new Promise(resolve => { release = resolve; });
   const cleanups = [];
-  const memory = root.createMemoryFileSystem();
-  await memory.writeFile('/input', new Uint8Array());
-  const native = memory.fuse;
+  const memory = root.createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/input', new Uint8Array());
+  const native = memory;
   const releaseFile = native.release.bind(native);
   native.read = async (_ino, _fh, _position, _maximum, { signal }) => {
     acquired();

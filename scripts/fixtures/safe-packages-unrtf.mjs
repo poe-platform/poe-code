@@ -1,3 +1,4 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { extractRtf, tokenizeRtf, UnrtfError, unrtfBaseline } from '@poe-platform/safe-bash/commands/unrtf';
 const limits = {inputBytes:10000, retainedBytes:10000, binaryBytes:10000, images:10, imageBytes:10000, tokenBytes:1024, tokens:10000, depth:100, decodedBytes:10000, outputBytes:10000, work:100000};
@@ -19,9 +20,9 @@ assert.equal(unrtfCommands().name,'unrtf');
 const root = await import('@poe-platform/safe-bash');
 const contracts = await import('@poe-platform/safe-bash/contracts');
 assert.equal(createUnrtfCommand().runtimeIdentity,contracts.commandRuntimeIdentity);
-const fs = root.createMemoryFileSystem();
-await fs.writeFile('/document.rtf',new TextEncoder().encode('{\\rtf1 A\\tab B\\par C{\\object BAD}}'));
-const shell = new root.Shell({fs: fs.fuse});
+const fs = root.createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/document.rtf',new TextEncoder().encode('{\\rtf1 A\\tab B\\par C{\\object BAD}}'));
+const shell = new root.Shell({fs: fs});
 try {
   assert.equal((await shell.exec('unrtf --text /document')).exitCode,127);
   shell.use(unrtfCommands());
@@ -30,7 +31,7 @@ try {
   const {unrtf} = await import('@poe-platform/safe-bash/commands/unrtf');
   shell.use({name:'unrtf-sdk-fixture',setup(host) { host.commands.register({name:'sdk-unrtf',runtimeIdentity:contracts.commandRuntimeIdentity,execute(context) { return unrtf(context,{format:'text',file:'/document'}); }}); }});
   assert.deepEqual(await shell.exec('sdk-unrtf'),cli);
-  await fs.writeFile('/--text',new TextEncoder().encode('{\\rtf1 literal}'));
+  await writeFuseFile(fs, '/--text',new TextEncoder().encode('{\\rtf1 literal}'));
   assert.equal((await shell.exec('unrtf --text -- /--text')).stdout,'literal');
   assert.equal((await shell.exec('unrtf --latex /document')).exitCode,0);
   assert.equal((await shell.exec('unrtf --vt /document')).exitCode,1);

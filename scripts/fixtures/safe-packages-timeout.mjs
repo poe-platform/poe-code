@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, createMemoryFileSystem, agentCommands, createTimeoutCommand, FsError } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem, agentCommands, createTimeoutCommand, FsError } from "@poe-platform/safe-bash";
 import { createTimeoutCommand as subpathFactory, timeoutCommands } from "@poe-platform/safe-bash/commands/timeout";
 import { getCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
 import { FsError as contractError } from "@poe-platform/safe-bash/contracts/errors";
@@ -7,11 +8,11 @@ import { FsError as contractError } from "@poe-platform/safe-bash/contracts/erro
 assert.throws(() => import.meta.resolve("safe-bash-command-timeout"), { code: "ERR_MODULE_NOT_FOUND" });
 assert.equal(createTimeoutCommand, subpathFactory);
 assert.equal(FsError, contractError);
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs: fs }).use(agentCommands());
 try {
-  await fs.writeFile("/input", Uint8Array.of(255, 0, 254));
-  await fs.writeFile("/timeout.sh", new TextEncoder().encode("timeout 0 cat /input | cat"));
+  await writeFuseFile(fs, "/input", Uint8Array.of(255, 0, 254));
+  await writeFuseFile(fs, "/timeout.sh", new TextEncoder().encode("timeout 0 cat /input | cat"));
   const result = await shell.exec("sh /timeout.sh");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
@@ -38,7 +39,7 @@ try {
 } finally { await shell.dispose(); }
 
 const sink = { async write() {} };
-const context = { command: "timeout", args: ["1", "child"], cwd: "/", env: {}, fs: fs.fuse,
+const context = { command: "timeout", args: ["1", "child"], cwd: "/", env: {}, fs: fs,
   stdin: toByteSource(""), stdout: sink, stderr: sink, signal: new AbortController().signal };
 await assert.rejects(createTimeoutCommand({ limits: { maxArguments: 1 } }).execute(context), error => error instanceof FsError && error.code === "EFBIG");
 let wake;

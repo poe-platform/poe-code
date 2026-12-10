@@ -1,22 +1,23 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
-import { Shell, createMemoryFileSystem, standardCommands, columnCommands, createColumnCommand as rootColumn, FsError } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem, standardCommands, columnCommands, createColumnCommand as rootColumn, FsError } from '@poe-platform/safe-bash';
 import { createColumnCommand, createColumnCommands } from '@poe-platform/safe-bash/commands/column';
 import { FsError as contractError, getCommandArguments, commandRuntimeIdentity } from '@poe-platform/safe-bash/contracts';
 assert.equal(FsError, contractError);
 assert.equal(rootColumn, createColumnCommand);
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(columnCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs: fs }).use(standardCommands()).use(columnCommands());
 try {
-  await fs.writeFile('/input', new TextEncoder().encode('a 1\nlong 2\n'));
+  await writeFuseFile(fs, '/input', new TextEncoder().encode('a 1\nlong 2\n'));
   const expected = 'a     1\nlong  2\n';
   assert.equal((await shell.exec('column -t /input')).stdout, expected);
   assert.equal((await shell.exec("printf 'a 1\\nlong 2\\n' | column -t")).stdout, expected);
-  await fs.writeFile('/run.sh', new TextEncoder().encode('cat /input | column -t'));
+  await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('cat /input | column -t'));
   assert.equal((await shell.exec('sh /run.sh')).stdout, expected);
   assert.throws(() => columnCommands().setup({ commands: shell.commands }), /already registered/);
   shell.use(columnCommands({ replace: true }));
   assert.equal(createColumnCommands().length, 1);
-  await fs.writeFile("/�", new TextEncoder().encode("a 1\n"));
+  await writeFuseFile(fs, "/�", new TextEncoder().encode("a 1\n"));
   shell.commands.register({ name: "raw-column-byte", async execute(context) { await context.stdout.write(Uint8Array.of(255)); return { exitCode: 0 }; } });
   shell.commands.register({ name: 'carrier', runtimeIdentity: commandRuntimeIdentity, async execute(context) {
     const carrier = getCommandArguments(context);
@@ -30,7 +31,7 @@ try {
   assert.equal(carried.exitCode, 0); assert.equal(carried.stdout, "a  1\n");
   const pipedCarrier = await shell.exec('printf ignored | carrier -t "$(raw-column-byte)"');
   assert.equal(pipedCarrier.exitCode, 0); assert.equal(pipedCarrier.stdout, "a  1\n");
-  await fs.writeFile('/carrier.sh', new TextEncoder().encode('printf ignored | carrier -t "$(raw-column-byte)"'));
+  await writeFuseFile(fs, '/carrier.sh', new TextEncoder().encode('printf ignored | carrier -t "$(raw-column-byte)"'));
   const scriptedCarrier = await shell.exec('sh /carrier.sh');
   assert.equal(scriptedCarrier.exitCode, 0); assert.equal(scriptedCarrier.stdout, "a  1\n");
   const failure = await shell.exec('column -t /missing');

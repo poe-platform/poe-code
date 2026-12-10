@@ -1,5 +1,6 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import {
-  Shell, CommandRegistry, createMemoryFileSystem, createReadOnlyFileSystem,
+  Shell, CommandRegistry, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem,
   createStandardCommands, createByteCommands, FsError, getCommandArguments,
   commandRuntimeIdentity,
 } from '@poe-platform/safe-bash';
@@ -34,8 +35,8 @@ export const verification = (async () => {
   try { commands.register(createXzCommands()[0]); } catch { collided = true; }
   check(collided, 'duplicate registration must fail');
   commands.register(createXzCommands()[0], { replace: true });
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, commands });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands });
   const payload = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   try {
     for (const format of ['xz', 'lzma', 'raw']) {
@@ -44,13 +45,13 @@ export const verification = (async () => {
       equal(result.exitCode, 0);
       equal([...result.stdoutBytes], [...payload]);
     }
-    await fs.writeFile('/bytes', payload);
-    await fs.writeFile('/script.sh', new TextEncoder().encode('xz -k --check=sha256 /bytes\nxz --robot --list /bytes.xz\nunxz -c /bytes.xz'));
+    await writeFuseFile(fs, '/bytes', payload);
+    await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('xz -k --check=sha256 /bytes\nxz --robot --list /bytes.xz\nunxz -c /bytes.xz'));
     const script = await shell.exec('sh /script.sh');
     equal(script.exitCode, 0);
     check(script.stdout.includes('SHA-256'), 'robot listing preserves checks');
     equal([...script.stdoutBytes.slice(-payload.length)], [...payload]);
-    equal([...await fs.readFile('/bytes')], [...payload]);
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
     const corrupted = await shell.exec('xz -dc', { stdin: Uint8Array.of(1, 2, 3) });
     equal(corrupted.exitCode, 1);
     check(corrupted.stderr.includes('compressed') || corrupted.stderr.includes('file'), 'codec diagnostics survive packing');
@@ -71,9 +72,9 @@ export const verification = (async () => {
     equal((await shell.exec('xzcat /bytes.xz')).exitCode, 1);
     for (const command of createXzCommands()) commands.register(command, { replace: true });
     equal((await shell.exec('xzcat /bytes.xz')).exitCode, 0);
-    equal([...await fs.readFile('/bytes')], [...payload]);
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
   } finally { await shell.dispose(); }
-  const denied = new Shell({ fs: createReadOnlyFileSystem(fs).fuse, commands: new CommandRegistry(createXzCommands()) });
+  const denied = new Shell({ fs: createReadOnlyFuseFileSystem(fs), commands: new CommandRegistry(createXzCommands()) });
   try {
     equal((await denied.exec('xz /bytes')).exitCode, 1);
     equal((await denied.exec('xz -c /bytes')).exitCode, 0);
@@ -83,7 +84,7 @@ export const verification = (async () => {
   let closed = false;
   const command = createXzCommands()[0];
   const context = {
-    command: 'xz', args: ['-c'], cwd: '/', env: {}, fs: fs.fuse,
+    command: 'xz', args: ['-c'], cwd: '/', env: {}, fs: fs,
     signal: controller.signal,
     stdin: (async function* () {
       try { yield payload; controller.abort(reason); controller.signal.throwIfAborted(); }

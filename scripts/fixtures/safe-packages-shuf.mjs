@@ -1,5 +1,6 @@
+import { writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, createMemoryFileSystem, createShufCommand as rootCommand, agentCommands } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem, createShufCommand as rootCommand, agentCommands } from "@poe-platform/safe-bash";
 import { createShufCommand, createShufCommands, shufCommands } from "@poe-platform/safe-bash/commands/shuf";
 import { createShufCommand as legacyCommand } from "@poe-platform/safe-bash/shuf";
 import { createCommandArguments, commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts/command";
@@ -12,11 +13,11 @@ export const verification = (async () => {
     assert.equal(factory().runtimeIdentity, commandRuntimeIdentity);
   }
   assert.deepEqual(createShufCommands().map(command => command.name), ["shuf"]);
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(agentCommands());
   try {
-    await fs.writeFile("/random", new Uint8Array(64));
-    await fs.writeFile("/shuffle.sh", new TextEncoder().encode('printf "%s\\n" "$1" | shuf --random-source=/random'));
+    await writeFuseFile(fs, "/random", new Uint8Array(64));
+    await writeFuseFile(fs, "/shuffle.sh", new TextEncoder().encode('printf "%s\\n" "$1" | shuf --random-source=/random'));
     const bytes = await shell.exec(String.raw`sh /shuffle.sh $'\377'`);
     assert.equal(bytes.exitCode, 0, bytes.stderr);
     assert.deepEqual(bytes.stdoutBytes, Uint8Array.of(255, 10));
@@ -27,8 +28,8 @@ export const verification = (async () => {
     assert.equal(selected.length, 3);
     assert.equal(new Set(selected).size, 3);
     assert.ok(selected.every(value => value >= 9007199254740992n && value <= 18446744073709551615n));
-    await fs.writeFile("/input.md", new TextEncoder().encode("alpha\n\nbeta\n"));
-    await fs.writeFile("/pixel.png", Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6uoAAAAASUVORK5CYII="), character => character.charCodeAt(0)));
+    await writeFuseFile(fs, "/input.md", new TextEncoder().encode("alpha\n\nbeta\n"));
+    await writeFuseFile(fs, "/pixel.png", Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6uoAAAAASUVORK5CYII="), character => character.charCodeAt(0)));
     const text = await shell.exec("pandoc -f markdown -t plain /input.md | shuf --random-source=/random");
     assert.equal(text.exitCode, 0, text.stderr);
     assert.equal(text.stderr, "");
@@ -37,15 +38,15 @@ export const verification = (async () => {
     assert.equal(image.exitCode, 0, image.stderr);
     assert.equal(image.stderr, "");
     assert.ok(image.stdout.includes("pixelWidth: 1"), image.stdout);
-    await fs.mkdir("/scratch");
+    await mkdirFusePath(fs, "/scratch");
     const large = new Uint8Array(1_100_002).fill(120);
     large[550_000] = large[large.length - 1] = 10;
-    await fs.writeFile("/large", large);
+    await writeFuseFile(fs, "/large", large);
     const streamed = await shell.exec("TMPDIR=/scratch shuf /large -o /large.out --random-source=/random");
     assert.equal(streamed.exitCode, 0, streamed.stderr);
     assert.equal(streamed.stdout, "");
-    assert.deepEqual(await fs.readFile("/large.out"), large);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseFile(fs, "/large.out"), large);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     const original = shell.commands.get("shuf");
     const duplicate = shufCommands();
     assert.throws(() => duplicate.setup({ commands: shell.commands, use() {}, registerFileSystem() {} }), /already registered/);
@@ -58,7 +59,7 @@ export const verification = (async () => {
 
   const carrier = createCommandArguments(["-e", shellValueFromBytes(Uint8Array.of(255))]);
   const chunks = [];
-  const context = { command: "shuf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
+  const context = { command: "shuf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } }, signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(...bytes); } }, stderr: { async write() {} } };
   assert.equal((await createShufCommand().execute(context)).exitCode, 0);

@@ -1,5 +1,6 @@
+import { writeFuseFile, statFusePath } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, agentCommands, createMemoryFileSystem, createZipCommand as rootFactory } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createZipCommand as rootFactory } from "@poe-platform/safe-bash";
 import { createZipCommand, createZipCommands, zipCommands } from "@poe-platform/safe-bash/commands/zip";
 import { FsError, getCommandArguments, commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts";
 import { FsError as directError } from "@poe-platform/safe-bash/contracts/errors";
@@ -8,11 +9,11 @@ import { shellValueBytes } from "@poe-platform/safe-bash/contracts/value";
 assert.equal(FsError, directError);
 assert.equal(rootFactory, createZipCommand);
 assert.deepEqual(createZipCommands().map(command => command.name), ["zip"]);
-const fs = createMemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const encode = value => new TextEncoder().encode(value);
-await fs.writeFile("/input", Uint8Array.of(0, 255, 128, 10));
-await fs.writeFile("/script.sh", encode("zip -q -0 /archive.zip /input; unzip -p /archive.zip | cat"));
-const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+await writeFuseFile(fs, "/input", Uint8Array.of(0, 255, 128, 10));
+await writeFuseFile(fs, "/script.sh", encode("zip -q -0 /archive.zip /input; unzip -p /archive.zip | cat"));
+const shell = new Shell({ fs: fs }).use(agentCommands());
 const command = createZipCommand({ zipHost: { entropy: length => new Uint8Array(length).fill(42) } });
 let paired = false;
 shell.use({ name: "zip-contract-witness", setup(host) {
@@ -54,7 +55,7 @@ try {
   assert.equal(aesDecoded.exitCode, 0, aesDecoded.stderr);
   assert.deepEqual(aesDecoded.stdoutBytes, Uint8Array.of(0, 255, 128, 10));
   // Independent ZIP_LZMA vector also used by the command's codec regression suite.
-  await fs.writeFile("/lzma.zip", Uint8Array.from(atob("UEsDBD8AAgAOAIMYIliDFtyMFAAAAAEAAAABAAAAeAkEBQBdAACAAAA8Qfv////gAAAAUEsBAj8DPwACAA4AgxgiWIMW3IwUAAAAAQAAAAEAAAAAAAAAAAAAAIABAAAAAHhQSwUGAAAAAAEAAQAvAAAAMwAAAAAA"), character => character.charCodeAt(0)));
+  await writeFuseFile(fs, "/lzma.zip", Uint8Array.from(atob("UEsDBD8AAgAOAIMYIliDFtyMFAAAAAEAAAABAAAAeAkEBQBdAACAAAA8Qfv////gAAAAUEsBAj8DPwACAA4AgxgiWIMW3IwUAAAAAQAAAAEAAAAAAAAAAAAAAIABAAAAAHhQSwUGAAAAAAEAAQAvAAAAMwAAAAAA"), character => character.charCodeAt(0)));
   const lzma = await shell.exec("unzip -p /lzma.zip x");
   assert.equal(lzma.exitCode, 0, lzma.stderr);
   assert.equal(lzma.stdout, "x");
@@ -62,15 +63,15 @@ try {
   const bounded = await shell.exec("zip -q -0 /bounded.zip /input");
   assert.notEqual(bounded.exitCode, 0);
   assert.ok(bounded.stderr.includes("limit"), bounded.stderr);
-  await assert.rejects(fs.stat("/bounded.zip"), error => error instanceof FsError && error.code === "ENOENT");
+  await assert.rejects(statFusePath(fs, "/bounded.zip"), error => error instanceof FsError && error.code === "ENOENT");
 } finally { await shell.dispose(); }
-const collision = new Shell({ fs: fs.fuse }).use(agentCommands()).use(zipCommands());
+const collision = new Shell({ fs: fs }).use(agentCommands()).use(zipCommands());
 try { await assert.rejects(collision.exec(":"), /already registered/i); }
 finally { await collision.dispose(); }
 const controller = new AbortController();
 const reason = new Error("packed zip cancellation");
 controller.abort(reason);
-await assert.rejects(() => createZipCommand().execute({ command: "zip", args: ["-q", "-0", "/cancelled.zip", "/input"], fs: fs.fuse, cwd: "/", env: {},
+await assert.rejects(() => createZipCommand().execute({ command: "zip", args: ["-q", "-0", "/cancelled.zip", "/input"], fs: fs, cwd: "/", env: {},
   signal: controller.signal, stdin: (async function* () {})(),
   stdout: { async write() { assert.fail("cancelled output"); } },
   stderr: { async write() { assert.fail("cancelled diagnostic"); } },

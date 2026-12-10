@@ -61,40 +61,33 @@ import { posixPath as contractPath, type CommandDefinition, type CommandInput } 
 import { posixPath as indexedPath, type CommandInput as IndexedCommandInput } from "@poe-platform/safe-bash/contracts/index";
 import { posixPath as directPath } from "@poe-platform/safe-bash/contracts/path";
 import { Budget, run, makeFsModule, type RunClock, type HostObjectIndexedDefinition, type HostObjectNamedDefinition, type CallbackInvocation } from "@poe-platform/safe-js";
-import { createMemoryFileSystem, OverlayFileSystem, type CapabilityQueryOptions, type FileReadHandle, type FileResizeHandle, type FileSystem, type OpenReadFileOptions, type OpenResizeFileOptions } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, openFuseFile, type FuseOpenOptions } from "@poe-platform/safe-fs/core";
 import { createAtomicFileSystemConformance } from "@poe-platform/safe-fs/testing/atomic";
 
-for (const entry of createAtomicFileSystemConformance({ createFixture: () => ({ fs: createMemoryFileSystem(), root: "/", dispose() {} }), includeSymlinks: true })) {
+for (const entry of createAtomicFileSystemConformance({ createFixture: () => {
+  const fs = createMemoryFuseFileSystem();
+  return { fs, root: "/", dispose: () => fs.destroy() };
+}, includeSymlinks: true })) {
   const pending: Promise<void> = entry.run();
   void pending;
 }
-import type { FileSystem as CompatibilityFileSystem } from "@poe-platform/safe-js/fs";
+import type { FuseFileSystem as SafeJsFileSystem } from "@poe-platform/safe-js/fs";
 import { Shell, evaluateCommandSupport, type CommandSupport, type CommandFileSystemRequirement, type FuseFileSystem } from "@poe-platform/safe-bash";
 import { createRealm, defineExtension, type HostObject, type GuestReference, type HostObjectIndexedDefinition as CoreIndexed, type HostObjectNamedDefinition as CoreNamed, type CallbackInvocation as CoreInvocation } from "@poe-platform/safe-js/core";
 
-const fs: FileSystem & CompatibilityFileSystem = createMemoryFileSystem();
-const shellFs: FuseFileSystem = fs.fuse!;
-const readOptions: OpenReadFileOptions = { allowDirectory: true };
-const directoryQuery: CapabilityQueryOptions = readOptions;
-await new OverlayFileSystem({ upper: createMemoryFileSystem(), lower: createMemoryFileSystem() }).capabilitiesFor("/", { allowDirectory: true });
-void directoryQuery;
-const resizeOptions: OpenResizeFileOptions = { create: true, mode: 0o640 };
-const capabilityQuery: CapabilityQueryOptions = { create: false };
-const retainedResize: boolean | undefined = (await fs.capabilitiesFor?.("/typed", capabilityQuery))?.retainedResize;
-const resizing: Promise<FileResizeHandle> | undefined = fs.openResizeFile?.("/typed", resizeOptions);
-const reading: Promise<FileReadHandle> | undefined = fs.openReadFile?.("/typed");
-for (const acquired of [resizing, reading]) {
-  const handle = await acquired;
-  if (!handle) continue;
-  const hint: number | undefined = (await handle.stat()).preferredIoBlockSize;
-  const offset: bigint | undefined = await handle.seekEnd?.();
-  if ("truncate" in handle) await handle.truncate(0);
-  else await handle.read(0, 1);
-  await handle.close();
+const fs: SafeJsFileSystem = createMemoryFuseFileSystem();
+const shellFs: FuseFileSystem = fs;
+const openOptions: FuseOpenOptions = { access: "readwrite", synchronization: "data" };
+const acquired = await openFuseFile(fs, "/typed", { ...openOptions, flag: "w", mode: 0o640 });
+try {
+  const hint: bigint | undefined = (await fs.getattr(acquired.ino, acquired.fh)).preferredIoBlockSize;
+  const offset: bigint | undefined = await fs.seekEnd?.(acquired.ino, acquired.fh);
+  await fs.setattr?.(acquired.ino, { size: 0n }, acquired.fh);
+  const content: Uint8Array = await fs.read(acquired.ino, acquired.fh, 0n, 1);
+  void content;
   void hint;
   void offset;
-}
-void retainedResize;
+} finally { await acquired.release(); }
 const portablePaths: readonly (typeof corePosixPath)[] = [contractPath, indexedPath, directPath];
 for (const paths of portablePaths) {
   const resolved: string = paths.resolve("/workspace", "file.txt");

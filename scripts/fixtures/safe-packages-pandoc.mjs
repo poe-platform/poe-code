@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
 import * as main from "@poe-platform/safe-bash";
 import * as core from "@poe-platform/safe-bash/core";
@@ -15,9 +16,9 @@ for (const entry of [main, core]) {
 }
 assert.deepEqual(pandoc.createPandocCommands().map(command => command.name), ["pandoc"]);
 const bytes = new TextEncoder().encode("**Bold** and *italic* and ~~strikeout~~\n\n---\n\n| Left | Center | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n");
-const fs = main.createMemoryFileSystem();
-await fs.writeFile("/input.md", bytes);
-const shell = new main.Shell({ fs: fs.fuse });
+const fs = main.createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/input.md", bytes);
+const shell = new main.Shell({ fs: fs });
 try {
   assert.equal(shell.commands.has("pandoc"), false);
   shell.use(main.pandocCommands());
@@ -27,11 +28,11 @@ try {
   assert.throws(() => shell.commands.register(pandoc.createPandocCommand()), /already registered/);
   shell.use(main.pandocCommands({ replace: true }));
   shell.commands.register(main.createAgentCommands().find(command => command.name === "cat"));
-  await fs.writeFile("/convert.sh", new TextEncoder().encode("cat /input.md | pandoc -f markdown -t html | cat"));
+  await writeFuseFile(fs, "/convert.sh", new TextEncoder().encode("cat /input.md | pandoc -f markdown -t html | cat"));
   const pipeline = await shell.exec("sh /convert.sh");
   assert.deepEqual([pipeline.exitCode, pipeline.stdout, pipeline.stderr], [0, html.stdout, ""]);
   // Invalid byte argv must not become a valid replacement-character filename.
-  await fs.writeFile("/�", new TextEncoder().encode("must not be read"));
+  await writeFuseFile(fs, "/�", new TextEncoder().encode("must not be read"));
   for (const byte of ["377", "376"]) {
     const invalid = await shell.exec(`pandoc -f markdown -t plain $'/\\${byte}'`);
     assert.equal(invalid.exitCode, 2, invalid.stderr);
@@ -44,7 +45,7 @@ try {
   const reason = new Error("packed pandoc cancellation");
   const carrier = createCommandArguments(["-f", "markdown", "-t", "plain", "/input.md"]);
   await assert.rejects(pandoc.createPandocCommand().execute({
-    command: "pandoc", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+    command: "pandoc", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { assert.fail("cancelled command wrote output"); } },
     stderr: { async write() { assert.fail("cancelled command wrote diagnostics"); } },
@@ -52,9 +53,9 @@ try {
   }), error => error === reason);
   const pdf = await shell.exec("pandoc -f markdown -t pdf /input.md -o /output.pdf");
   assert.equal(pdf.exitCode, 0, pdf.stderr);
-  assert.equal(new TextDecoder().decode((await fs.readFile("/output.pdf")).slice(0, 5)), "%PDF-");
+  assert.equal(new TextDecoder().decode((await readFuseFile(fs, "/output.pdf")).slice(0, 5)), "%PDF-");
   shell.use(main.ssconvertCommands({ codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" } }));
-  await fs.writeFile("/table.csv", new TextEncoder().encode("Item name,Total\nGreen apples,7\n"));
+  await writeFuseFile(fs, "/table.csv", new TextEncoder().encode("Item name,Total\nGreen apples,7\n"));
   const spreadsheet = await shell.exec("ssconvert /table.csv /table.xlsx");
   assert.equal(spreadsheet.exitCode, 0, spreadsheet.stderr);
   const markdown = await shell.exec("pandoc -f xlsx -t markdown /table.xlsx");

@@ -1,3 +1,4 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import * as root from "@poe-platform/safe-bash";
 import { createCurlCommand, createCurlCommands, curlCommands } from "@poe-platform/safe-bash/commands/curl";
 import * as contracts from "@poe-platform/safe-bash/contracts/command";
@@ -19,10 +20,10 @@ export const verification = (async () => {
   try { root.getCommandArguments({ args: [...raw.args], argumentValues: raw }); }
   catch (error) { rejected = error instanceof contracts.CommandArgumentIdentityError; }
   check(rejected, "forged argv must fail canonical identity check");
-  const fs = root.createMemoryFileSystem();
+  const fs = root.createMemoryFuseFileSystem();
   const bytes = Uint8Array.of(255, 254, 0, 10);
-  await fs.writeFile("/payload", bytes);
-  await fs.writeFile("/request.sh", new TextEncoder().encode("curl -s --data-binary @/payload https://allowed.test/upload | cat"));
+  await writeFuseFile(fs, "/payload", bytes);
+  await writeFuseFile(fs, "/request.sh", new TextEncoder().encode("curl -s --data-binary @/payload https://allowed.test/upload | cat"));
   let calls = 0;
   const options = { authorize: () => true, transport: async request => {
     calls++;
@@ -31,7 +32,7 @@ export const verification = (async () => {
     check(chunks.join() === [...bytes].join(), "curl upload bytes");
     return { status: 200, statusText: "OK", headers: [], body: root.toByteSource(bytes), async dispose() {} };
   } };
-  const shell = new root.Shell({ fs: fs.fuse }).use(root.baseAgentCommands()).use(curlCommands(options));
+  const shell = new root.Shell({ fs: fs }).use(root.baseAgentCommands()).use(curlCommands(options));
   let carrierSeen = false;
   shell.use(async (context, next) => {
     if (context.command === "curl") {
@@ -54,7 +55,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const controller = new AbortController();
   const reason = new FsError("EACCES", "/canceled");
-  const canceled = new root.Shell({ fs: fs.fuse }).use(curlCommands({ authorize: () => { controller.abort(reason); return true; }, transport: options.transport }));
+  const canceled = new root.Shell({ fs: fs }).use(curlCommands({ authorize: () => { controller.abort(reason); return true; }, transport: options.transport }));
   try {
     let caught;
     try { await canceled.exec("curl https://allowed.test/cancel", { signal: controller.signal }); } catch (error) { caught = error; }

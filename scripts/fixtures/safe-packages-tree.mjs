@@ -1,5 +1,6 @@
+import { mkdirFusePath, writeFuseFile, symlinkFusePath } from '@poe-platform/safe-fs/core';
 import { Shell, createTreeCommand as rootCommand, treeCommands as rootPlugin } from "@poe-platform/safe-bash";
-import { MemoryFileSystem, FsError as CanonicalFsError } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, FsError as CanonicalFsError } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -10,13 +11,13 @@ export const verification = (async () => {
   check(rootCommand === createTreeCommand && rootPlugin === treeCommands, "tree public factory identity");
   check(FsError === CanonicalFsError, "tree canonical filesystem errors");
   check(JSON.stringify(createTreeCommands().map(command => command.name)) === '["tree"]', "tree inventory");
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.mkdir("/input");
-  for (const file of ["v10", "v2", ".hidden"]) await fs.writeFile(`/input/${file}`, new Uint8Array());
-  await fs.symlink("v2", "/input/link");
-  await fs.writeFile("/run.sh", encoder.encode('tree -iv --noreport /input | relay "$1"\n'));
-  const shell = new Shell({ fs: fs.fuse }).use(treeCommands());
+  await mkdirFusePath(fs, "/input");
+  for (const file of ["v10", "v2", ".hidden"]) await writeFuseFile(fs, `/input/${file}`, new Uint8Array());
+  await symlinkFusePath(fs, "v2", "/input/link");
+  await writeFuseFile(fs, "/run.sh", encoder.encode('tree -iv --noreport /input | relay "$1"\n'));
+  const shell = new Shell({ fs: fs }).use(treeCommands());
   shell.commands.register({ name: "relay", async execute(context) {
     const args = getCommandArguments(context);
     await context.stdout.write(args.bytes(0));
@@ -49,7 +50,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(encoder.encode("--help"))]);
   let output = "";
-  const context = { command: "tree", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+  const context = { command: "tree", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } }, stderr: { async write() {} } };
   check((await createTreeCommand().execute(context)).exitCode === 0 && output.includes("tree"), "tree canonical byte-valued argument");
@@ -62,7 +63,7 @@ export const verification = (async () => {
   check(limitError instanceof FsError && limitError.code === "EFBIG", "tree limit error crosses canonical boundary");
   const pendingController = new AbortController();
   const pendingReason = Object.freeze({ cancelled: "tree filesystem wait" });
-  const pendingFs = new Proxy(fs.fuse, { get(target, key) {
+  const pendingFs = new Proxy(fs, { get(target, key) {
     if (key === "lookup") return (_parent, _name, options) => {
       return new Promise((_resolve, reject) => {
         options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });

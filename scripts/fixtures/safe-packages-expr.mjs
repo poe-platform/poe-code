@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, createExprCommand as rootCommand, createExprCommands as rootCommands, exprCommands as rootPlugin } from "@poe-platform/safe-bash";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -9,8 +10,8 @@ function check(condition, message) { if (!condition) throw new Error(message); }
 export const verification = (async () => {
   check(rootCommand === createExprCommand && rootCommands === createExprCommands && rootPlugin === exprCommands, "expr public factory identity");
   check(JSON.stringify(createExprCommands().map(command => command.name)) === '["expr"]', "expr inventory");
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(exprCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(exprCommands());
   try {
     await shell.exec("expr 1");
     const host = { commands: shell.commands, use() {}, registerFileSystem() {} };
@@ -24,7 +25,7 @@ export const verification = (async () => {
       for await (const chunk of context.stdin) await context.stdout.write(chunk);
       return { exitCode: 0 };
     } });
-    await fs.writeFile("/expr.sh", new TextEncoder().encode('expr "$1" = "$2"\nexpr substr "$1" 1 1 | relay\n'));
+    await writeFuseFile(fs, "/expr.sh", new TextEncoder().encode('expr "$1" = "$2"\nexpr substr "$1" 1 1 | relay\n'));
     const result = await shell.exec("sh /expr.sh $'\\xff' $'\\xfe'");
     check(result.exitCode === 0 && result.stderr === "" && JSON.stringify([...result.stdoutBytes]) === '[48,10,255,10]', "expr VFS script, byte argv and pipeline");
     for (const [script, stdout, status] of [["expr 2 + 3 '*' 4", "14\n", 0], ["expr abc : 'a\\(.\\)c'", "b\n", 0], ["expr 0", "0\n", 1], ["expr 1 / 0", "", 2]]) {
@@ -34,7 +35,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(Uint8Array.of(255))]);
   let output = [];
-  const context = { command: "expr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
+  const context = { command: "expr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write() {} } };
   check((await createExprCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "expr canonical value identity");

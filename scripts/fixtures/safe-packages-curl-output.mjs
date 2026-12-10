@@ -1,17 +1,18 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { createMemoryFileSystem, createMountFuseFileSystem, FsError } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, FsError } from "@poe-platform/safe-fs/core";
 import { networkCommands } from "@poe-platform/safe-bash/commands/network";
 
 for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"]) {
   const { Shell, agentCommands: commands } = await import(entry);
   for (const mounted of [false, true]) {
     for (const empty of [false, true]) {
-      const backing = createMemoryFileSystem();
-      await backing.writeFile("/out.bin", new Uint8Array([9, 9, 9, 9]));
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/out.bin", new Uint8Array([9, 9, 9, 9]));
       const fs = mounted ? createMountFuseFileSystem([
-        { path: "/", core: createMemoryFileSystem().fuse, readOnly: false },
-        { path: "/scratch", core: backing.fuse, readOnly: false }
-      ]) : backing.fuse;
+        { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+        { path: "/scratch", core: backing, readOnly: false }
+      ]) : backing;
       let disposed = 0;
       const shell = new Shell({ fs, cwd: mounted ? "/scratch" : "/" }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
         authorize: () => true,
@@ -24,30 +25,30 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
         assert.equal(result.exitCode, 0, `${entry}: ${result.stderr}`);
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "");
-        assert.deepEqual(await backing.readFile("/out.bin"), new Uint8Array(empty ? [] : [1, 2, 255, 0, 128]));
+        assert.deepEqual(await readFuseFile(backing, "/out.bin"), new Uint8Array(empty ? [] : [1, 2, 255, 0, 128]));
         assert.equal(disposed, 1);
       } finally { await shell.dispose(); }
     }
   }
 
-  const fast = createMemoryFileSystem();
-  const slow = createMemoryFileSystem();
-  const lockedBacking = createMemoryFileSystem();
-  await lockedBacking.writeFile("/out", new Uint8Array([9]));
+  const fast = createMemoryFuseFileSystem();
+  const slow = createMemoryFuseFileSystem();
+  const lockedBacking = createMemoryFuseFileSystem();
+  await writeFuseFile(lockedBacking, "/out", new Uint8Array([9]));
   let writes = 0;
   let shortWrites = 0;
-  const write = fast.fuse.write;
-  fast.fuse.write = async (...args) => { writes++; return write(...args); };
-  const shortWrite = slow.fuse.write;
-  slow.fuse.write = async (ino, fh, offset, bytes, options) => {
+  const write = fast.write;
+  fast.write = async (...args) => { writes++; return write(...args); };
+  const shortWrite = slow.write;
+  slow.write = async (ino, fh, offset, bytes, options) => {
     shortWrites++;
     return shortWrite(ino, fh, offset, bytes.subarray(0, 1), options);
   };
   const fs = createMountFuseFileSystem([
-    { path: "/", core: createMemoryFileSystem().fuse, readOnly: false },
-    { path: "/fast", core: fast.fuse, readOnly: false },
-    { path: "/slow", core: slow.fuse, readOnly: false },
-    { path: "/locked", core: lockedBacking.fuse, readOnly: true }
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/fast", core: fast, readOnly: false },
+    { path: "/slow", core: slow, readOnly: false },
+    { path: "/locked", core: lockedBacking, readOnly: true }
   ]);
   const shell = new Shell({ fs }).use(commands()).use(networkCommands({
     authorize: () => true,
@@ -60,19 +61,19 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
     for (const [target, backing] of [["/slow/out", slow], ["/fast/out", fast]]) {
       const result = await shell.exec(`curl https://example.invalid/file -o ${target}`);
       assert.equal(result.exitCode, 0, `${entry}: ${result.stderr}`);
-      assert.deepEqual(await backing.readFile("/out"), Uint8Array.from({ length: 300 }, (_value, index) => index % 256));
+      assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.from({ length: 300 }, (_value, index) => index % 256));
     }
     assert.equal(writes, 100);
     assert.equal(shortWrites, 300);
     const locked = await shell.exec("curl https://example.invalid/file -o /locked/out");
     assert.equal(locked.exitCode, 23);
-    assert.deepEqual(await lockedBacking.readFile("/out"), new Uint8Array([9]));
+    assert.deepEqual(await readFuseFile(lockedBacking, "/out"), new Uint8Array([9]));
   } finally { await shell.dispose(); }
 
   for (const stage of ["missing-writer", "open-error", "write-error", "partial"]) {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/out", new Uint8Array([9]));
-    const destination = { ...backing.fuse };
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/out", new Uint8Array([9]));
+    const destination = { ...backing };
     let produced = 0;
     let opens = 0;
     let writes = 0;
@@ -81,13 +82,13 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
     destination.open = async (...args) => {
       opens++;
       if (stage === "open-error") throw new FsError("EIO");
-      return backing.fuse.open(...args);
+      return backing.open(...args);
     };
-    destination.release = async (...args) => { released++; return backing.fuse.release(...args); };
+    destination.release = async (...args) => { released++; return backing.release(...args); };
     if (stage === "missing-writer") delete destination.write;
     else destination.write = async (...args) => {
       writes++;
-      if (stage === "partial") await backing.fuse.write(...args);
+      if (stage === "partial") await backing.write(...args);
       throw new FsError("ENOTSUP");
     };
     const shell = new Shell({ fs: destination }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
@@ -105,24 +106,24 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
       assert.equal(produced, acquired ? 1 : 0);
       assert.equal(released, acquired ? 1 : 0);
       assert.equal(disposed, 1);
-      assert.deepEqual(await backing.readFile("/out"), new Uint8Array(stage === "partial" ? [1] : acquired ? [] : [9]));
+      assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array(stage === "partial" ? [1] : acquired ? [] : [9]));
     } finally { await shell.dispose(); }
   }
 
   for (const reason of [new Error("cancel native output"), false, 0, "", null]) {
-    const backing = createMemoryFileSystem();
+    const backing = createMemoryFuseFileSystem();
     const controller = new AbortController();
     let produced = 0;
     let disposed = 0;
-    const write = backing.fuse.write;
-    backing.fuse.write = async (...args) => {
+    const write = backing.write;
+    backing.write = async (...args) => {
       const count = await write(...args);
       controller.abort(reason);
       return count;
     };
     const mounted = createMountFuseFileSystem([
-      { path: "/", core: createMemoryFileSystem().fuse, readOnly: false },
-      { path: "/scratch", core: backing.fuse, readOnly: false }
+      { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+      { path: "/scratch", core: backing, readOnly: false }
     ]);
     const canceled = new Shell({ fs: mounted }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
       authorize: () => true,
@@ -133,7 +134,7 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
     try {
       await assert.rejects(canceled.exec("curl https://example.invalid/file -o /scratch/out", { signal: controller.signal }), error => error === reason);
       assert.equal(produced, 1);
-      assert.deepEqual(await backing.readFile("/out"), new Uint8Array([1]));
+      assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array([1]));
       await canceled.dispose();
       assert.equal(disposed, 1);
     } finally { await canceled.dispose(); }

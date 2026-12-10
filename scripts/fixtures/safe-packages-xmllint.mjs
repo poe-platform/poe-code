@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
-import { Shell, createMemoryFileSystem, standardCommands } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem, standardCommands } from '@poe-platform/safe-bash';
 import { xmlCommands, createXmlCommands, defaultXmlQueryLimits } from '@poe-platform/safe-bash/commands/xml';
 import { FsError } from '@poe-platform/safe-bash/contracts/errors';
 import { FsError as CanonicalFsError } from '@poe-platform/safe-fs/core';
@@ -9,10 +10,10 @@ assert.equal(defaultXmlQueryLimits.maxNodes, Infinity);
 for (const name of ['safe-bash-command-xmllint', 'safe-bash-xml-engine']) {
   assert.throws(() => import.meta.resolve(name), { code: 'ERR_MODULE_NOT_FOUND' });
 }
-const fs = createMemoryFileSystem();
-await fs.writeFile('/input', new TextEncoder().encode('<root><item/><item/></root>'));
-await fs.writeFile('/run.sh', new TextEncoder().encode("cat /input | xmllint --xpath 'count(/root/item)'\n"));
-const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(xmlCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new TextEncoder().encode('<root><item/><item/></root>'));
+await writeFuseFile(fs, '/run.sh', new TextEncoder().encode("cat /input | xmllint --xpath 'count(/root/item)'\n"));
+const shell = new Shell({ fs: fs }).use(standardCommands()).use(xmlCommands());
 try {
   assert.equal((await shell.exec('sh /run.sh')).stdout, '2\n');
   assert.equal((await shell.exec('xmllint --noout /input')).exitCode, 0);

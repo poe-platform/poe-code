@@ -1,5 +1,6 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import {
-  Shell, CommandRegistry, createMemoryFileSystem, createReadOnlyFileSystem,
+  Shell, CommandRegistry, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem,
   createStandardCommands, createByteCommands, FsError, getCommandArguments,
   commandRuntimeIdentity, createZstdCommands as publicZstdCommands,
 } from '@poe-platform/safe-bash';
@@ -35,8 +36,8 @@ export const verification = (async () => {
   try { commands.register(createZstdCommands()[0]); } catch { collided = true; }
   check(collided, 'duplicate registration must fail');
   commands.register(createZstdCommands()[0], { replace: true });
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, commands });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands });
   const payload = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   try {
     for (const flags of ['', '--no-check', `--stream-size=${payload.length}`]) {
@@ -44,12 +45,12 @@ export const verification = (async () => {
       equal(result.exitCode, 0);
       equal([...result.stdoutBytes], [...payload]);
     }
-    await fs.writeFile('/bytes', payload);
-    await fs.writeFile('/script.sh', new TextEncoder().encode('zstd -k /bytes\nunzstd -c /bytes.zst'));
+    await writeFuseFile(fs, '/bytes', payload);
+    await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('zstd -k /bytes\nunzstd -c /bytes.zst'));
     const script = await shell.exec('sh /script.sh');
     equal(script.exitCode, 0);
     equal([...script.stdoutBytes.slice(-payload.length)], [...payload]);
-    equal([...await fs.readFile('/bytes')], [...payload]);
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
     const corrupted = await shell.exec('zstd -dc', { stdin: Uint8Array.of(1, 2, 3) });
     equal(corrupted.exitCode, 1);
     check(corrupted.stderr.includes('compressed') || corrupted.stderr.includes('file'), 'codec diagnostics survive packing');
@@ -70,9 +71,9 @@ export const verification = (async () => {
     equal((await shell.exec('zstdcat /bytes.zst')).exitCode, 1);
     for (const command of createZstdCommands()) commands.register(command, { replace: true });
     equal((await shell.exec('zstdcat /bytes.zst')).exitCode, 0);
-    equal([...await fs.readFile('/bytes')], [...payload]);
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
   } finally { await shell.dispose(); }
-  const denied = new Shell({ fs: createReadOnlyFileSystem(fs).fuse, commands: new CommandRegistry(createZstdCommands()) });
+  const denied = new Shell({ fs: createReadOnlyFuseFileSystem(fs), commands: new CommandRegistry(createZstdCommands()) });
   try {
     equal((await denied.exec('zstd /bytes')).exitCode, 1);
     equal((await denied.exec('zstd -c /bytes')).exitCode, 0);
@@ -82,7 +83,7 @@ export const verification = (async () => {
   let closed = false;
   const command = createZstdCommands()[0];
   const context = {
-    command: 'zstd', args: ['-c'], cwd: '/', env: {}, fs: fs.fuse,
+    command: 'zstd', args: ['-c'], cwd: '/', env: {}, fs: fs,
     signal: controller.signal,
     stdin: (async function* () {
       try { yield payload; controller.abort(reason); controller.signal.throwIfAborted(); }

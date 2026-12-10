@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, agentCommands, createMemoryFileSystem, createGrepCommand as rootFactory } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createGrepCommand as rootFactory } from "@poe-platform/safe-bash";
 import { createGrepCommand, createGrepCommands, grepCommands } from "@poe-platform/safe-bash/commands/grep";
 import { createGrepAliasCommands } from "@poe-platform/safe-bash/commands/grep-aliases";
 import { createRgrepCommand } from "@poe-platform/safe-bash/commands/rgrep";
@@ -11,11 +12,11 @@ assert.equal(rootFactory, createGrepCommand);
 assert.deepEqual(createGrepCommands().map(command => command.name), ["grep"]);
 assert.deepEqual(createGrepAliasCommands().map(command => command.name), ["egrep", "fgrep", "rgrep"]);
 assert.equal(createRgrepCommand().name, "rgrep");
-const fs = createMemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const encode = value => new TextEncoder().encode(value);
-await fs.writeFile("/data", encode("before\nalpha\nafter\nbeta\n"));
-await fs.writeFile("/script.sh", encode("grep -A1 alpha /data | egrep 'alpha|after' | fgrep after"));
-const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+await writeFuseFile(fs, "/data", encode("before\nalpha\nafter\nbeta\n"));
+await writeFuseFile(fs, "/script.sh", encode("grep -A1 alpha /data | egrep 'alpha|after' | fgrep after"));
+const shell = new Shell({ fs: fs }).use(agentCommands());
 const command = createGrepCommand();
 let paired = false;
 shell.use({ name: "grep-contract-witness", setup(host) {
@@ -52,13 +53,13 @@ try {
   assert.equal(bounded.exitCode, 2);
   assert.ok(bounded.stderr.includes("limit"));
 } finally { await shell.dispose(); }
-const collision = new Shell({ fs: fs.fuse }).use(agentCommands()).use(grepCommands());
+const collision = new Shell({ fs: fs }).use(agentCommands()).use(grepCommands());
 try { await assert.rejects(collision.exec(":"), /already registered/i); }
 finally { await collision.dispose(); }
 const controller = new AbortController();
 const reason = new Error("packed grep cancellation");
 controller.abort(reason);
-await assert.rejects(() => createGrepCommand().execute({ command: "grep", args: ["alpha"], fs: fs.fuse, cwd: "/", env: {},
+await assert.rejects(() => createGrepCommand().execute({ command: "grep", args: ["alpha"], fs: fs, cwd: "/", env: {},
   signal: controller.signal, stdin: (async function* () {})(),
   stdout: { async write() { assert.fail("cancelled output"); } },
   stderr: { async write() { assert.fail("cancelled diagnostic"); } },

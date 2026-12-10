@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
-import { Shell, agentCommands, createMemoryFileSystem, createStructuredCommands, structuredCommands, defaultJqLimits } from '@poe-platform/safe-bash';
+import { Shell, agentCommands, createMemoryFuseFileSystem, createStructuredCommands, structuredCommands, defaultJqLimits } from '@poe-platform/safe-bash';
 import { createJqCommand, createJqCommands, jqCommands } from '@poe-platform/safe-bash/commands/jq';
 import { FsError, createCommandArguments, getCommandArguments, commandRuntimeIdentity } from '@poe-platform/safe-bash/contracts';
 import { shellValueFromBytes } from '@poe-platform/safe-bash/contracts/value';
@@ -11,11 +12,11 @@ assert.ok(defaultJqLimits.maxSteps > 0);
 assert.deepEqual(createJqCommands().map(c => c.name), ['jq']);
 assert.deepEqual(createStructuredCommands().map(c => c.name), ['jq']);
 
-const fs = createMemoryFileSystem();
-await fs.writeFile('/input.json', new TextEncoder().encode('{"items":[1,2]}'));
-await fs.writeFile('/filter.jq', new TextEncoder().encode('.items[]'));
-await fs.writeFile('/script.sh', new TextEncoder().encode('jq -c -f /filter.jq /input.json | jq -sc add'));
-const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input.json', new TextEncoder().encode('{"items":[1,2]}'));
+await writeFuseFile(fs, '/filter.jq', new TextEncoder().encode('.items[]'));
+await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('jq -c -f /filter.jq /input.json | jq -sc add'));
+const shell = new Shell({ fs: fs }).use(agentCommands());
 const definition = createJqCommand();
 let paired = false;
 shell.use({ name: 'jq-boundary-witness', setup(host) {
@@ -40,7 +41,7 @@ try {
   const missing = await shell.exec('jq . /missing');
   assert.equal(missing.exitCode, 2);
   assert.equal(missing.stderr, 'jq: error: Could not open file /missing: No such file or directory\n');
-  const collision = new Shell({ fs: fs.fuse }).use(agentCommands()).use(jqCommands());
+  const collision = new Shell({ fs: fs }).use(agentCommands()).use(jqCommands());
   try { await assert.rejects(collision.exec(':'), /already registered/i); }
   finally { await collision.dispose(); }
   shell.use(structuredCommands({ replace: true, limits: { maxOutputBytes: 2 } }));
@@ -57,7 +58,7 @@ const signal = new AbortController().signal;
 let checkpoints = 0;
 registerYieldCheckpoint(signal, () => { checkpoints++; });
 const direct = await createJqCommand().execute({ command: 'jq', args: carrier.args, argumentValues: carrier,
-  stdin: (async function* () {})(), fs: fs.fuse, cwd: '/', env: {}, signal,
+  stdin: (async function* () {})(), fs: fs, cwd: '/', env: {}, signal,
   stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
   stderr: { async write() { assert.fail('unexpected diagnostic'); } },
 });
@@ -68,14 +69,14 @@ assert.ok(checkpoints > 0);
 const cancelled = new AbortController();
 const reason = new Error('packed jq cancellation');
 cancelled.abort(reason);
-await assert.rejects(createJqCommand().execute({ command: 'jq', args: [], stdin: (async function* () {})(), fs: fs.fuse, cwd: '/', env: {}, signal: cancelled.signal,
+await assert.rejects(createJqCommand().execute({ command: 'jq', args: [], stdin: (async function* () {})(), fs: fs, cwd: '/', env: {}, signal: cancelled.signal,
   stdout: { async write() { assert.fail('cancelled output'); } }, stderr: { async write() { assert.fail('cancelled diagnostic'); } },
 }), error => error === reason);
 const active = new AbortController();
 const activeReason = new Error('active packed jq cancellation');
 registerYieldCheckpoint(active.signal, () => { active.abort(activeReason); });
 await assert.rejects(createJqCommand().execute({ command: 'jq', args: ['-n', 'reduce range(2048) as $x (0; .+1)'],
-  stdin: (async function* () {})(), fs: fs.fuse, cwd: '/', env: {}, signal: active.signal,
+  stdin: (async function* () {})(), fs: fs, cwd: '/', env: {}, signal: active.signal,
   stdout: { async write() { assert.fail('cancelled output'); } },
   stderr: { async write() { assert.fail('cancelled diagnostic'); } },
 }), error => error === activeReason);

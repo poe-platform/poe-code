@@ -40,10 +40,6 @@ export interface WriteFileOptions extends FsOptions {
   readonly mode?: number;
 }
 
-export interface AppendFileOptions extends FsOptions {
-  readonly mode?: number;
-}
-
 export interface MkdirOptions extends FsOptions {
   /** Apply mode exactly to new entries, without an additional host umask. */
   readonly exactMode?: boolean;
@@ -54,10 +50,6 @@ export interface MkdirOptions extends FsOptions {
 export interface RemoveOptions extends FsOptions {
   readonly recursive?: boolean;
   readonly force?: boolean;
-}
-
-export interface CopyFileOptions extends FsOptions {
-  readonly exclusive?: boolean;
 }
 
 export interface ReadStreamOptions extends FsOptions {

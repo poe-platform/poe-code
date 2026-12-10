@@ -1,5 +1,5 @@
 use super::*;
-use crate::SafeBashFs;
+use crate::vfs::fuse_runtime::{mkdir_fuse_path, read_fuse_file, rename_fuse_path, symlink_fuse_path, write_fuse_file, FuseMkdirPathOptions};
 
 type Callback = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 struct CallbackFuse {
@@ -220,10 +220,13 @@ impl FuseFileSystem for CallbackFuse {
 
 fn fixture() -> (Arc<MountFuse>, Arc<CallbackFuse>) {
     let storage = crate::MemoryVfs::new();
-    storage.mkdir_all("/dir/empty").unwrap();
-    storage.mkdir_all("/guard").unwrap();
-    storage.write_file("/dir/file", b"data").unwrap();
-    storage.symlink("target", "/dir/link").unwrap();
+    let backing = storage.fuse();
+    let recursive = FuseMkdirPathOptions { recursive: true, ..Default::default() };
+    for dir in [b"/dir/empty".as_slice(), b"/guard"] {
+        fuse_async::block_on(mkdir_fuse_path(&backing, dir, &recursive)).unwrap();
+    }
+    fuse_async::block_on(write_fuse_file(&backing, b"/dir/file", b"data", &Default::default())).unwrap();
+    fuse_async::block_on(symlink_fuse_path(&backing, b"target", b"/dir/link", &Default::default())).unwrap();
     let core = Arc::new(CallbackFuse {
         inner: storage.fuse(),
         callback: Mutex::new(None),
@@ -1598,8 +1601,9 @@ fn handle_guards_survive_callbacks_and_recheck_at_the_backing_commit() {
     for overlay in [false, true] {
         for operation in ["open", "write", "append"] {
             let storage = crate::MemoryVfs::new();
-            storage.mkdir_all("/allowed").unwrap();
-            storage.write_file("/allowed/file", b"original").unwrap();
+            let backing = storage.fuse();
+            fuse_async::block_on(mkdir_fuse_path(&backing, b"/allowed", &Default::default())).unwrap();
+            fuse_async::block_on(write_fuse_file(&backing, b"/allowed/file", b"original", &Default::default())).unwrap();
             let core = Arc::new(CallbackFuse {
                 inner: storage.fuse(), callback: Mutex::new(None),
                 pending: Mutex::new(None), invalid_create: Mutex::new(None),
@@ -1616,12 +1620,12 @@ fn handle_guards_survive_callbacks_and_recheck_at_the_backing_commit() {
             let fh = fuse_async::block_on(fs.open(file.ino, &open, &Default::default())).unwrap();
             let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"allowed".to_vec(), ino: parent.ino }];
             let controls = FuseMutationOptions { ancestors: &ancestors, ..Default::default() };
-            let changed = storage.clone();
+            let changed = storage.fuse();
             let weak = Arc::downgrade(&fs);
             *core.callback.lock().unwrap() = Some(Arc::new(move |method| {
                 if method == operation {
                     weak.upgrade().unwrap().forget(parent.ino, 1)?;
-                    changed.rename("/allowed", "/outside", false)?;
+                    fuse_async::block_on(rename_fuse_path(&changed, b"/allowed", b"/outside", false, &Default::default()))?;
                 }
                 Ok(())
             }));
@@ -1631,7 +1635,7 @@ fn handle_guards_survive_callbacks_and_recheck_at_the_backing_commit() {
                 _ => fs.append(file.ino, fh, b"bad", &controls).map(|_| ()),
             };
             assert!(result.unwrap_err().starts_with("EAGAIN:"));
-            assert_eq!(storage.read_file("/outside/file").unwrap(), b"original");
+            assert_eq!(fuse_async::block_on(read_fuse_file(&backing, b"/outside/file", &Default::default())).unwrap(), b"original");
             *core.callback.lock().unwrap() = None;
             fs.release(file.ino, fh, &Default::default()).unwrap();
             fs.forget(file.ino, 1).unwrap();

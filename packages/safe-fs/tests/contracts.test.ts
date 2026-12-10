@@ -176,11 +176,18 @@ it("copies bytes between distinct machine handles and renames using retained par
     realRename: vi.fn(async () => ({ errno: 0 })),
   };
   vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
-  binding.realLookup.mockResolvedValueOnce({ errno: 0, fd: 11, stat: source })
-    .mockResolvedValueOnce({ errno: 0, fd: 12, stat: destination });
-  binding.realOpen.mockResolvedValueOnce({ errno: 0, fd: 21 }).mockResolvedValueOnce({ errno: 0, fd: 22 });
+  binding.realLookup.mockImplementation(async (parent, name) => {
+    if (parent !== 10) return { errno: 9 };
+    switch (new TextDecoder().decode(name)) {
+      case "source": return { errno: 0, fd: 11, stat: source };
+      case "copy": return { errno: 0, fd: 12, stat: destination };
+      default: return { errno: 2 };
+    }
+  });
+  binding.realOpen.mockImplementation(async fd => fd === 11 ? { errno: 0, fd: 21 }
+    : fd === 12 ? { errno: 0, fd: 22 } : { errno: 9 });
   binding.realGetattr.mockImplementation(async fd => ({
-    errno: 0, stat: fd === 10 ? nativeRealStat() : fd === 21 ? source : destination,
+    errno: 0, stat: fd === 10 ? nativeRealStat() : fd === 11 || fd === 21 ? source : destination,
   }));
   binding.realRead.mockResolvedValueOnce({ errno: 0, bytes }).mockResolvedValueOnce({ errno: 0, bytes: new Uint8Array() });
   const fs = own(await openRealFuseFileSystem("/machine"));
@@ -189,10 +196,12 @@ it("copies bytes between distinct machine handles and renames using retained par
   expect(binding.realSetattr).toHaveBeenCalledExactlyOnceWith(22, { size: 0n });
   expect(binding.realRead.mock.calls).toEqual([[21, 0n, 65536], [21, 4n, 65536]]);
   expect(binding.realWrite).toHaveBeenCalledExactlyOnceWith(22, 0n, bytes);
-  expect(binding.realClose.mock.calls.flat().sort()).toEqual([11, 12, 21, 22]);
+  expect(binding.realClose.mock.calls.flat().sort()).toEqual([11, 11, 12, 12, 21, 22]);
   await renameFusePath(fs, "/copy", "/moved");
   const name = new TextEncoder();
   expect(binding.realRename).toHaveBeenCalledExactlyOnceWith(10, name.encode("copy"), 10, name.encode("moved"), 0);
+  await fs.destroy();
+  expect(binding.realClose.mock.calls.flat().sort()).toEqual([10, 11, 11, 12, 12, 12, 21, 22]);
 });
 
 it("anchors absolute symlinks at the retained machine root", async () => {

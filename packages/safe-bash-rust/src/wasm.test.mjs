@@ -4075,10 +4075,12 @@ test("document plugin cleanup drains before the next command and preserves failu
       assert.deepEqual([r.exitCode, ...r.stdoutBytes], [17,255,65,255,65]);
       assert.deepEqual(trace, ["run",0,1,"run",0,1]);
       for (const count of [1,2]) {
-        await assert.rejects(sh.exec("docx " + count + " >/out; : >/late"), error =>
-          count === 1 ? error === failures[0] : error instanceof AggregateError && error.errors[0] === failures[0] && error.errors[1] === failures[1]);
-        assert.deepEqual([...await readFuseFile(store, "/out")], [255,65]);
-        await assert.rejects(statFusePath(store, "/late"), {code:"ENOENT"});
+        for (const stdin of [undefined, (async function* () {})()]) {
+          await assert.rejects(sh.exec("docx " + count + " >/out; : >/late", {stdin}), error =>
+            count === 1 ? error === failures[0] : error instanceof AggregateError && error.errors[0] === failures[0] && error.errors[1] === failures[1]);
+          assert.deepEqual([...await readFuseFile(store, "/out")], [255,65]);
+          await assert.rejects(statFusePath(store, "/late"), {code:"ENOENT"});
+        }
       }
     } finally { await sh.dispose(); }
   }

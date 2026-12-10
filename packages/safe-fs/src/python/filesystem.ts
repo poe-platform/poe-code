@@ -297,12 +297,19 @@ export class PythonFileSystem {
       case "readlink": return readlinkFusePath(fs, this.#path(request.args[0]), options);
       case "symlink": return symlinkFusePath(fs, request.args[0], this.#path(request.args[1]), options);
       case "link": return linkFusePath(fs, this.#path(request.args[0]), this.#path(request.args[1]), options);
-      case "chmod": return setattrFusePath(fs, this.#path(request.args[0]), { mode: request.args[1] }, options);
-      case "truncate": return setattrFusePath(fs, this.#path(request.args[0]), { size: fileOffset(request.args[1]) }, options);
+      case "chmod": {
+        await setattrFusePath(fs, this.#path(request.args[0]), { mode: request.args[1] & 0o7777 }, options);
+        return;
+      }
+      case "truncate": {
+        await setattrFusePath(fs, this.#path(request.args[0]), { size: fileOffset(request.args[1]) }, options);
+        return;
+      }
       case "utimes": {
         const atimeNs = BigInt(Math.trunc(request.args[1] * 1e6));
         const mtimeNs = BigInt(Math.trunc(request.args[2] * 1e6));
-        return setattrFusePath(fs, this.#path(request.args[0]), { atimeNs, mtimeNs }, options);
+        await setattrFusePath(fs, this.#path(request.args[0]), { atimeNs, mtimeNs }, options);
+        return;
       }
 
     }

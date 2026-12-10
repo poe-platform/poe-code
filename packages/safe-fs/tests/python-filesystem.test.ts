@@ -8,6 +8,21 @@ import type { FuseEntry } from "../src/contracts/fuse.js";
 import { PythonFileSystem, PythonStatTranslator, translatePythonOpenFlags } from "../src/python/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
+it("returns empty Python replies after changing file metadata", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/file', bytes('content'));
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    expect(await service.dispatch({ op: 'chmod', args: ['/file', 0o755] })).toBeUndefined();
+    expect((await statFusePath(fs, '/file')).mode).toBe(0o100755);
+    expect(await service.dispatch({ op: 'chmod', args: ['/file', 0o100750] })).toBeUndefined();
+    expect((await statFusePath(fs, '/file')).mode).toBe(0o100750);
+    expect(await service.dispatch({ op: 'truncate', args: ['/file', 3] })).toBeUndefined();
+    expect(await readFuseFile(fs, '/file')).toEqual(bytes('con'));
+    expect(await service.dispatch({ op: 'utimes', args: ['/file', 1234, 5678] })).toBeUndefined();
+    expect(await statFusePath(fs, '/file')).toMatchObject({ atimeNs: 1234000000n, mtimeNs: 5678000000n });
+  } finally { await service.close(); await fs.destroy(); }
+});
 it("opens Python temporary files anonymously and retires their native storage", async () => {
   const fs = createMemoryFuseFileSystem({ maxRetainedBytes: 64 });
   await mkdirFusePath(fs, '/work');

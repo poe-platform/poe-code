@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -48,14 +49,25 @@ assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
 "#;
         let expected = python(check, &pristine);
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/ledger.db", &pristine).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &pristine,
+            &Default::default(),
+        ))
+        .unwrap();
         for sql in [
             "CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);",
             "BEGIN; INSERT INTO unrelated VALUES(2); ROLLBACK; INSERT INTO unrelated VALUES(3);",
         ] {
             let result = shell.exec(&format!("sqlite3 /ledger.db '{sql}'")).unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
-            let bytes = fs.read_file("/ledger.db").unwrap();
+            let bytes = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap();
             assert_eq!(python(check, &bytes), expected, "{encoding}");
             assert_eq!(&bytes[56..60], &pristine[56..60], "{encoding}");
         }
@@ -112,14 +124,28 @@ print(c.execute("SELECT seq FROM sqlite_sequence WHERE name='café'").fetchall()
 "#;
         let expected = python(check, &pristine);
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/records.db", &pristine).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &pristine,
+            &Default::default(),
+        ))
+        .unwrap();
         for sql in [
             "CREATE TABLE unrelated(note TEXT);",
             "INSERT INTO unrelated VALUES(7);",
         ] {
             let result = shell.exec(&format!("sqlite3 /records.db '{sql}'")).unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
-            let actual = python(check, &fs.read_file("/records.db").unwrap());
+            let actual = python(
+                check,
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/records.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            );
             assert!(
                 actual == expected,
                 "{encoding}: exported rows or ordering changed"

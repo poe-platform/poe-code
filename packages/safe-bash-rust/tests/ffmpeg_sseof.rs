@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn fixture() -> (Shell, Arc<MemoryVfs>) {
@@ -13,9 +14,15 @@ fn fixture() -> (Shell, Arc<MemoryVfs>) {
     );
     wav.extend_from_slice(&(samples.len() as u32).to_le_bytes());
     wav.extend_from_slice(&samples);
-    fs.write_file("/training.wav", &wav).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/training.wav",
+        &wav,
+        &Default::default(),
+    ))
+    .unwrap();
     let shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -66,7 +73,12 @@ fn end_relative_seek_matches_absolute_seek_and_native_pcm() {
             .unwrap();
         assert_eq!(result.exit_code, 0, "{options}: {result:?}");
         assert!(!result.used_typescript_bridge);
-        let samples = pcm(&fs.read_file("/result.wav").unwrap());
+        let samples = pcm(&run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.wav",
+            &Default::default(),
+        ))
+        .unwrap());
         assert_eq!(samples.len(), 4000, "{options}");
         assert!(samples.iter().all(|&sample| sample == -2000), "{options}");
     }
@@ -98,7 +110,12 @@ fn end_relative_seek_respects_duration_output_seek_and_input_scope() {
             ))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{options}: {result:?}");
-        let samples = pcm(&fs.read_file("/result.wav").unwrap());
+        let samples = pcm(&run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.wav",
+            &Default::default(),
+        ))
+        .unwrap());
         assert_eq!(samples.len(), count, "{options}");
         assert_eq!(samples[0], first, "{options}");
     }
@@ -120,6 +137,13 @@ fn invalid_end_relative_seek_does_not_write_output() {
             .unwrap();
         assert_ne!(result.exit_code, 0, "{options}: {result:?}");
         assert!(result.stderr.contains("sseof"), "{result:?}");
-        assert!(fs.read_file("/result.wav").is_err());
+        assert!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.wav",
+                &Default::default()
+            ))
+            .is_err()
+        );
     }
 }

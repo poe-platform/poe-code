@@ -23,7 +23,7 @@ fn sqlite_json_type_distinguishes_null_from_missing() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),

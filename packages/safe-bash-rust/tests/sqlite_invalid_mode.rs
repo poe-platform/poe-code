@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_invalid_modes_preserve_settings_and_respect_bail() {
@@ -14,7 +15,13 @@ fn sqlite_invalid_modes_preserve_settings_and_respect_bail() {
                 "{setup}{}.mode nonsense\nSELECT 1 AS a, 2 AS b;\n",
                 if bail { ".bail on\n" } else { "" }
             );
-            fs.write_file("/input.sql", sql.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.sql",
+                sql.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
             assert_eq!(result.exit_code, 1, "{setup:?}, bail={bail}: {result:?}");
             assert_eq!(result.stdout, if bail { "" } else { expected });

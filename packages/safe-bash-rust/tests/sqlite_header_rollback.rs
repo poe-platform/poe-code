@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -30,7 +31,9 @@ fn sqlite_rolled_back_migration_restores_persisted_user_version() {
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+        )
         .unwrap();
     let output = reader.wait_with_output().unwrap();
     assert!(
@@ -86,7 +89,8 @@ fn sqlite_header_values_follow_transaction_and_savepoint_outcomes() {
             if committed { "4\n8\n" } else { "3\n7\n" },
             "{begin} {end}"
         );
-        let bytes = fs.read_file("/db").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap();
         assert_eq!(
             &bytes[60..64],
             &(if committed { 4i32 } else { 3 }).to_be_bytes(),

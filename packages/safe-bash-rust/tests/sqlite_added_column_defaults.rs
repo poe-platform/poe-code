@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -32,7 +33,13 @@ sys.stdout.buffer.write(db.serialize())
     );
 
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/records.db", &fixture.stdout).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/records.db",
+        &fixture.stdout,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "");
@@ -61,7 +68,14 @@ assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/records.db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
         .unwrap();
     let checked = reader.wait_with_output().unwrap();
     assert!(

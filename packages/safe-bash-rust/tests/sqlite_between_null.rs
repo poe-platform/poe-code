@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -47,9 +48,15 @@ fn between_null_matches_sqlite_selection_and_persisted_deletion() {
         let reference = String::from_utf8(reference).unwrap();
         let (selected, survivors) = reference.split_once("--\n").unwrap();
         let vfs = Arc::new(MemoryVfs::new());
-        vfs.write_file("/db", &pristine).unwrap();
+        run_fuse_future(write_fuse_file(
+            &vfs.fuse(),
+            b"/db",
+            &pristine,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            vfs.clone(),
+            Arc::new(vfs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -69,7 +76,7 @@ fn between_null_matches_sqlite_selection_and_persisted_deletion() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         let persisted = sqlite(
             "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t ORDER BY id')),end='')\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]",
-            &vfs.read_file("/db").unwrap(),
+            &run_fuse_future(read_fuse_file(&vfs.fuse(), b"/db", &Default::default())).unwrap(),
         );
         assert_eq!(
             String::from_utf8(persisted).unwrap(),

@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 const PDF: &[u8] = include_bytes!("fixtures/dashed.pdf");
 
@@ -20,7 +21,13 @@ fn with_content(content: &str) -> Vec<u8> {
 
 fn render(command: &str, pdf: &[u8]) -> Vec<u8> {
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", pdf).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        pdf,
+        &Default::default(),
+    ))
+    .unwrap();
     for (command, args) in [
         (
             command,
@@ -29,11 +36,24 @@ fn render(command: &str, pdf: &[u8]) -> Vec<u8> {
         ("convert", vec!["/page.png", "/page.ppm"]),
     ] {
         let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
     }
-    let ppm = fs.read_file("/page.ppm").unwrap();
+    let ppm = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/page.ppm",
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(ppm.starts_with(b"P6\n100 100\n255\n"));
     ppm[ppm.len() - 100 * 100 * 3..].to_vec()
 }
@@ -44,7 +64,12 @@ fn attached_pdf_has_four_dashes_and_white_gaps() {
         let pixels = render(command, PDF);
         assert_eq!(&pixels[(50 * 100 + 25) * 3..][..3], &[255; 3], "{command}");
         assert_eq!(
-            pixels.as_chunks::<3>().0.iter().filter(|p| **p != [255; 3]).count(),
+            pixels
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|p| **p != [255; 3])
+                .count(),
             160,
             "{command}"
         );
@@ -80,16 +105,40 @@ fn dash_semantics_match_the_shared_pixel_cases() {
 fn excessive_dash_expansion_preserves_existing_output() {
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.pdf",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
             &with_content("[0.000000001 0.000000001] 0 d 10 50 m 90 50 l S"),
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
+        let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
         )
         .unwrap();
-        fs.write_file("/page.png", b"existing").unwrap();
-        let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
         assert_ne!(result.exit_code, 0, "{command}");
-        assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"existing"
+        );
     }
 }

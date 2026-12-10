@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_preserves_empty_yaml_values_when_printing_and_updating_files() {
@@ -11,7 +12,13 @@ fn yq_preserves_empty_yaml_values_when_printing_and_updating_files() {
     ] {
         for mode in ["eval", "eval-all"] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/data.yml", source.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/data.yml",
+                source.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec(&format!("yq {mode} . /data.yml")).unwrap();
             assert_eq!(
                 (
@@ -25,7 +32,15 @@ fn yq_preserves_empty_yaml_values_when_printing_and_updating_files() {
             assert!(!result.used_typescript_bridge);
             let result = shell.exec(&format!("yq {mode} -i . /data.yml")).unwrap();
             assert_eq!(result.exit_code, 0, "{mode}: {result:?}");
-            assert_eq!(fs.read_file("/data.yml").unwrap(), source.as_bytes());
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/data.yml",
+                    &Default::default()
+                ))
+                .unwrap(),
+                source.as_bytes()
+            );
         }
     }
 }

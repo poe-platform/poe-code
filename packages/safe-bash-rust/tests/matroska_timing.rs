@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn opus_copy_matches_ffmpeg_packet_selection_and_timing() {
@@ -6,26 +7,49 @@ fn opus_copy_matches_ffmpeg_packet_selection_and_timing() {
     let Value::Array(cases) = json::parse(
         include_bytes!("fixtures/matroska-copy.json"),
         Default::default(),
-    ).unwrap() else { panic!() };
+    )
+    .unwrap() else {
+        panic!()
+    };
     let text = |v: &Value| {
         let Value::String(s) = v else { panic!() };
         String::from_utf16(s).unwrap()
     };
     for (index, case) in cases.iter().enumerate() {
-        let Some(Value::Array(checks)) = case.get("checks") else { continue };
-        let input = safe_bash_rust::commands::archive::base64_decode(
-            &text(case.get("input").unwrap()),
-        ).unwrap();
+        let Some(Value::Array(checks)) = case.get("checks") else {
+            continue;
+        };
+        let input =
+            safe_bash_rust::commands::archive::base64_decode(&text(case.get("input").unwrap()))
+                .unwrap();
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input.webm", &input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.webm",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
         for (step, check) in checks.iter().enumerate() {
             let command = text(check.get("command").unwrap());
             let result = shell.exec(&command).unwrap();
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-            assert_eq!(result.stdout, text(check.get("stdout").unwrap()), "case {index}, step {step}: {command}");
+            assert_eq!(
+                result.stdout,
+                text(check.get("stdout").unwrap()),
+                "case {index}, step {step}: {command}"
+            );
             assert!(!result.used_typescript_bridge);
         }
-        assert_eq!(fs.read_file("/input.webm").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.webm",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
     }
 }
 
@@ -104,10 +128,19 @@ fn opus_packet_timestamps_include_codec_delay() {
         let mut head = b"OpusHead\x01\x01\x38\x01\x80\xbb\x00\x00\x00\x00\x00".to_vec();
         head[10..12].copy_from_slice(&preskip.to_le_bytes());
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input.webm", &fixture_with(&[0, 21, 41], Some(&head))).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.webm",
+            &fixture_with(&[0, 21, 41], Some(&head)),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,dts -of csv=p=0 /input.webm").unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let expected: String = [0, 21, 41].iter().map(|stamp| format!("{0},{0}\n", stamp - delay)).collect();
+        let expected: String = [0, 21, 41]
+            .iter()
+            .map(|stamp| format!("{0},{0}\n", stamp - delay))
+            .collect();
         assert_eq!(result.stdout, expected, "pre-skip {preskip}");
         assert!(!result.used_typescript_bridge);
     }
@@ -116,7 +149,13 @@ fn opus_packet_timestamps_include_codec_delay() {
 #[test]
 fn webm_copy_preserves_fractional_frame_cadence() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.webm", &fixture(false)).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.webm",
+        &fixture(false),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("ffmpeg -ss 0 -i /input.webm -t 0.5 -map 0:v -c copy /clip.webm")
         .unwrap();
@@ -134,12 +173,23 @@ fn webm_copy_preserves_fractional_frame_cadence() {
 #[test]
 fn webm_copy_keeps_opus_decoder_configuration() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.webm", &fixture(true)).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.webm",
+        &fixture(true),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("ffmpeg -ss 0 -i /input.webm -t 0.1 -map 0:a -c copy /clip.webm")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let clip = fs.read_file("/clip.webm").unwrap();
+    let clip = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/clip.webm",
+        &Default::default(),
+    ))
+    .unwrap();
     for expected in [
         element(
             0x63a2,
@@ -162,8 +212,13 @@ fn webm_copy_preserves_gaps_and_reordered_presentation_times() {
         &[7, 174, 90, 257, 424, 340][..],
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input.webm", &fixture_with(stamps, None))
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.webm",
+            &fixture_with(stamps, None),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("ffmpeg -ss 0 -i /input.webm -t 1 -map 0:v -c copy /clip.webm")
             .unwrap();
@@ -181,7 +236,10 @@ fn webm_copy_preserves_gaps_and_reordered_presentation_times() {
         // Containers may shift every stream together. Relative packet times
         // must retain gaps and presentation order through materialization.
         let shift = actual[0] - expected[0];
-        assert_eq!(actual, expected.iter().map(|pts| pts + shift).collect::<Vec<_>>());
+        assert_eq!(
+            actual,
+            expected.iter().map(|pts| pts + shift).collect::<Vec<_>>()
+        );
     }
 }
 
@@ -193,10 +251,12 @@ fn opus_mapping_gain_and_preskip_survive_mp4_and_webm() {
             .as_slice(),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file(
-            "/input.webm",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.webm",
             &fixture_with(&[0, 20, 40, 60, 80, 100], Some(head)),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let result = shell
             .exec("ffmpeg -ss 0 -i /input.webm -t 0.1 -c copy /clip.mp4")
@@ -209,16 +269,25 @@ fn opus_mapping_gain_and_preskip_survive_mp4_and_webm() {
         ]);
         dops.extend_from_slice(&head[18..]);
         assert!(
-            fs.read_file("/clip.mp4")
-                .unwrap()
-                .windows(dops.len())
-                .any(|b| b == dops)
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/clip.mp4",
+                &Default::default()
+            ))
+            .unwrap()
+            .windows(dops.len())
+            .any(|b| b == dops)
         );
         let result = shell
             .exec("ffmpeg -i /clip.mp4 -c copy /clip.webm")
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let clip = fs.read_file("/clip.webm").unwrap();
+        let clip = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/clip.webm",
+            &Default::default(),
+        ))
+        .unwrap();
         let delay = u64::from(u16::from_le_bytes([head[10], head[11]])) * 1_000_000_000 / 48000;
         for expected in [
             element(0x63a2, head),
@@ -242,12 +311,46 @@ fn invalid_opus_configuration_preserves_input_and_destination() {
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
         let input = fixture_with(&[0, 20, 40], Some(head));
-        fs.write_file("/input.webm", &input).unwrap();
-        fs.write_file("/output.mp4", b"keep").unwrap();
-        let result = shell.exec("ffmpeg -y -i /input.webm -c copy /output.mp4").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.webm",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output.mp4",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = shell
+            .exec("ffmpeg -y -i /input.webm -c copy /output.mp4")
+            .unwrap();
         assert_eq!(result.exit_code, 1);
-        assert!(result.stderr.contains("Invalid Opus channel configuration"), "{}", result.stderr);
-        assert_eq!(fs.read_file("/input.webm").unwrap(), input);
-        assert_eq!(fs.read_file("/output.mp4").unwrap(), b"keep");
+        assert!(
+            result.stderr.contains("Invalid Opus channel configuration"),
+            "{}",
+            result.stderr
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.webm",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.mp4",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"keep"
+        );
     }
 }

@@ -1,8 +1,9 @@
+use safe_bash_rust::vfs::dirname_posix_path;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs, VfsEntryKind};
+use safe_bash_rust::vfs::{MemoryVfs, VfsEntryKind};
 use std::sync::{Arc, Mutex};
 
 struct Provider {
@@ -228,10 +229,44 @@ impl FuseFileSystem for Provider {
 #[test]
 fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/parent/child").unwrap();
-    storage.chmod("/parent", 0o750).unwrap();
-    storage.chmod("/parent/child", 0o700).unwrap();
-    storage.symlink("/parent/child", "/alias").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/parent/child",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/parent",
+        &FuseAttributes {
+            mode: Some(0o750),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/parent/child",
+        &FuseAttributes {
+            mode: Some(0o700),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/parent/child",
+        b"/alias",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut fs = Provider::new(&storage);
     fs.implicit = true;
     assert_eq!(
@@ -257,7 +292,15 @@ fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
 fn recursive_removal_dispatches_native_operation_and_retires_its_invocation() {
     for outcome in ["success", "refusal", "cancel", "cleanup"] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/parent/child").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/parent/child",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let mut fs = Provider::new(&storage);
         fs.native = true;
         fs.refuse = outcome == "refusal";
@@ -290,7 +333,7 @@ fn recursive_removal_dispatches_native_operation_and_retires_its_invocation() {
         assert_eq!(*fs.native_calls.lock().unwrap(), 1);
         assert_eq!(*fs.atomic_calls.lock().unwrap(), 0);
         assert_eq!(
-            storage.exists("/parent/child"),
+            stat_fuse_path(&storage.fuse(), b"/parent/child", &Default::default()).is_ok(),
             matches!(outcome, "refusal" | "cancel")
         );
         let contexts = fs.contexts.lock().unwrap();
@@ -306,10 +349,36 @@ fn recursive_removal_dispatches_native_operation_and_retires_its_invocation() {
 #[test]
 fn fallback_removal_shares_one_context_and_separate_calls_get_fresh_contexts() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/parent/tree/sub").unwrap();
-    storage
-        .write_file("/parent/tree/sub/file", b"data")
-        .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/parent/tree/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/parent/tree/sub/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"data",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = Provider::new(&storage);
     fuse_async::block_on(remove_fuse_path(
         &fs,
@@ -353,7 +422,15 @@ fn fallback_removal_shares_one_context_and_separate_calls_get_fresh_contexts() {
 #[test]
 fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/tree").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/tree",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let mut fs = Provider::new(&storage);
     fs.native = true;
     let mut observed = resolve_fuse_path(&fs, b"/tree", &Default::default()).unwrap();
@@ -369,7 +446,7 @@ fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability()
         },
     ))
     .unwrap();
-    assert!(!storage.exists("/tree"));
+    assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
     assert_eq!(*fs.native_calls.lock().unwrap(), 0);
     assert_eq!(*fs.atomic_calls.lock().unwrap(), 1);
     assert!(

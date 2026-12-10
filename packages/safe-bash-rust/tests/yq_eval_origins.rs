@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_eval_keeps_projection_origins_and_resets_constructed_roots() {
@@ -47,9 +48,23 @@ fn yq_eval_keeps_projection_origins_and_resets_constructed_roots() {
 #[test]
 fn yq_inplace_projected_arrays_remain_separate_documents() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yml", b"a: 1\n---\na: 2\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yml",
+        b"a: 1\n---\na: 2\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("yq -i '.a | [.]' /data.yml").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "");
-    assert_eq!(fs.read_file("/data.yml").unwrap(), b"- 1\n---\n- 2\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/data.yml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"- 1\n---\n- 2\n"
+    );
 }

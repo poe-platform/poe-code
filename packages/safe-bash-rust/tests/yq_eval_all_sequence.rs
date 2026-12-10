@@ -1,3 +1,4 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
@@ -90,7 +91,6 @@ fn yq_eval_all_preserves_result_origins() {
 
 #[test]
 fn yq_eval_all_selects_files_without_losing_document_metadata() {
-    use safe_bash_rust::SafeBashFs;
     for (expression, expected) in [
         ("select(fileIndex == 0) | .a", "1\n2\n"),
         ("[fileIndex, documentIndex, .a]", "[0,0,1,0,1,2,1,0,3]\n"),
@@ -102,9 +102,20 @@ fn yq_eval_all_selects_files_without_losing_document_metadata() {
         (". as $item ireduce ({}; . * $item)", "{\"a\":3,\"b\":30}\n"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/a.yml", b"a: 1\nb: 10\n---\na: 2\nb: 20\n")
-            .unwrap();
-        fs.write_file("/b.yml", b"a: 3\nb: 30\n").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/a.yml",
+            b"a: 1\nb: 10\n---\na: 2\nb: 20\n",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/b.yml",
+            b"a: 3\nb: 30\n",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!("yq ea -ojson -I0 '{expression}' /a.yml /b.yml"))
             .unwrap();

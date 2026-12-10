@@ -16,7 +16,7 @@ fn sqlite_rejects_unknown_projection_columns_without_rows() {
             "SELECT missing FROM t LIMIT 0",
         ] {
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -47,7 +47,7 @@ fn sqlite_rejects_unknown_projection_columns_without_rows() {
 #[test]
 fn sqlite_unknown_column_preserves_stored_data() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -76,7 +76,7 @@ fn sqlite_unknown_column_preserves_stored_data() {
 #[test]
 fn sqlite_unknown_column_preserves_writes_from_the_same_command() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -110,7 +110,7 @@ fn sqlite_valid_projections_still_accept_empty_and_populated_tables() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,

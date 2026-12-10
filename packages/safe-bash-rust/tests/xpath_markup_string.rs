@@ -63,7 +63,7 @@ fn xpath_markup_string_values() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

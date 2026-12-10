@@ -161,7 +161,7 @@ fn sqlite_releasing_outer_savepoint_checks_deferred_constraints_with_nested_save
 
 fn shell() -> Shell {
     Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

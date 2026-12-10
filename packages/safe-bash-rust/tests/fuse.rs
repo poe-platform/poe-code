@@ -1,15 +1,24 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse::FuseAttributes;
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
 use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::{
     FuseAccess, FuseFileSystem, FuseOpenOptions, FuseOptions, FuseReadiness, FuseSpecialType,
 };
-use safe_bash_rust::{CancellationToken, MemoryVfs, SafeBashFs};
+use safe_bash_rust::{CancellationToken, MemoryVfs};
 
 #[test]
 fn fuse_retained_file_survives_rename_unlink_and_forget() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"original").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"original",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs
         .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -25,9 +34,30 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
         &Default::default(),
     ))
     .unwrap();
-    storage.rename("/file", "/moved", false).unwrap();
-    storage.remove_path("/moved").unwrap();
-    storage.write_file("/file", b"replacement").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/moved",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"replacement",
+        &Default::default(),
+    ))
+    .unwrap();
     fs.forget(entry.ino, 1).unwrap();
     assert_eq!(
         fs.read(entry.ino, fh, 0, 20, &FuseOptions::default())
@@ -40,7 +70,15 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
             .position,
         Some(9)
     );
-    assert_eq!(storage.read_file("/file").unwrap(), b"replacement");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"replacement"
+    );
     fs.release(entry.ino, fh, &Default::default()).unwrap();
     assert!(
         fs.getattr(entry.ino, None, &FuseOptions::default())
@@ -52,7 +90,13 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
 #[test]
 fn fuse_qualifies_references_handles_and_lookup_counts() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let other = storage.fuse();
     let entry = fs
@@ -92,15 +136,67 @@ fn fuse_qualifies_references_handles_and_lookup_counts() {
         b"b"
     );
     fs.release(entry.ino, fh, &Default::default()).unwrap();
-    assert!(fs.release(entry.ino, fh, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert!(
+        fs.release(entry.ino, fh, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
 }
 
 #[test]
 fn fuse_directory_pages_validate_cookies_and_detect_mutation() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/a", b"a").unwrap();
-    storage.write_file("/dir/b", b"b").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/a";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"a",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/b";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"b",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs
         .lookup(fs.root(), b"dir", &FuseOptions::default())
@@ -130,7 +226,27 @@ fn fuse_directory_pages_validate_cookies_and_detect_mutation() {
             .unwrap()
             .eof
     );
-    storage.write_file("/dir/c", b"c").unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/c";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"c",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     assert!(
         fs.readdir(entry.ino, dh, 0, 0, &FuseOptions::default())
             .unwrap_err()
@@ -187,7 +303,13 @@ fn fuse_device_reads_are_bounded_and_report_acquired_semantics() {
 #[test]
 fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let cancel = CancellationToken::new();
     cancel.cancel();
@@ -217,24 +339,54 @@ fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
         &Default::default(),
     ))
     .unwrap();
-    storage.remove_path("/file").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     block_on(fs.destroy()).unwrap();
     block_on(fs.destroy()).unwrap();
-    assert!(fs.release(entry.ino, fh, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert!(
+        fs.release(entry.ino, fh, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
     assert!(
         fs.lookup(fs.root(), b"file", &FuseOptions::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
     storage.set_max_total_bytes(3);
-    storage.write_file("/replacement", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/replacement",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
 }
 
 #[test]
 fn fuse_names_do_not_traverse_and_symlinks_are_not_followed() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
-    storage.symlink("/file", "/link").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     for name in [b"".as_slice(), b".", b"..", b"a/b", b"a\0b"] {
         assert!(
@@ -269,7 +421,13 @@ fn fuse_names_do_not_traverse_and_symlinks_are_not_followed() {
 #[test]
 fn fuse_append_positions_belong_to_each_concurrent_writer() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = std::sync::Arc::new(storage.fuse());
     let entry = fs
         .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -316,7 +474,13 @@ fn fuse_append_positions_belong_to_each_concurrent_writer() {
 #[test]
 fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs
         .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -355,14 +519,8 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
             .starts_with("EINVAL:")
     );
     assert_eq!(
-        fs.write(
-            entry.ino,
-            fh,
-            0,
-            &vec![b'x'; 100_000],
-            &Default::default()
-        )
-        .unwrap(),
+        fs.write(entry.ino, fh, 0, &vec![b'x'; 100_000], &Default::default())
+            .unwrap(),
         100_000
     );
 }
@@ -370,22 +528,101 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
 #[test]
 fn fuse_directory_pin_tracks_rename_and_detachment_without_retargeting() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs
         .lookup(fs.root(), b"dir", &FuseOptions::default())
         .unwrap();
-    storage.rename("/dir", "/moved", false).unwrap();
-    storage.write_file("/moved/file", b"a").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/moved/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"a",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     assert!(
         fs.lookup(entry.ino, b"file", &FuseOptions::default())
             .is_ok()
     );
-    storage.remove_path("/moved/file").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/moved/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let dh = fs.opendir(entry.ino, &FuseOptions::default()).unwrap();
-    storage.remove_path("/moved").unwrap();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/replacement", b"b").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/moved",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/replacement";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"b",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     assert_eq!(
         fs.getattr(entry.ino, None, &FuseOptions::default())
             .unwrap()
@@ -415,14 +652,52 @@ fn fuse_directory_pin_tracks_rename_and_detachment_without_retargeting() {
 #[test]
 fn fuse_directory_metadata_changes_do_not_invalidate_pages() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/a", b"a").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/a";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"a",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs
         .lookup(fs.root(), b"dir", &FuseOptions::default())
         .unwrap();
     let dh = fs.opendir(entry.ino, &FuseOptions::default()).unwrap();
-    storage.chmod("/dir", 0o100).unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseAttributes {
+            mode: Some(0o100),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     assert_eq!(
         fs.readdir(entry.ino, dh, 0, 5, &FuseOptions::default())
             .unwrap()
@@ -445,7 +720,13 @@ fn fuse_shared_retained_inode_fixtures() {
             panic!("invalid fixture")
         };
         let storage = MemoryVfs::new();
-        storage.write_file("/file", initial.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            initial.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let entry = fs
             .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -461,9 +742,30 @@ fn fuse_shared_retained_inode_fixtures() {
             &Default::default(),
         ))
         .unwrap();
-        storage.rename("/file", "/moved", false).unwrap();
-        storage.remove_path("/moved").unwrap();
-        storage.write_file("/file", replacement.as_bytes()).unwrap();
+        run_fuse_future(rename_fuse_path(
+            &storage.fuse(),
+            b"/file",
+            b"/moved",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(remove_fuse_path(
+            &storage.fuse(),
+            b"/moved",
+            &FuseRemovePathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            replacement.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         fs.forget(entry.ino, 1).unwrap();
         let result = fs
             .append(entry.ino, fh, appended.as_bytes(), &Default::default())
@@ -475,7 +777,15 @@ fn fuse_shared_retained_inode_fixtures() {
                 .unwrap(),
             retained.as_bytes()
         );
-        assert_eq!(storage.read_file("/file").unwrap(), replacement.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/file",
+                &Default::default()
+            ))
+            .unwrap(),
+            replacement.as_bytes()
+        );
         fs.release(entry.ino, fh, &Default::default()).unwrap();
         assert!(
             fs.getattr(entry.ino, None, &FuseOptions::default())
@@ -550,7 +860,13 @@ fn fuse_device_admission_and_memory_byte_names_match_the_shared_contract() {
 #[test]
 fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
     let storage = MemoryVfs::new();
-    storage.write_file("/old", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/old",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let root = fs
         .getattr(fs.root(), None, &FuseOptions::default())
@@ -590,9 +906,37 @@ fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
 #[test]
 fn fuse_directory_cookies_skip_descendants_and_preserve_lexical_siblings() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir/a/deep/nested").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir/a/deep/nested",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     for name in ["a.", "a0", "b"] {
-        storage.write_file(&format!("/dir/{name}"), b"").unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = &format!("/dir/{name}");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
     }
     let fs = storage.fuse();
     let dir = fs
@@ -626,7 +970,13 @@ fn fuse_directory_cookies_skip_descendants_and_preserve_lexical_siblings() {
 #[test]
 fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let file = fs
         .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -664,7 +1014,13 @@ fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
         .starts_with("EBADF:")
     );
     let dh = fs.opendir(fs.root(), &FuseOptions::default()).unwrap();
-    storage.write_file("/new", b"").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/new",
+        b"",
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(
         fs.readdir(fs.root(), dh, u64::MAX, 0, &FuseOptions::default())
             .unwrap_err()
@@ -675,8 +1031,21 @@ fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
 #[test]
 fn fuse_hardlink_aliases_share_one_retained_identity() {
     let storage = MemoryVfs::new();
-    storage.write_file("/a", b"abc").unwrap();
-    storage.hard_link("/a", "/b").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(link_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        b"/b",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let first = fs.lookup(fs.root(), b"a", &FuseOptions::default()).unwrap();
     let second = fs.lookup(fs.root(), b"b", &FuseOptions::default()).unwrap();
@@ -692,8 +1061,21 @@ fn fuse_hardlink_aliases_share_one_retained_identity() {
 #[test]
 fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     let storage = MemoryVfs::new();
-    storage.symlink("target", "/a").unwrap();
-    storage.hard_link("/a", "/b").unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"target",
+        b"/a",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(link_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        b"/b",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let link = fs.lookup(fs.root(), b"a", &FuseOptions::default()).unwrap();
     assert_eq!(
@@ -703,7 +1085,15 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
             .nlink,
         Some(2)
     );
-    storage.remove_path("/a").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(
         fs.getattr(link.ino, None, &FuseOptions::default())
             .unwrap()
@@ -731,7 +1121,13 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
         let size: usize = value.parse().unwrap();
         let payload = vec![b'a'; size];
         let storage = MemoryVfs::new();
-        storage.write_file("/file", b"").unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"",
+            &Default::default(),
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let file = fs
             .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -770,7 +1166,13 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
 #[test]
 fn fuse_lookup_checks_parent_type_before_name() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let file = fs
         .lookup(fs.root(), b"file", &FuseOptions::default())
@@ -785,8 +1187,24 @@ fn fuse_lookup_checks_parent_type_before_name() {
 #[test]
 fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
-    storage.chmod("/", 0o700).unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/",
+        &FuseAttributes {
+            mode: Some(0o700),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     let fs = storage.fuse();
     let root = fs
         .getattr(fs.root(), None, &FuseOptions::default())
@@ -826,7 +1244,13 @@ fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
 #[test]
 fn whole_file_collection_capability_is_independent_of_seekability() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"contents").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"contents",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let fh = fuse_async::block_on(fs.open(

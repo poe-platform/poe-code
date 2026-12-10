@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn filtered_resize_matches_native_imagemagick_pixels() {
@@ -35,10 +36,12 @@ fn filtered_resize_matches_native_imagemagick_pixels() {
                 })
             })
             .collect();
-        fs.write_file(
-            "/source.png",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
             &terminal_png_rust::png::encode(7, 5, &source).unwrap(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let command = format!(
             "magick /source.png -filter {filter} -resize {width}x{height}! -depth 8 rgba:/out"
@@ -49,7 +52,8 @@ fn filtered_resize_matches_native_imagemagick_pixels() {
             .step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
             .collect();
-        let actual = fs.read_file("/out").unwrap();
+        let actual =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
         assert_eq!(actual.len(), expected.len());
         for (i, (&a, &b)) in actual.iter().zip(&expected).enumerate() {
             assert!(
@@ -63,7 +67,13 @@ fn filtered_resize_matches_native_imagemagick_pixels() {
 #[test]
 fn filtered_resize_bounds_scratch_memory_and_preserves_destination_on_error() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/out", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_input_bytes: 4096,
         ..Default::default()
@@ -73,7 +83,10 @@ fn filtered_resize_bounds_scratch_memory_and_preserves_destination_on_error() {
         .unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("memory budget"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/out").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -83,10 +96,12 @@ fn uncached_coefficients_match_cached_pixels() {
         .flat_map(|i| [i as u8, (i * 17) as u8, (i * 53) as u8, (i * 29) as u8])
         .collect();
     for (width, height, target) in [(20, 20, "30x25!"), (40, 10, "30x7!")] {
-        fs.write_file(
-            "/source.png",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
             &terminal_png_rust::png::encode(width, height, &source).unwrap(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         for filter in [
             "point", "box", "triangle", "hermite", "catrom", "cubic", "mitchell", "lanczos2",
@@ -97,7 +112,8 @@ fn uncached_coefficients_match_cached_pixels() {
             shell.set_limits(safe_bash_rust::ShellLimits::default());
             let result = shell.exec(&command).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let cached = fs.read_file("/out").unwrap();
+            let cached =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
             shell.set_limits(safe_bash_rust::ShellLimits {
                 max_input_bytes: 4096,
                 ..Default::default()
@@ -105,7 +121,7 @@ fn uncached_coefficients_match_cached_pixels() {
             let result = shell.exec(&command).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                fs.read_file("/out").unwrap(),
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
                 cached,
                 "{width}x{height}: {command}"
             );
@@ -117,11 +133,13 @@ fn uncached_coefficients_match_cached_pixels() {
 fn filtered_resize_handles_long_single_pixel_axes() {
     let (mut shell, fs) = Shell::with_memory_fs();
     for (width, height) in [(65537, 1), (1, 65537)] {
-        fs.write_file(
-            "/source.png",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
             &terminal_png_rust::png::encode(width, height, &[199, 101, 53, 1].repeat(65537))
                 .unwrap(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         for (target, pixels) in [
             ("3x17!", 51),
@@ -136,7 +154,7 @@ fn filtered_resize_handles_long_single_pixel_axes() {
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                fs.read_file("/out").unwrap(),
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
                 [199, 101, 53, 1].repeat(pixels)
             );
         }

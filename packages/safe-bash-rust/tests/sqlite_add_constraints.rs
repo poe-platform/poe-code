@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -56,8 +57,19 @@ fn invalid_added_constraints_leave_database_unchanged() {
         let (mut shell, fs) = Shell::with_memory_fs();
         let fixture = Command::new("python3").args(["-c", &format!("import sqlite3, sys\ndb=sqlite3.connect(':memory:')\ndb.executescript('CREATE TABLE parent(id INT PRIMARY KEY); INSERT INTO parent VALUES(1); CREATE TABLE shipment(id INT); {}')\nsys.stdout.buffer.write(db.serialize())", if populated { "INSERT INTO shipment VALUES(1),(2);" } else { "" })]).output().unwrap();
         assert!(fixture.status.success());
-        fs.write_file("/ledger.db", &fixture.stdout).unwrap();
-        let before = fs.read_file("/ledger.db").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &fixture.stdout,
+            &Default::default(),
+        ))
+        .unwrap();
+        let before = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec(&format!("sqlite3 /ledger.db 'PRAGMA foreign_keys=ON; ALTER TABLE shipment ADD COLUMN {definition}; SELECT 99;'")).unwrap();
         assert_eq!(result.exit_code, 1, "{definition}: {result:?}");
         assert!(
@@ -66,7 +78,12 @@ fn invalid_added_constraints_leave_database_unchanged() {
         );
         assert_eq!(result.stdout, "", "{definition}");
         assert!(!result.used_typescript_bridge);
-        let after = fs.read_file("/ledger.db").unwrap();
+        let after = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap();
         for bytes in [&before, &after] {
             inspect(
                 bytes,
@@ -111,7 +128,12 @@ fn added_constraints_survive_reopening_and_sqlite_export() {
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "1|2|\n2|2|1\n");
     inspect(
-        &fs.read_file("/ledger.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap(),
         r#"
 assert db.execute('SELECT * FROM shipment ORDER BY id').fetchall() == [(1,2,None),(2,2,1)]
 assert [(r[1],r[3]) for r in db.execute('PRAGMA table_info(shipment)')] == [('id',0),('qty',1),('parent_id',0)]
@@ -137,7 +159,12 @@ fn empty_table_and_nullable_default_controls() {
     assert_eq!(result.exit_code, 1, "{result:?}");
     assert!(result.stderr.contains("NOT NULL constraint failed"));
     inspect(
-        &fs.read_file("/ledger.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap(),
         "assert db.execute('SELECT * FROM shipment').fetchall() == [(1,2,7)]\nassert db.execute('PRAGMA table_info(shipment)').fetchall()[1][3] == 1",
     );
 }
@@ -152,7 +179,12 @@ fn failed_add_column_rolls_back_open_transactions() {
         assert_ne!(result.exit_code, 0, "{result:?}");
         assert!(result.stderr.contains("Cannot add a NOT NULL column"));
         inspect(
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
             "assert db.execute('SELECT * FROM shipment').fetchall() == [(1,)]",
         );
     }
@@ -169,7 +201,12 @@ fn added_constraints_preserve_quoted_text_table_schema() {
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.contains("NOT NULL constraint failed"));
     inspect(
-        &fs.read_file("/ledger.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap(),
         "assert db.execute('SELECT * FROM shipment').fetchall() == [('one',2)]\nassert db.execute('PRAGMA table_info(shipment)').fetchall()[1][3] == 1",
     );
 }
@@ -181,7 +218,12 @@ fn references_default_and_check_controls() {
         let result = shell.exec(&format!("sqlite3 /ledger.db 'PRAGMA foreign_keys={pragma}; CREATE TABLE parent(id INT PRIMARY KEY); INSERT INTO parent VALUES(1); CREATE TABLE shipment(id INT); {rows} ALTER TABLE shipment ADD COLUMN parent_id INT DEFAULT 1 REFERENCES parent(id); ALTER TABLE shipment ADD COLUMN qty INT CHECK(qty>0); INSERT INTO shipment(id) VALUES(2);'")).unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         inspect(
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
             "assert db.execute('SELECT parent_id,qty FROM shipment WHERE id=2').fetchall() == [(1,None)]\nassert db.execute('PRAGMA foreign_key_list(shipment)').fetchone()[2:5] == ('parent','parent_id','id')",
         );
     }

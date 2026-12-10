@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -32,7 +33,13 @@ CREATE VIEW plain AS SELECT k,v FROM t;"#;
         sql.as_bytes(),
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/records.db", &original).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/records.db",
+        &original,
+        &Default::default(),
+    ))
+    .unwrap();
     for statement in [
         "CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);",
         "INSERT INTO separate VALUES(8);",
@@ -57,7 +64,12 @@ assert db.execute('SELECT k,v FROM plain').fetchall() == [(2, 'hi')]
 assert db.execute('SELECT k,v FROM t').fetchall() == [(2, 'hi')]
 assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
 "#,
-            &fs.read_file("/records.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
     let query = shell
@@ -88,7 +100,12 @@ db.deserialize(sys.stdin.buffer.read())
 assert db.execute('SELECT k,n FROM v').fetchall() == [(2, 'hi')]
 assert db.execute("SELECT name,tbl_name FROM sqlite_schema WHERE type='view'").fetchall() == [('v', 'v')]
 "#,
-        &fs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -123,7 +140,12 @@ db.deserialize(sys.stdin.buffer.read())
 assert db.execute('SELECT * FROM v').fetchall() == [(2, 'hi')]
 assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
 "#,
-            &fs.read_file("/records.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }
@@ -131,10 +153,12 @@ assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
 #[test]
 fn sqlite_legacy_json_view_queries_remain_readable() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/legacy.db",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/legacy.db",
         br#"{"t":{"columns":["k","v"],"rows":[["2","hi"]]},"__views__":{"v":"SELECT k,v FROM t"}}"#,
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for _ in 0..2 {
         let result = shell.exec("sqlite3 /legacy.db 'SELECT * FROM v;'").unwrap();
@@ -164,7 +188,13 @@ sys.stdout.buffer.write(db.serialize())
         b"",
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/records.db", &fixture).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/records.db",
+        &fixture,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7); CREATE VIEW created(k,n) AS SELECT k,v FROM t;'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "");
@@ -185,6 +215,11 @@ assert db.execute('SELECT k,n FROM commented').fetchall() == [(2, 'hi')]
 assert db.execute('SELECT * FROM separate').fetchall() == [('7',)]
 assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
 "#,
-        &fs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }

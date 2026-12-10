@@ -11,7 +11,7 @@ fn jq_rejects_paths_through_computed_arrays() {
         "(.a | map(select(.b == 0))) = []",
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -47,7 +47,7 @@ fn jq_preserves_paths_through_original_array_elements() {
         ("(.a[] | select(.b == 0) | .b) = 1", "{\"a\":[{\"b\":1}]}\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

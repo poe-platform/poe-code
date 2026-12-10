@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell, ShellLimits};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell, ShellLimits};
 
 // Expected outputs were captured with Mike yq 4.54.3.
 #[test]
@@ -55,10 +56,12 @@ fn yq_alias_assignment_matches_native() {
 #[test]
 fn alias_assignment_survives_inplace_save_and_reload() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/rates.yaml",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/rates.yaml",
         b"rates: &standard {amount: 7}\ninvoice: *standard\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let result = shell.exec("yq -i '.invoice.amount = 11' /rates.yaml && yq -o=json -I=0 '[.rates.amount, .invoice.amount]' /rates.yaml").unwrap();
     assert_eq!(
@@ -70,7 +73,12 @@ fn alias_assignment_survives_inplace_save_and_reload() {
         (0, "[11,11]\n", "")
     );
     assert_eq!(
-        fs.read_file("/rates.yaml").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/rates.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
         b"rates: &standard {amount: 11}\ninvoice: *standard\n"
     );
 }
@@ -99,7 +107,13 @@ fn alias_updates_obey_work_and_expanded_memory_limits() {
         for index in 0..20 {
             input.push_str(&format!("ref{index}: *base\n"));
         }
-        fs.write_file("/rates.yaml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/rates.yaml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let unchanged = shell.exec("yq . /rates.yaml").unwrap();
         assert_eq!(unchanged.exit_code, 0, "{unchanged:?}");
         let result = shell
@@ -107,6 +121,14 @@ fn alias_updates_obey_work_and_expanded_memory_limits() {
             .unwrap();
         assert_ne!(result.exit_code, 0, "{result:?}");
         assert!(result.stderr.contains(expected), "{result:?}");
-        assert_eq!(fs.read_file("/rates.yaml").unwrap(), input.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/rates.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
+            input.as_bytes()
+        );
     }
 }

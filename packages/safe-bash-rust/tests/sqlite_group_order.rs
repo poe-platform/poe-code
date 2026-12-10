@@ -20,7 +20,7 @@ fn sqlite_group_traversal_uses_storage_types_and_collations() {
             String::from_utf16(value).unwrap()
         };
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

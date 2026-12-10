@@ -2,6 +2,7 @@
 //! from NumberFormatTestCases.txt and numfmtst.cpp. Parsing API cases are not
 //! QUERY operations; these exercise patterns on typed numeric results.
 use safe_bash_rust::commands::spreadsheet::{Spreadsheet, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 const LIMIT: usize = 64 * 1024 * 1024;
 
 #[test]
@@ -20,10 +21,16 @@ fn large_currency_results_share_excel_formats() {
     assert_eq!(book.display(0, 9999, 0, LIMIT).unwrap(), "$10000");
     let bytes = book.export_xlsx(LIMIT).unwrap();
     let fs = safe_bash_rust::MemoryVfs::new();
-    use safe_bash_rust::SafeBashFs;
-    fs.write_file("/query.xlsx", &bytes).unwrap();
+
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/query.xlsx",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = safe_bash_rust::Shell::new(
-        std::sync::Arc::new(fs),
+        std::sync::Arc::new(fs.fuse()),
         safe_bash_rust::ShellOptions::default(),
     );
     let xml = shell.exec("unzip -p /query.xlsx xl/styles.xml").unwrap();

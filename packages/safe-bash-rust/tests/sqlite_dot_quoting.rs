@@ -1,5 +1,6 @@
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::stream_string_to_bytes;
-use safe_bash_rust::{SafeBashFs, Shell};
 #[test]
 fn sqlite_dot_quoting_preserves_native_bytes_and_output_routing() {
     for (line, expected) in [
@@ -65,8 +66,13 @@ fn sqlite_dot_quoting_preserves_native_bytes_and_output_routing() {
     ] {
         for output in ["", ".once /result\n", ".output /result\n"] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/input.sql", format!("{output}{line}\n").as_bytes())
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.sql",
+                format!("{output}{line}\n").as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
             assert_eq!(result.stderr, "");
@@ -74,7 +80,12 @@ fn sqlite_dot_quoting_preserves_native_bytes_and_output_routing() {
                 assert_eq!(stream_string_to_bytes(&result.stdout), expected, "{line}");
             } else {
                 assert_eq!(result.stdout, "");
-                assert_eq!(fs.read_file("/result").unwrap(), expected, "{line}");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/result", &Default::default()))
+                        .unwrap(),
+                    expected,
+                    "{line}"
+                );
             }
             assert!(!result.used_typescript_bridge);
         }
@@ -84,10 +95,7 @@ fn sqlite_dot_quoting_preserves_native_bytes_and_output_routing() {
 #[test]
 fn sqlite_dot_quotes_do_not_consume_following_sql_or_strip_comment_text() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/input.sql",
-        b".print \"a\\\"b\"\nSELECT 1;\n.print -- comment /* literal */ ;\nSELECT 2;\n.mode csv;\n.headers on;\nSELECT 3 AS a;\n",
-    )
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/input.sql", b".print \"a\\\"b\"\nSELECT 1;\n.print -- comment /* literal */ ;\nSELECT 2;\n.mode csv;\n.headers on;\nSELECT 3 AS a;\n", &Default::default()))
     .unwrap();
     let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");

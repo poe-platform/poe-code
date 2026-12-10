@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -24,7 +25,13 @@ sys.stdout.buffer.write(connection.serialize())
             "1,2,4".into(),
         ] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/db", &fixture.stdout).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/db",
+                &fixture.stdout,
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec(&format!("sqlite3 /db 'DELETE FROM invoices WHERE {alias} NOT IN ({retained}) RETURNING *;'")).unwrap();
             assert_eq!(result.exit_code, 0, "{alias}: {result:?}");
             assert_eq!(result.stderr, "");
@@ -46,7 +53,10 @@ assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
                 .stdin
                 .take()
                 .unwrap()
-                .write_all(&fs.read_file("/db").unwrap())
+                .write_all(
+                    &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default()))
+                        .unwrap(),
+                )
                 .unwrap();
             let output = child.wait_with_output().unwrap();
             assert!(

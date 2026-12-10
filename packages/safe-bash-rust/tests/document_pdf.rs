@@ -1,5 +1,6 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    MemoryVfs, SafeBashFs,
+    MemoryVfs,
     commands::archive::try_run_archive_command,
     document::{self, Block, Document, Inline, Paragraph, TextStyle},
 };
@@ -20,14 +21,21 @@ fn text_pdf(text: &str) -> Vec<u8> {
 
 fn info(bytes: &[u8]) -> String {
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", bytes).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = try_run_archive_command(
         "pdfinfo",
         &["/input.pdf".into()],
         "",
         "/",
         &Default::default(),
-        &fs,
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
     )
     .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);

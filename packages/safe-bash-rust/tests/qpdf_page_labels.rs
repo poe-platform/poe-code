@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 fn input_pdf() -> Vec<u8> {
     let mut pdf = String::from("%PDF-1.4\n");
@@ -68,9 +69,21 @@ fn invalid_page_labels_preserve_input_and_existing_or_absent_output() {
     ] {
         for existing in [false, true] {
             let fs = MemoryVfs::new();
-            fs.write_file("/in.pdf", &input).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
             if existing {
-                fs.write_file("/out.pdf", b"original").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/out.pdf",
+                    b"original",
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             let mut args = vec!["in.pdf", "out.pdf", "--set-page-labels"];
             args.extend_from_slice(&specs);
@@ -81,17 +94,26 @@ fn invalid_page_labels_preserve_input_and_existing_or_absent_output() {
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
             )
             .unwrap();
             assert_eq!(result.exit_code, 2, "{specs:?}: {}", result.stderr);
             assert_eq!(result.stderr, format!("qpdf: {message}\n"));
             assert!(result.stdout.is_empty());
-            assert_eq!(fs.read_file("/in.pdf").unwrap(), input);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                input
+            );
             if existing {
-                assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                        .unwrap(),
+                    b"original"
+                );
             } else {
-                assert!(!fs.exists("/out.pdf"));
+                assert!(!stat_fuse_path(&fs.fuse(), b"/out.pdf", &Default::default()).is_ok());
             }
         }
     }
@@ -100,7 +122,13 @@ fn invalid_page_labels_preserve_input_and_existing_or_absent_output() {
 #[test]
 fn relative_page_labels_use_selected_page_count_and_preserve_prefix_slashes() {
     let fs = MemoryVfs::new();
-    fs.write_file("/in.pdf", &input_pdf()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        &input_pdf(),
+        &Default::default(),
+    ))
+    .unwrap();
     for (position, offset) in [("z", 1), ("r1", 1), ("r2", 2)] {
         for selected in [false, true] {
             let relative = format!("{position}:r/2/part/a");
@@ -121,11 +149,14 @@ fn relative_page_labels_use_selected_page_count_and_preserve_prefix_slashes() {
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/out.pdf").unwrap();
+            let bytes =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                    .unwrap();
             let text = String::from_utf8_lossy(&bytes);
             let index = if selected { 4 } else { 6 } - offset;
             assert!(
@@ -141,15 +172,35 @@ fn relative_page_labels_use_selected_page_count_and_preserve_prefix_slashes() {
 #[test]
 fn page_label_numbers_accept_leading_zeros_and_the_i64_upper_bound() {
     let fs = MemoryVfs::new();
-    fs.write_file("/in.pdf", &input_pdf()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        &input_pdf(),
+        &Default::default(),
+    ))
+    .unwrap();
     for (spec, expected) in [
         ("0001:D/0002/part/a", "/St 2\n/P (part/a)"),
         ("1:D/9223372036854775807", "/St 9223372036854776000"),
     ] {
         let args = ["in.pdf", "out.pdf", "--set-page-labels", spec, "--"].map(str::to_owned);
-        let result =
-            try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            "qpdf",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        assert!(String::from_utf8_lossy(&fs.read_file("/out.pdf").unwrap()).contains(expected));
+        assert!(
+            String::from_utf8_lossy(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                    .unwrap()
+            )
+            .contains(expected)
+        );
     }
 }

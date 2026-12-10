@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::time::Instant;
 
 // On-demand scale check: cargo test --manifest-path packages/safe-bash-rust/Cargo.toml
@@ -9,7 +10,13 @@ fn sqlite_import_scale() {
     for size in [2000, 4000, 8000, 20000] {
         let (mut shell, fs) = Shell::with_memory_fs();
         let csv: String = (0..size).map(|i| format!("\"é😀\",{i}\r\n")).collect();
-        fs.write_file("/input", csv.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            csv.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let start = Instant::now();
         let result = shell.exec("sqlite3 :memory: 'CREATE TABLE t(x,y);\n.import --csv /input t\nSELECT count(*),min(y+0),max(y+0) FROM t;'").unwrap();
         let elapsed = start.elapsed();

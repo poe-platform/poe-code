@@ -1,6 +1,9 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse::FuseFileSystem;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
     AgentRunCommandRequest, BackendMode, ExecOptions, MemoryVfs, PoeAgentShellHost,
-    PoeAgentShellOptions, SafeBashFs, Shell, ShellMode, ShellOptions,
+    PoeAgentShellOptions, Shell, ShellMode, ShellOptions,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,12 +12,39 @@ use std::time::Instant;
 #[test]
 fn chaos_empty_directories_and_symlinks_survive_bidirectional_vfs_sync() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace/empty_from_rust/nested").unwrap();
-    vfs.write_file("/workspace/target.txt", b"symlink payload\n")
-        .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace/empty_from_rust/nested",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/workspace/target.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"symlink payload\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
 
     let mut shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/workspace".into()),
             mode: BackendMode::Hybrid,
@@ -31,31 +61,80 @@ fn chaos_empty_directories_and_symlinks_survive_bidirectional_vfs_sync() {
 
     // Both empty directories must still exist in Rust MemoryVfs after replace_entries!
     assert!(
-        vfs.is_dir("/workspace/empty_from_rust/nested"),
+        stat_fuse_path(
+            &vfs.fuse(),
+            b"/workspace/empty_from_rust/nested",
+            &Default::default()
+        )
+        .is_ok_and(|stat| stat.metadata.kind == safe_bash_rust::VfsEntryKind::Directory),
         "empty_from_rust/nested was lost during VFS sync"
     );
     assert!(
-        vfs.is_dir("/workspace/empty_from_ts/deep"),
+        stat_fuse_path(
+            &vfs.fuse(),
+            b"/workspace/empty_from_ts/deep",
+            &Default::default()
+        )
+        .is_ok_and(|stat| stat.metadata.kind == safe_bash_rust::VfsEntryKind::Directory),
         "empty_from_ts/deep was not synced back to Rust MemoryVfs"
     );
 
     // Symlink must be preserved in git_rust::MemoryFs and readable in subsequent commands
-    let link_target = vfs.as_git_fs().readlink("/workspace/sym.txt").unwrap();
+    let link_target = {
+        let fixture_fs = vfs.fuse();
+        resolve_fuse_path(
+            &fixture_fs,
+            b"/workspace/sym.txt",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            },
+        )
+        .and_then(|path| fixture_fs.readlink(path.entry.ino, &Default::default()))
+    }
+    .unwrap();
     assert_eq!(link_target, b"target.txt");
 }
 
 #[test]
 fn chaos_binary_all_256_byte_values_round_trip_without_corruption() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
 
     // 4096 bytes cycling through 0x00..=0xFF (including NUL, lone surrogates, invalid UTF-8)
     let original_bytes: Vec<u8> = (0..4096).map(|i| (i & 0xFF) as u8).collect();
-    vfs.write_file("/workspace/raw.bin", &original_bytes)
-        .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/workspace/raw.bin";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            &original_bytes,
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
 
     let mut shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/workspace".into()),
             mode: BackendMode::Hybrid,
@@ -70,8 +149,18 @@ fn chaos_binary_all_256_byte_values_round_trip_without_corruption() {
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout.trim(), "4096");
 
-    let synced_orig = vfs.read_file("/workspace/raw.bin").unwrap();
-    let synced_copy = vfs.read_file("/workspace/copy.bin").unwrap();
+    let synced_orig = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/workspace/raw.bin",
+        &Default::default(),
+    ))
+    .unwrap();
+    let synced_copy = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/workspace/copy.bin",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(synced_orig, original_bytes);
     assert_eq!(synced_copy, original_bytes);
 }
@@ -79,14 +168,22 @@ fn chaos_binary_all_256_byte_values_round_trip_without_corruption() {
 #[test]
 fn chaos_env_unset_and_special_characters_propagate_accurately() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
 
     let mut initial_env = BTreeMap::new();
     initial_env.insert("KEEP_ME".into(), "initial".into());
     initial_env.insert("REMOVE_ME".into(), "to_be_unset".into());
 
     let mut shell = Shell::new(
-        Arc::new(vfs),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/workspace".into()),
             env: initial_env,
@@ -123,7 +220,15 @@ fn chaos_env_unset_and_special_characters_propagate_accurately() {
 #[test]
 fn chaos_syntax_errors_short_circuits_and_rm_flags_behave_per_posix() {
     let (mut shell, vfs) = Shell::with_memory_fs();
-    vfs.mkdir_all("/workspace").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     shell.exec("cd /workspace").unwrap();
 
     // 1. Invalid bash syntax returns exit_code == 2 instead of crashing bridge
@@ -136,7 +241,7 @@ fn chaos_syntax_errors_short_circuits_and_rm_flags_behave_per_posix() {
         .exec("false && echo should_not_write > /workspace/ghost.txt")
         .unwrap();
     assert_eq!(chain.exit_code, 1);
-    assert!(!vfs.exists("/workspace/ghost.txt"));
+    assert!(!stat_fuse_path(&vfs.fuse(), b"/workspace/ghost.txt", &Default::default()).is_ok());
 
     // 3. `rm -f` on missing file succeeds with exit_code 0, while `rm` without `-f` returns 1
     let rmf = shell.exec("rm -f /workspace/missing_file.txt").unwrap();
@@ -173,12 +278,48 @@ fn chaos_infinite_loop_is_terminated_by_timeout() {
 #[test]
 fn chaos_poe_agent_host_output_flood_truncation_and_cwd_escape_clamp() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace/sub").unwrap();
-    vfs.mkdir_all("/secret").unwrap();
-    vfs.write_file("/secret/key.txt", b"top-secret").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/secret",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/secret/key.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"top-secret",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
 
     let mut host = PoeAgentShellHost::new(
-        Arc::new(vfs),
+        Arc::new(vfs.fuse()),
         PoeAgentShellOptions {
             cwd: Some("/workspace".into()),
             allowed_paths: vec!["/workspace".into()],
@@ -232,9 +373,17 @@ fn chaos_concurrent_multithreaded_shells_do_not_interfere() {
         for idx in 0..6 {
             handles.push(s.spawn(move || {
                 let vfs = MemoryVfs::new();
-                vfs.mkdir_all("/work").unwrap();
+                run_fuse_future(mkdir_fuse_path(
+                    &vfs.fuse(),
+                    b"/work",
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
                 let mut shell = Shell::new(
-                    Arc::new(vfs.clone()),
+                    Arc::new(vfs.fuse()),
                     ShellOptions {
                         cwd: Some("/work".into()),
                         mode: BackendMode::Hybrid,
@@ -251,7 +400,15 @@ fn chaos_concurrent_multithreaded_shells_do_not_interfere() {
                     .unwrap();
                 assert_eq!(res.exit_code, 0);
                 assert_eq!(res.stdout.trim(), format!("worker-{idx}:{}", idx * 7));
-                let stored = String::from_utf8(vfs.read_file("/work/out.txt").unwrap()).unwrap();
+                let stored = String::from_utf8(
+                    run_fuse_future(read_fuse_file(
+                        &vfs.fuse(),
+                        b"/work/out.txt",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                )
+                .unwrap();
                 assert_eq!(stored.trim(), format!("worker-{idx}:{}", idx * 7));
             }));
         }

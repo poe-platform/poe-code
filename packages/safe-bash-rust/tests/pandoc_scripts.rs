@@ -1,6 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions,
     commands::codecs::{inflate_raw, parse_zip_archive},
 };
 use std::sync::Arc;
@@ -15,7 +16,7 @@ fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     (
         Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -130,7 +131,13 @@ fn markdown_output_explicitly_rejects_script_nodes_like_javascript() {
         "gfm+superscript+subscript",
         "markdown-subscript-superscript",
     ] {
-        fs.write_file("/output", b"unchanged").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"unchanged",
+            &Default::default(),
+        ))
+        .unwrap();
         let output = run(&mut shell, "x^2^", "markdown", to, "-o /output");
         assert_ne!(output.exit_code, 0, "{to}");
         assert!(
@@ -138,7 +145,10 @@ fn markdown_output_explicitly_rejects_script_nodes_like_javascript() {
             "{}",
             output.stderr
         );
-        assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"unchanged"
+        );
     }
 }
 
@@ -146,7 +156,13 @@ fn markdown_output_explicitly_rejects_script_nodes_like_javascript() {
 fn rst_script_roles_reject_nested_styles_before_overwriting_output() {
     let (mut shell, fs) = shell();
     for source in ["~*a*~", "^**a**^", "*~a~*", "[~a~](url)", "~`a`~"] {
-        fs.write_file("/output", b"unchanged").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"unchanged",
+            &Default::default(),
+        ))
+        .unwrap();
         let output = run(&mut shell, source, "markdown", "rst", "-o /output");
         assert_ne!(output.exit_code, 0, "{source}");
         assert!(
@@ -154,7 +170,10 @@ fn rst_script_roles_reject_nested_styles_before_overwriting_output() {
             "{}",
             output.stderr
         );
-        assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"unchanged"
+        );
     }
 }
 
@@ -200,7 +219,8 @@ fn scripts_reach_real_word_and_pdf_typography() {
     for to in ["docx", "pdf"] {
         let output = run(&mut shell, "BASE~SUB~ x^SUP^", "markdown", to, "-o /output");
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let part = parse_zip_archive(&bytes)
                 .unwrap()

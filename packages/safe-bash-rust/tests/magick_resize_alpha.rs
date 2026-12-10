@@ -1,14 +1,17 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn resize_preserves_uniform_translucent_color() {
     let (mut shell, fs) = Shell::with_memory_fs();
     for alpha in 1..=255 {
         let pixel = [199, 101, 53, alpha];
-        fs.write_file(
-            "/source.png",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
             &terminal_png_rust::png::encode(4, 4, &pixel.repeat(16)).unwrap(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         for filter in [
             "point", "triangle", "cubic", "mitchell", "lanczos2", "lanczos",
@@ -20,7 +23,8 @@ fn resize_preserves_uniform_translucent_color() {
                 let result = shell.exec(&command).unwrap();
                 assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
                 assert_eq!(
-                    fs.read_file("/out").unwrap(),
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default()))
+                        .unwrap(),
                     pixel.repeat(width * height),
                     "alpha {alpha}, {command}"
                 );
@@ -38,10 +42,12 @@ fn point_resize_preserves_source_samples_including_hidden_color() {
         [91, 87, 13, 5],
         [2, 3, 4, 254],
     ];
-    fs.write_file(
-        "/source.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.png",
         &terminal_png_rust::png::encode(2, 2, &pixels.concat()).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let result = shell
         .exec("magick /source.png -filter point -resize 4x4! -depth 8 rgba:/out")
@@ -50,7 +56,10 @@ fn point_resize_preserves_source_samples_including_hidden_color() {
     let expected: Vec<_> = (0..4)
         .flat_map(|y| (0..4).flat_map(move |x| pixels[y / 2 * 2 + x / 2]))
         .collect();
-    assert_eq!(fs.read_file("/out").unwrap(), expected);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+        expected
+    );
 }
 
 #[test]
@@ -66,10 +75,12 @@ fn filtered_resize_does_not_mix_hidden_color_into_visible_pixels() {
             }
         })
         .collect();
-    fs.write_file(
-        "/source.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.png",
         &terminal_png_rust::png::encode(4, 4, &source).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for filter in ["triangle", "cubic", "mitchell", "lanczos2", "lanczos"] {
         for (width, height) in [(1, 1), (2, 3), (8, 8), (1, 8), (8, 1)] {
@@ -78,7 +89,8 @@ fn filtered_resize_does_not_mix_hidden_color_into_visible_pixels() {
             );
             let result = shell.exec(&command).unwrap();
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-            let output = fs.read_file("/out").unwrap();
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
             assert!(output.chunks_exact(4).any(|p| p[3] > 0), "{command}");
             for p in output.chunks_exact(4).filter(|p| p[3] > 0) {
                 assert_eq!(&p[..3], &[199, 101, 53], "{command}: {p:?}");

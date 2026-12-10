@@ -1,5 +1,6 @@
 use config_mutations_rust::{value::Value, yaml};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
@@ -48,12 +49,26 @@ fn yq_inplace_preserves_folded_memo_when_updating_revision() {
         let input = format!(
             "revision: 4\nmemo: {header}\n  Review invoice totals\n  before approval.{trailing}"
         );
-        fs.write_file("/report.yaml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/report.yaml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("yq -i '.revision += 1' /report.yaml").unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(result.stderr, "");
         assert!(!result.used_typescript_bridge);
-        let saved = String::from_utf8(fs.read_file("/report.yaml").unwrap()).unwrap();
+        let saved = String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/report.yaml",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         let parsed = yaml::parse(&saved.encode_utf16().collect::<Vec<_>>(), None).unwrap();
         assert_eq!(
             parsed.value.get("revision"),

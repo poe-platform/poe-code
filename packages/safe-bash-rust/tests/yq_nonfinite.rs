@@ -1,5 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_preserves_nonfinite_floats() {
@@ -31,10 +33,26 @@ fn yq_preserves_nonfinite_floats() {
         let (mut shell, fs) = Shell::with_memory_fs();
         if let Some(Value::Array(files)) = item.get("files") {
             for file in files {
-                fs.write_file(
-                    &string(file.get("path").unwrap()),
-                    string(file.get("before").unwrap()).as_bytes(),
-                )
+                run_fuse_future(async {
+                    let fixture_fs = fs.fuse();
+                    let fixture_path = &string(file.get("path").unwrap());
+                    mkdir_fuse_path(
+                        &fixture_fs,
+                        dirname_posix_path(fixture_path).as_bytes(),
+                        &FuseMkdirPathOptions {
+                            recursive: true,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                    write_fuse_file(
+                        &fixture_fs,
+                        fixture_path.as_bytes(),
+                        string(file.get("before").unwrap()).as_bytes(),
+                        &Default::default(),
+                    )
+                    .await
+                })
                 .unwrap();
             }
         }
@@ -59,7 +77,12 @@ fn yq_preserves_nonfinite_floats() {
         }
         if let Some(Value::Array(files)) = item.get("files") {
             for file in files {
-                let actual = fs.read_file(&string(file.get("path").unwrap())).unwrap();
+                let actual = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (&string(file.get("path").unwrap())).as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap();
                 let expected = string(file.get("after").unwrap());
                 if actual != expected.as_bytes() {
                     failures.push(format!(

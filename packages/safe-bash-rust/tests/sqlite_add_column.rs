@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -35,9 +36,15 @@ fn added_quoted_column_survives_independent_sqlite_readback() {
     ] {
         for keyword in ["COLUMN ", ""] {
             let fs = Arc::new(MemoryVfs::new());
-            fs.write_file("/ledger.db", &pristine).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &pristine,
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     cwd: Some("/".into()),
@@ -52,7 +59,12 @@ fn added_quoted_column_survives_independent_sqlite_readback() {
             assert_eq!(
                 python(
                     "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert [r[1] for r in c.execute('PRAGMA table_info(invoice)')]==['id','tax amount']\nc.execute('INSERT INTO invoice(id,\"tax amount\") VALUES(2,17)')\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nprint(c.execute('SELECT id,\"tax amount\" FROM invoice ORDER BY id').fetchall())",
-                    &fs.read_file("/ledger.db").unwrap(),
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/ledger.db",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                 ),
                 b"[(1, 7), (2, 17)]\n",
                 "{identifier} {keyword}"

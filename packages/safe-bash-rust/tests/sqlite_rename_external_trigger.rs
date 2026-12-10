@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -30,7 +31,13 @@ fn renamed_column_preserves_postings_from_another_tables_trigger() {
                 "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
                 setup.as_bytes(),
             );
-            fs.write_file("/ledger.db", &bytes).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
         } else {
             let result = shell
                 .exec(&format!("sqlite3 /ledger.db '{setup}'"))
@@ -52,7 +59,12 @@ assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
 c.execute('INSERT INTO booking VALUES(5)')
 assert c.execute('SELECT gross FROM invoice').fetchall()==[(45,)]
 "#,
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
         assert!(exported.is_empty());
         let result = shell
@@ -89,7 +101,13 @@ END;
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
         setup.as_bytes(),
     );
-    fs.write_file("/ledger.db", &bytes).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/ledger.db",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("sqlite3 /ledger.db 'ALTER TABLE INVOICE RENAME COLUMN AMOUNT TO gross;'")
         .unwrap();
@@ -105,7 +123,12 @@ assert c.execute('SELECT gross FROM invoice').fetchall()==[(45,)]
 assert c.execute('SELECT * FROM audit').fetchall()==[(45,'amount NEW.amount')]
 assert c.execute('SELECT amount FROM other').fetchall()==[(6,)]
 "#,
-        &fs.read_file("/ledger.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -126,7 +149,12 @@ c.deserialize(sys.stdin.buffer.read())
 c.execute('INSERT INTO booking VALUES(5)')
 assert c.execute('SELECT amount FROM invoice').fetchall()==[(45,)]
 "#,
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }

@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_expression_escapes_match_native() {
@@ -70,7 +71,13 @@ fn jq_keeps_json_expression_escapes() {
 #[test]
 fn yq_expression_escapes_work_in_saved_files_and_split_names() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: old\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: old\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         r#"yq -i '.a = "\u0030"' /data.yaml"#,
         r#"yq -s '"\u0030"' . /data.yaml"#,
@@ -86,6 +93,14 @@ fn yq_expression_escapes_work_in_saved_files_and_split_names() {
         );
     }
     for path in ["/data.yaml", r"/\u0030.yml"] {
-        assert_eq!(fs.read_file(path).unwrap(), b"a: \\u0030\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (path).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: \\u0030\n"
+        );
     }
 }

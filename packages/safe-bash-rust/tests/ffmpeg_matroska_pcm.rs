@@ -1,16 +1,19 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn matroska_pcm_output_trim_matches_native_samples() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/input.mkv",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.mkv",
         include_bytes!("fixtures/matroska-pcm-trim.mkv"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -30,7 +33,12 @@ fn matroska_pcm_output_trim_matches_native_samples() {
             .unwrap();
         assert_eq!(result.exit_code, 0, "{args}: {}", result.stderr);
         assert!(!result.used_typescript_bridge);
-        let wav = fs.read_file("/result.wav").unwrap();
+        let wav = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.wav",
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(&wav[..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
         let mut offset = 12;

@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn readonly_main_allows_temporary_schema_writes_without_changing_database_bytes() {
@@ -26,7 +27,8 @@ fn readonly_main_allows_temporary_schema_writes_without_changing_database_bytes(
         let (mut shell, fs) = Shell::with_memory_fs();
         let setup = shell.exec("sqlite3 /db 'CREATE TABLE t(v); INSERT INTO t VALUES(7); CREATE VIEW kept AS SELECT v FROM t; CREATE INDEX kept_ix ON t(v);'").unwrap();
         assert_eq!(setup.exit_code, 0, "{setup:?}");
-        let before = fs.read_file("/db").unwrap();
+        let before =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap();
         let result = shell
             .exec(&format!("sqlite3 -readonly /db <<'SQL'\n{sql}\nSQL"))
             .unwrap();
@@ -46,7 +48,11 @@ fn readonly_main_allows_temporary_schema_writes_without_changing_database_bytes(
             "{name}"
         );
         assert!(!result.used_typescript_bridge, "{name}");
-        assert_eq!(fs.read_file("/db").unwrap(), before, "{name}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+            before,
+            "{name}"
+        );
     }
 }
 
@@ -57,7 +63,7 @@ fn readonly_open_and_parameters_keep_temporary_writes_connection_local() {
         .exec("sqlite3 /db 'CREATE TABLE t(v); INSERT INTO t VALUES(7);'")
         .unwrap();
     assert_eq!(setup.exit_code, 0, "{setup:?}");
-    let bytes = fs.read_file("/db").unwrap();
+    let bytes = run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap();
     let result = shell.exec("sqlite3 :memory: <<'SQL'\n.open --readonly /db\n.parameter set @value 3\nCREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES(@value); SELECT v FROM scratch;\n.open --readonly /db\nSELECT count(*) FROM temp.sqlite_schema; SELECT v FROM t;\nSQL").unwrap();
     assert_eq!(
         (
@@ -68,5 +74,8 @@ fn readonly_open_and_parameters_keep_temporary_writes_connection_local() {
         (0, "3\n0\n7\n", "")
     );
     assert!(!result.used_typescript_bridge);
-    assert_eq!(fs.read_file("/db").unwrap(), bytes);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+        bytes
+    );
 }

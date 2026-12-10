@@ -2,7 +2,8 @@ use safe_bash_rust::commands::{
     codecs::{parse_zip_archive, serialize_zip_archive},
     spreadsheet::Spreadsheet,
 };
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const LIMIT: usize = 64 * 1024 * 1024;
@@ -25,10 +26,22 @@ fn replace_xml(bytes: &[u8], replacements: &[(&str, &str)]) -> Vec<u8> {
 
 fn shell(first: &[u8], second: &[u8]) -> (Arc<MemoryVfs>, Shell) {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/first.xlsx", first).unwrap();
-    fs.write_file("/second.xlsx", second).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/first.xlsx",
+        first,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/second.xlsx",
+        second,
+        &Default::default(),
+    ))
+    .unwrap();
     let shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -45,7 +58,16 @@ fn merged_contract_keeps_its_name_and_recalculates_after_saving() {
         .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let mut book = Spreadsheet::import_xlsx(&fs.read_file("/merged.xlsx").unwrap(), LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/merged.xlsx",
+            &Default::default(),
+        ))
+        .unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     let name = book
         .options
         .names
@@ -54,8 +76,24 @@ fn merged_contract_keeps_its_name_and_recalculates_after_saving() {
         .expect("merged contract name");
     assert_eq!(name.sheet, None);
     assert_eq!(book.display(2, 0, 1, LIMIT).unwrap(), "80");
-    assert_eq!(fs.read_file("/first.xlsx").unwrap(), COVER);
-    assert_eq!(fs.read_file("/second.xlsx").unwrap(), CONTRACT);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/first.xlsx",
+            &Default::default()
+        ))
+        .unwrap(),
+        COVER
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/second.xlsx",
+            &Default::default()
+        ))
+        .unwrap(),
+        CONTRACT
+    );
     book.edit(&[(1, 0, 0, "41")], LIMIT).unwrap();
     assert_eq!(book.display(2, 0, 1, LIMIT).unwrap(), "82");
 }
@@ -78,7 +116,16 @@ fn merge_keeps_local_scopes_and_renames_references_with_the_sheet() {
         .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let mut book = Spreadsheet::import_xlsx(&fs.read_file("/merged.xlsx").unwrap(), LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/merged.xlsx",
+            &Default::default(),
+        ))
+        .unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     assert_eq!(
         book.options
             .names
@@ -115,7 +162,13 @@ fn duplicate_workbook_names_reject_merge_without_changing_files() {
         for existing_output in [false, true] {
             let (fs, mut shell) = shell(&first, &second);
             if existing_output {
-                fs.write_file("/merged.xlsx", b"existing output").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/merged.xlsx",
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             let before = fs.export_entries().unwrap();
             let result = shell
@@ -151,7 +204,16 @@ fn merge_rewrites_global_definitions_but_preserves_string_literals() {
         .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let mut book = Spreadsheet::import_xlsx(&fs.read_file("/merged.xlsx").unwrap(), LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/merged.xlsx",
+            &Default::default(),
+        ))
+        .unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     book.edit(&[(0, 0, 0, "41"), (2, 0, 0, "51")], LIMIT)
         .unwrap();
     assert_eq!(book.display(1, 0, 1, LIMIT).unwrap(), "82");
@@ -179,7 +241,16 @@ fn local_name_does_not_collide_with_a_workbook_name() {
         .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let mut book = Spreadsheet::import_xlsx(&fs.read_file("/merged.xlsx").unwrap(), LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/merged.xlsx",
+            &Default::default(),
+        ))
+        .unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     book.edit(&[(0, 0, 0, "41"), (2, 0, 0, "51")], LIMIT)
         .unwrap();
     assert_eq!(book.display(1, 0, 1, LIMIT).unwrap(), "82");
@@ -204,12 +275,28 @@ fn merge_remaps_imported_name_metadata_with_its_definition() {
         .exec("ssconvert --recalc -S /second.xlsx /before-%n.csv")
         .unwrap();
     assert_eq!(original.exit_code, 0, "{}", original.stderr);
-    assert_eq!(fs.read_file("/before-1.csv").unwrap(), b"Net,100\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/before-1.csv",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"Net,100\n"
+    );
     let result = shell
         .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let entries = parse_zip_archive(&fs.read_file("/merged.xlsx").unwrap()).unwrap();
+    let entries = parse_zip_archive(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/merged.xlsx",
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     let workbook = entries
         .iter()
         .find(|e| e.name == "xl/workbook.xml")
@@ -235,5 +322,13 @@ fn merge_remaps_imported_name_metadata_with_its_definition() {
         .exec("ssconvert --recalc -S /merged.xlsx /sheet-%n.csv")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/sheet-3.csv").unwrap(), b"Net,100\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/sheet-3.csv",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"Net,100\n"
+    );
 }

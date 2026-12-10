@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
@@ -75,7 +76,13 @@ fn yq_decodes_quoted_mapping_keys_in_block_flow_and_sequence_maps() {
             (format!("- {key}: keep\n"), ".[0] | "),
             (format!("[{{{key}: keep}}]\n"), ".[0] | "),
         ] {
-            fs.write_file("/doc.yaml", document.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/doc.yaml",
+                document.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec(&format!("yq -ojson '{prefix}keys | .[0]' /doc.yaml"))
                 .unwrap();

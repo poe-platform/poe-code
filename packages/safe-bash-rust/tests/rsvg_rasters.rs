@@ -1,11 +1,12 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions, commands::archive::base64_encode,
+    BackendMode, MemoryVfs, Shell, ShellOptions, commands::archive::base64_encode,
 };
 use std::sync::Arc;
 fn shell() -> (Arc<MemoryVfs>, Shell) {
     let fs = Arc::new(MemoryVfs::new());
     let shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -22,15 +23,24 @@ fn image(bytes: &[u8], mime: &str, attributes: &str) -> String {
 }
 fn render(svg: &str) -> (Vec<u8>, terminal_png_rust::image::DecodedImage) {
     let (fs, mut shell) = shell();
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert -f pdf in.svg -o out.pdf && rsvg-convert -f png in.svg -o out.png")
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
     (
-        fs.read_file("/out.pdf").unwrap(),
-        terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 16 * 1024 * 1024)
-            .unwrap(),
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        terminal_png_rust::png::decode(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+            16 * 1024 * 1024,
+        )
+        .unwrap(),
     )
 }
 fn pixel(image: &terminal_png_rust::image::DecodedImage, x: usize, y: usize) -> [u8; 3] {
@@ -343,30 +353,43 @@ fn invalid_or_excessive_raster_images_preserve_the_destination() {
         // even when the data URL claims a supported MIME type.
         b"\0\0\0\x18ftypavif\0\0\0\0avifmif1".as_slice(),
     ] {
-        fs.write_file(
-            "/in.svg",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
             format!(
                 r#"<svg width="20" height="20">{}</svg>"#,
                 image(bytes, "image/png", r#"width="20" height="20""#)
             )
             .as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
         assert_ne!(result.exit_code, 0);
         assert!(!result.stderr.is_empty());
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"original"
+        );
     }
     let png = terminal_png_rust::png::encode(64, 64, &[10, 20, 30, 255].repeat(4096)).unwrap();
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         format!(
             r#"<svg width="20" height="20">{}</svg>"#,
             image(&png, "image/png", r#"width="20" height="20""#)
         )
         .as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_memory_bytes: 16_384,
@@ -374,7 +397,10 @@ fn invalid_or_excessive_raster_images_preserve_the_destination() {
     });
     let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
     assert_ne!(result.exit_code, 0);
-    assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        b"original"
+    );
 }
 
 // WPT css-images orientation source/reference pairs, revision

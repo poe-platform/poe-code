@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_alias_multiply_match_native() {
@@ -33,7 +34,13 @@ fn yq_alias_multiply_match_native() {
             let (mut shell, fs) = Shell::with_memory_fs();
             let input = string(item.get("input").unwrap());
             if saved {
-                fs.write_file("/data.yaml", input.as_bytes()).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/data.yaml",
+                    input.as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap();
                 command.push_str(" /data.yaml");
             }
             let result = shell
@@ -63,7 +70,12 @@ fn yq_alias_multiply_match_native() {
             assert!(!result.used_typescript_bridge);
             if saved {
                 assert_eq!(
-                    fs.read_file("/data.yaml").unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/data.yaml",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     if code == 0 {
                         output.as_bytes()
                     } else {

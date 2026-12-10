@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 #[test]
 fn grayscale_uses_rec709_luma_and_rec601_when_selected() {
@@ -24,10 +25,19 @@ fn grayscale_uses_rec709_luma_and_rec601_when_selected() {
                 "/out.ppm",
             ]
             .map(str::to_owned);
-            let out = try_run_archive_command("magick", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+            let out = try_run_archive_command(
+                "magick",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(out.exit_code, 0, "{}", out.stderr);
-            let ppm = fs.read_file("/out.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.ppm", &Default::default()))
+                .unwrap();
             assert_eq!(
                 &ppm[ppm.len() - 3..],
                 &[expected; 3],

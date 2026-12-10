@@ -1,25 +1,50 @@
+use safe_bash_rust::vfs::dirname_posix_path;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
+use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
 #[test]
 fn mutation_parent_retains_authority_and_enforces_raw_path_limits() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let mut target = resolve_fuse_parent(&fs, b"/dir/file", &Default::default()).unwrap();
-    storage.rename("/dir", "/moved", false).unwrap();
-    storage.mkdir_all("/dir").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let created =
         fuse_async::block_on(fs.create(target.path.entry.ino, &target.name, &Default::default()))
             .unwrap();
-    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default())
+        .unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     target.path.forget().unwrap();
-    assert!(storage.exists("/moved/file"));
-    assert!(!storage.exists("/dir/file"));
+    assert!(stat_fuse_path(&storage.fuse(), b"/moved/file", &Default::default()).is_ok());
+    assert!(!stat_fuse_path(&storage.fuse(), b"/dir/file", &Default::default()).is_ok());
     let options = ResolveFusePathOptions {
         path_limits: Some(FusePathLimits {
             max_path_bytes: 8,
@@ -51,8 +76,22 @@ fn mutation_parent_retains_authority_and_enforces_raw_path_limits() {
 #[test]
 fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/target").unwrap();
-    storage.symlink("/target", "/link").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/target",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/target",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let options = FuseMkdirPathOptions {
         recursive: true,
@@ -63,13 +102,28 @@ fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling(
         fuse_async::block_on(mkdir_fuse_path(&fs, b"/link/a/b/", &options)).unwrap(),
         Some(b"/link/a".to_vec())
     );
-    assert!(storage.is_dir("/target/a/b"));
-    assert_eq!(storage.stat("/target/a/b").unwrap().mode, 0o40750);
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/target/a/b", &Default::default())
+            .is_ok_and(|stat| stat.metadata.kind == safe_bash_rust::VfsEntryKind::Directory)
+    );
+    assert_eq!(
+        stat_fuse_path(&storage.fuse(), b"/target/a/b", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap()
+            .mode,
+        0o40750
+    );
     assert_eq!(
         fuse_async::block_on(mkdir_fuse_path(&fs, b"/link/a/b", &options)).unwrap(),
         None
     );
-    storage.write_file("/file", b"").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"",
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(
         fuse_async::block_on(mkdir_fuse_path(&fs, b"/file", &options))
             .unwrap_err()
@@ -81,7 +135,10 @@ fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling(
             .starts_with("EEXIST:")
     );
     assert!(fuse_async::block_on(mkdir_fuse_path(&fs, b"/new/../leaf", &options)).is_ok());
-    assert!(storage.is_dir("/leaf"));
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/leaf", &Default::default())
+            .is_ok_and(|stat| stat.metadata.kind == safe_bash_rust::VfsEntryKind::Directory)
+    );
     assert!(
         fuse_async::block_on(mkdir_fuse_path(&fs, b"/target/.", &Default::default()))
             .unwrap_err()
@@ -91,8 +148,36 @@ fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling(
 #[test]
 fn namespace_mutations_use_bytes_and_do_not_follow_final_removal_links() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/keep").unwrap();
-    storage.write_file("/keep/file", b"content").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/keep",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/keep/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"content",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = storage.fuse();
     fuse_async::block_on(symlink_fuse_path(
         &fs,
@@ -110,7 +195,15 @@ fn namespace_mutations_use_bytes_and_do_not_follow_final_removal_links() {
         },
     ))
     .unwrap();
-    assert_eq!(storage.read_file("/keep/file").unwrap(), b"content");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/keep/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"content"
+    );
     fuse_async::block_on(link_fuse_path(
         &fs,
         b"/keep/file",
@@ -141,20 +234,74 @@ fn namespace_mutations_use_bytes_and_do_not_follow_final_removal_links() {
         &Default::default(),
     ))
     .unwrap();
-    assert_eq!(storage.stat("/keep/file").unwrap().mode, 0o100600);
+    assert_eq!(
+        stat_fuse_path(&storage.fuse(), b"/keep/file", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap()
+            .mode,
+        0o100600
+    );
     fuse_async::block_on(remove_fuse_path(&fs, b"/\xc3\xa9", &Default::default())).unwrap();
-    assert!(storage.exists("/keep/file"));
+    assert!(stat_fuse_path(&storage.fuse(), b"/keep/file", &Default::default()).is_ok());
 }
 #[test]
 fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/tree/sub").unwrap();
-    storage.write_file("/tree/sub/file", b"old").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/tree/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/tree/sub/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"old",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = storage.fuse();
     let mut observed = resolve_fuse_path(&fs, b"/tree", &Default::default()).unwrap();
     let receipt = observed.entry.stat.revision.clone();
     observed.forget().unwrap();
-    storage.write_file("/tree/new", b"new").unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/tree/new";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"new",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     assert!(
         fuse_async::block_on(remove_fuse_path(
             &fs,
@@ -168,7 +315,7 @@ fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards(
         .unwrap_err()
         .starts_with("EAGAIN:")
     );
-    assert!(storage.exists("/tree/new"));
+    assert!(stat_fuse_path(&storage.fuse(), b"/tree/new", &Default::default()).is_ok());
     assert!(
         fuse_async::block_on(remove_fuse_path(&fs, b"/tree", &Default::default()))
             .unwrap_err()
@@ -183,7 +330,7 @@ fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards(
         },
     ))
     .unwrap();
-    assert!(!storage.exists("/tree"));
+    assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
     fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/missing/child",
@@ -197,9 +344,29 @@ fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards(
 #[test]
 fn trailing_slashes_and_exclusive_rename_preserve_entries_on_refusal() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"data").unwrap();
-    storage.write_file("/other", b"other").unwrap();
-    storage.mkdir_all("/empty").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"data",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/other",
+        b"other",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/empty",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let fs = storage.fuse();
     assert!(
         fuse_async::block_on(remove_fuse_path(&fs, b"/file/", &Default::default()))
@@ -250,8 +417,16 @@ fn trailing_slashes_and_exclusive_rename_preserve_entries_on_refusal() {
         .starts_with("ENOTDIR:")
     );
     fuse_async::block_on(rmdir_fuse_path(&fs, b"/empty", None, &Default::default())).unwrap();
-    assert!(!storage.exists("/empty"));
-    assert_eq!(storage.read_file("/file").unwrap(), b"data");
+    assert!(!stat_fuse_path(&storage.fuse(), b"/empty", &Default::default()).is_ok());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"data"
+    );
 }
 
 struct RacingRemoval {
@@ -343,7 +518,15 @@ impl FuseFileSystem for RacingRemoval {
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryHandle, String> {
         if self.disappear_on_open && Some(ino) == *self.sub.lock().unwrap() {
-            self.storage.remove_path("/tree/sub").unwrap();
+            run_fuse_future(remove_fuse_path(
+                &self.storage.fuse(),
+                b"/tree/sub",
+                &FuseRemovePathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
             return Err("ENOENT: child disappeared before opendir".into());
         }
         self.inner.opendir(ino, options)
@@ -376,7 +559,15 @@ impl FuseFileSystem for RacingRemoval {
     ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
         Box::pin(async move {
             if name == b"sub" {
-                self.storage.remove_path("/tree/sub").unwrap();
+                run_fuse_future(remove_fuse_path(
+                    &self.storage.fuse(),
+                    b"/tree/sub",
+                    &FuseRemovePathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
             }
             self.inner.rmdir(parent, name, options).await
         })
@@ -411,8 +602,36 @@ impl FuseFileSystem for RacingRemoval {
 fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
     for disappear_on_open in [false, true] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/tree/sub").unwrap();
-        storage.write_file("/tree/last", b"data").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/tree/sub",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = "/tree/last";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"data",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         let fs = RacingRemoval {
             inner: storage.fuse(),
             storage: storage.clone(),
@@ -436,7 +655,7 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
             },
         ))
         .unwrap();
-        assert!(!storage.exists("/tree"));
+        assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
         assert_eq!(
             fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
             fs.forgets.load(std::sync::atomic::Ordering::Relaxed)
@@ -446,9 +665,57 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
 #[test]
 fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/tree/sub").unwrap();
-    storage.write_file("/tree/sub/first", b"data").unwrap();
-    storage.write_file("/tree/sub/second", b"data").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/tree/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/tree/sub/first";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"data",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/tree/sub/second";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"data",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let cancel = safe_bash_rust::CancellationToken::new();
     let fs = RacingRemoval {
         inner: storage.fuse(),
@@ -484,16 +751,42 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
         fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
         fs.forgets.load(std::sync::atomic::Ordering::Relaxed)
     );
-    assert!(storage.exists("/tree/sub/second"));
+    assert!(stat_fuse_path(&storage.fuse(), b"/tree/sub/second", &Default::default()).is_ok());
 }
 #[test]
 fn recursive_removal_reopens_bounded_batches_after_namespace_changes() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/tree").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/tree",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     for i in 0..150 {
-        storage
-            .write_file(&format!("/tree/{i:03}"), b"data")
-            .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = &format!("/tree/{i:03}");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"data",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
     }
     let fs = storage.fuse();
     fuse_async::block_on(remove_fuse_path(
@@ -505,7 +798,7 @@ fn recursive_removal_reopens_bounded_batches_after_namespace_changes() {
         },
     ))
     .unwrap();
-    assert!(!storage.exists("/tree"));
+    assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
 }
 
 #[test]
@@ -560,7 +853,15 @@ fn vanished_children_do_not_hide_cleanup_failures() {
         ("releasedir", "ENOENT", true, b"/tree/sub".as_slice()),
     ] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/tree/sub").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/tree/sub",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let fs = RacingRemoval {
             inner: storage.fuse(),
             storage,
@@ -598,7 +899,15 @@ fn vanished_children_do_not_hide_cleanup_failures() {
 fn forceful_removal_preserves_failed_parent_walk_cleanup() {
     for code in ["EIO", "ENOENT"] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/tree").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/tree",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let fs = RacingRemoval {
             inner: storage.fuse(),
             storage,
@@ -670,7 +979,15 @@ fn removal_root_admission_preserves_cancellation_precedence() {
 fn recursive_mkdir_preserves_missing_walk_cleanup_without_creating_parents() {
     for code in ["EIO", "ENOENT"] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/tree").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/tree",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let fs = RacingRemoval {
             inner: storage.fuse(),
             storage: storage.clone(),
@@ -698,6 +1015,6 @@ fn recursive_mkdir_preserves_missing_walk_cleanup_without_creating_parents() {
         assert!(error.contains("parent walk cleanup"), "{error}");
         assert_eq!(fs.lookups.load(std::sync::atomic::Ordering::Relaxed), 1);
         assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
-        assert!(!storage.exists("/tree/missing"));
+        assert!(!stat_fuse_path(&storage.fuse(), b"/tree/missing", &Default::default()).is_ok());
     }
 }

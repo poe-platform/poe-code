@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -16,7 +17,13 @@ sys.stdout.buffer.write(connection.serialize())
     for alias in ["rowid", "_rowid_", "oid", "invoices.ROWID"] {
         for (predicate, expected) in [("<>2", "2|paid\n8|void\n"), ("=2", "2|void\n8|pending\n")] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/db", &fixture.stdout).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/db",
+                &fixture.stdout,
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec(&format!(
                     "sqlite3 /db \"UPDATE invoices SET status='void' WHERE {alias}{predicate};\""
@@ -45,7 +52,10 @@ assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
                 .stdin
                 .take()
                 .unwrap()
-                .write_all(&fs.read_file("/db").unwrap())
+                .write_all(
+                    &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default()))
+                        .unwrap(),
+                )
                 .unwrap();
             let output = reader.wait_with_output().unwrap();
             assert!(
@@ -125,7 +135,13 @@ sys.stdout.buffer.write(connection.serialize())
     ] {
         for (operator, expected) in [("<>", "2|paid\n8|void\n"), ("=", "2|void\n8|pending\n")] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/queue.db", &fixture.stdout).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/queue.db",
+                &fixture.stdout,
+                &Default::default(),
+            ))
+            .unwrap();
             let sql =
                 format!("UPDATE invoices SET status='void' WHERE {alias}{operator}2 RETURNING *;");
             let result = shell
@@ -161,7 +177,14 @@ assert connection.execute('PRAGMA table_info(invoices)').fetchall() == [(0,'stat
                 .stdin
                 .take()
                 .unwrap()
-                .write_all(&fs.read_file("/queue.db").unwrap())
+                .write_all(
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/queue.db",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                )
                 .unwrap();
             let output = child.wait_with_output().unwrap();
             assert!(

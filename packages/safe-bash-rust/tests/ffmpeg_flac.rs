@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -18,18 +19,38 @@ fn unsupported_flac_never_creates_or_replaces_audio() {
         for output in ["export.wav", "-f wav -", "-f null -"] {
             for existing in [false, true] {
                 let fs = Arc::new(MemoryVfs::new());
-                fs.write_file("/recording.flac", recording).unwrap();
-                fs.write_file("/recording.bin", recording).unwrap();
-                fs.write_file(
-                    "/recording.ffconcat",
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/recording.flac",
+                    recording,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/recording.bin",
+                    recording,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/recording.ffconcat",
                     b"ffconcat version 1.0\nfile recording.flac\n",
-                )
+                    &Default::default(),
+                ))
                 .unwrap();
                 if existing {
-                    fs.write_file("/export.wav", b"original recording").unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        b"/export.wav",
+                        b"original recording",
+                        &Default::default(),
+                    ))
+                    .unwrap();
                 }
                 let mut shell = Shell::new(
-                    fs.clone(),
+                    Arc::new(fs.fuse()),
                     ShellOptions {
                         cwd: Some("/".into()),
                         env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -47,11 +68,35 @@ fn unsupported_flac_never_creates_or_replaces_audio() {
                 );
                 assert!(result.stdout.is_empty(), "{command}");
                 if existing {
-                    assert_eq!(fs.read_file("/export.wav").unwrap(), b"original recording");
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/export.wav",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        b"original recording"
+                    );
                 } else {
-                    assert!(fs.read_file("/export.wav").is_err(), "{command}");
+                    assert!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/export.wav",
+                            &Default::default()
+                        ))
+                        .is_err(),
+                        "{command}"
+                    );
                 }
-                assert_eq!(fs.read_file("/recording.flac").unwrap(), recording);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/recording.flac",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    recording
+                );
             }
         }
     }

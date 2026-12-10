@@ -1,7 +1,8 @@
+use safe_bash_rust::MemoryVfs;
+use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
-use safe_bash_rust::{MemoryVfs, SafeBashFs};
 use std::sync::Arc;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
@@ -25,13 +26,43 @@ fn read_options() -> FuseOpenOptions {
 #[test]
 fn mounts_route_nested_and_synthetic_directories_and_borrow_backing_cores() {
     let root = MemoryVfs::new();
-    root.write_file("/root-file", b"root").unwrap();
-    root.write_file("/mnt", b"shadowed").unwrap();
+    run_fuse_future(write_fuse_file(
+        &root.fuse(),
+        b"/root-file",
+        b"root",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &root.fuse(),
+        b"/mnt",
+        b"shadowed",
+        &Default::default(),
+    ))
+    .unwrap();
     let mounted = MemoryVfs::new();
-    mounted.write_file("/file", b"mounted").unwrap();
-    mounted.write_file("/nested", b"shadowed").unwrap();
+    run_fuse_future(write_fuse_file(
+        &mounted.fuse(),
+        b"/file",
+        b"mounted",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &mounted.fuse(),
+        b"/nested",
+        b"shadowed",
+        &Default::default(),
+    ))
+    .unwrap();
     let nested = MemoryVfs::new();
-    nested.write_file("/nested-file", b"deep").unwrap();
+    run_fuse_future(write_fuse_file(
+        &nested.fuse(),
+        b"/nested-file",
+        b"deep",
+        &Default::default(),
+    ))
+    .unwrap();
     let root_core = Arc::new(root.fuse());
     let mounted_core = Arc::new(mounted.fuse());
     let nested_core = Arc::new(nested.fuse());
@@ -124,8 +155,21 @@ fn mounts_route_nested_and_synthetic_directories_and_borrow_backing_cores() {
 fn mount_aliases_share_identity_but_separate_mounts_reject_foreign_handles() {
     let root = Arc::new(MemoryVfs::new().fuse());
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"value").unwrap();
-    storage.hard_link("/file", "/alias").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"value",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(link_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/alias",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![
         mount("/", root, false),
@@ -153,8 +197,24 @@ fn mount_aliases_share_identity_but_separate_mounts_reject_foreign_handles() {
     a.forget().unwrap();
     alias.forget().unwrap();
     b.forget().unwrap();
-    storage.remove_path("/file").unwrap();
-    storage.remove_path("/alias").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/alias",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(
         fs.read(a.entry.ino, fh, 0, 20, &Default::default())
             .unwrap(),
@@ -172,8 +232,36 @@ fn mount_aliases_share_identity_but_separate_mounts_reject_foreign_handles() {
 #[test]
 fn mounted_directory_retains_routing_after_ancestor_replacement() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/old", b"retained").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/old";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"retained",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = MountFuse::new(vec![
         mount("/", Arc::new(MemoryVfs::new().fuse()), false),
         mount("/mnt", Arc::new(storage.fuse()), false),
@@ -182,9 +270,44 @@ fn mounted_directory_retains_routing_after_ancestor_replacement() {
     let mut entry = resolve_fuse_path(&fs, b"/mnt/dir", &Default::default()).unwrap();
     let ino = entry.entry.ino;
     let dh = fs.opendir(ino, &Default::default()).unwrap();
-    storage.rename("/dir", "/moved", false).unwrap();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/new", b"wrong").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/new";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"wrong",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     entry.forget().unwrap();
     let page = fs.readdir(ino, dh, 0, 2, &Default::default()).unwrap();
     assert_eq!(
@@ -215,11 +338,35 @@ fn mounted_directory_retains_routing_after_ancestor_replacement() {
 #[test]
 fn mounted_symlinks_stay_in_their_domain_and_read_only_mounts_refuse_writes() {
     let root = MemoryVfs::new();
-    root.write_file("/file", b"outside").unwrap();
+    run_fuse_future(write_fuse_file(
+        &root.fuse(),
+        b"/file",
+        b"outside",
+        &Default::default(),
+    ))
+    .unwrap();
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"inside").unwrap();
-    storage.symlink("/file", "/absolute").unwrap();
-    storage.symlink("../file", "/escape").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"inside",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"../file",
+        b"/escape",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = MountFuse::new(vec![
         mount("/", Arc::new(root.fuse()), false),
         mount("/mnt", Arc::new(storage.fuse()), true),
@@ -252,7 +399,15 @@ fn mounted_symlinks_stay_in_their_domain_and_read_only_mounts_refuse_writes() {
             .unwrap_err()
             .starts_with("EROFS:")
     );
-    assert_eq!(storage.read_file("/file").unwrap(), b"inside");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"inside"
+    );
     drop(entry);
     drop(parent);
     fuse_async::block_on(fs.destroy()).unwrap();
@@ -261,7 +416,15 @@ fn mounted_symlinks_stay_in_their_domain_and_read_only_mounts_refuse_writes() {
 #[test]
 fn mount_mutations_use_retained_parents_and_preserve_conditional_guards() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![
         mount("/", Arc::new(MemoryVfs::new().fuse()), false),
@@ -269,8 +432,23 @@ fn mount_mutations_use_retained_parents_and_preserve_conditional_guards() {
     ])
     .unwrap();
     let parent = resolve_fuse_path(&fs, b"/mnt/dir", &Default::default()).unwrap();
-    storage.rename("/dir", "/moved", false).unwrap();
-    storage.mkdir_all("/dir").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let file = fuse_async::block_on(fs.create(
         parent.entry.ino,
         b"file",
@@ -331,8 +509,16 @@ fn mount_mutations_use_retained_parents_and_preserve_conditional_guards() {
             .unwrap(),
         b"old!"
     );
-    assert!(storage.read_file("/dir/file").is_err());
-    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    assert!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/dir/file",
+            &Default::default()
+        ))
+        .is_err()
+    );
+    fs.release(file.entry.ino, file.fh, &Default::default())
+        .unwrap();
     fs.forget(file.entry.ino, 2).unwrap();
     drop(parent);
     fuse_async::block_on(fs.destroy()).unwrap();
@@ -373,7 +559,13 @@ impl FuseByteSource for Source<'_> {
 #[test]
 fn mount_publication_preserves_identity_and_does_not_lock_out_producers() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = MountFuse::new(vec![mount("/", Arc::new(storage.fuse()), false)]).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let handle =
@@ -413,7 +605,13 @@ fn mount_publication_preserves_identity_and_does_not_lock_out_producers() {
 fn mount_destruction_cancels_pending_publication_and_drains_its_owner() {
     use std::task::{Context, Poll, Waker};
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![mount("/", core.clone(), false)]).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
@@ -442,17 +640,43 @@ fn mount_destruction_cancels_pending_publication_and_drains_its_owner() {
         destroy.as_mut().poll(&mut cx),
         Poll::Ready(Ok(()))
     ));
-    assert_eq!(storage.read_file("/file").unwrap(), b"old");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"old"
+    );
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
 }
 
 #[test]
 fn nested_mount_boundaries_survive_parent_forget_and_clamp_absolute_links() {
     let data = MemoryVfs::new();
-    data.write_file("/file", b"inside").unwrap();
-    data.symlink("/file", "/link").unwrap();
+    run_fuse_future(write_fuse_file(
+        &data.fuse(),
+        b"/file",
+        b"inside",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &data.fuse(),
+        b"/file",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let inner_root = MemoryVfs::new();
-    inner_root.write_file("/file", b"wrong").unwrap();
+    run_fuse_future(write_fuse_file(
+        &inner_root.fuse(),
+        b"/file",
+        b"wrong",
+        &Default::default(),
+    ))
+    .unwrap();
     let inner = Arc::new(
         MountFuse::new(vec![
             mount("/", Arc::new(inner_root.fuse()), false),
@@ -512,11 +736,25 @@ fn mount_destruction_restores_pending_directory_mode_without_destroying_core() {
         },
     ))
     .unwrap();
-    assert_eq!(storage.stat("/dir").unwrap().mode & 0o7777, 0o700);
+    assert_eq!(
+        stat_fuse_path(&storage.fuse(), b"/dir", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap()
+            .mode
+            & 0o7777,
+        0o700
+    );
     let restore = created.mode_restore.unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
-    assert_eq!(storage.stat("/dir").unwrap().mode & 0o7777, 0o500);
+    assert_eq!(
+        stat_fuse_path(&storage.fuse(), b"/dir", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap()
+            .mode
+            & 0o7777,
+        0o500
+    );
     fuse_async::block_on(restore.restore()).unwrap();
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
 }
@@ -525,21 +763,45 @@ fn mount_destruction_restores_pending_directory_mode_without_destroying_core() {
 fn dropping_mount_releases_borrowed_references_and_unlinked_file_capacity() {
     let storage = MemoryVfs::new();
     storage.set_max_total_bytes(3);
-    storage.write_file("/file", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![mount("/", core.clone(), false)]).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let _handle =
         fuse_async::block_on(fs.open(file.ino, &read_options(), &Default::default())).unwrap();
-    storage.remove_path("/file").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert!(
-        storage
-            .write_file("/replacement", b"new")
-            .unwrap_err()
-            .starts_with("ENOSPC:")
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/replacement",
+            b"new",
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("ENOSPC:")
     );
     drop(fs);
-    storage.write_file("/replacement", b"new").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/replacement",
+        b"new",
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
 }
 
@@ -547,7 +809,27 @@ fn dropping_mount_releases_borrowed_references_and_unlinked_file_capacity() {
 fn mount_directory_cookies_replay_after_checkpoint_eviction_and_recheck_generation() {
     let storage = MemoryVfs::new();
     for index in 0..160 {
-        storage.write_file(&format!("/f{index:03}"), b"").unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = &format!("/f{index:03}");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
     }
     let fs = MountFuse::new(vec![
         mount("/", Arc::new(storage.fuse()), false),
@@ -576,7 +858,13 @@ fn mount_directory_cookies_replay_after_checkpoint_eviction_and_recheck_generati
             .unwrap();
         assert_eq!(page.entries[0].name, names[offset as usize]);
     }
-    storage.write_file("/changed", b"").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/changed",
+        b"",
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(
         fs.readdir(fs.root(), dh, 0, 0, &Default::default())
             .unwrap_err()
@@ -589,10 +877,28 @@ fn mount_directory_cookies_replay_after_checkpoint_eviction_and_recheck_generati
 #[test]
 fn mount_routes_and_cross_mount_mutations_refuse_without_effects() {
     let root = MemoryVfs::new();
-    root.write_file("/file", b"root").unwrap();
-    root.symlink("/mnt/file", "/into-mount").unwrap();
+    run_fuse_future(write_fuse_file(
+        &root.fuse(),
+        b"/file",
+        b"root",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &root.fuse(),
+        b"/mnt/file",
+        b"/into-mount",
+        &Default::default(),
+    ))
+    .unwrap();
     let data = MemoryVfs::new();
-    data.write_file("/file", b"mounted").unwrap();
+    run_fuse_future(write_fuse_file(
+        &data.fuse(),
+        b"/file",
+        b"mounted",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = MountFuse::new(vec![
         mount("/", Arc::new(root.fuse()), false),
         mount("/mnt", Arc::new(data.fuse()), false),
@@ -626,10 +932,24 @@ fn mount_routes_and_cross_mount_mutations_refuse_without_effects() {
             .unwrap_err()
             .starts_with("EXDEV:")
     );
-    assert_eq!(root.read_file("/file").unwrap(), b"root");
-    assert_eq!(data.read_file("/file").unwrap(), b"mounted");
-    assert!(data.stat("/renamed").is_err());
-    assert!(data.stat("/linked").is_err());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&root.fuse(), b"/file", &Default::default())).unwrap(),
+        b"root"
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&data.fuse(), b"/file", &Default::default())).unwrap(),
+        b"mounted"
+    );
+    assert!(
+        stat_fuse_path(&data.fuse(), b"/renamed", &Default::default())
+            .map(|stat| stat.metadata)
+            .is_err()
+    );
+    assert!(
+        stat_fuse_path(&data.fuse(), b"/linked", &Default::default())
+            .map(|stat| stat.metadata)
+            .is_err()
+    );
     fs.forget(file.ino, 1).unwrap();
     fs.forget(mounted.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
@@ -652,9 +972,18 @@ fn mount_cleanup_lease_retains_backing_ownership_after_view_destruction() {
     .unwrap();
     let lease = file.cleanup.unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
-    assert!(storage.stat("/owned").is_ok());
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/owned", &Default::default())
+            .map(|stat| stat.metadata)
+            .is_ok()
+    );
     fuse_async::block_on(lease.remove(&Default::default())).unwrap();
-    assert!(storage.stat("/owned").unwrap_err().starts_with("ENOENT:"));
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/owned", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
     fuse_async::block_on(core.destroy()).unwrap();
 }

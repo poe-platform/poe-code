@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[test]
 fn col_accepts_native_escape_control_line_motions() {
     for (flags, input, expected) in [
@@ -7,7 +8,13 @@ fn col_accepts_native_escape_control_line_motions() {
         ("-bfx", "a\x1b\tb\n", "a\x1b9\r b\n\x1b9"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec(&format!("col {flags} < /input")).unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(result.stdout, expected);

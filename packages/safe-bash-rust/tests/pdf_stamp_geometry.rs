@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 use std::fmt::Write;
 
 fn pdf(
@@ -62,8 +63,9 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
         for command in ["pdftk", "qpdf"] {
             for underlay in [false, true] {
                 let fs = MemoryVfs::new();
-                fs.write_file(
-                    "/in.pdf",
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/in.pdf",
                     &pdf(
                         200.,
                         300.,
@@ -72,10 +74,12 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         None,
                         "",
                     ),
-                )
+                    &Default::default(),
+                ))
                 .unwrap();
-                fs.write_file(
-                    "/stamp.pdf",
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/stamp.pdf",
                     &pdf(
                         w,
                         h,
@@ -84,7 +88,8 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         None,
                         "1 0 0 rg 30 40 20 30 re f",
                     ),
-                )
+                    &Default::default(),
+                ))
                 .unwrap();
                 let args = if command == "pdftk" {
                     vec![
@@ -108,24 +113,50 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                 .into_iter()
                 .map(String::from)
                 .collect::<Vec<_>>();
-                let out =
-                    try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
-                        .unwrap();
+                let out = try_run_archive_command(
+                    command,
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                )
+                .unwrap();
                 assert_eq!(out.exit_code, 0, "{command}: {}", out.stderr);
                 // Pixel bounds qualified with native PDFtk/qpdf at 72 DPI. The
                 // shifted PDFtk case retains the existing SDK's size-only contract.
                 let args =
                     ["-png", "-r", "72", "-singlefile", "/out.pdf", "/page"].map(String::from);
-                let rendered =
-                    try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs)
-                        .unwrap();
+                let rendered = try_run_archive_command(
+                    "pdftoppm",
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                )
+                .unwrap();
                 assert_eq!(rendered.exit_code, 0, "{}", rendered.stderr);
                 let args = ["/page.png", "/page.ppm"].map(String::from);
-                let converted =
-                    try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                        .unwrap();
+                let converted = try_run_archive_command(
+                    "convert",
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                )
+                .unwrap();
                 assert_eq!(converted.exit_code, 0, "{}", converted.stderr);
-                let ppm = fs.read_file("/page.ppm").unwrap();
+                let ppm = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.ppm",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let (pw, ph) = if rotation == 90 || rotation == 270 {
                     (300, 200)
                 } else {
@@ -167,7 +198,9 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                     bounds, expected,
                     "{command} {w}x{h} rotation {rotation} shifted {shifted}"
                 );
-                let bytes = fs.read_file("/out.pdf").unwrap();
+                let bytes =
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                        .unwrap();
                 let text = String::from_utf8_lossy(&bytes);
                 let matrix = if command == "pdftk" { pdftk } else { qpdf };
                 if matrix.is_empty() {
@@ -210,8 +243,20 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
                 source_unit,
                 "1 0 0 rg 10 10 20 20 re f",
             );
-            fs.write_file("/original.pdf", &target).unwrap();
-            fs.write_file("/stamp.pdf", &source).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/original.pdf",
+                &target,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/stamp.pdf",
+                &source,
+                &Default::default(),
+            ))
+            .unwrap();
             let args = [
                 "/original.pdf",
                 layer,
@@ -221,21 +266,46 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
                 "--stream-data=uncompress",
             ]
             .map(String::from);
-            let result =
-                try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                "qpdf",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-            let output = fs.read_file("/result.pdf").unwrap();
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.pdf",
+                &Default::default(),
+            ))
+            .unwrap();
             assert!(
                 String::from_utf8_lossy(&output).contains(&format!("{matrix} cm")),
                 "{layer} source {source_unit:?}, target {target_unit:?}: {}",
                 String::from_utf8_lossy(&output)
             );
             let args = ["-r", "72", "-singlefile", "/result.pdf", "/rendered"].map(String::from);
-            let rendered =
-                try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let rendered = try_run_archive_command(
+                "pdftoppm",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!((rendered.exit_code, rendered.stderr.as_str()), (0, ""));
-            let ppm = fs.read_file("/rendered.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/rendered.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = ppm.strip_prefix(b"P6\n400 400\n255\n").unwrap();
             let mut bounds = (400, 400, 0, 0);
             let mut count = 0;
@@ -253,8 +323,24 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
                 "{layer} source {source_unit:?}, target {target_unit:?}"
             );
             assert_eq!(count, (expected.2 - expected.0) * (expected.3 - expected.1));
-            assert_eq!(fs.read_file("/original.pdf").unwrap(), target);
-            assert_eq!(fs.read_file("/stamp.pdf").unwrap(), source);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/original.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                target
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/stamp.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                source
+            );
         }
     }
 }

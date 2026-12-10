@@ -1,15 +1,27 @@
-use safe_bash_rust::{
-    BackendMode, MemoryVfs, MemoryVfsLimits, MountVfs, OverlayVfs, SafeBashFs, Shell, ShellOptions,
-    VfsFileEntry, vfs::ChunkReader,
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::{
+    mount::{FuseMount, MountFuse},
+    overlay::OverlayFuse,
 };
+use safe_bash_rust::{BackendMode, MemoryVfs, MemoryVfsLimits, Shell, ShellOptions};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 fn new_pure_rust_shell(env: BTreeMap<String, String>) -> (Shell, MemoryVfs) {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/work").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/work",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/work".into()),
             env,
@@ -114,85 +126,197 @@ fn numfmt_quotes_invalid_input_in_the_message_locale() {
     }
 }
 
-struct JqStreamFs;
-impl SafeBashFs for JqStreamFs {
-    fn access_path(&self, path: &str, _: bool) -> Result<String, String> {
-        Ok(path.into())
+struct JqStreamFs {
+    inner: safe_bash_rust::vfs::memory::MemoryFuse,
+    files: std::collections::HashMap<FuseInode, &'static str>,
+}
+impl JqStreamFs {
+    fn new() -> Self {
+        let storage = MemoryVfs::new();
+        let inner = storage.fuse();
+        run_fuse_future(mkdir_fuse_path(&inner, b"/lib", &Default::default())).unwrap();
+        let mut files = std::collections::HashMap::new();
+        for (name, bytes) in [
+            ("/late-error", b"a\xc3\xa9\n".as_slice()),
+            ("/json-error", b"1 \n2\n"),
+            ("/oversized", b" "),
+            ("/seq", b"\x1e1 x\n\x1e2\n"),
+            ("/nul", b"1\0 2\n3\n"),
+            ("/filter", b"include \"m\"; value"),
+            ("/lib/m.jq", b"def value: \"\xc3\xa9\";"),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &inner,
+                name.as_bytes(),
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            let parent = resolve_fuse_parent(&inner, name.as_bytes(), &Default::default()).unwrap();
+            let entry = inner
+                .lookup(parent.path.entry.ino, &parent.name, &Default::default())
+                .unwrap();
+            files.insert(entry.ino, name);
+        }
+        Self { inner, files }
     }
-    fn open_chunks(&self, path: &str) -> Result<ChunkReader<'_>, String> {
-        let source: &[u8] = match path {
-            "/late-error" | "/json-error" => {
-                let mut chunks = if path == "/json-error" {
-                    [b"1 ".as_slice(), b"\n2\n".as_slice()]
+}
+impl FuseFileSystem for JqStreamFs {
+    fn file_info(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileInfo, String> {
+        let mut info = self.inner.file_info(ino, fh, options)?;
+        info.seekable = false;
+        info.whole_file = false;
+        Ok(info)
+    }
+    fn read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        size: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        options.check()?;
+        match self.files.get(&ino).copied() {
+            Some("/late-error" | "/json-error") => {
+                let first = offset < 2;
+                let end = if first {
+                    2
+                } else if self.files[&ino] == "/json-error" {
+                    5
                 } else {
-                    [b"a\xc3".as_slice(), b"\xa9\n".as_slice()]
+                    4
+                };
+                if offset >= end {
+                    return Err("EIO: late read".into());
                 }
-                .into_iter();
-                return Ok(Box::new(move |out| {
-                    out.clear();
-                    out.extend_from_slice(chunks.next().ok_or("EIO: late read")?);
-                    Ok(())
-                }));
+                self.inner
+                    .read(ino, fh, offset, size.min((end - offset) as usize), options)
             }
-            "/oversized" => {
-                let mut first = true;
-                return Ok(Box::new(move |out| {
-                    assert!(std::mem::take(&mut first), "read past the memory limit");
-                    out.resize(1025, b' ');
-                    Ok(())
-                }));
+            Some("/oversized") => {
+                assert_eq!(offset, 0, "read past the memory limit");
+                Ok(vec![b' '; 1025])
             }
-            "/seq" => b"\x1e1 x\n\x1e2\n",
-            "/nul" => b"1\0 2\n3\n",
-            "/filter" => b"include \"m\"; value",
-            "/lib/m.jq" => b"def value: \"\xc3\xa9\";",
-            _ => return Err("ENOENT: no such file or directory".into()),
-        };
-        let mut chunks = source.chunks(1);
-        Ok(Box::new(move |out| {
-            out.clear();
-            out.extend_from_slice(chunks.next().unwrap_or_default());
-            Ok(())
-        }))
+            _ => self.inner.read(ino, fh, offset, size.min(1), options),
+        }
     }
-    fn read_file(&self, _: &str) -> Result<Vec<u8>, String> {
-        Err("EIO: whole-file read".into())
+    fn root(&self) -> FuseInode {
+        self.inner.root()
     }
-    fn write_file(&self, _: &str, _: &[u8]) -> Result<(), String> {
-        unreachable!()
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.inner.destroy()
     }
-    fn mkdir_all(&self, _: &str) -> Result<(), String> {
-        Ok(())
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        self.inner.lookup(parent, name, options)
     }
-    fn remove_path(&self, _: &str) -> Result<(), String> {
-        unreachable!()
+    fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
+        self.inner.forget(ino, count)
     }
-    fn exists(&self, _: &str) -> bool {
-        true
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
+        self.inner.access(ino, mask, options)
     }
-    fn is_dir(&self, path: &str) -> bool {
-        matches!(path, "/" | "/lib")
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        self.inner.getattr(ino, fh, options)
     }
-    fn list_dir(&self, _: &str) -> Result<Vec<String>, String> {
-        unreachable!()
+    fn open<'a>(
+        &'a self,
+        ino: FuseInode,
+        open: &'a FuseOpenOptions,
+        options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        self.inner.open(ino, open, options)
     }
-    fn symlink(&self, _: &str, _: &str) -> Result<(), String> {
-        unreachable!()
+    fn seek_end(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<u64, String> {
+        self.inner.seek_end(ino, fh, options)
     }
-    fn readlink(&self, _: &str) -> Result<String, String> {
-        unreachable!()
+    fn probe_read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseReadiness, String> {
+        self.inner.probe_read(ino, fh, options)
     }
-    fn export_entries(&self) -> Result<Vec<VfsFileEntry>, String> {
-        unreachable!()
+    fn write(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        bytes: &[u8],
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<usize, String> {
+        self.inner.write(ino, fh, offset, bytes, options)
     }
-    fn replace_entries(&self, _: &[VfsFileEntry]) -> Result<(), String> {
-        unreachable!()
+    fn append(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        bytes: &[u8],
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<FuseAppendResult, String> {
+        self.inner.append(ino, fh, bytes, options)
+    }
+    fn release(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseReleaseOptions,
+    ) -> Result<(), String> {
+        self.inner.release(ino, fh, options)
+    }
+    fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        self.inner.readlink(ino, options)
+    }
+    fn opendir(
+        &self,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryHandle, String> {
+        self.inner.opendir(ino, options)
+    }
+    fn readdir(
+        &self,
+        ino: FuseInode,
+        dh: FuseDirectoryHandle,
+        offset: u64,
+        max_entries: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String> {
+        self.inner.readdir(ino, dh, offset, max_entries, options)
+    }
+    fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
+        self.inner.releasedir(ino, dh)
     }
 }
 
 #[test]
 fn jq_compiles_streamed_programs_and_modules_before_reading_input() {
-    let mut shell = Shell::new(Arc::new(JqStreamFs), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(JqStreamFs::new()), ShellOptions::default());
     let r = shell.exec("jq -L/lib -nr -f /filter").unwrap();
     assert_eq!(
         (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -212,7 +336,7 @@ fn jq_compiles_streamed_programs_and_modules_before_reading_input() {
 
 #[test]
 fn jq_json_file_reads_stop_on_the_requested_value() {
-    let mut shell = Shell::new(Arc::new(JqStreamFs), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(JqStreamFs::new()), ShellOptions::default());
     for (cmd, code, stdout, stderr) in [
         ("jq -nc 'first(inputs)' /json-error", 0, "1\n", ""),
         ("jq -nc 'first(inputs)' /json-error /absent", 0, "1\n", ""),
@@ -247,7 +371,7 @@ fn jq_json_file_reads_stop_on_the_requested_value() {
 
 #[test]
 fn jq_raw_inputs_only_pull_as_far_as_the_requested_line() {
-    let mut shell = Shell::new(Arc::new(JqStreamFs), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(JqStreamFs::new()), ShellOptions::default());
     let r = shell
         .exec("jq -nRr 'first(inputs)' /late-error /absent")
         .unwrap();
@@ -523,7 +647,7 @@ fn env_and_timeout_forward_nested_writes_to_the_inherited_descriptors() {
             .unwrap_err()
             .contains("maxOutputBytes")
     );
-    assert!(!fs.exists("/quota"));
+    assert!(!stat_fuse_path(&fs.fuse(), b"/quota", &Default::default()).is_ok());
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_output_bytes: 54,
         ..Default::default()
@@ -554,7 +678,27 @@ fn env_and_timeout_forward_nested_writes_to_the_inherited_descriptors() {
 #[test]
 fn fd_rejects_invalid_argument_bytes_before_help_or_command_effects() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.write_file("/work/ÿ", b"").unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/ÿ";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     for script in [
         r"fd --version $'\x80'",
         r"fd -x sh -c 'touch /invoked' $'\xff'",
@@ -568,7 +712,7 @@ fn fd_rejects_invalid_argument_bytes_before_help_or_command_effects() {
                 "fd: The encoded data was not valid for encoding utf-8\n"
             )
         );
-        assert!(!fs.exists("/invoked"));
+        assert!(!stat_fuse_path(&fs.fuse(), b"/invoked", &Default::default()).is_ok());
     }
     assert_eq!(shell.exec(r"fd -F $'\xc3\xbf'").unwrap().stdout, "ÿ\n");
 }
@@ -604,7 +748,27 @@ fn fd_executes_matches_during_traversal_and_stops_at_the_result_limit() {
         ),
     ] {
         let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-        fs.write_file("/work/tree/file", b"ok").unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = "/work/tree/file";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"ok",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         let r = shell.exec(script).unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -668,13 +832,21 @@ fn find_writes_each_action_to_the_inherited_descriptors() {
             .unwrap_err()
             .contains("maxOutputBytes")
     );
-    assert!(!fs.exists("/ran"));
+    assert!(!stat_fuse_path(&fs.fuse(), b"/ran", &Default::default()).is_ok());
 }
 
 #[test]
 fn env_shebang_lookup_reports_its_own_errors_before_redirection() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.mkdir_all("/bin").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/bin",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     for (path, source) in [
         ("/bad", "#!/usr/bin/env helper\n"),
         ("/bin/helper", "echo ran\n"),
@@ -682,8 +854,38 @@ fn env_shebang_lookup_reports_its_own_errors_before_redirection() {
         ("/builtin", "#!/usr/bin/env cd\n"),
         ("/body", "#!/usr/bin/env sh\nmissing\n"),
     ] {
-        fs.write_file(path, source.as_bytes()).unwrap();
-        fs.chmod(path, 0o755).unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = path;
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                source.as_bytes(),
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &fs.fuse(),
+            (path).as_bytes(),
+            &FuseAttributes {
+                mode: Some(0o755),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .map(|_| ())
+        .unwrap();
     }
     for (command, expected) in [
         ("/bad", "env: helper: command not found\n"),
@@ -763,7 +965,7 @@ fn xargs_traces_and_forwards_each_batch_before_starting_the_next() {
         (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
         (1, "", "")
     );
-    assert!(!fs.exists("/ran"));
+    assert!(!stat_fuse_path(&fs.fuse(), b"/ran", &Default::default()).is_ok());
     let script = "xargs -tn1 printf %s <<< 'a b' 2>&1";
     let expected = "printf '%s' a\naprintf '%s' b\nb";
     shell.set_limits(safe_bash_rust::ShellLimits {
@@ -786,8 +988,8 @@ fn xargs_traces_and_forwards_each_batch_before_starting_the_next() {
             .unwrap_err()
             .contains("maxOutputBytes")
     );
-    assert!(fs.exists("/first"));
-    assert!(!fs.exists("/next"));
+    assert!(stat_fuse_path(&fs.fuse(), b"/first", &Default::default()).is_ok());
+    assert!(!stat_fuse_path(&fs.fuse(), b"/next", &Default::default()).is_ok());
 }
 
 #[test]
@@ -819,16 +1021,50 @@ fn redirected_pipeline_writes_before_the_next_command() {
         .unwrap();
     assert_eq!(result.exit_code, 0);
     assert_eq!(result.stderr, "A");
-    assert_eq!(fs.read_file("/work/output").unwrap(), b"AB");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/output",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"AB"
+    );
 }
 
 #[test]
 fn canonical_paths_resume_after_cycles_and_repeated_symlinks() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.mkdir_all("/work/sub").unwrap();
-    fs.symlink("sub", "/work/link").unwrap();
-    fs.symlink("b", "/work/a").unwrap();
-    fs.symlink("a", "/work/b").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/work/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"sub",
+        b"/work/link",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"b",
+        b"/work/a",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"a",
+        b"/work/b",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in ["realpath -m", "readlink -m"] {
         let result = shell
             .exec(&format!("{command} a/tail a/../link/../link/tail"))
@@ -877,11 +1113,36 @@ fn pure_rust_compression_magic_bytes_and_tar_pipelines() {
     assert!(!res.used_typescript_bridge);
     assert_eq!(res.stdout.trim(), "ALL_CODECS_OK");
 
-    let gz = vfs.read_file("/work/sample.gz").unwrap();
-    let bz2 = vfs.read_file("/work/sample.bz2").unwrap();
-    let xz = vfs.read_file("/work/sample.xz").unwrap();
-    let lzma = vfs.read_file("/work/sample.lzma").unwrap();
-    let zst = vfs.read_file("/work/sample.zst").unwrap();
+    let gz = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/work/sample.gz",
+        &Default::default(),
+    ))
+    .unwrap();
+    let bz2 = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/work/sample.bz2",
+        &Default::default(),
+    ))
+    .unwrap();
+    let xz = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/work/sample.xz",
+        &Default::default(),
+    ))
+    .unwrap();
+    let lzma = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/work/sample.lzma",
+        &Default::default(),
+    ))
+    .unwrap();
+    let zst = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/work/sample.zst",
+        &Default::default(),
+    ))
+    .unwrap();
 
     assert_eq!(&gz[..2], &[0x1f, 0x8b]);
     assert_eq!(&bz2[..3], b"BZh");
@@ -918,7 +1179,12 @@ fn pure_rust_sqlite3_binary_btree_multipage_and_window_group_by() {
     assert!(!res.used_typescript_bridge);
     assert_eq!(res.stdout, "even|250|627500|1\nodd|250|625000|2\n");
 
-    let db_bytes = vfs.read_file("/work/app.db").unwrap();
+    let db_bytes = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/work/app.db",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(&db_bytes[..16], b"SQLite format 3\0");
     assert_eq!(db_bytes.len() % 4096, 0);
     assert!(db_bytes.len() >= 12288);
@@ -994,9 +1260,10 @@ fn pure_rust_vfs_quotas_dev_devices_mount_and_overlay() {
         max_entries: 4,
         max_symlink_hops: 8,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(limited),
+        Arc::new(limited.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -1013,13 +1280,31 @@ fn pure_rust_vfs_quotas_dev_devices_mount_and_overlay() {
     assert_eq!(dev_check.exit_code, 0);
     assert_eq!(dev_check.stdout, "00000000\n8\n");
 
-    // Verify OverlayVfs and MountVfs with PureRust Shell
+    // Verify native overlay and mount sessions with the Rust shell.
     let lower = MemoryVfs::new();
-    lower.write_file("/base.txt", b"immutable\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &lower.fuse(),
+        b"/base.txt",
+        b"immutable\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let upper = MemoryVfs::new();
-    let overlay = OverlayVfs::new(Arc::new(lower.clone()), Arc::new(upper));
+    let overlay = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
     let mount_root = MemoryVfs::new();
-    let mount_vfs = MountVfs::new(Arc::new(mount_root)).with_mount("/mnt/ov", Arc::new(overlay));
+    let mount_vfs = MountFuse::new(vec![
+        FuseMount {
+            path: "/".into(),
+            core: Arc::new(mount_root.fuse()),
+            read_only: false,
+        },
+        FuseMount {
+            path: "/mnt/ov".into(),
+            core: Arc::new(overlay),
+            read_only: false,
+        },
+    ])
+    .unwrap();
 
     let mut mshell = Shell::new(
         Arc::new(mount_vfs),
@@ -1034,7 +1319,15 @@ fn pure_rust_vfs_quotas_dev_devices_mount_and_overlay() {
         .unwrap();
     assert_eq!(ov_res.exit_code, 0);
     assert_eq!(ov_res.stdout, "immutable\nmodified\n");
-    assert_eq!(lower.read_file("/base.txt").unwrap(), b"immutable\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &lower.fuse(),
+            b"/base.txt",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"immutable\n"
+    );
 }
 
 #[test]
@@ -1091,10 +1384,20 @@ fn pure_rust_structured_text_search_math_and_graphviz_pipeline() {
 #[test]
 fn xmllint_checks_cumulative_encoded_output_before_opening_the_next_document() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.write_file("/a", b"<root>123456789012345</root>")
-        .unwrap();
-    fs.write_file("/big", format!("<s>{}</s>", "a".repeat(300)).as_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a",
+        b"<root>123456789012345</root>",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/big",
+        format!("<s>{}</s>", "a".repeat(300)).as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for (flags, bytes) in [
         ("--format", 102),
         ("--encode UTF-16", 280),
@@ -1112,8 +1415,20 @@ fn xmllint_checks_cumulative_encoded_output_before_opening_the_next_document() {
             assert!(result.contains(error), "{script}: {result}");
         }
     }
-    fs.write_file("/bad", b"<r>&bad;</r>").unwrap();
-    fs.write_file("/dest", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/bad",
+        b"<r>&bad;</r>",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/dest",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_output_bytes: 60,
         ..Default::default()
@@ -1124,17 +1439,66 @@ fn xmllint_checks_cumulative_encoded_output_before_opening_the_next_document() {
             .unwrap_err()
             .contains("maxOutputBytes")
     );
-    assert_eq!(fs.read_file("/dest").unwrap(), b"old");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/dest", &Default::default())).unwrap(),
+        b"old"
+    );
 }
 
 #[test]
 fn jq_opens_input_variable_and_program_files_in_path_traversal_order() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.mkdir_all("/real/sub").unwrap();
-    fs.symlink("/real/sub", "/link").unwrap();
-    fs.write_file("/f", b"7").unwrap();
-    fs.write_file("/real/f", b"8").unwrap();
-    fs.write_file("/doc", b"<r/>").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/real/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"/real/sub",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/f",
+        b"7",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/real/f";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"8",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc",
+        b"<r/>",
+        &Default::default(),
+    ))
+    .unwrap();
     for script in [
         "jq . /link/../f",
         "jq -n -f /link/../f",
@@ -1149,8 +1513,26 @@ fn jq_opens_input_variable_and_program_files_in_path_traversal_order() {
             "{script}"
         );
     }
-    fs.mkdir_all("/locked").unwrap();
-    fs.chmod("/locked", 0).unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/locked",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/locked",
+        &FuseAttributes {
+            mode: Some(0),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     for (script, error) in [
         ("jq . /f///", "ENOTDIR: not a directory, readStream '/f///'"),
         (
@@ -1186,10 +1568,34 @@ fn jq_opens_input_variable_and_program_files_in_path_traversal_order() {
 #[test]
 fn jq_waits_for_a_newline_after_nul_before_publishing_json_values() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.write_file("/a", b"1\0 2").unwrap();
-    fs.write_file("/b", b"\n").unwrap();
-    fs.write_file("/str", b"\"a\0b\"").unwrap();
-    fs.write_file("/seq", b"\x1e1\n\x1e2\0ignored").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a",
+        b"1\0 2",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b",
+        b"\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/str",
+        b"\"a\0b\"",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/seq",
+        b"\x1e1\n\x1e2\0ignored",
+        &Default::default(),
+    ))
+    .unwrap();
     for (script, expected) in [
         (
             "jq -n 'first(inputs)' /a /absent",
@@ -1239,13 +1645,36 @@ fn jq_waits_for_a_newline_after_nul_before_publishing_json_values() {
 #[test]
 fn jq_sequence_warnings_stop_input_at_the_shared_output_limit() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.write_file("/bad", b"\x1e1\n\x1e!\n\x1e!\n").unwrap();
-    fs.write_file("/end", b"\x1e2\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/bad",
+        b"\x1e1\n\x1e!\n\x1e!\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/end",
+        b"\x1e2\n",
+        &Default::default(),
+    ))
+    .unwrap();
     // Two 90-byte warnings follow the prefix "ab". Non-slurp mode has
     // already published the three bytes of the first JSON sequence result.
     for (filter, threshold) in [(".", 185), ("-n inputs", 185), ("-s .", 182)] {
         for limit in [threshold - 1, threshold] {
-            fs.set_times("/end", Some(1.0), Some(1.0)).unwrap();
+            run_fuse_future(setattr_fuse_path(
+                &fs.fuse(),
+                b"/end",
+                &FuseAttributes {
+                    atime_ns: Some(((1.0) * 1_000_000.) as i128),
+                    mtime_ns: Some(((1.0) * 1_000_000.) as i128),
+                    ..Default::default()
+                },
+                &Default::default(),
+            ))
+            .map(|_| ())
+            .unwrap();
             shell.set_limits(safe_bash_rust::ShellLimits {
                 max_output_bytes: limit,
                 ..Default::default()
@@ -1253,7 +1682,11 @@ fn jq_sequence_warnings_stop_input_at_the_shared_output_limit() {
             let script = format!("printf ab; jq --seq -c {filter} /bad /end");
             assert!(shell.exec(&script).unwrap_err().contains("maxOutputBytes"));
             assert_eq!(
-                fs.stat("/end").unwrap().atime_ms != 1.0,
+                stat_fuse_path(&fs.fuse(), b"/end", &Default::default())
+                    .map(|stat| stat.metadata)
+                    .unwrap()
+                    .atime_ms
+                    != 1.0,
                 limit == threshold,
                 "{script}: {limit}"
             );
@@ -1264,9 +1697,20 @@ fn jq_sequence_warnings_stop_input_at_the_shared_output_limit() {
 #[test]
 fn xq_enforces_the_output_budget_before_reading_another_document() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.write_file("/doc", "<r>é</r>".as_bytes()).unwrap();
-    fs.write_file("/big", format!("<r>{}</r>", "a".repeat(200)).as_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc",
+        "<r>é</r>".as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/big",
+        format!("<r>{}</r>", "a".repeat(200)).as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for (filter, bytes) in [
         ("-r .r", 3),
         ("-a .r", 9),
@@ -1290,8 +1734,36 @@ fn xq_enforces_the_output_budget_before_reading_another_document() {
 #[test]
 fn gh_clear_cache_charges_the_filesystem_budget_before_removal() {
     let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());
-    fs.mkdir_all("/cache/gh").unwrap();
-    fs.write_file("/cache/gh/value", b"retained").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/cache/gh",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/cache/gh/value";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"retained",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_filesystem_operations: 0,
         ..Default::default()
@@ -1300,5 +1772,13 @@ fn gh_clear_cache_charges_the_filesystem_budget_before_removal() {
         .exec("XDG_CACHE_HOME=/cache gh config clear-cache")
         .unwrap_err();
     assert!(error.contains("maxFileSystemOperations"), "{error}");
-    assert_eq!(fs.read_file("/cache/gh/value").unwrap(), b"retained");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/cache/gh/value",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"retained"
+    );
 }

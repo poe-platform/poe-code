@@ -1,11 +1,21 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
-    fs.mkdir_all("/work").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/work",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let sh = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/work".into()),
             mode: BackendMode::NativeOnly,
@@ -25,15 +35,58 @@ fn terminal_registers_and_null_do_not_publish_files() {
         assert!(result.stdout.is_empty());
         assert!(result.stderr.is_empty());
         assert!(fs.read_dir("/work").unwrap().is_empty(), "{command}");
-        fs.write_file(&format!("/work/{destination}"), b"KEEP")
-            .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = &format!("/work/{destination}");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"KEEP",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         assert_eq!(sh.exec(&command).unwrap().exit_code, 0);
         assert_eq!(
-            fs.read_file(&format!("/work/{destination}")).unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (&format!("/work/{destination}")).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
             b"KEEP"
         );
-        fs.write_file("/work/input.ppm", b"P6\n1 1\n255\n\0\0\xff")
-            .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = "/work/input.ppm";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"P6\n1 1\n255\n\0\0\xff",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         assert_eq!(
             sh.exec(&format!("magick input.ppm {destination}"))
                 .unwrap()
@@ -41,7 +94,12 @@ fn terminal_registers_and_null_do_not_publish_files() {
             0
         );
         assert_eq!(
-            fs.read_file(&format!("/work/{destination}")).unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (&format!("/work/{destination}")).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
             b"KEEP"
         );
         assert_eq!(fs.read_dir("/work").unwrap().len(), 2);
@@ -62,7 +120,12 @@ fn terminal_registers_publish_prior_explicit_writes() {
         assert!(result.stderr.is_empty());
         assert_eq!(fs.read_dir("/work").unwrap(), ["saved.ppm"]);
         assert_eq!(
-            fs.read_file("/work/saved.ppm").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/saved.ppm",
+                &Default::default()
+            ))
+            .unwrap(),
             b"P6\n1 1\n255\n\0\0\xff"
         );
     }
@@ -85,14 +148,39 @@ fn terminal_registers_still_require_valid_images() {
 #[test]
 fn terminal_output_failure_keeps_prior_explicit_writes() {
     let (mut sh, fs) = shell();
-    fs.write_file("/work/broken.bin", b"not an image").unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/broken.bin";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"not an image",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let result = sh
         .exec("magick xc:blue -depth 8 -write saved.ppm broken.bin mpr:final")
         .unwrap();
     assert_ne!(result.exit_code, 0);
     assert_eq!(
-        fs.read_file("/work/saved.ppm").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/saved.ppm",
+            &Default::default()
+        ))
+        .unwrap(),
         b"P6\n1 1\n255\n\0\0\xff"
     );
-    assert!(!fs.exists("/work/mpr:final"));
+    assert!(!stat_fuse_path(&fs.fuse(), b"/work/mpr:final", &Default::default()).is_ok());
 }

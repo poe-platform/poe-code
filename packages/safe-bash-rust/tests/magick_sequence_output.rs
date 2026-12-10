@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell, ShellLimits};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{Shell, ShellLimits};
 
 fn word(bytes: &[u8]) -> usize {
     bytes
@@ -36,10 +37,21 @@ fn pages(bytes: &[u8], format: &str) -> Vec<(usize, usize, [u8; 4])> {
                 frame.extend_from_slice(b"WEBP");
                 frame.extend_from_slice(&data[16..]);
                 let (mut shell, fs) = Shell::with_memory_fs();
-                fs.write_file("/frame.webp", &frame).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/frame.webp",
+                    &frame,
+                    &Default::default(),
+                ))
+                .unwrap();
                 let out = shell.exec("magick /frame.webp rgba:/frame.rgba").unwrap();
                 assert_eq!(out.exit_code, 0, "{}", out.stderr);
-                let rgba = fs.read_file("/frame.rgba").unwrap();
+                let rgba = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/frame.rgba",
+                    &Default::default(),
+                ))
+                .unwrap();
                 result.push((width, height, rgba[..4].try_into().unwrap()));
             }
             offset += 8 + size.next_multiple_of(2);
@@ -68,7 +80,15 @@ fn joined_tiff_and_webp_keep_every_input_page_in_order() {
                     .split_once(':')
                     .map_or(destination.as_str(), |(_, path)| path);
                 assert_eq!(
-                    pages(&fs.read_file(path).unwrap(), format),
+                    pages(
+                        &run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            (path).as_bytes(),
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        format
+                    ),
                     [(8, 6, [255, 0, 0, 255]), (8, 6, [0, 0, 255, 255])]
                 );
             }
@@ -95,7 +115,15 @@ fn gif_conversion_and_write_keep_every_page() {
             let out = shell.exec(&command).unwrap();
             assert_eq!(out.exit_code, 0, "{command}: {}", out.stderr);
             assert_eq!(
-                pages(&fs.read_file(&format!("/out.{format}")).unwrap(), format),
+                pages(
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        (&format!("/out.{format}")).as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    format
+                ),
                 [(8, 6, [255, 0, 0, 255]), (8, 6, [0, 0, 255, 255])],
                 "{command}"
             );
@@ -110,11 +138,27 @@ fn tiff_pages_keep_individual_dimensions_alpha_and_write_position() {
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
     let expected = [(2, 3, [255, 0, 0, 128]), (5, 4, [0, 0, 255, 255])];
     assert_eq!(
-        pages(&fs.read_file("/before.tif").unwrap(), "tiff"),
+        pages(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/before.tif",
+                &Default::default()
+            ))
+            .unwrap(),
+            "tiff"
+        ),
         expected
     );
     assert_eq!(
-        pages(&fs.read_file("/after.tif").unwrap(), "tiff"),
+        pages(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/after.tif",
+                &Default::default()
+            ))
+            .unwrap(),
+            "tiff"
+        ),
         expected.into_iter().rev().collect::<Vec<_>>()
     );
 }
@@ -127,7 +171,13 @@ fn sequence_output_limits_do_not_replace_existing_files() {
             max_input_bytes: 1024,
             ..Default::default()
         });
-        fs.write_file("/out", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let out = shell
             .exec(&format!(
                 "magick -size 1x1 xc:red xc:blue xc:red xc:blue xc:red xc:blue {format}:/out"
@@ -139,7 +189,10 @@ fn sequence_output_limits_do_not_replace_existing_files() {
             "{}",
             out.stderr
         );
-        assert_eq!(fs.read_file("/out").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -160,9 +213,20 @@ fn split_destinations_still_write_one_image_per_file() {
                     .exec(&format!("magick /page-{index}.{format} rgba:/pixels"))
                     .unwrap();
                 assert_eq!(out.exit_code, 0, "{}", out.stderr);
-                assert_eq!(fs.read_file("/pixels").unwrap(), expected);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/pixels", &Default::default()))
+                        .unwrap(),
+                    expected
+                );
             }
-            assert!(fs.read_file(&format!("/page.{format}")).is_err());
+            assert!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (&format!("/page.{format}")).as_bytes(),
+                    &Default::default()
+                ))
+                .is_err()
+            );
         }
     }
 }
@@ -174,7 +238,12 @@ fn animated_webp_preserves_alpha_dimensions_delay_and_loop_count() {
         .exec("magick -delay 17 -loop 3 -size 2x3 'xc:#ff000080' -size 5x4 xc:blue /animation.webp")
         .unwrap();
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
-    let bytes = fs.read_file("/animation.webp").unwrap();
+    let bytes = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/animation.webp",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
         pages(&bytes, "webp"),
         [(2, 3, [255, 0, 0, 128]), (5, 4, [0, 0, 255, 255])]

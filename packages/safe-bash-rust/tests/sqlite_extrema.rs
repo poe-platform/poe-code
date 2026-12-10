@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -48,7 +49,13 @@ sys.stdout.buffer.write(db.serialize())
 "#]).output().unwrap();
     assert!(fixture.status.success());
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/queue.db", &fixture.stdout).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/queue.db",
+        &fixture.stdout,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("sqlite3 /queue.db 'CREATE TABLE checkpoint AS SELECT max(id) AS last_id, min(id) AS first_id FROM invoices;'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stderr, "");
@@ -63,7 +70,14 @@ assert db.execute('SELECT last_id, typeof(last_id), first_id, typeof(first_id) F
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/queue.db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/queue.db",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
         .unwrap();
     let output = oracle.wait_with_output().unwrap();
     assert!(

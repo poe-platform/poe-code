@@ -1,17 +1,18 @@
-use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellLimits, ShellOptions,
-};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> (Shell, Arc<MemoryVfs>) {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/sample.ppm",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/sample.ppm",
         b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -106,7 +107,13 @@ fn invalid_draw_fails_without_publishing_an_image() {
     ] {
         for destination in ["rgb:-", "result.ppm"] {
             let (mut shell, fs) = shell();
-            fs.write_file("/result.ppm", b"original").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/result.ppm",
+                b"original",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec_with_options(
                     &format!("magick sample.ppm -fill yellow -draw '{draw}' {destination}"),
@@ -116,7 +123,15 @@ fn invalid_draw_fails_without_publishing_an_image() {
             assert_ne!(result.exit_code, 0, "{draw}");
             assert_eq!(result.stdout, "", "{draw}");
             assert!(!result.stderr.is_empty(), "{draw}");
-            assert_eq!(fs.read_file("/result.ppm").unwrap(), b"original");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/result.ppm",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"original"
+            );
             assert!(!result.used_typescript_bridge);
         }
     }
@@ -154,7 +169,13 @@ fn drawing_limits_preserve_the_destination() {
             max_input_bytes: 4096,
             ..Default::default()
         });
-        fs.write_file("/result.ppm", b"original").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/result.ppm",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec_with_options(
                 &format!("magick -size 16x16 xc:red -draw '{drawing}' result.ppm"),
@@ -168,6 +189,14 @@ fn drawing_limits_preserve_the_destination() {
             result.stderr
         );
         assert_eq!(result.stdout, "");
-        assert_eq!(fs.read_file("/result.ppm").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.ppm",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"original"
+        );
     }
 }

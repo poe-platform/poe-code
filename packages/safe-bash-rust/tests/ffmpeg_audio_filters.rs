@@ -1,16 +1,14 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 fn fixture() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/data.txt",
-        b"UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAADoA9AHuAugDxj8MPhI9GDwiBNwF1gbQB8AAAAAAAAAAA==",
-    )
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/data.txt", b"UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAADoA9AHuAugDxj8MPhI9GDwiBNwF1gbQB8AAAAAAAAAAA==", &Default::default()))
     .unwrap();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -30,8 +28,13 @@ fn unsupported_pcm_filters_fail_without_publishing_audio() {
     ] {
         for output in ["- | xxd -p", "new.pcm", "existing.pcm"] {
             let (mut shell, fs) = fixture();
-            fs.write_file("/existing.pcm", b"preserve destination")
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/existing.pcm",
+                b"preserve destination",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec_with_options(
                     &format!(
@@ -57,9 +60,14 @@ fn unsupported_pcm_filters_fail_without_publishing_audio() {
                 "{filter}, {output}: {result:?}"
             );
             assert!(!result.used_typescript_bridge);
-            assert!(!fs.exists("/new.pcm"));
+            assert!(!stat_fuse_path(&fs.fuse(), b"/new.pcm", &Default::default()).is_ok());
             assert_eq!(
-                fs.read_file("/existing.pcm").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/existing.pcm",
+                    &Default::default()
+                ))
+                .unwrap(),
                 b"preserve destination"
             );
         }

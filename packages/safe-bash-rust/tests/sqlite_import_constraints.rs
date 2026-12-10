@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -36,8 +37,20 @@ fn sqlite_import_enforces_constraints_and_preserves_later_valid_rows() {
             .output()
             .unwrap();
         assert!(fixture.status.success(), "{fixture:?}");
-        fs.write_file("/ledger.db", &fixture.stdout).unwrap();
-        fs.write_file("/entries.csv", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &fixture.stdout,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/entries.csv",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("sqlite3 /ledger.db <<'SQL'\nPRAGMA foreign_keys=ON;\n.import --csv /entries.csv postings\nSELECT code,amount FROM postings NOT INDEXED ORDER BY rowid;\nSQL").unwrap();
         assert_eq!(result.exit_code, 0, "{schema}: {result:?}");
         assert_eq!(result.stdout, "A|25\nB|50\n", "{schema}");
@@ -47,7 +60,14 @@ fn sqlite_import_enforces_constraints_and_preserves_later_valid_rows() {
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/ledger.db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            )
             .unwrap();
         let checked = reader.wait_with_output().unwrap();
         assert!(
@@ -63,10 +83,12 @@ fn sqlite_import_preserves_text_and_applies_column_conflict_policy() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let setup = shell.exec("sqlite3 /ledger.db \"CREATE TABLE postings(code TEXT UNIQUE ON CONFLICT IGNORE, amount TEXT); INSERT INTO postings VALUES('A','old');\"").unwrap();
     assert_eq!(setup.exit_code, 0, "{setup:?}");
-    fs.write_file(
-        "/entries.csv",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/entries.csv",
         b"A,001\nB,\"line one\nline two's\"\nC,NULL\nD,001\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let result = shell
         .exec("sqlite3 /ledger.db '.import --csv /entries.csv postings'")
@@ -94,8 +116,20 @@ fn check_import(schema: &str, input: &str, pragmas: &str, expected: &str, error:
         String::from_utf8_lossy(&fixture.stderr)
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/ledger.db", &fixture.stdout).unwrap();
-    fs.write_file("/entries.csv", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/ledger.db",
+        &fixture.stdout,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/entries.csv",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let imported = shell
         .exec(&format!(
             "sqlite3 /ledger.db <<'SQL'\n{pragmas}\n.import --csv /entries.csv postings\nSQL"
@@ -129,7 +163,14 @@ assert c.execute('PRAGMA foreign_key_check').fetchall() == []
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/ledger.db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
         .unwrap();
     let checked = reader.wait_with_output().unwrap();
     assert!(
@@ -224,8 +265,13 @@ fn sqlite_import_preserves_text_and_applies_storage_affinity() {
 #[test]
 fn sqlite_import_keeps_trigger_effects_only_for_accepted_rows() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/entries.csv", b"A,900\nrejected,7\nB,50\n")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/entries.csv",
+        b"A,900\nrejected,7\nB,50\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("sqlite3 :memory: <<'SQL'\nCREATE TABLE postings(code TEXT UNIQUE,amount INT);\nCREATE TABLE audit(code TEXT);\nINSERT INTO postings VALUES('A',25);\nCREATE TRIGGER before_posting BEFORE INSERT ON postings BEGIN INSERT INTO audit VALUES(NEW.code); END;\nCREATE TRIGGER after_posting AFTER INSERT ON postings WHEN NEW.code='rejected' BEGIN SELECT RAISE(ABORT,'rejected payment'); END;\n.import --csv /entries.csv postings\nSELECT code,amount FROM postings ORDER BY rowid;\nSELECT code FROM audit;\nSQL").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "A|25\nB|50\nB\n");

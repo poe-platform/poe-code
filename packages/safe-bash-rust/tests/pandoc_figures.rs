@@ -1,20 +1,22 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/pixel.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
         &terminal_png_rust::png::encode(1, 1, &[255, 0, 0, 255]).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     (
         Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -119,7 +121,8 @@ fn figures_preserve_images_and_visible_captions_in_binary_and_existing_writers()
             &format!("{target} -o /output"),
         );
         assert_eq!(result.exit_code, 0, "{target}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         match target {
             "docx" => {
                 let xml = part(&bytes, "word/document.xml");
@@ -147,7 +150,8 @@ fn figures_preserve_images_and_visible_captions_in_binary_and_existing_writers()
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 assert_eq!(
                     bytes,
-                    fs.read_file("/control").unwrap(),
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/control", &Default::default()))
+                        .unwrap(),
                     "PDF must include visible caption with formatting"
                 );
             }
@@ -201,11 +205,19 @@ fn figure_caption_notes_are_visible_and_missing_caption_resources_fail_atomicall
         );
         assert_eq!(result.exit_code, 0, "{target}: {}", result.stderr);
         if target == "docx" {
-            let bytes = fs.read_file("/output").unwrap();
+            let bytes =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                    .unwrap();
             assert!(part(&bytes, "word/document.xml").contains("footnoteReference"));
             assert!(part(&bytes, "word/footnotes.xml").contains("NOTE BODY"));
         }
-        fs.write_file("/output", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let source = "![CAPTION[^n]](pixel.png)\n\n[^n]: ![VISIBLE](missing.png)";
         let result = convert(
             &mut shell,
@@ -214,6 +226,9 @@ fn figure_caption_notes_are_visible_and_missing_caption_resources_fail_atomicall
             &format!("{target} -o /output"),
         );
         assert_ne!(result.exit_code, 0, "{target}");
-        assert_eq!(fs.read_file("/output").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }

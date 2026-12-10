@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 fn pdf(stream: &str) -> Vec<u8> {
     let contents = format!(
@@ -37,16 +38,43 @@ fn pdf(stream: &str) -> Vec<u8> {
 
 fn render(command: &str, stream: &str) -> Vec<u8> {
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", &pdf(stream)).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        &pdf(stream),
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-    let result =
-        try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_archive_command(
+        command,
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     let args = ["/page.png", "/page.ppm"].map(str::to_owned);
-    let result =
-        try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_archive_command(
+        "convert",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let ppm = fs.read_file("/page.ppm").unwrap();
+    let ppm = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/page.ppm",
+        &Default::default(),
+    ))
+    .unwrap();
     ppm[ppm.len() - 100 * 100 * 3..].to_vec()
 }
 
@@ -142,20 +170,54 @@ fn text_geometry_failure_preserves_output() {
         for command in ["pdftoppm", "pdftocairo"] {
             for existing in [false, true] {
                 let fs = MemoryVfs::new();
-                fs.write_file("/input.pdf", &input).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    &input,
+                    &Default::default(),
+                ))
+                .unwrap();
                 if existing {
-                    fs.write_file("/page.png", b"existing").unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        b"/page.png",
+                        b"existing",
+                        &Default::default(),
+                    ))
+                    .unwrap();
                 }
                 let args =
                     ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-                let result =
-                    try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
-                        .unwrap();
+                let result = try_run_archive_command(
+                    command,
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                )
+                .unwrap();
                 assert_ne!(result.exit_code, 0);
                 if existing {
-                    assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/page.png",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        b"existing"
+                    );
                 } else {
-                    assert!(fs.read_file("/page.png").is_err());
+                    assert!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/page.png",
+                            &Default::default()
+                        ))
+                        .is_err()
+                    );
                 }
             }
         }

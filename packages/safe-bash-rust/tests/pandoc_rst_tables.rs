@@ -1,17 +1,20 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn rst_exports_fee_table_to_saved_file_with_and_without_caption() {
     for caption in ["", "\n: Regional fees\n"] {
         let fs = MemoryVfs::new();
-        fs.write_file(
-            "/procedure.md",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/procedure.md",
             format!("| Item | Fee |\n|------|-----|\n| North | 93 |\n{caption}").as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -24,7 +27,15 @@ fn rst_exports_fee_table_to_saved_file_with_and_without_caption() {
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(result.stdout, "");
         assert_eq!(result.stderr, "");
-        let output = String::from_utf8(fs.read_file("/report.rst").unwrap()).unwrap();
+        let output = String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/report.rst",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         assert!(output.contains(".. list-table::\n   :header-rows: 1\n\n   * - Item\n     - Fee\n   * - North\n     - 93"), "{output}");
         if !caption.is_empty() {
             assert!(output.contains("Regional fees"), "{output}");
@@ -35,13 +46,15 @@ fn rst_exports_fee_table_to_saved_file_with_and_without_caption() {
 #[test]
 fn rst_table_keeps_empty_cells_and_inline_formatting() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/source.md",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
         b"Before\n\n| Item | Fee |\n|---|---|\n| **North** | |\n| | `93` |\n\nAfter\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

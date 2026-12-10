@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn rtf_unicode_restores_fallback_counts_after_nested_groups() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -38,7 +38,7 @@ fn rtf_unicode_counts_fallback_tokens_and_preserves_surrounding_text() {
         (r"{\rtf1 A\uc0\u233\par B}", "Aé\n\nB\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -62,7 +62,7 @@ fn rtf_unicode_counts_fallback_tokens_and_preserves_surrounding_text() {
 #[test]
 fn rtf_export_round_trips_accented_prose() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -87,7 +87,7 @@ fn rtf_export_round_trips_accented_prose() {
 #[test]
 fn rtf_export_encodes_unicode_and_literal_syntax() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

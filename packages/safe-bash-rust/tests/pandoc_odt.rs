@@ -1,6 +1,7 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ const LEDGER: &str = "# Ledger\n\nQuarterly total 950.\n";
 fn document(source: &str) -> Vec<u8> {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -26,7 +27,12 @@ fn document(source: &str) -> Vec<u8> {
         )
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    fs.read_file("/result.odt").unwrap()
+    run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/result.odt",
+        &Default::default(),
+    ))
+    .unwrap()
 }
 
 #[test]
@@ -108,9 +114,15 @@ fn upstream_pandoc_reads_odt_paragraphs() {
 #[test]
 fn odt_native_round_trip_preserves_existing_reader_behavior() {
     let fs = MemoryVfs::new();
-    fs.write_file("/ledger.odt", &document(LEDGER)).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/ledger.odt",
+        &document(LEDGER),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -134,10 +146,26 @@ fn odt_embeds_single_multiple_and_repeated_images() {
             ("receipt.png", [255, 0, 0, 255]),
             ("other.png", [0, 255, 0, 255]),
         ] {
-            fs.write_file(
-                &format!("/{name}"),
-                &terminal_png_rust::png::encode(1, 1, &color).unwrap(),
-            )
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = &format!("/{name}");
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    &terminal_png_rust::png::encode(1, 1, &color).unwrap(),
+                    &Default::default(),
+                )
+                .await
+            })
             .unwrap();
         }
         let source = sources
@@ -145,9 +173,15 @@ fn odt_embeds_single_multiple_and_repeated_images() {
             .enumerate()
             .map(|(i, name)| format!("![Caption{i}]({name})\n\n"))
             .collect::<String>();
-        fs.write_file("/inspection.md", source.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/inspection.md",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -158,7 +192,15 @@ fn odt_embeds_single_multiple_and_repeated_images() {
             .exec("pandoc -f markdown -t odt inspection.md -o inspection.odt")
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let entries = parse_zip_archive(&fs.read_file("/inspection.odt").unwrap()).unwrap();
+        let entries = parse_zip_archive(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/inspection.odt",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         let xml = String::from_utf8(
             entries
                 .iter()
@@ -199,7 +241,12 @@ fn odt_embeds_single_multiple_and_repeated_images() {
                 .expect("image reference resolves");
             assert_eq!(
                 packaged.content,
-                fs.read_file(&format!("/{source}")).unwrap()
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (&format!("/{source}")).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap()
             );
             assert!(manifest.contains(&format!(
                 "manifest:full-path=\"{reference}\" manifest:media-type=\"image/png\""
@@ -226,9 +273,15 @@ fn odt_embeds_single_multiple_and_repeated_images() {
 #[test]
 fn odt_missing_image_does_not_overwrite_output() {
     let fs = MemoryVfs::new();
-    fs.write_file("/result.odt", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/result.odt",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -245,5 +298,13 @@ fn odt_missing_image_does_not_overwrite_output() {
         )
         .unwrap();
     assert_ne!(result.exit_code, 0);
-    assert_eq!(fs.read_file("/result.odt").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.odt",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"KEEP"
+    );
 }

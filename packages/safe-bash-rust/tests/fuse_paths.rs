@@ -1,19 +1,73 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
 use fuse_async::block_on;
+use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::{FuseFileSystem, FuseOptions};
 use safe_bash_rust::vfs::fuse_runtime::{ResolveFusePathOptions, resolve_fuse_path};
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
 #[test]
 fn shared_path_resolution_fixtures() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir/sub").unwrap();
-    storage.write_file("/dir/file", b"payload").unwrap();
-    storage.symlink("sub", "/dir/link").unwrap();
-    storage.symlink("/dir/file", "/absolute").unwrap();
-    storage.symlink("/file", "/dir/absolute").unwrap();
-    storage.symlink("loop", "/loop").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"payload",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"sub",
+        b"/dir/link",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/dir/file",
+        b"/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/dir/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"loop",
+        b"/loop",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let directory = fs
         .lookup(fs.root(), b"dir", &FuseOptions::default())
@@ -44,14 +98,77 @@ fn shared_path_resolution_fixtures() {
 #[test]
 fn resolved_paths_own_all_lookup_references_and_keep_original_authority() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/file", b"old").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"old",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let fs = storage.fuse();
     let mut path = resolve_fuse_path(&fs, b"/dir/file", &Default::default()).unwrap();
     let ino = path.entry.ino;
-    storage.rename("/dir", "/moved", false).unwrap();
-    storage.remove_path("/moved/file").unwrap();
-    storage.write_file("/dir/file", b"replacement").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/moved/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"replacement",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     assert_eq!(
         fs.getattr(ino, None, &FuseOptions::default())
             .unwrap()
@@ -224,15 +341,113 @@ impl FuseFileSystem for ObservedFs {
 #[test]
 fn symlink_domain_confines_absolute_links_dotdot_and_the_remaining_suffix() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/sandbox/sub").unwrap();
-    storage.write_file("/file", b"outside").unwrap();
-    storage.write_file("/sandbox/file", b"inside").unwrap();
-    storage.write_file("/sandbox/sub/file", b"narrow").unwrap();
-    storage.write_file("/sandbox/foreign", b"foreign").unwrap();
-    storage.symlink("/file", "/sandbox/absolute").unwrap();
-    storage.symlink("../file", "/sandbox/escape").unwrap();
-    storage.symlink("sub", "/sandbox/link").unwrap();
-    storage.symlink("/file", "/sandbox/sub/absolute").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/sandbox/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"outside",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/sandbox/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"inside",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/sandbox/sub/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"narrow",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/sandbox/foreign";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"foreign",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/sandbox/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"../file",
+        b"/sandbox/escape",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"sub",
+        b"/sandbox/link",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/sandbox/sub/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut fs = ObservedFs::new(&storage);
     let sandbox = fs
         .inner
@@ -276,7 +491,15 @@ fn symlink_domain_confines_absolute_links_dotdot_and_the_remaining_suffix() {
 #[test]
 fn failed_and_cancelled_walks_retire_each_lookup_even_when_cleanup_fails() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/a/b").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/a/b",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     for failed_cleanup in [false, true] {
         let mut fs = ObservedFs::new(&storage);
         fs.fail_cleanup = failed_cleanup;
@@ -305,7 +528,15 @@ fn failed_and_cancelled_walks_retire_each_lookup_even_when_cleanup_fails() {
 #[test]
 fn drop_retires_references_and_explicit_cleanup_failure_is_not_replayed() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/a/b").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/a/b",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let fs = ObservedFs::new(&storage);
     drop(resolve_fuse_path(&fs, b"/a/b", &Default::default()).unwrap());
     fs.assert_retired();
@@ -321,8 +552,22 @@ fn drop_retires_references_and_explicit_cleanup_failure_is_not_replayed() {
 #[test]
 fn path_limits_include_symlink_expansions_and_search_checks_include_dotdot() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/a/b").unwrap();
-    storage.symlink("a/b", "/link").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/a/b",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"a/b",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
     for limits in [
         FusePathLimits {
             max_symlinks: 40,
@@ -343,7 +588,17 @@ fn path_limits_include_symlink_expansions_and_search_checks_include_dotdot() {
         assert!(error.starts_with("ENAMETOOLONG:"));
         fs.assert_retired();
     }
-    storage.chmod("/a", 0o600).unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        &FuseAttributes {
+            mode: Some(0o600),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     let fs = ObservedFs::new(&storage);
     let error = resolve_fuse_path(&fs, b"/a/..", &Default::default())
         .err()
@@ -356,10 +611,50 @@ fn path_limits_include_symlink_expansions_and_search_checks_include_dotdot() {
 fn shared_publication_targets_retain_bindings_without_creating_files() {
     use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_publication_target;
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/file", b"original").unwrap();
-    storage.symlink("/dir/new", "/alias").unwrap();
-    storage.symlink("/dir/file", "/absolute").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"original",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/dir/new",
+        b"/alias",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/dir/file",
+        b"/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     for fixture in include_str!("fixtures/fuse-targets.tsv").lines() {
         let fields: Vec<_> = fixture.split('\t').collect();
@@ -389,19 +684,42 @@ fn shared_publication_targets_retain_bindings_without_creating_files() {
         }
     }
     assert!(
-        storage
-            .lstat("/dir/new")
-            .unwrap_err()
-            .starts_with("ENOENT:")
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/dir/new",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .unwrap_err()
+        .starts_with("ENOENT:")
     );
-    assert_eq!(storage.read_file("/dir/file").unwrap(), b"original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/dir/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"original"
+    );
 }
 
 #[test]
 fn dropping_a_walk_after_destroy_does_not_write_process_stderr() {
     if std::env::var_os("FUSE_DROP_PROBE").is_some() {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/a/b").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/a/b",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let path = resolve_fuse_path(&fs, b"/a/b", &Default::default()).unwrap();
         block_on(fs.destroy()).unwrap();
@@ -432,12 +750,41 @@ fn memory_fuse_preserves_its_configured_symlink_hop_limit() {
         ..Default::default()
     })
     .unwrap();
-    storage.write_file("/file", b"data").unwrap();
-    storage.symlink("file", "/one").unwrap();
-    storage.symlink("one", "/two").unwrap();
-    storage.symlink("two", "/three").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"data",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"file",
+        b"/one",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"one",
+        b"/two",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"two",
+        b"/three",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
-    assert!(storage.stat("/three").unwrap_err().starts_with("ELOOP:"));
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/three", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap_err()
+            .starts_with("ELOOP:")
+    );
     assert!(
         resolve_fuse_path(&fs, b"/three", &Default::default())
             .err()
@@ -450,8 +797,22 @@ fn memory_fuse_preserves_its_configured_symlink_hop_limit() {
 #[test]
 fn caller_path_limits_intersect_provider_limits_during_expansion() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/a/b").unwrap();
-    storage.symlink("a/b", "/link").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/a/b",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"a/b",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let options = ResolveFusePathOptions {
         path_limits: Some(FusePathLimits {
@@ -473,8 +834,26 @@ fn caller_path_limits_intersect_provider_limits_during_expansion() {
 fn publication_target_failures_preserve_primary_error_and_retire_all_lookups() {
     use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_publication_target;
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/locked").unwrap();
-    storage.chmod("/locked", 0o600).unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/locked",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/locked",
+        &FuseAttributes {
+            mode: Some(0o600),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     for target_mode in [false, true] {
         let cancel = CancellationToken::new();
         let mut fs = ObservedFs::new(&storage);
@@ -526,9 +905,29 @@ fn publication_target_failures_preserve_primary_error_and_retire_all_lookups() {
 fn publication_targets_obey_roots_and_provider_domains_without_acquiring_handles() {
     use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_publication_target;
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/sandbox/sub").unwrap();
-    storage.symlink("/new", "/sandbox/absolute").unwrap();
-    storage.symlink("../new", "/sandbox/escape").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/sandbox/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/new",
+        b"/sandbox/absolute",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"../new",
+        b"/sandbox/escape",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut fs = ObservedFs::new(&storage);
     let sandbox = fs
         .inner

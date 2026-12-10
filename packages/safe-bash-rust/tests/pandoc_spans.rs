@@ -1,6 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::commands::codecs::parse_zip_archive;
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn text(value: &Value) -> String {
@@ -20,7 +21,7 @@ fn native_spans_match_javascript_attributes_scopes_and_profiles() {
         panic!("fixtures")
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -57,7 +58,7 @@ fn native_spans_match_javascript_attributes_scopes_and_profiles() {
 #[test]
 fn commonmark_rejects_native_span_extension_switches() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -86,9 +87,15 @@ fn commonmark_rejects_native_span_extension_switches() {
 #[test]
 fn deeply_nested_native_spans_fail_before_overwriting_output() {
     let fs = MemoryVfs::new();
-    fs.write_file("/output", b"unchanged").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/output",
+        b"unchanged",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -107,7 +114,10 @@ fn deeply_nested_native_spans_fail_before_overwriting_output() {
             )
             .unwrap();
         assert_ne!(output.exit_code, 0, "{from}");
-        assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"unchanged"
+        );
     }
 }
 
@@ -115,7 +125,7 @@ fn deeply_nested_native_spans_fail_before_overwriting_output() {
 fn native_span_style_and_anchor_survive_both_binary_writers() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -125,7 +135,8 @@ fn native_span_style_and_anchor_survive_both_binary_writers() {
     for to in ["docx", "pdf"] {
         let output = shell.exec_with_options(&format!("pandoc -f markdown -t {to} -o /output"), ExecOptions { stdin: Some("a <span id=\"anchor\" style=\"color:#ff0000;font-weight:bold\">Red</span> [Jump](#anchor)".into()), ..Default::default() }).unwrap();
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let entry = parse_zip_archive(&bytes)
                 .unwrap()
@@ -153,9 +164,15 @@ fn deep_mixed_span_rejection_is_bounded_and_preserves_output() {
     const CHILD: &str = "SAFE_BASH_NATIVE_SPAN_DEPTH_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let fs = MemoryVfs::new();
-        fs.write_file("/output", b"unchanged").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"unchanged",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -179,7 +196,11 @@ fn deep_mixed_span_rejection_is_bounded_and_preserves_output() {
                 .unwrap();
             assert_ne!(output.exit_code, 0, "{from}");
             assert!(output.stderr.contains("nesting limit"), "{}", output.stderr);
-            assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                    .unwrap(),
+                b"unchanged"
+            );
         }
         return;
     }

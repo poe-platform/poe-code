@@ -1,16 +1,19 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn morphology_respects_the_kernel_footprint_through_shell() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/sample.ppm",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/sample.ppm",
         b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -64,15 +67,26 @@ fn radius_two_diamond_excludes_distant_diagonals() {
     let fs = Arc::new(MemoryVfs::new());
     let mut input = b"P5\n5 5\n255\n".to_vec();
     input.extend([0].into_iter().chain([255; 24]));
-    fs.write_file("/input.pgm", &input).unwrap();
-    let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pgm",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
     let result = shell
         .exec("magick /input.pgm -morphology Erode Diamond:2 -depth 8 rgb:/output.rgb")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.is_empty(), "{result:?}");
     assert_eq!(
-        fs.read_file("/output.rgb").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/output.rgb",
+            &Default::default()
+        ))
+        .unwrap(),
         [
             0, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255,
             255, 255, 255, 255, 255,

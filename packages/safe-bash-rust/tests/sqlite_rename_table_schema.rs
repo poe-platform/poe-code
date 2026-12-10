@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -41,7 +42,13 @@ INSERT INTO unrelated VALUES('invoice');
                     "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
                     setup.as_bytes(),
                 );
-                fs.write_file("/ledger.db", &bytes).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
             } else {
                 let result = shell
                     .exec(&format!("sqlite3 /ledger.db <<'SQL'\n{setup}\nSQL"))
@@ -78,7 +85,12 @@ else:
     raise AssertionError('unique index lost')
 "#
                 ),
-                &fs.read_file("/ledger.db").unwrap(),
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
             );
             let reopened = shell.exec(&format!("sqlite3 /ledger.db 'INSERT INTO \"{new}\" VALUES(60,\"third\"); SELECT amount FROM \"{new}\" ORDER BY amount;'")).unwrap();
             assert_eq!(reopened.exit_code, 0, "{reopened:?}");
@@ -108,7 +120,12 @@ c.execute('UPDATE "{new}" SET amount=60')
 assert c.execute('SELECT amount FROM audit').fetchall()==[(50,),(60,)]
 "#
             ),
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
         let reopened = shell
             .exec(&format!(
@@ -139,7 +156,12 @@ assert c.execute('SELECT amount FROM invoice INDEXED BY by_amount WHERE amount=5
 assert c.execute('SELECT amount FROM audit').fetchall()==[(50,)]
 assert c.execute("SELECT tbl_name FROM sqlite_schema WHERE name IN ('by_amount','invoice_audit')").fetchall()==[('invoice',),('invoice',)]
 "#,
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }

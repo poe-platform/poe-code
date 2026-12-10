@@ -38,7 +38,7 @@ fn jq_nested_object_patterns_bind_parent_fields_through_shell() {
         ("{}", ". as {$row:$value} | [$row,$value]", "[null,null]\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

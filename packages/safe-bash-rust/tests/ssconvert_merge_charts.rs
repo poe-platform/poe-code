@@ -2,7 +2,8 @@ use safe_bash_rust::commands::{
     codecs::{parse_zip_archive, serialize_zip_archive},
     spreadsheet::Spreadsheet,
 };
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const LIMIT: usize = 64 * 1024 * 1024;
@@ -12,8 +13,20 @@ const WEST: &[u8] = include_bytes!("fixtures/ssconvert-charts/west.xlsx");
 #[test]
 fn merge_keeps_both_regional_charts_and_their_sources() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/east.xlsx", EAST).unwrap();
-    fs.write_file("/west.xlsx", WEST).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/east.xlsx",
+        EAST,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/west.xlsx",
+        WEST,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut unquoted = parse_zip_archive(EAST).unwrap();
     for entry in &mut unquoted {
         if entry.name.starts_with("xl/charts/") && entry.name.ends_with(".xml") {
@@ -23,10 +36,15 @@ fn merge_keeps_both_regional_charts_and_their_sources() {
                 .into_bytes();
         }
     }
-    fs.write_file("/unquoted.xlsx", &serialize_zip_archive(&unquoted))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/unquoted.xlsx",
+        &serialize_zip_archive(&unquoted),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -42,7 +60,12 @@ fn merge_keeps_both_regional_charts_and_their_sources() {
             .exec(&format!("ssconvert --merge-to=/regional.xlsx {inputs}"))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/regional.xlsx").unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/regional.xlsx",
+            &Default::default(),
+        ))
+        .unwrap();
         let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
         assert_eq!(
             book.options.drawings.len(),
@@ -79,6 +102,22 @@ fn merge_keeps_both_regional_charts_and_their_sources() {
             }
         }
     }
-    assert_eq!(fs.read_file("/east.xlsx").unwrap(), EAST);
-    assert_eq!(fs.read_file("/west.xlsx").unwrap(), WEST);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/east.xlsx",
+            &Default::default()
+        ))
+        .unwrap(),
+        EAST
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/west.xlsx",
+            &Default::default()
+        ))
+        .unwrap(),
+        WEST
+    );
 }

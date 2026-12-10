@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_preserves_explicit_float_tags() {
@@ -54,8 +55,13 @@ fn yq_preserves_explicit_float_tags() {
 fn yq_saved_explicit_floats_remain_floats() {
     for mode in ["-i", "-s '\"piece\"'"] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/data.yaml", b"a: !!float '01'\nb: !!float \"-0\"\nc: 2\n")
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/data.yaml",
+            b"a: !!float '01'\nb: !!float \"-0\"\nc: 2\n",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!("yq {mode} '.c = 3' /data.yaml"))
             .unwrap();
@@ -73,7 +79,12 @@ fn yq_saved_explicit_floats_remain_floats() {
             "/piece.yml"
         };
         assert_eq!(
-            fs.read_file(path).unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (path).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
             b"a: !!float '01'\nb: !!float \"-0\"\nc: 3\n"
         );
         let types = shell

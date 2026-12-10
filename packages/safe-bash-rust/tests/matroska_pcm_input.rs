@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn element(id: &[u8], data: &[u8]) -> Vec<u8> {
@@ -48,9 +49,15 @@ fn matroska(codec: &str, bits: u8, channels: u8, pcm: &[u8]) -> Vec<u8> {
 
 fn check_wav(input: &[u8], channels: u8, expected: &[i16]) {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/input.mka", input).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.mka",
+        input,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -62,7 +69,12 @@ fn check_wav(input: &[u8], channels: u8, expected: &[i16]) {
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(!result.used_typescript_bridge);
-    let wav = fs.read_file("/export.wav").unwrap();
+    let wav = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/export.wav",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(&wav[..4], b"RIFF");
     assert_eq!(&wav[8..12], b"WAVE");
     let mut offset = 12;
@@ -170,13 +182,15 @@ fn matroska_pcm_probe_reports_sample_representation() {
         ("A_PCM/FLOAT/IEEE", 64, "pcm_f64le", "dbl"),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file(
-            "/input.mka",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.mka",
             &matroska(codec, bits, 1, &vec![0; usize::from(bits / 8) * 8]),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            fs,
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,

@@ -1,4 +1,5 @@
 use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_rename_column_preserves_persisted_audit_trigger() {
@@ -67,7 +68,7 @@ fn sqlite_rename_column_updates_trigger_on_another_table() {
 
 #[test]
 fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
-    use safe_bash_rust::{MemoryVfs, SafeBashFs, ShellOptions};
+    use safe_bash_rust::{MemoryVfs, ShellOptions};
     use std::io::Write;
     use std::process::{Command, Stdio};
     use std::sync::Arc;
@@ -146,9 +147,15 @@ fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
         );
         for imported in [true, false] {
             let fs = Arc::new(MemoryVfs::new());
-            let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+            let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
             if imported {
-                fs.write_file("/ledger.db", &pristine).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &pristine,
+                    &Default::default(),
+                ))
+                .unwrap();
             } else {
                 let result = shell
                     .exec(&format!("sqlite3 /ledger.db <<'SQL'\n{setup}\nSQL"))
@@ -169,7 +176,12 @@ fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
                     &format!(
                         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{readback}"
                     ),
-                    &fs.read_file("/ledger.db").unwrap()
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/ledger.db",
+                        &Default::default()
+                    ))
+                    .unwrap()
                 ),
                 expected,
                 "{trigger}, imported={imported}"

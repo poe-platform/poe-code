@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_integer_ranges_match_native() {
@@ -56,7 +57,13 @@ fn yq_integer_ranges_match_native() {
 #[test]
 fn yq_integer_overflow_fails_before_publishing_files() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: old\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: old\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -i '.a = 9223372036854775808' /data.yaml",
         "yq -s '9223372036854775808' . /data.yaml",
@@ -74,8 +81,23 @@ fn yq_integer_overflow_fails_before_publishing_files() {
                 "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
             )
         );
-        assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: old\n");
-        assert!(fs.read_file("/9223372036854775808.yml").is_err());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/data.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: old\n"
+        );
+        assert!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/9223372036854775808.yml",
+                &Default::default()
+            ))
+            .is_err()
+        );
     }
 }
 

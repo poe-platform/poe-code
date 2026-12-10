@@ -1,5 +1,6 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    SafeBashFs, Shell,
+    Shell,
     commands::archive::{crop_png, orient_png, resize_png},
 };
 use terminal_png_rust::png;
@@ -38,7 +39,13 @@ fn direct_crop_matches_magick_pixels_channels_and_metadata() {
             .collect();
         let original = tagged_png(&png::encode(width, height, &rgba).unwrap(), 6);
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/original.png", &original).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/original.png",
+            &original,
+            &Default::default(),
+        ))
+        .unwrap();
         for channels in [
             "",
             "-alpha off",
@@ -49,7 +56,12 @@ fn direct_crop_matches_magick_pixels_channels_and_metadata() {
                 .exec(&format!("magick /original.png {channels} /input.png"))
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let input = fs.read_file("/input.png").unwrap();
+            let input = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.png",
+                &Default::default(),
+            ))
+            .unwrap();
             for [left, top, w, h] in [
                 [0, 0, width, height],
                 [width - 1, height - 1, 1, 1],
@@ -68,7 +80,12 @@ fn direct_crop_matches_magick_pixels_channels_and_metadata() {
                     ))
                     .unwrap();
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let expected = fs.read_file("/output.png").unwrap();
+                let expected = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output.png",
+                    &Default::default(),
+                ))
+                .unwrap();
                 for output in [
                     crop_png(&input, [left, top, w, h], 1 << 20, expected.len()).unwrap(),
                     crop_png(input.clone(), [left, top, w, h], 1 << 20, expected.len()).unwrap(),
@@ -144,8 +161,13 @@ fn direct_transforms_match_magick_pixels_channels_and_metadata() {
         let original = png::encode(width, height, &rgba).unwrap();
         let (mut shell, fs) = Shell::with_memory_fs();
         for tag in [1, 6, 8] {
-            fs.write_file("/original.png", &tagged_png(&original, tag))
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/original.png",
+                &tagged_png(&original, tag),
+                &Default::default(),
+            ))
+            .unwrap();
             for channels in [
                 "",
                 "-alpha off",
@@ -156,7 +178,12 @@ fn direct_transforms_match_magick_pixels_channels_and_metadata() {
                     .exec(&format!("magick /original.png {channels} /input.png"))
                     .unwrap();
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let input = fs.read_file("/input.png").unwrap();
+                let input = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.png",
+                    &Default::default(),
+                ))
+                .unwrap();
                 for (orientation, command) in [
                     (1, "-rotate 0"),
                     (2, "-flop"),
@@ -171,7 +198,12 @@ fn direct_transforms_match_magick_pixels_channels_and_metadata() {
                         .exec(&format!("magick /input.png {command} /output.png"))
                         .unwrap();
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                    let expected = fs.read_file("/output.png").unwrap();
+                    let expected = run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/output.png",
+                        &Default::default(),
+                    ))
+                    .unwrap();
                     for output in [
                         orient_png(&input, orientation, 1 << 20, expected.len()).unwrap(),
                         orient_png(input.clone(), orientation, 1 << 20, expected.len()).unwrap(),
@@ -196,7 +228,12 @@ fn direct_transforms_match_magick_pixels_channels_and_metadata() {
                         .exec(&format!("magick /input.png -resize {w}x{h}! /output.png"))
                         .unwrap();
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                    let expected = fs.read_file("/output.png").unwrap();
+                    let expected = run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/output.png",
+                        &Default::default(),
+                    ))
+                    .unwrap();
                     for output in [
                         resize_png(&input, w, h, 1 << 20, expected.len()).unwrap(),
                         resize_png(input.clone(), w, h, 1 << 20, expected.len()).unwrap(),

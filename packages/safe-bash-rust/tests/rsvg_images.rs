@@ -1,7 +1,8 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 // WPT SVG image fixtures by Sam Weinig and WPT contributors, revision 974ca79a79f9060defc1fa447970e6a65ef50882.
 // Original HTML and reference assertions are retained; see fixtures/LICENSE.wpt.
 use safe_bash_rust::commands::archive::base64_encode;
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 fn image(svg: &str, attrs: &str) -> String {
     format!(
@@ -11,9 +12,15 @@ fn image(svg: &str, attrs: &str) -> String {
 }
 fn render(svg: &str) -> Vec<u8> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -24,7 +31,7 @@ fn render(svg: &str) -> Vec<u8> {
         .exec("rsvg-convert -f pdf in.svg -o out.pdf && pdftoppm -r 96 -singlefile out.pdf out")
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    fs.read_file("/out.ppm").unwrap()
+    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.ppm", &Default::default())).unwrap()
 }
 #[test]
 fn embedded_svg_documents_keep_their_viewboxes_and_reference_scope() {
@@ -167,7 +174,7 @@ fn percent_encoded_svg_images_preserve_local_references() {
 fn invalid_or_excessive_image_documents_preserve_the_destination() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -199,12 +206,21 @@ fn invalid_or_excessive_image_documents_preserve_the_destination() {
         cases.push(format!(r#"<image width="20" height="20" href="{href}"/>"#));
     }
     for case in cases {
-        fs.write_file("/in.svg",format!(r#"<svg width="20" height="20"><defs><clipPath id="outer"><rect width="20" height="20"/></clipPath></defs>{case}</svg>"#).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="20" height="20"><defs><clipPath id="outer"><rect width="20" height="20"/></clipPath></defs>{case}</svg>"#).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
         assert_ne!(result.exit_code, 0, "{case}");
         assert!(!result.stderr.is_empty());
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"original"
+        );
     }
     // A small outer image must not reset the parser's nesting budget.
     let inner = format!(
@@ -218,11 +234,20 @@ fn invalid_or_excessive_image_documents_preserve_the_destination() {
         image(&inner, r#"width="20" height="20""#),
         "</g>".repeat(64)
     );
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("limit"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        b"original"
+    );
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_memory_bytes: 4096,
         ..Default::default()
@@ -235,11 +260,20 @@ fn invalid_or_excessive_image_documents_preserve_the_destination() {
         "<svg width='20' height='20'>{}</svg>",
         image(&inner, r#"width="20" height="20""#).repeat(4)
     );
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("limit"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        b"original"
+    );
 }
 
 #[test]

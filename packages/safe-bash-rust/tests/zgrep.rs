@@ -1,10 +1,17 @@
+use safe_bash_rust::Shell;
 use safe_bash_rust::commands::codecs::gzip_compress;
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn grep_family_version_options_preserve_patterns_and_skip_inputs() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/patterns", b"--version\nother\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/patterns",
+        b"--version\nother\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for name in ["grep", "egrep", "fgrep", "rgrep", "zgrep"] {
         for args in [
             "--version",
@@ -43,12 +50,30 @@ fn grep_family_version_options_preserve_patterns_and_skip_inputs() {
 fn zgrep_searches_plain_compressed_and_concatenated_inputs() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let input = b"hit\nmiss\nHIT again\n";
-    fs.write_file("/plain", input).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/plain",
+        input,
+        &Default::default(),
+    ))
+    .unwrap();
     let compressed = gzip_compress(input);
-    fs.write_file("/a.gz", &compressed).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.gz",
+        &compressed,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut members = gzip_compress(b"hi");
     members.extend(gzip_compress(b"t\nhit 2\n"));
-    fs.write_file("/members.gz", &members).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/members.gz",
+        &members,
+        &Default::default(),
+    ))
+    .unwrap();
     for (script, expected) in [
         ("zgrep hit /a.gz", "hit\n"),
         ("zgrep -in hit /a.gz", "1:hit\n3:HIT again\n"),
@@ -66,7 +91,10 @@ fn zgrep_searches_plain_compressed_and_concatenated_inputs() {
         assert_eq!(result.stdout, expected, "{script}");
         assert_eq!(result.stderr, "");
     }
-    assert_eq!(fs.read_file("/a.gz").unwrap(), compressed);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/a.gz", &Default::default())).unwrap(),
+        compressed
+    );
 }
 
 #[test]
@@ -75,10 +103,22 @@ fn zgrep_preserves_partial_output_and_quiet_consumer_behavior() {
     let mut crc = gzip_compress(b"hit\nmiss\n");
     let crc_index = crc.len() - 8;
     crc[crc_index] ^= 1;
-    fs.write_file("/crc.gz", &crc).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/crc.gz",
+        &crc,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut truncated = gzip_compress(b"hit\nmiss\n");
     truncated.truncate(truncated.len() - 4);
-    fs.write_file("/truncated.gz", &truncated).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/truncated.gz",
+        &truncated,
+        &Default::default(),
+    ))
+    .unwrap();
     for file in ["/crc.gz", "/truncated.gz"] {
         let result = shell.exec(&format!("zgrep hit {file}")).unwrap();
         assert_eq!(result.exit_code, 2, "{result:?}");
@@ -91,7 +131,13 @@ fn zgrep_preserves_partial_output_and_quiet_consumer_behavior() {
     }
     let mut trailing = gzip_compress(b"hit\n");
     trailing.extend_from_slice(b"hit 2\n");
-    fs.write_file("/trailing.gz", &trailing).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/trailing.gz",
+        &trailing,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("zgrep -n hit /trailing.gz").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "1:hit\n2:hit 2\n");
@@ -100,9 +146,20 @@ fn zgrep_preserves_partial_output_and_quiet_consumer_behavior() {
 #[test]
 fn zgrep_reports_statuses_and_uses_uncompressed_pattern_files() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/a.gz", &gzip_compress(b"hit\nmiss\n"))
-        .unwrap();
-    fs.write_file("/patterns", b"hit\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.gz",
+        &gzip_compress(b"hit\nmiss\n"),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/patterns",
+        b"hit\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("zgrep -f /patterns /a.gz").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "hit\n");
@@ -124,8 +181,13 @@ fn zgrep_reports_statuses_and_uses_uncompressed_pattern_files() {
 #[test]
 fn zgrep_keeps_decoding_inside_the_shell_memory_budget() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/large.gz", &gzip_compress(&vec![b'x'; 262144]))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/large.gz",
+        &gzip_compress(&vec![b'x'; 262144]),
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_memory_bytes: 65536,
         ..Default::default()

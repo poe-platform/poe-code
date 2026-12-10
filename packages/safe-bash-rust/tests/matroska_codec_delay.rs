@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -11,9 +12,15 @@ fn aac_stream_copy_preserves_priming_on_every_mapped_track() {
         2
     );
     let fs = MemoryVfs::new();
-    fs.write_file("/input.mka", input).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.mka",
+        input,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -32,7 +39,12 @@ fn aac_stream_copy_preserves_priming_on_every_mapped_track() {
             .unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert!(!result.used_typescript_bridge);
-        let bytes = fs.read_file(&format!("/{output}")).unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            (&format!("/{output}")).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(
             bytes.windows(delay.len()).filter(|b| *b == delay).count(),
             count,

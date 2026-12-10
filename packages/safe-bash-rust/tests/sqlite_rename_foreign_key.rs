@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -56,7 +57,7 @@ fn renamed_primary_key_preserves_foreign_keys_in_independent_sqlite() {
         for imported in [true, false] {
             let fs = Arc::new(MemoryVfs::new());
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     cwd: Some("/".into()),
@@ -64,7 +65,13 @@ fn renamed_primary_key_preserves_foreign_keys_in_independent_sqlite() {
                 },
             );
             if imported {
-                fs.write_file("/ledger.db", &pristine).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &pristine,
+                    &Default::default(),
+                ))
+                .unwrap();
             } else {
                 let result = shell
                     .exec(&format!("sqlite3 /ledger.db <<'SQL'\n{setup}\nSQL"))
@@ -87,7 +94,12 @@ fn renamed_primary_key_preserves_foreign_keys_in_independent_sqlite() {
                     &format!(
                         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{inspect}"
                     ),
-                    &fs.read_file("/ledger.db").unwrap(),
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/ledger.db",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
                 );
             }
         }

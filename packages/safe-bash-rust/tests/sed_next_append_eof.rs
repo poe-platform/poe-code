@@ -29,7 +29,7 @@ fn sed_next_append_at_eof_preserves_the_pattern_space() {
         ("sed -z 'N'", "a\0b\0c", "a\0b\0c"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

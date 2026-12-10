@@ -1,12 +1,13 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { FuseFileSystem } from 'safe-bash-contracts';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+
 import { createSqliteVfs } from './safe-fs.js';
 
 async function setup(configure?: (fs: FuseFileSystem) => void) {
-  const fs = new MemoryFileSystem(); await fs.mkdir('/private');
-  const core=fs.fuse!;configure?.(core);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/private');
+  const core=fs;configure?.(core);
   const controller = new AbortController();
   const vfs = createSqliteVfs({ fs: core, directory: '/private', signal: controller.signal, maxOpenFiles: 4, maxFileBytes: 1024 });
   return { fs, controller, vfs };
@@ -27,7 +28,7 @@ test('native SQLite callbacks use bounded owned descriptor transfers and retain 
   assert.equal(await vfs.jTruncate(1, 2), 0);
   assert.equal(await vfs.jSync(1, 0), 0);
   assert.equal(await vfs.jClose(1), 0);
-  assert.deepEqual(await fs.readFile('/private/db'), new Uint8Array([1, 2]));
+  assert.deepEqual(await readFuseFile(fs, '/private/db'), new Uint8Array([1, 2]));
   vfs.throwIfFailed(); await vfs.dispose();
 });
 
@@ -55,15 +56,15 @@ test('private native VFS refuses escaped paths and file growth before mutation',
   assert.equal(await vfs.jOpen('/private/db', 1, 6, new DataView(new ArrayBuffer(4))), 0);
   assert.equal(await vfs.jWrite(1, new Uint8Array(1025), 0), 10);
   assert.throws(() => vfs.throwIfFailed(), { code: 'EFBIG' });
-  await vfs.dispose(); assert.equal((await fs.stat('/private/db')).size, 0);
+  await vfs.dispose(); assert.equal((await statFusePath(fs, '/private/db')).size, 0n);
 });
 
 test('temporary native files are exclusively created and deleted on close', async () => {
   const { fs, vfs } = await setup();
   assert.equal(await vfs.jOpen(null, 1, 14, new DataView(new ArrayBuffer(4))), 0);
-  assert.equal((await fs.readdir('/private')).length, 1);
+  assert.equal((await readFuseDirectory(fs, '/private')).length, 1);
   assert.equal(await vfs.jClose(1), 0);
-  assert.equal((await fs.readdir('/private')).length, 0);
+  assert.equal((await readFuseDirectory(fs, '/private')).length, 0);
   await vfs.dispose();
 });
 
@@ -116,8 +117,8 @@ test('native disposal drains all handles after cleanup errors and shares complet
 });
 
 test('pending native opens reserve the file budget before acquiring descriptors', async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir('/private');
-  const core=fs.fuse!,create=core.create!.bind(core),close=core.release.bind(core);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/private');
+  const core=fs,create=core.create!.bind(core),close=core.release.bind(core);
   let release!: () => void, entered!:()=>void, acquired = 0, closed = 0;
   const gate = new Promise<void>(resolve => { release = resolve; }),ready=new Promise<void>(resolve=>{entered=resolve;});
   core.release=async(...args)=>{closed++;await close(...args);};
@@ -135,9 +136,9 @@ test('pending native opens reserve the file budget before acquiring descriptors'
   assert.throws(() => vfs.throwIfFailed(), { code: 'EMFILE' });
 });
 test('visible database names route IO and recovery sidecars only to owned backing files',async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/private');await fs.mkdir('/caller');
- for(const path of ['/private/db','/private/db-journal','/caller/db','/caller/db-journal'])await fs.writeFile(path,Uint8Array.of(7));
- const vfs=createSqliteVfs({fs:fs.fuse!,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024,filenames:[{path:'/private/db',name:'/caller/db'}]});
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/private');await mkdirFusePath(fs, '/caller');
+ for(const path of ['/private/db','/private/db-journal','/caller/db','/caller/db-journal'])await writeFuseFile(fs, path, Uint8Array.of(7));
+ const vfs=createSqliteVfs({fs:fs,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024,filenames:[{path:'/private/db',name:'/caller/db'}]});
  const name=new Uint8Array(64);assert.equal(vfs.jFullPathname('/private/db',name),0);
  assert.equal(new TextDecoder().decode(name.subarray(0,name.indexOf(0))),'/caller/db');
  const out=new DataView(new ArrayBuffer(4));
@@ -146,17 +147,17 @@ test('visible database names route IO and recovery sidecars only to owned backin
  const bytes=new Uint8Array(1);assert.equal(await vfs.jRead(2,bytes,0),0);assert.deepEqual(bytes,Uint8Array.of(9));
  assert.equal(await vfs.jAccess('/caller/db-journal',0,out),0);assert.equal(out.getInt32(0,true),1);
  assert.equal(await vfs.jDelete('/caller/db-journal'),0);
- await vfs.dispose();assert.deepEqual(await fs.readFile('/caller/db'),Uint8Array.of(7));assert.deepEqual(await fs.readFile('/caller/db-journal'),Uint8Array.of(7));
- assert.deepEqual((await fs.readdir('/private')).map(entry=>entry.name),['db']);
+ await vfs.dispose();assert.deepEqual(await readFuseFile(fs, '/caller/db'),Uint8Array.of(7));assert.deepEqual(await readFuseFile(fs, '/caller/db-journal'),Uint8Array.of(7));
+ assert.deepEqual((await readFuseDirectory(fs, '/private')).map(entry=>new TextDecoder().decode(entry.name)).sort(),['db']);
 });
 test('visible names do not grant access outside their exact backing namespace',async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/private');
- const options={fs:fs.fuse!,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024};
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/private');
+ const options={fs:fs,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024};
  assert.throws(()=>createSqliteVfs({...options,filenames:[{path:'/outside/db',name:'/caller/db'}]}),{code:'EACCES'});
  for(const name of ['/caller/secret','/caller/db/../secret','/caller/db-journal/secret']){
   const vfs=createSqliteVfs({...options,filenames:[{path:'/private/db',name:'/caller/db'}]});
   assert.equal(await vfs.jOpen(name,1,6,new DataView(new ArrayBuffer(4))),14);
   assert.throws(()=>vfs.throwIfFailed(),{code:'EACCES'});await vfs.dispose();
  }
- assert.deepEqual(await fs.readdir('/private'),[]);
+ assert.deepEqual(await readFuseDirectory(fs, '/private'),[]);
 });

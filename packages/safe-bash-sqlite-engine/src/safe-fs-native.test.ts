@@ -1,14 +1,15 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+
 import {createSqliteRuntime, FacadeVFS} from './index.js';
 import {createSqliteVfs} from './safe-fs.js';
 
 test('native SQLite commits and rolls back on caller-owned files and reopens the database', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/private');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/private');
   let reads = 0, writes = 0, maxTransfer = 0, opened = 0, closed = 0;
-  const core=fs.fuse!, read=core.read.bind(core),write=core.write!.bind(core),release=core.release.bind(core),open=core.open.bind(core),create=core.create!.bind(core);
+  const core=fs, read=core.read.bind(core),write=core.write!.bind(core),release=core.release.bind(core),open=core.open.bind(core),create=core.create!.bind(core);
   core.open=async(...args)=>{opened++;return open(...args);};
   core.create=async(...args)=>{opened++;return create(...args);};
   core.read=async(ino,fh,offset,size,...rest)=>{reads++;maxTransfer=Math.max(maxTransfer,size);return read(ino,fh,offset,size,...rest);};
@@ -40,5 +41,5 @@ test('native SQLite commits and rolls back on caller-owned files and reopens the
   assert.ok(reads > 0 && writes > 0);
   assert.ok(maxTransfer <= 16384);
   assert.equal(opened, closed);
-  assert.deepEqual((await fs.readdir('/private')).map(entry => entry.name), ['embeddings.db']);
+  assert.deepEqual((await readFuseDirectory(fs, '/private')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['embeddings.db']);
 });

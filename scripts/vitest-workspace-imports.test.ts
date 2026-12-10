@@ -36,6 +36,7 @@ it("resolves renamed exports from their declared runtime target", () => {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText;
   const fs = createFsFromVolume(Volume.fromJSON({
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/pkg"] }),
     "/repo/packages/pkg/package.json": JSON.stringify({ name: "pkg", exports: {
       "./legacy/codec": { types: "./dist/codec.d.ts", workerd: "./dist/worker.js", import: "./dist/native/codec.js" }
     } }),

@@ -83,25 +83,6 @@ fn move_binding(
     }
 }
 
-fn observe_move_binding(
-    fs: &dyn FuseFileSystem,
-    entry: &FuseEntryBinding,
-    ancestors: &[FuseAncestorBinding],
-    local_ancestors: &mut Vec<FuseAncestorBinding>,
-) -> Result<Vec<FuseAtomicObservation>, String> {
-    let mut observations = vec![fs.observe(FuseAtomicCondition::Entry(entry))?];
-    for ancestor in ancestors {
-        match fs.observe(FuseAtomicCondition::Ancestor(ancestor)) {
-            Ok(observation) => observations.push(observation),
-            // Mount routing validates immutable mount boundaries on the operation
-            // itself. A mutable cross-storage ancestor must have an observation.
-            Err(error) if error.starts_with("EXDEV:") => local_ancestors.push(ancestor.clone()),
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(observations)
-}
-
 fn move_across_devices(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
@@ -334,7 +315,7 @@ fn move_across_devices(
                 name: sn,
                 expected: expected_revision(Some(&node.source))?,
             };
-            let observations = observe_move_binding(fs, &sb, &sa, &mut da)?;
+            let observations = source_observations(fs, &sb, &sa, &mut da)?;
             let mutation = FuseMutationOptions {
                 operation: controls.clone(),
                 ancestors: &da,
@@ -472,7 +453,7 @@ fn move_across_devices(
                 name: dn,
                 expected: expected_revision(node.destination.as_ref())?,
             };
-            let observations = observe_move_binding(fs, &dest, &da, &mut sa)?;
+            let observations = source_observations(fs, &dest, &da, &mut sa)?;
             let parent_index = node.parent;
             let mut entries = Vec::new();
             if let Some(p) = parent_index {

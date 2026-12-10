@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts/io";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import {
@@ -18,7 +19,7 @@ test("the built-in renderer admits more than the former implicit page ceiling", 
   const addPage = t.mock.method(doc, "addPage", () => page);
   t.mock.method(doc, "save", () => new TextEncoder().encode("%PDF-test"));
   const result = await runWkhtmltopdf({
-    args: ["--copies", "4097", "-", "-"], fs:new MemoryFileSystem().fuse!, cwd: "/",
+    args: ["--copies", "4097", "-", "-"], fs:createMemoryFuseFileSystem(), cwd: "/",
     signal: new AbortController().signal, stdin: toByteSource("<html><body></body></html>"),
     stdout: { async write() {} }, stderr: { async write() {} }
   });
@@ -27,7 +28,7 @@ test("the built-in renderer admits more than the former implicit page ceiling", 
 });
 
 test("createPdfAstRenderer converts multi-section HTML with tables, lists, links, images, and furniture into a valid multi-page PDF", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const samplePng = encodePng({
     width: 16,
     height: 16,
@@ -58,7 +59,7 @@ test("createPdfAstRenderer converts multi-section HTML with tables, lists, links
 </body>
 </html>`;
 
-  await fs.writeFile("/report.html", new TextEncoder().encode(html));
+  await writeFuseFile(fs, "/report.html", new TextEncoder().encode(html));
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
 
@@ -77,7 +78,7 @@ test("createPdfAstRenderer converts multi-section HTML with tables, lists, links
         "/report.html",
         "/report.pdf",
       ],
-      fs:fs.fuse!,
+      fs:fs,
       cwd: "/",
       signal: new AbortController().signal,
       stdin: toByteSource(""),
@@ -91,7 +92,7 @@ test("createPdfAstRenderer converts multi-section HTML with tables, lists, links
   );
 
   assert.equal(result.exitCode, 0);
-  const pdfBytes = await fs.readFile("/report.pdf");
+  const pdfBytes = await readFuseFile(fs, "/report.pdf");
   const doc = PdfDocument.load(pdfBytes);
   assert.equal(doc.pageCount, 2);
   assert.equal(doc.getMetadata().title, "Architecture Report 2026");
@@ -112,7 +113,7 @@ test("createPdfAstRenderer converts multi-section HTML with tables, lists, links
 });
 
 test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition lists, and colspan table cells", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const html = `<!DOCTYPE html>
 <html>
 <head><title>Complex Elements Spec</title></head>
@@ -134,7 +135,7 @@ test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition l
 </body>
 </html>`;
 
-  await fs.writeFile("/complex.html", new TextEncoder().encode(html));
+  await writeFuseFile(fs, "/complex.html", new TextEncoder().encode(html));
   const result = await runWkhtmltopdf(
     {
       args: [
@@ -143,7 +144,7 @@ test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition l
         "/complex.html",
         "/complex.pdf",
       ],
-      fs:fs.fuse!,
+      fs:fs,
       cwd: "/",
       signal: new AbortController().signal,
       stdin: toByteSource(""),
@@ -157,7 +158,7 @@ test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition l
   );
 
   assert.equal(result.exitCode, 0);
-  const doc = PdfDocument.load(await fs.readFile("/complex.pdf"));
+  const doc = PdfDocument.load(await readFuseFile(fs, "/complex.pdf"));
   const text = doc.getPage(0).extractText();
   assert.ok(text.includes("All graphics primitives map deterministically"));
   assert.ok(text.includes("COS Layer: Carousel Object System"));
@@ -167,17 +168,17 @@ test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition l
 });
 
 test("wkhtmltopdf preserves &amp;lt; entities, recurses into nested containers, and emits all heading/paragraph links (issue 1037)", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const html = `<html><body>
 <h1><a href="https://example.com/heading-link">Heading Link</a></h1>
 <p>Literal entity: &amp;lt;tag&amp;gt; &#x110000; and <a href="https://example.com/first">First</a> and <a href="https://example.com/second">Second</a></p>
 <section><div style="page-break-before: always">Page 1 div</div><div style="page-break-before: always">Page 2 div</div></section>
 </body></html>`;
-  await fs.writeFile("/issue1037.html", new TextEncoder().encode(html));
+  await writeFuseFile(fs, "/issue1037.html", new TextEncoder().encode(html));
   const result = await runWkhtmltopdf(
     {
       args: ["/issue1037.html", "/issue1037.pdf"],
-      fs:fs.fuse!,
+      fs:fs,
       cwd: "/",
       signal: new AbortController().signal,
       stdin: toByteSource(""),
@@ -187,7 +188,7 @@ test("wkhtmltopdf preserves &amp;lt; entities, recurses into nested containers, 
     { limits: wkhtmltopdfLimits, renderer: createPdfAstRenderer() }
   );
   assert.equal(result.exitCode, 0);
-  const doc = PdfDocument.load(await fs.readFile("/issue1037.pdf"));
+  const doc = PdfDocument.load(await readFuseFile(fs, "/issue1037.pdf"));
   assert.ok(doc.getPageCount() >= 2);
   assert.match(doc.getPage(0).extractText(), /Literal entity: &lt;tag&gt;/);
 });
@@ -197,7 +198,7 @@ test("the built-in renderer honors optional page limits for CLI and SDK", async 
   for (const maxPages of [undefined, Infinity, 2, 1, 0, -1, NaN, -Infinity, 1.5]) {
     for (const cli of [false, true]) {
       const context = {
-        args: ["--copies", "2", "-", "-"], fs:new MemoryFileSystem().fuse!, cwd: "/",
+        args: ["--copies", "2", "-", "-"], fs:createMemoryFuseFileSystem(), cwd: "/",
         signal: new AbortController().signal, stdin: toByteSource("<p>Page</p>"),
         stdout: { async write() {} }, stderr: { async write() {} },
       };
@@ -211,14 +212,14 @@ test("the built-in renderer honors optional page limits for CLI and SDK", async 
 });
 
 async function renderHtml(html: string): Promise<PdfDocument> {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const result = await runWkhtmltopdf({
-    args: ["-", "/output.pdf"], fs:fs.fuse!, cwd: "/",
+    args: ["-", "/output.pdf"], fs:fs, cwd: "/",
     signal: new AbortController().signal, stdin: toByteSource(html),
     stdout: { async write() {} }, stderr: { async write() {} },
   });
   assert.equal(result.exitCode, 0);
-  return PdfDocument.load(await fs.readFile("/output.pdf"));
+  return PdfDocument.load(await readFuseFile(fs, "/output.pdf"));
 }
 
 test("HTML comments and hidden document elements never become PDF content", async () => {

@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts/io";
 import { createWkhtmltopdfCommand, runWkhtmltopdf, wkhtmltopdfLimits } from "./command.js";
 
@@ -11,15 +12,15 @@ test("command and SDK preserve error precedence and suppress failed-job publicat
     [true, 500, 1], [true, 1003, 1], [false, 0, 1],
   ] as const) {
     for (const route of ["command", "sdk"] as const) {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const original = new TextEncoder().encode("previous destination");
-      await fs.writeFile("/out.pdf", original);
+      await writeFuseFile(fs, "/out.pdf", original);
       const stdout: Uint8Array[] = [];
       const stderr: Uint8Array[] = [];
       let closed = 0;
       let consumed = false;
       const context = {
-        command: "wkhtmltopdf", args: ["-", "/out.pdf"], fs:fs.fuse!, cwd: "/", env: {},
+        command: "wkhtmltopdf", args: ["-", "/out.pdf"], fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: toByteSource("<p>status control</p>"),
         stdout: { async write(bytes: Uint8Array) { stdout.push(new Uint8Array(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr.push(new Uint8Array(bytes)); } },
@@ -44,7 +45,7 @@ test("command and SDK preserve error precedence and suppress failed-job publicat
       assert.equal(consumed, false);
       assert.deepEqual(stdout, []);
       assert.ok(stderr.length > 0);
-      assert.deepEqual(await fs.readFile("/out.pdf"), original);
+      assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original);
     }
   }
 });
@@ -53,10 +54,10 @@ test("default conversion has no fallback authority even for hostile resource mar
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   let read = false;
-  const fs = new MemoryFileSystem();
-  fs.fuse!.open = async () => { read = true; throw new Error("forbidden acquisition"); };
+  const fs = createMemoryFuseFileSystem();
+  fs.open = async () => { read = true; throw new Error("forbidden acquisition"); };
   const result = await runWkhtmltopdf({
-    args: ["-", "-"], fs:fs.fuse!, cwd: "/", signal: new AbortController().signal,
+    args: ["-", "-"], fs:fs, cwd: "/", signal: new AbortController().signal,
     stdin: toByteSource("<script>fetch('https://denied.invalid')</script>"),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },

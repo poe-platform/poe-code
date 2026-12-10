@@ -9,6 +9,58 @@ const start = () => ({ signal: new AbortController().signal,
   invocation: {args:['-c','pass'],cwd:'/',env:{}},runtimeMount:'/.runtime',maxTransferBytes:64,
   dispatch:async () => undefined, onReady() {} });
 
+test('JSPI schedules native syscalls behind suspended import metadata',async context=>{
+  let calls:Record<string,(...args:number[])=>Promise<number>>;
+  let send:(pointer:number)=>Promise<number>;
+  for (const [name,value] of Object.entries({
+    Suspending:function(fn:unknown){return fn;},promising:(fn:unknown)=>fn,
+    Instance:function(this:{exports:unknown},_module:unknown,imports:any){
+      if(imports.request?.__syscall_getcwd)calls=imports.request;
+      if(imports.request?.send)send=imports.request.send;
+      this.exports=imports.original??{};
+    },Table:function(){return {set(){}};},
+  })) {
+    const previous=Object.getOwnPropertyDescriptor(WebAssembly,name);
+    Object.defineProperty(WebAssembly,name,{configurable:true,writable:true,value});
+    context.after(()=>{if(previous)Object.defineProperty(WebAssembly,name,previous);else Reflect.deleteProperty(WebAssembly,name);});
+  }
+  let entered!:()=>void,release!:()=>void;
+  const started=new Promise<void>(resolve=>{entered=resolve;});
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  const memory=new Uint8Array(4096);
+  const executor=createPythonJspiExecutor({trampoline:{},nativeCall:{},statResult:{},async loadRuntime(configuration){
+    configuration.bindImports({env:{fd_read:()=>0,fd_write:()=>0,__syscall_openat:()=>3,__syscall_getcwd:()=>2}});
+    configuration.bindInstance({exports:{syscall_syncify:()=>0}});
+    configuration.bindScheduler({scheduleCallback(){}});
+    return {version:'314.0.6',_api:{config:{}},globals:new Map(),
+      FS:{root:{},filesystems:{MEMFS:{}},mount(){},mkdir(){},cwd:()=> '/'},
+      _module:{jspiSupported:true,HEAPU8:memory,HEAPU32:new Uint32Array(memory.buffer),FS:{},
+        _malloc:()=>16,_free(){},addFunction:()=>1,removeFunction(){},
+        _PyImport_AddModule:()=>1,_PyCFunction_NewEx:()=>1,_PyModule_AddObject:()=>0,
+        _PyObject_GetAttrString:()=>1,_Py_DecRef(){},_Py_FinalizeEx:()=>0,
+        UTF8ToString:()=> '["stat","/input",true]'},
+      runPython:(source:string)=>source.includes('errno')?'{}':0,
+      async runPythonAsync(source:string){
+        if(source.includes('_safe_execution_code')){
+          const metadata=send(0);
+          await started;
+          const cwd=calls.__syscall_getcwd!(2048,64);
+          release();
+          await metadata;
+          assert.equal(await cwd,2);
+          assert.deepEqual(memory.slice(2048,2050),new Uint8Array([47,0]));
+        }
+        return 0;
+      },
+    };
+  }});
+  assert.equal(await executor.run({...start(),dispatch:async request=>{
+    assert.equal(request.op,'stat');entered();await held;
+    return {type:'file',mode:0o644,size:0};
+  }}),0);
+  await executor.terminate();
+});
+
 test('JSPI relocation preserves preloaded native library identity',async context=>{
   for (const [name,value] of Object.entries({
     Suspending:function(fn:unknown){return fn;},promising:(fn:unknown)=>fn,

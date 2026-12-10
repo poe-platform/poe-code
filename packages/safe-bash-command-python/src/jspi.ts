@@ -63,6 +63,14 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
       pendingDispatch = operation.then(() => {}, () => {});
       return operation;
     };
+    // Separate asyncio tasks can reach libc while import metadata is suspended.
+    // Admit both through the native adapter's single-operation boundary.
+    let pendingNative = Promise.resolve();
+    const nativeOperation = <T>(operation: () => Promise<T>): Promise<T> => {
+      const work = pendingNative.then(operation);
+      pendingNative = work.then(() => {}, () => {});
+      return work;
+    };
     const signal = AbortSignal.any([start.signal, controller.signal]);
     const configuration = parsePythonInvocation(start.invocation.args, start.invocation.env);
     let guestMask = 0o22;
@@ -90,7 +98,7 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
           if (!originals.fd_read || !originals.fd_write || !originals.__syscall_openat) throw new PythonFailure('runtime-abi');
           const original = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name, originals[name] ?? (() => -52)]));
           const request = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name,
-            (...args: (number | bigint)[]) => native!.invoke(name, args)]));
+            (...args: (number | bigint)[]) => nativeOperation(() => native!.invoke(name, args))]));
           const shutdown = Object.fromEntries(Object.entries(request).map(([name, dispatch]) => [name, new engine.Suspending(dispatch)]));
           const bridge = new engine.Instance(options.trampoline, {original, request, shutdown, control:{active, syncify}});
           for (const namespace of namespaces) for (const name of Object.keys(originals)) {
@@ -156,7 +164,7 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
           signal.throwIfAborted();
           const [operation, path, follow] = payload;
           if (operation === 'metadata') return {value:await dispatch({op:'package-root',args:[start.packages?.session]})};
-          if (operation === 'stat') return native!.metadata(path, follow);
+          if (operation === 'stat') return nativeOperation(() => native!.metadata(path, follow));
           if (typeof path !== 'string') throw Object.assign(new Error('Invalid native Python path'), {code:'EINVAL'});
           const target = absolute(path);
           if (operation === 'directory') {
@@ -317,7 +325,7 @@ await _safe_quiesce_tasks()
       } finally {
         active.value = 0;
         schedulerCleanup = scheduler.close();
-        cleanup = schedulerCleanup.finally(() => native?.close());
+        cleanup = schedulerCleanup.finally(() => pendingNative.then(() => native?.close()));
         try { await cleanup; }
         finally {
           if (methodDefinition) runtime?._module._free(methodDefinition);

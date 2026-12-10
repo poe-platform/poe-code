@@ -298,6 +298,7 @@ export class PythonFileSystem {
       case "symlink": return symlinkFusePath(fs, request.args[0], this.#path(request.args[1]), options);
       case "link": return linkFusePath(fs, this.#path(request.args[0]), this.#path(request.args[1]), options);
       case "chmod": {
+        if (!Number.isSafeInteger(request.args[1])) throw new FsError("EINVAL", { syscall: "chmod" });
         await setattrFusePath(fs, this.#path(request.args[0]), { mode: request.args[1] & 0o7777 }, options);
         return;
       }

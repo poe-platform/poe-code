@@ -17,6 +17,10 @@ it("returns empty Python replies after changing file metadata", async () => {
     expect((await statFusePath(fs, '/file')).mode).toBe(0o100755);
     expect(await service.dispatch({ op: 'chmod', args: ['/file', 0o100750] })).toBeUndefined();
     expect((await statFusePath(fs, '/file')).mode).toBe(0o100750);
+    for (const mode of [NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(service.dispatch({ op: 'chmod', args: ['/file', mode] })).rejects.toMatchObject({ code: 'EINVAL' });
+    }
+    expect((await statFusePath(fs, '/file')).mode).toBe(0o100750);
     expect(await service.dispatch({ op: 'truncate', args: ['/file', 3] })).toBeUndefined();
     expect(await readFuseFile(fs, '/file')).toEqual(bytes('con'));
     expect(await service.dispatch({ op: 'utimes', args: ['/file', 1234, 5678] })).toBeUndefined();

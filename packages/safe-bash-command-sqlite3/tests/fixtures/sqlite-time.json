@@ -1,0 +1,125 @@
+{
+  "sqliteVersion": "3.51.0",
+  "cases": [
+    {
+      "name": "SELECT time('2024-01-05 12:34:56'),typeof(time('2024-01-05 12:34:56'));",
+      "input": "SELECT time('2024-01-05 12:34:56'),typeof(time('2024-01-05 12:34:56'));\n",
+      "stdout": "12:34:56|text\n"
+    },
+    {
+      "name": "SELECT time('2024-01-05'),typeof(time('2024-01-05'));",
+      "input": "SELECT time('2024-01-05'),typeof(time('2024-01-05'));\n",
+      "stdout": "00:00:00|text\n"
+    },
+    {
+      "name": "SELECT time('12:34:56'),typeof(time('12:34:56'));",
+      "input": "SELECT time('12:34:56'),typeof(time('12:34:56'));\n",
+      "stdout": "12:34:56|text\n"
+    },
+    {
+      "name": "SELECT time('12:34'),typeof(time('12:34'));",
+      "input": "SELECT time('12:34'),typeof(time('12:34'));\n",
+      "stdout": "12:34:00|text\n"
+    },
+    {
+      "name": "SELECT time('12:34:56','+1 hour'),typeof(time('12:34:56','+1 hour'));",
+      "input": "SELECT time('12:34:56','+1 hour'),typeof(time('12:34:56','+1 hour'));\n",
+      "stdout": "13:34:56|text\n"
+    },
+    {
+      "name": "SELECT time('00:30:00','-1 hour'),typeof(time('00:30:00','-1 hour'));",
+      "input": "SELECT time('00:30:00','-1 hour'),typeof(time('00:30:00','-1 hour'));\n",
+      "stdout": "23:30:00|text\n"
+    },
+    {
+      "name": "SELECT time('23:45:00','+30 minutes'),typeof(time('23:45:00','+30 minutes'));",
+      "input": "SELECT time('23:45:00','+30 minutes'),typeof(time('23:45:00','+30 minutes'));\n",
+      "stdout": "00:15:00|text\n"
+    },
+    {
+      "name": "SELECT time('12:34:56+02:30'),typeof(time('12:34:56+02:30'));",
+      "input": "SELECT time('12:34:56+02:30'),typeof(time('12:34:56+02:30'));\n",
+      "stdout": "10:04:56|text\n"
+    },
+    {
+      "name": "SELECT time('12:34:56-02:30'),typeof(time('12:34:56-02:30'));",
+      "input": "SELECT time('12:34:56-02:30'),typeof(time('12:34:56-02:30'));\n",
+      "stdout": "15:04:56|text\n"
+    },
+    {
+      "name": "SELECT time('12:34:56Z'),typeof(time('12:34:56Z'));",
+      "input": "SELECT time('12:34:56Z'),typeof(time('12:34:56Z'));\n",
+      "stdout": "12:34:56|text\n"
+    },
+    {
+      "name": "SELECT time('2024-01-05T12:34:56'),typeof(time('2024-01-05T12:34:56'));",
+      "input": "SELECT time('2024-01-05T12:34:56'),typeof(time('2024-01-05T12:34:56'));\n",
+      "stdout": "12:34:56|text\n"
+    },
+    {
+      "name": "SELECT time(0,'unixepoch'),typeof(time(0,'unixepoch'));",
+      "input": "SELECT time(0,'unixepoch'),typeof(time(0,'unixepoch'));\n",
+      "stdout": "00:00:00|text\n"
+    },
+    {
+      "name": "SELECT time(NULL),typeof(time(NULL));",
+      "input": "SELECT time(NULL),typeof(time(NULL));\n",
+      "stdout": "|null\n"
+    },
+    {
+      "name": "SELECT time('bad'),typeof(time('bad'));",
+      "input": "SELECT time('bad'),typeof(time('bad'));\n",
+      "stdout": "|null\n"
+    },
+    {
+      "name": "SELECT time('25:00:00'),typeof(time('25:00:00'));",
+      "input": "SELECT time('25:00:00'),typeof(time('25:00:00'));\n",
+      "stdout": "|null\n"
+    },
+    {
+      "name": "SELECT time('24:00:00'),typeof(time('24:00:00'));",
+      "input": "SELECT time('24:00:00'),typeof(time('24:00:00'));\n",
+      "stdout": "24:00:00|text\n"
+    },
+    {
+      "name": "SELECT time('12:34:56',NULL),typeof(time('12:34:56',NULL));",
+      "input": "SELECT time('12:34:56',NULL),typeof(time('12:34:56',NULL));\n",
+      "stdout": "|null\n"
+    },
+    {
+      "name": "SELECT time('12:'||'34:56'),typeof(time('12:'||'34:56'));",
+      "input": "SELECT time('12:'||'34:56'),typeof(time('12:'||'34:56'));\n",
+      "stdout": "12:34:56|text\n"
+    },
+    {
+      "name": "CREATE TABLE t(v,m); INSERT INTO t VALUES('12:34:56','+1 hour'),('23:45:00','+30 minutes'); SELECT time(v,m),typeof(time(v,m)) FROM t;",
+      "input": "CREATE TABLE t(v,m); INSERT INTO t VALUES('12:34:56','+1 hour'),('23:45:00','+30 minutes'); SELECT time(v,m),typeof(time(v,m)) FROM t;\n",
+      "stdout": "13:34:56|text\n00:15:00|text\n"
+    },
+    {
+      "name": "CREATE TABLE t(v); INSERT INTO t VALUES('12:34:56'),('23:45:00'); SELECT time(min(v)),typeof(time(min(v))) FROM t;",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES('12:34:56'),('23:45:00'); SELECT time(min(v)),typeof(time(min(v))) FROM t;\n",
+      "stdout": "12:34:56|text\n"
+    },
+    {
+      "name": "SELECT time('24:59:59'),typeof(time('24:59:59'));",
+      "input": "SELECT time('24:59:59'),typeof(time('24:59:59'));\n",
+      "stdout": "24:59:59|text\n"
+    },
+    {
+      "name": "SELECT time('2024-01-05 24:30:00'),typeof(time('2024-01-05 24:30:00'));",
+      "input": "SELECT time('2024-01-05 24:30:00'),typeof(time('2024-01-05 24:30:00'));\n",
+      "stdout": "24:30:00|text\n"
+    },
+    {
+      "name": "SELECT time('24:30:00-01:00'),typeof(time('24:30:00-01:00'));",
+      "input": "SELECT time('24:30:00-01:00'),typeof(time('24:30:00-01:00'));\n",
+      "stdout": "01:30:00|text\n"
+    },
+    {
+      "name": "SELECT time('24:30:00','+0 hours'),typeof(time('24:30:00','+0 hours'));",
+      "input": "SELECT time('24:30:00','+0 hours'),typeof(time('24:30:00','+0 hours'));\n",
+      "stdout": "00:30:00|text\n"
+    }
+  ]
+}

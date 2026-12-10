@@ -1,0 +1,925 @@
+{
+  "sqliteVersion": "3.51.2",
+  "cases": [
+    {
+      "name": "SELECT printf('%.2e',1234.5), typeof(printf('%.2e',1234.5));",
+      "input": "SELECT printf('%.2e',1234.5), typeof(printf('%.2e',1234.5));\n",
+      "stdout": "1.23e+03|text\n"
+    },
+    {
+      "name": "SELECT printf('%.3g',1234.5), typeof(printf('%.3g',1234.5));",
+      "input": "SELECT printf('%.3g',1234.5), typeof(printf('%.3g',1234.5));\n",
+      "stdout": "1.23e+03|text\n"
+    },
+    {
+      "name": "SELECT printf('%g',0.00001), typeof(printf('%g',0.00001));",
+      "input": "SELECT printf('%g',0.00001), typeof(printf('%g',0.00001));\n",
+      "stdout": "1e-05|text\n"
+    },
+    {
+      "name": "SELECT printf('%E',-1234.5), typeof(printf('%E',-1234.5));",
+      "input": "SELECT printf('%E',-1234.5), typeof(printf('%E',-1234.5));\n",
+      "stdout": "-1.234500E+03|text\n"
+    },
+    {
+      "name": "SELECT printf('%G',0.00001), typeof(printf('%G',0.00001));",
+      "input": "SELECT printf('%G',0.00001), typeof(printf('%G',0.00001));\n",
+      "stdout": "1E-05|text\n"
+    },
+    {
+      "name": "SELECT printf('%.3g',999.9), typeof(printf('%.3g',999.9));",
+      "input": "SELECT printf('%.3g',999.9), typeof(printf('%.3g',999.9));\n",
+      "stdout": "1e+03|text\n"
+    },
+    {
+      "name": "SELECT printf('%.3g',0.00009999), typeof(printf('%.3g',0.00009999));",
+      "input": "SELECT printf('%.3g',0.00009999), typeof(printf('%.3g',0.00009999));\n",
+      "stdout": "0.0001|text\n"
+    },
+    {
+      "name": "SELECT printf('%.3g',0.0001), typeof(printf('%.3g',0.0001));",
+      "input": "SELECT printf('%.3g',0.0001), typeof(printf('%.3g',0.0001));\n",
+      "stdout": "0.0001|text\n"
+    },
+    {
+      "name": "SELECT printf('%.0g',12.5), typeof(printf('%.0g',12.5));",
+      "input": "SELECT printf('%.0g',12.5), typeof(printf('%.0g',12.5));\n",
+      "stdout": "1e+01|text\n"
+    },
+    {
+      "name": "SELECT printf('%.0e',12.5), typeof(printf('%.0e',12.5));",
+      "input": "SELECT printf('%.0e',12.5), typeof(printf('%.0e',12.5));\n",
+      "stdout": "1e+01|text\n"
+    },
+    {
+      "name": "SELECT printf('%e',0), typeof(printf('%e',0));",
+      "input": "SELECT printf('%e',0), typeof(printf('%e',0));\n",
+      "stdout": "0.000000e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%g',-0.0), typeof(printf('%g',-0.0));",
+      "input": "SELECT printf('%g',-0.0), typeof(printf('%g',-0.0));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%e',NULL), typeof(printf('%e',NULL));",
+      "input": "SELECT printf('%e',NULL), typeof(printf('%e',NULL));\n",
+      "stdout": "0.000000e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%g'), typeof(printf('%g'));",
+      "input": "SELECT printf('%g'), typeof(printf('%g'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%.2e','  1234.5suffix'), typeof(printf('%.2e','  1234.5suffix'));",
+      "input": "SELECT printf('%.2e','  1234.5suffix'), typeof(printf('%.2e','  1234.5suffix'));\n",
+      "stdout": "1.23e+03|text\n"
+    },
+    {
+      "name": "SELECT printf('%g','abc'), typeof(printf('%g','abc'));",
+      "input": "SELECT printf('%g','abc'), typeof(printf('%g','abc'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%g','Inf'), typeof(printf('%g','Inf'));",
+      "input": "SELECT printf('%g','Inf'), typeof(printf('%g','Inf'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%e',1e308), typeof(printf('%e',1e308));",
+      "input": "SELECT printf('%e',1e308), typeof(printf('%e',1e308));\n",
+      "stdout": "1.000000e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%g',1e-308), typeof(printf('%g',1e-308));",
+      "input": "SELECT printf('%g',1e-308), typeof(printf('%g',1e-308));\n",
+      "stdout": "1e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%e',5e-324), typeof(printf('%e',5e-324));",
+      "input": "SELECT printf('%e',5e-324), typeof(printf('%e',5e-324));\n",
+      "stdout": "4.940656e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%g',1e999), typeof(printf('%g',1e999));",
+      "input": "SELECT printf('%g',1e999), typeof(printf('%g',1e999));\n",
+      "stdout": "Inf|text\n"
+    },
+    {
+      "name": "SELECT printf('%E',-1e999), typeof(printf('%E',-1e999));",
+      "input": "SELECT printf('%E',-1e999), typeof(printf('%E',-1e999));\n",
+      "stdout": "-Inf|text\n"
+    },
+    {
+      "name": "SELECT printf('%0g',1e999), typeof(printf('%0g',1e999));",
+      "input": "SELECT printf('%0g',1e999), typeof(printf('%0g',1e999));\n",
+      "stdout": "9e+999|text\n"
+    },
+    {
+      "name": "SELECT printf('%010.2e',-1e999), typeof(printf('%010.2e',-1e999));",
+      "input": "SELECT printf('%010.2e',-1e999), typeof(printf('%010.2e',-1e999));\n",
+      "stdout": "-9.00e+999|text\n"
+    },
+    {
+      "name": "SELECT printf('%+012.2e',1.25), typeof(printf('%+012.2e',1.25));",
+      "input": "SELECT printf('%+012.2e',1.25), typeof(printf('%+012.2e',1.25));\n",
+      "stdout": "+0001.25e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('% 12.2G',-1.25), typeof(printf('% 12.2G',-1.25));",
+      "input": "SELECT printf('% 12.2G',-1.25), typeof(printf('% 12.2G',-1.25));\n",
+      "stdout": "        -1.3|text\n"
+    },
+    {
+      "name": "SELECT printf('%-012.2e',-1.25), typeof(printf('%-012.2e',-1.25));",
+      "input": "SELECT printf('%-012.2e',-1.25), typeof(printf('%-012.2e',-1.25));\n",
+      "stdout": "-1.25e+00   |text\n"
+    },
+    {
+      "name": "SELECT printf('% 012.2e',1.25), typeof(printf('% 012.2e',1.25));",
+      "input": "SELECT printf('% 012.2e',1.25), typeof(printf('% 012.2e',1.25));\n",
+      "stdout": " 0001.25e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.4g',1.25), typeof(printf('%#.4g',1.25));",
+      "input": "SELECT printf('%#.4g',1.25), typeof(printf('%#.4g',1.25));\n",
+      "stdout": "1.250|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.0E',1), typeof(printf('%#.0E',1));",
+      "input": "SELECT printf('%#.0E',1), typeof(printf('%#.0E',1));\n",
+      "stdout": "1.E+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.6e',1.25), typeof(printf('%!.6e',1.25));",
+      "input": "SELECT printf('%!.6e',1.25), typeof(printf('%!.6e',1.25));\n",
+      "stdout": "1.25e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.3G',1000), typeof(printf('%!.3G',1000));",
+      "input": "SELECT printf('%!.3G',1000), typeof(printf('%!.3G',1000));\n",
+      "stdout": "1.0E+03|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.0e',0), typeof(printf('%!.0e',0));",
+      "input": "SELECT printf('%!.0e',0), typeof(printf('%!.0e',0));\n",
+      "stdout": "0.0e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%#!.4g',1.25), typeof(printf('%#!.4g',1.25));",
+      "input": "SELECT printf('%#!.4g',1.25), typeof(printf('%#!.4g',1.25));\n",
+      "stdout": "1.250|text\n"
+    },
+    {
+      "name": "SELECT printf('%.20e',1.25), typeof(printf('%.20e',1.25));",
+      "input": "SELECT printf('%.20e',1.25), typeof(printf('%.20e',1.25));\n",
+      "stdout": "1.25000000000000000000e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',1.25), typeof(printf('%!.20g',1.25));",
+      "input": "SELECT printf('%!.20g',1.25), typeof(printf('%!.20g',1.25));\n",
+      "stdout": "1.25|text\n"
+    },
+    {
+      "name": "SELECT printf('%.2e',9.995), typeof(printf('%.2e',9.995));",
+      "input": "SELECT printf('%.2e',9.995), typeof(printf('%.2e',9.995));\n",
+      "stdout": "9.99e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%.2e',1.125), typeof(printf('%.2e',1.125));",
+      "input": "SELECT printf('%.2e',1.125), typeof(printf('%.2e',1.125));\n",
+      "stdout": "1.13e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',0.1), typeof(printf('%.16e',0.1));",
+      "input": "SELECT printf('%.16e',0.1), typeof(printf('%.16e',0.1));\n",
+      "stdout": "1.0000000000000000e-01|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',9.995), typeof(printf('%.16e',9.995));",
+      "input": "SELECT printf('%.16e',9.995), typeof(printf('%.16e',9.995));\n",
+      "stdout": "9.9949999999999990e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',1e308), typeof(printf('%.16e',1e308));",
+      "input": "SELECT printf('%.16e',1e308), typeof(printf('%.16e',1e308));\n",
+      "stdout": "9.9999999999999990e+307|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',1e-308), typeof(printf('%.16e',1e-308));",
+      "input": "SELECT printf('%.16e',1e-308), typeof(printf('%.16e',1e-308));\n",
+      "stdout": "9.9999999999999990e-309|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',5e-324), typeof(printf('%.16e',5e-324));",
+      "input": "SELECT printf('%.16e',5e-324), typeof(printf('%.16e',5e-324));\n",
+      "stdout": "4.9406564584124650e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',1.7976931348623157e308), typeof(printf('%.16e',1.7976931348623157e308));",
+      "input": "SELECT printf('%.16e',1.7976931348623157e308), typeof(printf('%.16e',1.7976931348623157e308));\n",
+      "stdout": "1.7976931348623160e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%.16e',2.2250738585072014e-308), typeof(printf('%.16e',2.2250738585072014e-308));",
+      "input": "SELECT printf('%.16e',2.2250738585072014e-308), typeof(printf('%.16e',2.2250738585072014e-308));\n",
+      "stdout": "2.2250738585072010e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',0.1), typeof(printf('%!.19e',0.1));",
+      "input": "SELECT printf('%!.19e',0.1), typeof(printf('%!.19e',0.1));\n",
+      "stdout": "1.000000000000000055e-01|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',9.995), typeof(printf('%!.19e',9.995));",
+      "input": "SELECT printf('%!.19e',9.995), typeof(printf('%!.19e',9.995));\n",
+      "stdout": "9.99499999999999921e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',1e308), typeof(printf('%!.19e',1e308));",
+      "input": "SELECT printf('%!.19e',1e308), typeof(printf('%!.19e',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',1e-308), typeof(printf('%!.19e',1e-308));",
+      "input": "SELECT printf('%!.19e',1e-308), typeof(printf('%!.19e',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',5e-324), typeof(printf('%!.19e',5e-324));",
+      "input": "SELECT printf('%!.19e',5e-324), typeof(printf('%!.19e',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',1.7976931348623157e308), typeof(printf('%!.19e',1.7976931348623157e308));",
+      "input": "SELECT printf('%!.19e',1.7976931348623157e308), typeof(printf('%!.19e',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.19e',2.2250738585072014e-308), typeof(printf('%!.19e',2.2250738585072014e-308));",
+      "input": "SELECT printf('%!.19e',2.2250738585072014e-308), typeof(printf('%!.19e',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',0.1), typeof(printf('%!.20g',0.1));",
+      "input": "SELECT printf('%!.20g',0.1), typeof(printf('%!.20g',0.1));\n",
+      "stdout": "0.1000000000000000055|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',9.995), typeof(printf('%!.20g',9.995));",
+      "input": "SELECT printf('%!.20g',9.995), typeof(printf('%!.20g',9.995));\n",
+      "stdout": "9.99499999999999921|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',1e308), typeof(printf('%!.20g',1e308));",
+      "input": "SELECT printf('%!.20g',1e308), typeof(printf('%!.20g',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',1e-308), typeof(printf('%!.20g',1e-308));",
+      "input": "SELECT printf('%!.20g',1e-308), typeof(printf('%!.20g',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',5e-324), typeof(printf('%!.20g',5e-324));",
+      "input": "SELECT printf('%!.20g',5e-324), typeof(printf('%!.20g',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',1.7976931348623157e308), typeof(printf('%!.20g',1.7976931348623157e308));",
+      "input": "SELECT printf('%!.20g',1.7976931348623157e308), typeof(printf('%!.20g',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20g',2.2250738585072014e-308), typeof(printf('%!.20g',2.2250738585072014e-308));",
+      "input": "SELECT printf('%!.20g',2.2250738585072014e-308), typeof(printf('%!.20g',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',0.1), typeof(printf('%!.20e',0.1));",
+      "input": "SELECT printf('%!.20e',0.1), typeof(printf('%!.20e',0.1));\n",
+      "stdout": "1.000000000000000055e-01|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',9.995), typeof(printf('%!.20e',9.995));",
+      "input": "SELECT printf('%!.20e',9.995), typeof(printf('%!.20e',9.995));\n",
+      "stdout": "9.99499999999999921e+00|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',1e308), typeof(printf('%!.20e',1e308));",
+      "input": "SELECT printf('%!.20e',1e308), typeof(printf('%!.20e',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',1e-308), typeof(printf('%!.20e',1e-308));",
+      "input": "SELECT printf('%!.20e',1e-308), typeof(printf('%!.20e',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',5e-324), typeof(printf('%!.20e',5e-324));",
+      "input": "SELECT printf('%!.20e',5e-324), typeof(printf('%!.20e',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',1.7976931348623157e308), typeof(printf('%!.20e',1.7976931348623157e308));",
+      "input": "SELECT printf('%!.20e',1.7976931348623157e308), typeof(printf('%!.20e',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.20e',2.2250738585072014e-308), typeof(printf('%!.20e',2.2250738585072014e-308));",
+      "input": "SELECT printf('%!.20e',2.2250738585072014e-308), typeof(printf('%!.20e',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',0.1), typeof(printf('%!.26g',0.1));",
+      "input": "SELECT printf('%!.26g',0.1), typeof(printf('%!.26g',0.1));\n",
+      "stdout": "0.1000000000000000055|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',9.995), typeof(printf('%!.26g',9.995));",
+      "input": "SELECT printf('%!.26g',9.995), typeof(printf('%!.26g',9.995));\n",
+      "stdout": "9.99499999999999921|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',1e308), typeof(printf('%!.26g',1e308));",
+      "input": "SELECT printf('%!.26g',1e308), typeof(printf('%!.26g',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',1e-308), typeof(printf('%!.26g',1e-308));",
+      "input": "SELECT printf('%!.26g',1e-308), typeof(printf('%!.26g',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',5e-324), typeof(printf('%!.26g',5e-324));",
+      "input": "SELECT printf('%!.26g',5e-324), typeof(printf('%!.26g',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',1.7976931348623157e308), typeof(printf('%!.26g',1.7976931348623157e308));",
+      "input": "SELECT printf('%!.26g',1.7976931348623157e308), typeof(printf('%!.26g',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%!.26g',2.2250738585072014e-308), typeof(printf('%!.26g',2.2250738585072014e-308));",
+      "input": "SELECT printf('%!.26g',2.2250738585072014e-308), typeof(printf('%!.26g',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',0.1), typeof(printf('%#.6g',0.1));",
+      "input": "SELECT printf('%#.6g',0.1), typeof(printf('%#.6g',0.1));\n",
+      "stdout": "0.100000|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',9.995), typeof(printf('%#.6g',9.995));",
+      "input": "SELECT printf('%#.6g',9.995), typeof(printf('%#.6g',9.995));\n",
+      "stdout": "9.99500|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',1e308), typeof(printf('%#.6g',1e308));",
+      "input": "SELECT printf('%#.6g',1e308), typeof(printf('%#.6g',1e308));\n",
+      "stdout": "1.00000e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',1e-308), typeof(printf('%#.6g',1e-308));",
+      "input": "SELECT printf('%#.6g',1e-308), typeof(printf('%#.6g',1e-308));\n",
+      "stdout": "1.00000e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',5e-324), typeof(printf('%#.6g',5e-324));",
+      "input": "SELECT printf('%#.6g',5e-324), typeof(printf('%#.6g',5e-324));\n",
+      "stdout": "4.94066e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',1.7976931348623157e308), typeof(printf('%#.6g',1.7976931348623157e308));",
+      "input": "SELECT printf('%#.6g',1.7976931348623157e308), typeof(printf('%#.6g',1.7976931348623157e308));\n",
+      "stdout": "1.79769e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%#.6g',2.2250738585072014e-308), typeof(printf('%#.6g',2.2250738585072014e-308));",
+      "input": "SELECT printf('%#.6g',2.2250738585072014e-308), typeof(printf('%#.6g',2.2250738585072014e-308));\n",
+      "stdout": "2.22507e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',0.1), typeof(printf('%.4g',0.1));",
+      "input": "SELECT printf('%.4g',0.1), typeof(printf('%.4g',0.1));\n",
+      "stdout": "0.1|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',9.995), typeof(printf('%.4g',9.995));",
+      "input": "SELECT printf('%.4g',9.995), typeof(printf('%.4g',9.995));\n",
+      "stdout": "9.995|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',1e308), typeof(printf('%.4g',1e308));",
+      "input": "SELECT printf('%.4g',1e308), typeof(printf('%.4g',1e308));\n",
+      "stdout": "1e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',1e-308), typeof(printf('%.4g',1e-308));",
+      "input": "SELECT printf('%.4g',1e-308), typeof(printf('%.4g',1e-308));\n",
+      "stdout": "1e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',5e-324), typeof(printf('%.4g',5e-324));",
+      "input": "SELECT printf('%.4g',5e-324), typeof(printf('%.4g',5e-324));\n",
+      "stdout": "4.941e-324|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',1.7976931348623157e308), typeof(printf('%.4g',1.7976931348623157e308));",
+      "input": "SELECT printf('%.4g',1.7976931348623157e308), typeof(printf('%.4g',1.7976931348623157e308));\n",
+      "stdout": "1.798e+308|text\n"
+    },
+    {
+      "name": "SELECT printf('%.4g',2.2250738585072014e-308), typeof(printf('%.4g',2.2250738585072014e-308));",
+      "input": "SELECT printf('%.4g',2.2250738585072014e-308), typeof(printf('%.4g',2.2250738585072014e-308));\n",
+      "stdout": "2.225e-308|text\n"
+    },
+    {
+      "name": "SELECT printf('%g','NaN'), typeof(printf('%g','NaN'));",
+      "input": "SELECT printf('%g','NaN'), typeof(printf('%g','NaN'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%g','Infinity'), typeof(printf('%g','Infinity'));",
+      "input": "SELECT printf('%g','Infinity'), typeof(printf('%g','Infinity'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%g',0.0/0.0), typeof(printf('%g',0.0/0.0));",
+      "input": "SELECT printf('%g',0.0/0.0), typeof(printf('%g',0.0/0.0));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT printf('%+e',-0.0), typeof(printf('%+e',-0.0));",
+      "input": "SELECT printf('%+e',-0.0), typeof(printf('%+e',-0.0));\n",
+      "stdout": "+0.000000e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%.2e',1234.5), typeof(format('%.2e',1234.5));",
+      "input": "SELECT format('%.2e',1234.5), typeof(format('%.2e',1234.5));\n",
+      "stdout": "1.23e+03|text\n"
+    },
+    {
+      "name": "SELECT format('%.3g',1234.5), typeof(format('%.3g',1234.5));",
+      "input": "SELECT format('%.3g',1234.5), typeof(format('%.3g',1234.5));\n",
+      "stdout": "1.23e+03|text\n"
+    },
+    {
+      "name": "SELECT format('%g',0.00001), typeof(format('%g',0.00001));",
+      "input": "SELECT format('%g',0.00001), typeof(format('%g',0.00001));\n",
+      "stdout": "1e-05|text\n"
+    },
+    {
+      "name": "SELECT format('%E',-1234.5), typeof(format('%E',-1234.5));",
+      "input": "SELECT format('%E',-1234.5), typeof(format('%E',-1234.5));\n",
+      "stdout": "-1.234500E+03|text\n"
+    },
+    {
+      "name": "SELECT format('%G',0.00001), typeof(format('%G',0.00001));",
+      "input": "SELECT format('%G',0.00001), typeof(format('%G',0.00001));\n",
+      "stdout": "1E-05|text\n"
+    },
+    {
+      "name": "SELECT format('%.3g',999.9), typeof(format('%.3g',999.9));",
+      "input": "SELECT format('%.3g',999.9), typeof(format('%.3g',999.9));\n",
+      "stdout": "1e+03|text\n"
+    },
+    {
+      "name": "SELECT format('%.3g',0.00009999), typeof(format('%.3g',0.00009999));",
+      "input": "SELECT format('%.3g',0.00009999), typeof(format('%.3g',0.00009999));\n",
+      "stdout": "0.0001|text\n"
+    },
+    {
+      "name": "SELECT format('%.3g',0.0001), typeof(format('%.3g',0.0001));",
+      "input": "SELECT format('%.3g',0.0001), typeof(format('%.3g',0.0001));\n",
+      "stdout": "0.0001|text\n"
+    },
+    {
+      "name": "SELECT format('%.0g',12.5), typeof(format('%.0g',12.5));",
+      "input": "SELECT format('%.0g',12.5), typeof(format('%.0g',12.5));\n",
+      "stdout": "1e+01|text\n"
+    },
+    {
+      "name": "SELECT format('%.0e',12.5), typeof(format('%.0e',12.5));",
+      "input": "SELECT format('%.0e',12.5), typeof(format('%.0e',12.5));\n",
+      "stdout": "1e+01|text\n"
+    },
+    {
+      "name": "SELECT format('%e',0), typeof(format('%e',0));",
+      "input": "SELECT format('%e',0), typeof(format('%e',0));\n",
+      "stdout": "0.000000e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%g',-0.0), typeof(format('%g',-0.0));",
+      "input": "SELECT format('%g',-0.0), typeof(format('%g',-0.0));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%e',NULL), typeof(format('%e',NULL));",
+      "input": "SELECT format('%e',NULL), typeof(format('%e',NULL));\n",
+      "stdout": "0.000000e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%g'), typeof(format('%g'));",
+      "input": "SELECT format('%g'), typeof(format('%g'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%.2e','  1234.5suffix'), typeof(format('%.2e','  1234.5suffix'));",
+      "input": "SELECT format('%.2e','  1234.5suffix'), typeof(format('%.2e','  1234.5suffix'));\n",
+      "stdout": "1.23e+03|text\n"
+    },
+    {
+      "name": "SELECT format('%g','abc'), typeof(format('%g','abc'));",
+      "input": "SELECT format('%g','abc'), typeof(format('%g','abc'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%g','Inf'), typeof(format('%g','Inf'));",
+      "input": "SELECT format('%g','Inf'), typeof(format('%g','Inf'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%e',1e308), typeof(format('%e',1e308));",
+      "input": "SELECT format('%e',1e308), typeof(format('%e',1e308));\n",
+      "stdout": "1.000000e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%g',1e-308), typeof(format('%g',1e-308));",
+      "input": "SELECT format('%g',1e-308), typeof(format('%g',1e-308));\n",
+      "stdout": "1e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%e',5e-324), typeof(format('%e',5e-324));",
+      "input": "SELECT format('%e',5e-324), typeof(format('%e',5e-324));\n",
+      "stdout": "4.940656e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%g',1e999), typeof(format('%g',1e999));",
+      "input": "SELECT format('%g',1e999), typeof(format('%g',1e999));\n",
+      "stdout": "Inf|text\n"
+    },
+    {
+      "name": "SELECT format('%E',-1e999), typeof(format('%E',-1e999));",
+      "input": "SELECT format('%E',-1e999), typeof(format('%E',-1e999));\n",
+      "stdout": "-Inf|text\n"
+    },
+    {
+      "name": "SELECT format('%0g',1e999), typeof(format('%0g',1e999));",
+      "input": "SELECT format('%0g',1e999), typeof(format('%0g',1e999));\n",
+      "stdout": "9e+999|text\n"
+    },
+    {
+      "name": "SELECT format('%010.2e',-1e999), typeof(format('%010.2e',-1e999));",
+      "input": "SELECT format('%010.2e',-1e999), typeof(format('%010.2e',-1e999));\n",
+      "stdout": "-9.00e+999|text\n"
+    },
+    {
+      "name": "SELECT format('%+012.2e',1.25), typeof(format('%+012.2e',1.25));",
+      "input": "SELECT format('%+012.2e',1.25), typeof(format('%+012.2e',1.25));\n",
+      "stdout": "+0001.25e+00|text\n"
+    },
+    {
+      "name": "SELECT format('% 12.2G',-1.25), typeof(format('% 12.2G',-1.25));",
+      "input": "SELECT format('% 12.2G',-1.25), typeof(format('% 12.2G',-1.25));\n",
+      "stdout": "        -1.3|text\n"
+    },
+    {
+      "name": "SELECT format('%-012.2e',-1.25), typeof(format('%-012.2e',-1.25));",
+      "input": "SELECT format('%-012.2e',-1.25), typeof(format('%-012.2e',-1.25));\n",
+      "stdout": "-1.25e+00   |text\n"
+    },
+    {
+      "name": "SELECT format('% 012.2e',1.25), typeof(format('% 012.2e',1.25));",
+      "input": "SELECT format('% 012.2e',1.25), typeof(format('% 012.2e',1.25));\n",
+      "stdout": " 0001.25e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%#.4g',1.25), typeof(format('%#.4g',1.25));",
+      "input": "SELECT format('%#.4g',1.25), typeof(format('%#.4g',1.25));\n",
+      "stdout": "1.250|text\n"
+    },
+    {
+      "name": "SELECT format('%#.0E',1), typeof(format('%#.0E',1));",
+      "input": "SELECT format('%#.0E',1), typeof(format('%#.0E',1));\n",
+      "stdout": "1.E+00|text\n"
+    },
+    {
+      "name": "SELECT format('%!.6e',1.25), typeof(format('%!.6e',1.25));",
+      "input": "SELECT format('%!.6e',1.25), typeof(format('%!.6e',1.25));\n",
+      "stdout": "1.25e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%!.3G',1000), typeof(format('%!.3G',1000));",
+      "input": "SELECT format('%!.3G',1000), typeof(format('%!.3G',1000));\n",
+      "stdout": "1.0E+03|text\n"
+    },
+    {
+      "name": "SELECT format('%!.0e',0), typeof(format('%!.0e',0));",
+      "input": "SELECT format('%!.0e',0), typeof(format('%!.0e',0));\n",
+      "stdout": "0.0e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%#!.4g',1.25), typeof(format('%#!.4g',1.25));",
+      "input": "SELECT format('%#!.4g',1.25), typeof(format('%#!.4g',1.25));\n",
+      "stdout": "1.250|text\n"
+    },
+    {
+      "name": "SELECT format('%.20e',1.25), typeof(format('%.20e',1.25));",
+      "input": "SELECT format('%.20e',1.25), typeof(format('%.20e',1.25));\n",
+      "stdout": "1.25000000000000000000e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',1.25), typeof(format('%!.20g',1.25));",
+      "input": "SELECT format('%!.20g',1.25), typeof(format('%!.20g',1.25));\n",
+      "stdout": "1.25|text\n"
+    },
+    {
+      "name": "SELECT format('%.2e',9.995), typeof(format('%.2e',9.995));",
+      "input": "SELECT format('%.2e',9.995), typeof(format('%.2e',9.995));\n",
+      "stdout": "9.99e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%.2e',1.125), typeof(format('%.2e',1.125));",
+      "input": "SELECT format('%.2e',1.125), typeof(format('%.2e',1.125));\n",
+      "stdout": "1.13e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',0.1), typeof(format('%.16e',0.1));",
+      "input": "SELECT format('%.16e',0.1), typeof(format('%.16e',0.1));\n",
+      "stdout": "1.0000000000000000e-01|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',9.995), typeof(format('%.16e',9.995));",
+      "input": "SELECT format('%.16e',9.995), typeof(format('%.16e',9.995));\n",
+      "stdout": "9.9949999999999990e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',1e308), typeof(format('%.16e',1e308));",
+      "input": "SELECT format('%.16e',1e308), typeof(format('%.16e',1e308));\n",
+      "stdout": "9.9999999999999990e+307|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',1e-308), typeof(format('%.16e',1e-308));",
+      "input": "SELECT format('%.16e',1e-308), typeof(format('%.16e',1e-308));\n",
+      "stdout": "9.9999999999999990e-309|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',5e-324), typeof(format('%.16e',5e-324));",
+      "input": "SELECT format('%.16e',5e-324), typeof(format('%.16e',5e-324));\n",
+      "stdout": "4.9406564584124650e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',1.7976931348623157e308), typeof(format('%.16e',1.7976931348623157e308));",
+      "input": "SELECT format('%.16e',1.7976931348623157e308), typeof(format('%.16e',1.7976931348623157e308));\n",
+      "stdout": "1.7976931348623160e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%.16e',2.2250738585072014e-308), typeof(format('%.16e',2.2250738585072014e-308));",
+      "input": "SELECT format('%.16e',2.2250738585072014e-308), typeof(format('%.16e',2.2250738585072014e-308));\n",
+      "stdout": "2.2250738585072010e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',0.1), typeof(format('%!.19e',0.1));",
+      "input": "SELECT format('%!.19e',0.1), typeof(format('%!.19e',0.1));\n",
+      "stdout": "1.000000000000000055e-01|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',9.995), typeof(format('%!.19e',9.995));",
+      "input": "SELECT format('%!.19e',9.995), typeof(format('%!.19e',9.995));\n",
+      "stdout": "9.99499999999999921e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',1e308), typeof(format('%!.19e',1e308));",
+      "input": "SELECT format('%!.19e',1e308), typeof(format('%!.19e',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',1e-308), typeof(format('%!.19e',1e-308));",
+      "input": "SELECT format('%!.19e',1e-308), typeof(format('%!.19e',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',5e-324), typeof(format('%!.19e',5e-324));",
+      "input": "SELECT format('%!.19e',5e-324), typeof(format('%!.19e',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',1.7976931348623157e308), typeof(format('%!.19e',1.7976931348623157e308));",
+      "input": "SELECT format('%!.19e',1.7976931348623157e308), typeof(format('%!.19e',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.19e',2.2250738585072014e-308), typeof(format('%!.19e',2.2250738585072014e-308));",
+      "input": "SELECT format('%!.19e',2.2250738585072014e-308), typeof(format('%!.19e',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',0.1), typeof(format('%!.20g',0.1));",
+      "input": "SELECT format('%!.20g',0.1), typeof(format('%!.20g',0.1));\n",
+      "stdout": "0.1000000000000000055|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',9.995), typeof(format('%!.20g',9.995));",
+      "input": "SELECT format('%!.20g',9.995), typeof(format('%!.20g',9.995));\n",
+      "stdout": "9.99499999999999921|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',1e308), typeof(format('%!.20g',1e308));",
+      "input": "SELECT format('%!.20g',1e308), typeof(format('%!.20g',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',1e-308), typeof(format('%!.20g',1e-308));",
+      "input": "SELECT format('%!.20g',1e-308), typeof(format('%!.20g',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',5e-324), typeof(format('%!.20g',5e-324));",
+      "input": "SELECT format('%!.20g',5e-324), typeof(format('%!.20g',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',1.7976931348623157e308), typeof(format('%!.20g',1.7976931348623157e308));",
+      "input": "SELECT format('%!.20g',1.7976931348623157e308), typeof(format('%!.20g',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20g',2.2250738585072014e-308), typeof(format('%!.20g',2.2250738585072014e-308));",
+      "input": "SELECT format('%!.20g',2.2250738585072014e-308), typeof(format('%!.20g',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',0.1), typeof(format('%!.20e',0.1));",
+      "input": "SELECT format('%!.20e',0.1), typeof(format('%!.20e',0.1));\n",
+      "stdout": "1.000000000000000055e-01|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',9.995), typeof(format('%!.20e',9.995));",
+      "input": "SELECT format('%!.20e',9.995), typeof(format('%!.20e',9.995));\n",
+      "stdout": "9.99499999999999921e+00|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',1e308), typeof(format('%!.20e',1e308));",
+      "input": "SELECT format('%!.20e',1e308), typeof(format('%!.20e',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',1e-308), typeof(format('%!.20e',1e-308));",
+      "input": "SELECT format('%!.20e',1e-308), typeof(format('%!.20e',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',5e-324), typeof(format('%!.20e',5e-324));",
+      "input": "SELECT format('%!.20e',5e-324), typeof(format('%!.20e',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',1.7976931348623157e308), typeof(format('%!.20e',1.7976931348623157e308));",
+      "input": "SELECT format('%!.20e',1.7976931348623157e308), typeof(format('%!.20e',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.20e',2.2250738585072014e-308), typeof(format('%!.20e',2.2250738585072014e-308));",
+      "input": "SELECT format('%!.20e',2.2250738585072014e-308), typeof(format('%!.20e',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',0.1), typeof(format('%!.26g',0.1));",
+      "input": "SELECT format('%!.26g',0.1), typeof(format('%!.26g',0.1));\n",
+      "stdout": "0.1000000000000000055|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',9.995), typeof(format('%!.26g',9.995));",
+      "input": "SELECT format('%!.26g',9.995), typeof(format('%!.26g',9.995));\n",
+      "stdout": "9.99499999999999921|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',1e308), typeof(format('%!.26g',1e308));",
+      "input": "SELECT format('%!.26g',1e308), typeof(format('%!.26g',1e308));\n",
+      "stdout": "9.99999999999999946e+307|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',1e-308), typeof(format('%!.26g',1e-308));",
+      "input": "SELECT format('%!.26g',1e-308), typeof(format('%!.26g',1e-308));\n",
+      "stdout": "9.99999999999999909e-309|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',5e-324), typeof(format('%!.26g',5e-324));",
+      "input": "SELECT format('%!.26g',5e-324), typeof(format('%!.26g',5e-324));\n",
+      "stdout": "4.940656458412465441e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',1.7976931348623157e308), typeof(format('%!.26g',1.7976931348623157e308));",
+      "input": "SELECT format('%!.26g',1.7976931348623157e308), typeof(format('%!.26g',1.7976931348623157e308));\n",
+      "stdout": "1.797693134862315692e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%!.26g',2.2250738585072014e-308), typeof(format('%!.26g',2.2250738585072014e-308));",
+      "input": "SELECT format('%!.26g',2.2250738585072014e-308), typeof(format('%!.26g',2.2250738585072014e-308));\n",
+      "stdout": "2.225073858507201383e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',0.1), typeof(format('%#.6g',0.1));",
+      "input": "SELECT format('%#.6g',0.1), typeof(format('%#.6g',0.1));\n",
+      "stdout": "0.100000|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',9.995), typeof(format('%#.6g',9.995));",
+      "input": "SELECT format('%#.6g',9.995), typeof(format('%#.6g',9.995));\n",
+      "stdout": "9.99500|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',1e308), typeof(format('%#.6g',1e308));",
+      "input": "SELECT format('%#.6g',1e308), typeof(format('%#.6g',1e308));\n",
+      "stdout": "1.00000e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',1e-308), typeof(format('%#.6g',1e-308));",
+      "input": "SELECT format('%#.6g',1e-308), typeof(format('%#.6g',1e-308));\n",
+      "stdout": "1.00000e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',5e-324), typeof(format('%#.6g',5e-324));",
+      "input": "SELECT format('%#.6g',5e-324), typeof(format('%#.6g',5e-324));\n",
+      "stdout": "4.94066e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',1.7976931348623157e308), typeof(format('%#.6g',1.7976931348623157e308));",
+      "input": "SELECT format('%#.6g',1.7976931348623157e308), typeof(format('%#.6g',1.7976931348623157e308));\n",
+      "stdout": "1.79769e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%#.6g',2.2250738585072014e-308), typeof(format('%#.6g',2.2250738585072014e-308));",
+      "input": "SELECT format('%#.6g',2.2250738585072014e-308), typeof(format('%#.6g',2.2250738585072014e-308));\n",
+      "stdout": "2.22507e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',0.1), typeof(format('%.4g',0.1));",
+      "input": "SELECT format('%.4g',0.1), typeof(format('%.4g',0.1));\n",
+      "stdout": "0.1|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',9.995), typeof(format('%.4g',9.995));",
+      "input": "SELECT format('%.4g',9.995), typeof(format('%.4g',9.995));\n",
+      "stdout": "9.995|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',1e308), typeof(format('%.4g',1e308));",
+      "input": "SELECT format('%.4g',1e308), typeof(format('%.4g',1e308));\n",
+      "stdout": "1e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',1e-308), typeof(format('%.4g',1e-308));",
+      "input": "SELECT format('%.4g',1e-308), typeof(format('%.4g',1e-308));\n",
+      "stdout": "1e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',5e-324), typeof(format('%.4g',5e-324));",
+      "input": "SELECT format('%.4g',5e-324), typeof(format('%.4g',5e-324));\n",
+      "stdout": "4.941e-324|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',1.7976931348623157e308), typeof(format('%.4g',1.7976931348623157e308));",
+      "input": "SELECT format('%.4g',1.7976931348623157e308), typeof(format('%.4g',1.7976931348623157e308));\n",
+      "stdout": "1.798e+308|text\n"
+    },
+    {
+      "name": "SELECT format('%.4g',2.2250738585072014e-308), typeof(format('%.4g',2.2250738585072014e-308));",
+      "input": "SELECT format('%.4g',2.2250738585072014e-308), typeof(format('%.4g',2.2250738585072014e-308));\n",
+      "stdout": "2.225e-308|text\n"
+    },
+    {
+      "name": "SELECT format('%g','NaN'), typeof(format('%g','NaN'));",
+      "input": "SELECT format('%g','NaN'), typeof(format('%g','NaN'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%g','Infinity'), typeof(format('%g','Infinity'));",
+      "input": "SELECT format('%g','Infinity'), typeof(format('%g','Infinity'));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%g',0.0/0.0), typeof(format('%g',0.0/0.0));",
+      "input": "SELECT format('%g',0.0/0.0), typeof(format('%g',0.0/0.0));\n",
+      "stdout": "0|text\n"
+    },
+    {
+      "name": "SELECT format('%+e',-0.0), typeof(format('%+e',-0.0));",
+      "input": "SELECT format('%+e',-0.0), typeof(format('%+e',-0.0));\n",
+      "stdout": "+0.000000e+00|text\n"
+    },
+    {
+      "name": "printf aggregate",
+      "input": ".mode json\nCREATE TABLE n(x); INSERT INTO n VALUES(1000),(234.5); SELECT printf('%.2e',sum(x)) AS scientific,printf('%.3g',sum(x)) AS general FROM n;\n",
+      "stdout": "[{\"scientific\":\"1.23e+03\",\"general\":\"1.23e+03\"}]\n"
+    },
+    {
+      "name": "format aggregate",
+      "input": ".mode json\nCREATE TABLE n(x); INSERT INTO n VALUES(1000),(234.5); SELECT format('%.2e',sum(x)) AS scientific,format('%.3g',sum(x)) AS general FROM n;\n",
+      "stdout": "[{\"scientific\":\"1.23e+03\",\"general\":\"1.23e+03\"}]\n"
+    }
+  ]
+}

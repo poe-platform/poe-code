@@ -462,7 +462,7 @@ for (const fn of ["json_each", "json_tree"]) {
 }
 
 test("sqlite3 factories cannot cross runtime registries", async () => {
-  const foreign = await import(new URL("../../safe-bash-contracts/src/command.ts?sqlite3-foreign-runtime", import.meta.url).href) as typeof import("safe-bash-contracts");
+  const foreign = await import(import.meta.resolve("safe-bash-contracts/command") + "?sqlite3-foreign-runtime") as typeof import("safe-bash-contracts/command");
   assert.notEqual(foreign.commandRuntimeIdentity, commandRuntimeIdentity);
   for (const command of [createSqlite3Command(), ...createSqlite3Commands()]) {
     assert.equal(new CommandRegistry([command]).has("sqlite3"), true);

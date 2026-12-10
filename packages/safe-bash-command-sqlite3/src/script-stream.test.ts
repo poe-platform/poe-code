@@ -21,6 +21,7 @@ for (const mode of ["read", "init", "stdin"] as const) {
     const core=fs;
     const filesystem = new Proxy(core, {get(target,key){
       if(key==='open')return async(...args:Parameters<typeof core.open>)=>{const handle=await core.open(...args);opened++;return handle;};
+      if(key==='openSnapshot')return async(...args:Parameters<NonNullable<typeof core.openSnapshot>>)=>{const handle=await core.openSnapshot!(...args);opened++;return handle;};
       if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof core.createAnonymous>>)=>{const file=await core.createAnonymous!(...args);opened++;return file;};
       if(key==='release')return async(...args:Parameters<typeof core.release>)=>{await core.release(...args);closed++;};
       if(key==='read')return async(...args:Parameters<typeof core.read>)=>{maxTransfer=Math.max(maxTransfer,args[3]);return core.read(...args);};
@@ -49,6 +50,7 @@ for (const outcome of ["read-error", "limit", "cancel", "quit"] as const) {
     const core=fs;
     const filesystem = new Proxy(core, {get(target,key){
       if(key==='open')return async(...args:Parameters<typeof core.open>)=>{const handle=await core.open(...args);opened++;return handle;};
+      if(key==='openSnapshot')return async(...args:Parameters<NonNullable<typeof core.openSnapshot>>)=>{const handle=await core.openSnapshot!(...args);opened++;return handle;};
       if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof core.createAnonymous>>)=>{const file=await core.createAnonymous!(...args);opened++;return file;};
       if(key==='release')return async(...args:Parameters<typeof core.release>)=>{await core.release(...args);closed++;};
       const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;

@@ -4,7 +4,7 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
-const fixture: { cases: { name: string; input: string; stdout: string }[] } = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/sqlite-format-scientific.json", import.meta.url), "utf8"));
+const fixture: { cases: { name: string; input: string; stdout: string }[] } = JSON.parse(readFileSync(new URL("../tests/fixtures/sqlite-format-scientific.json", import.meta.url), "utf8"));
 
 // Expected output and TEXT types captured from native SQLite 3.51.2.
 for (const item of fixture.cases)

@@ -635,6 +635,8 @@ impl FuseFileSystem for HostFs {
             w.flag(proof.confined);
             w.flag(proof.follow_final);
             w.flag(proof.allow_missing);
+            w.flag(proof.absolute_prefix.is_some());
+            if let Some(prefix) = &proof.absolute_prefix { w.bytes(prefix)?; }
             Ok(())
         }, |_| Ok(()))
     }

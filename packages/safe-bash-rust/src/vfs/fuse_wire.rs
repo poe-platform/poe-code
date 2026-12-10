@@ -383,6 +383,7 @@ pub(crate) fn dispatch<'source>(
                 confined: r.flag()?,
                 follow_final: r.flag()?,
                 allow_missing: r.flag()?,
+                absolute_prefix: r.optional(|r| Ok(r.bytes()?.to_vec()))?,
             };
             r.end()?;
             let root = fs.root();

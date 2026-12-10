@@ -497,6 +497,8 @@ pub struct FuseFollowConfirmation {
     pub confined: bool,
     pub follow_final: bool,
     pub allow_missing: bool,
+    /// Physical prefix removed from absolute link contents by a rooted view.
+    pub absolute_prefix: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

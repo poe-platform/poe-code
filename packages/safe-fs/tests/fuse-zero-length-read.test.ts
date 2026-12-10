@@ -72,7 +72,7 @@ for (const snapshot of [false, true]) {
                 const fh = snapshot ? await fs.openSnapshot!(file.ino) : await fs.open(file.ino);
                 await fs.release(file.ino, file.fh);
                 if (unlinked) await fs.unlink!(fs.root, bytes("file"));
-                const rows = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/fuse-read-atime.tsv", import.meta.url), "utf8").trimEnd().split("\n");
+                const rows = readFileSync(new URL("./fixtures/fuse-read-atime.tsv", import.meta.url), "utf8").trimEnd().split("\n");
                 for (const row of rows) {
                     const [offset, size, expected, atime] = row.split("\t");
                     await fs.setattr!(file.ino, { atimeNs: 1_000_000_000n });

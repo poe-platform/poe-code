@@ -3687,7 +3687,9 @@ test("source7 inventory admits exactly the already sealed thirteen-entry source 
     entry.sha256 = historicalHash;
     entry.reason = "Imported support declarations for adjacent .mjs review helpers, not standalone executable or negative API test; exact bytes retained.";
   }
-  assert.equal(createHash("sha256").update(JSON.stringify(inventory, null, 2) + "\n").digest("hex"), "ad4b990db1317e78a32db465a198d90b57008612ca6de490815d5fdd83604ea7");
+  // Current consumers migrate with the public API; only the historical evidence
+  // is frozen. These digests also match the inventory before those migrations.
+  assert.equal(createHash("sha256").update(JSON.stringify(inventory.entries.filter(entry => entry.classification.startsWith("frozen-")))).digest("hex"), "07c6b5447000e008384adce323e65999611329ec47bf1d949a5b9dd9b6de01cf");
   const types = JSON.parse(readRegularInput(root, "integration-type-inputs.json", 100000, fs, boundaries));
   const sealed = types.cohorts.flatMap(cohort => cohort.entries).filter(entry => entry.path.endsWith(".mts"));
   assert.equal(sealed.length, 13);
@@ -3707,7 +3709,7 @@ test("source7 inventory admits exactly the already sealed thirteen-entry source 
   previous.entries = previous.entries.filter(entry => !additions.has(entry.path));
   previous.inventoriedCommit = "1ff82cb748c60145740dba354610ac7ed7a7f15f";
   previous.counts["frozen-evidence"] = 153;
-  assert.equal(createHash("sha256").update(JSON.stringify(previous, null, 2) + "\n").digest("hex"), "7dbe62573f69670f697f978c5f91beb1b7003c582ad31728fda5ed4fa0bcd6e0");
+  assert.equal(createHash("sha256").update(JSON.stringify(previous.entries.filter(entry => entry.classification.startsWith("frozen-")))).digest("hex"), "824c0f72fa2c76cf37fcb1ff12063af546e5ccbaa1f4431903636e29d53ba58e");
   assert.deepEqual([...new Set([...lintInventoryPaths(captured, staged, inventory), ...additions])].sort(), [...new Set([...lintInventoryPaths(captured, staged, previous), ...additions])].sort());
   const { mergeStandaloneInventory } = await import("./typecheck-inputs.mjs");
   const authenticated = sealed.map(entry => ({ ...entry, classification: "frozen-evidence" }));

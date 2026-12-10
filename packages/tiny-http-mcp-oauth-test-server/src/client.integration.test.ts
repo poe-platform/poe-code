@@ -1,13 +1,13 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { OAuthError, type OAuthSessionStore, type StoredOAuthSession } from "mcp-oauth";
-import { installInMemoryHttp, nodeFetch } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
 import {
   createMcpOAuthTestServer,
   type McpOAuthTestServerHandle,
   type McpOAuthTestServerOptions
-} from "tiny-http-mcp-oauth-test-server";
-import { HttpTransport, McpClient, resolveAuthorizationServerMetadataUrl } from "./internal.js";
+} from "./index.js";
+import { HttpTransport, McpClient } from "tiny-mcp-client";
 
 installInMemoryHttp();
 
@@ -166,7 +166,8 @@ function summarizeTraffic(
   requests: readonly RequestRecord[],
   handle: McpOAuthTestServerHandle
 ): TrafficSummary {
-  const authorizationServerMetadataUrl = resolveAuthorizationServerMetadataUrl(handle.oauth.issuer);
+  const issuer = new URL(handle.oauth.issuer);
+  const authorizationServerMetadataUrl = new URL("/.well-known/oauth-authorization-server" + (issuer.pathname === "/" ? "" : issuer.pathname), issuer);
   const authorizeUrl = `${handle.oauth.issuer}/authorize`;
   const registerUrl = `${handle.oauth.issuer}/register`;
   const tokenUrl = `${handle.oauth.issuer}/token`;
@@ -207,7 +208,8 @@ function summarizeAuthorizationServerTraffic(
   handle: McpOAuthTestServerHandle
 ): AuthorizationServerTrafficSummary {
   const requestLog = handle.oauth.requestLog;
-  const authorizationServerMetadataUrl = resolveAuthorizationServerMetadataUrl(handle.oauth.issuer);
+  const issuer = new URL(handle.oauth.issuer);
+  const authorizationServerMetadataUrl = new URL("/.well-known/oauth-authorization-server" + (issuer.pathname === "/" ? "" : issuer.pathname), issuer);
   const authorizeUrl = `${handle.oauth.issuer}/authorize`;
   const registerUrl = `${handle.oauth.issuer}/register`;
   const tokenUrl = `${handle.oauth.issuer}/token`;

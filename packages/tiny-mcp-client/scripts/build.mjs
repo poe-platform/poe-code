@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -11,22 +10,9 @@ import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.m
 
 const require = createRequire(import.meta.url);
 const packageDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const packagesDir = path.dirname(packageDir);
 const distDir = path.join(packageDir, "dist");
-const temporaryDir = await mkdtemp(path.join(os.tmpdir(), "tiny-mcp-client-build-"));
-
-const declarationAliases = new Map([
-  ["mcp-oauth", path.join(packagesDir, "mcp-oauth", "dist", "index.d.ts")],
-  ["tiny-stdio-mcp-server/protocol", path.join(packagesDir, "tiny-stdio-mcp-server", "dist", "protocol.d.ts")],
-  ["auth-store", path.join(packagesDir, "auth-store", "dist", "index.d.ts")]
-]);
-
-const inlineWorkspaceDeclarations = {
-  name: "inline-workspace-declarations",
-  resolveId(source) {
-    return declarationAliases.get(source) ?? null;
-  }
-};
+await mkdir(path.join(packageDir, "out"), { recursive: true });
+const temporaryDir = await mkdtemp(path.join(packageDir, "out", "declarations-"));
 
 try {
   await assertSafeOutputDirectory(packageDir, distDir);
@@ -41,7 +27,7 @@ try {
     const declarationBundle = await rollup({
       input: path.join(distDir, entry + ".d.ts"),
       external: (source) => source.startsWith("node:"),
-      plugins: [inlineWorkspaceDeclarations, dts()]
+      plugins: [dts()]
     });
     await declarationBundle.write({ file: path.join(temporaryDir, entry + ".d.ts"), format: "es" });
     await declarationBundle.close();

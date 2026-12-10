@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { installInMemoryHttp, nodeFetch } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
 import type { OAuthSessionStore, StoredOAuthSession } from "mcp-oauth";
 import {
   HttpTransport,

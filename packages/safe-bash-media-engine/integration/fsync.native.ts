@@ -5,8 +5,10 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MemoryFileSystem, Shell, createCommandArguments } from 'poe-code/safe-bash';
-import { discover, mediaCommands, nativeReference, type MediaEngineRequest, type Tool } from '../src/index.js';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { Shell, createCommandArguments } from '@poe-platform/safe-bash/shell';
+import { mediaCommands } from '@poe-platform/safe-bash/commands/media';
+import { discover, nativeReference, type MediaEngineRequest, type Tool } from '../src/index.js';
 import { comparableDiagnostics } from './diagnostics.js';
 import { runNative } from './runner.js';
 
@@ -71,7 +73,7 @@ it.each([
       await request.stderr.write(Buffer.from(result.stderr, 'base64'));
       return { exitCode: result.exitCode };
     };
-    const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env }).use(mediaCommands({ engine: { execute } }));
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), env }).use(mediaCommands({ engine: { execute } }));
     const argumentValues = createCommandArguments([]).withValues(argv);
     shell.commands.register({ name: 'invoke-fsync', execute(context) {
       return context.invoke!('ffmpeg', argumentValues.args, { argumentValues });

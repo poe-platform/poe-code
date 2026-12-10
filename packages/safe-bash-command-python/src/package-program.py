@@ -699,13 +699,14 @@ async def _safe_resolve(_safe_roots, upgrade=False, force=False, constraints=(),
  _safe_requested_names.close()
  return _safe_managed
 def _safe_metadata_files(directory):
+ from contextlib import ExitStack
  import os
  from pathlib import Path
  if not isinstance(directory, Path):
   yield from directory.glob('*')
   return
- names = _SafeNames()
- try:
+ with ExitStack() as lifetime:
+  names = _SafeMetadataLines(lifetime)
   try:scan = os.scandir(directory)
   except OSError:return
   failed = False
@@ -716,13 +717,12 @@ def _safe_metadata_files(directory):
     except OSError:
      failed = True
      break
-    names.add(entry.name)
+    names.append(entry.name)
   finally:
    try:scan.close()
    except OSError:failed = True
   if not failed:
    for name in names:yield directory / name
- finally:names.close()
 def _safe_distribution_files(distribution):
  from contextlib import ExitStack, closing
  from types import FunctionType

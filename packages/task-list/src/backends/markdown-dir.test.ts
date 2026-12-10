@@ -1245,14 +1245,14 @@ version: 1
         filePaths.set(entry.ino, await entryPath(baseFs, parent, name));
         return entry;
       },
-      async open(ino, options) {
+      async openSnapshot(ino, options) {
         const path = filePaths.get(ino)!;
         const blocker = blockedPaths.get(path);
         if (blocker) {
           startedPaths.push(path);
           await blocker.promise;
         }
-        return baseFs.open(ino, options);
+        return baseFs.openSnapshot!(ino, options);
       }
     };
     const taskList = await markdownDirBackend({

@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { FsError, createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
+import { createFuseFileSystem } from "./fuse-bridge.js";
+import { createFuseImports } from "./fuse-driver.js";
+import { bindExternalFs } from "./fuse-host.js";
+import { fuseReferences } from "./fuse-refs.js";
+import { Reader, Writer, decodeResult, encodeRequest } from "./fuse-wire.js";
+import { adapterBytes, createSuspendingCallback } from "./stream-adapter.js";
+
+test("the JSPI host binding preserves retained I/O and settles demand-driven publication", {
+  skip: typeof WebAssembly.Suspending !== "function",
+}, async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dev", {});
+  await writeFuseFile(backing, "/dev/null", Uint8Array.of(1));
+  await writeFuseFile(backing, "/dev/zero", Uint8Array.of(2));
+  const memory = new WebAssembly.Memory({ initial: 4 });
+  const table = new WebAssembly.Table({ initial: 0, element: "anyfunc" });
+  const adapter = new WebAssembly.Module(adapterBytes);
+  const host = createFuseImports((read, resume) => createSuspendingCallback(adapter, read, resume));
+  let next = 512, call, root, limits;
+  const alloc = size => { const ptr = next; next += size; return ptr; };
+  const exports = {
+    memory, __indirect_function_table: table, __stack_pointer: new WebAssembly.Global({ value: "i32", mutable: true }, 256),
+    safe_bash_alloc: alloc,
+    safe_bash_bind_fs(_id, slot, scope, id, _sync, bytes, components) {
+      call = WebAssembly.promising(table.get(slot));
+      const r = new Writer(), l = new Writer();
+      r.u64(scope); r.u64(id); root = r.finish();
+      l.u32(bytes); l.u32(components); limits = l.finish();
+      return 0;
+    },
+  };
+  host.attach(exports);
+  const close = bindExternalFs({ exports, sessionId: 1 }, backing, {}, [], false);
+  const called = [];
+  const request = async bytes => {
+    const op = new Reader(bytes).string();
+    called.push(op);
+    if (op === "root") return root;
+    if (op === "pathLimits") return limits;
+    const body = alloc(bytes.byteLength), frame = alloc(32), reply = alloc(8);
+    new Uint8Array(memory.buffer, body, bytes.byteLength).set(bytes);
+    const data = new DataView(memory.buffer);
+    data.setUint32(frame + 16, body, true); data.setUint32(frame + 20, bytes.byteLength, true);
+    const status = await call(frame, reply, 0);
+    const output = new DataView(memory.buffer);
+    const result = new Uint8Array(memory.buffer, output.getUint32(reply, true), output.getUint32(reply + 4, true)).slice();
+    if (status < 0) {
+      const message = new TextDecoder().decode(result);
+      throw new FsError(message.split(":", 1)[0], { message });
+    }
+    return result;
+  };
+  const fs = await createFuseFileSystem(request);
+  try {
+    assert.equal((await statFusePath(fs, "/dev/null")).type, "character");
+    assert.deepEqual(await readFuseFile(fs, "/dev/zero"), Uint8Array.of(2));
+    await writeFuseFile(fs, "/dev/sibling", Uint8Array.of(3));
+    assert.deepEqual(await readFuseFile(backing, "/dev/sibling"), Uint8Array.of(3));
+    assert.deepEqual(await readFuseFile(backing, "/dev/null"), Uint8Array.of(1));
+    await writeFuseFile(fs, "/file", Uint8Array.of(255, 0, 42));
+    assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(255, 0, 42));
+    const [a, b] = await Promise.all([fs.lookup(fs.root, Uint8Array.of(102,105,108,101)), fs.lookup(fs.root, Uint8Array.of(102,105,108,101))]);
+    assert.equal(a.ino, b.ino);
+    assert.equal(a.attr.size, 3n);
+    const fh = await fs.open(a.ino);
+    await fs.forget(a.ino, 2);
+    assert.deepEqual(await fs.read(a.ino, fh, 1n, 2), Uint8Array.of(0,42));
+    await fs.release(a.ino, fh);
+    const refs = fuseReferences(false);
+    const nativeRoot = decodeResult("root", root, refs);
+    const name = new TextEncoder().encode("published");
+    const remote = async (op, args) => decodeResult(op, await request(encodeRequest(op, args, refs)), refs);
+    const begun = await remote("publishBegin", [nativeRoot, name, { expected: null, maxBytes: 3 }]);
+    assert.equal(begun.status.tag, 0);
+    assert.deepEqual(await remote("publishStep", [begun.stream, {tag: 0, chunk: Uint8Array.of(0, 255)}]), {tag: 0});
+    const done = await remote("publishStep", [begun.stream, {tag: 1}]);
+    assert.equal(done.tag, 2);
+    assert.equal(done.value.attr.size, 2n);
+    await remote("forget", [done.value.ino, 1]);
+    assert.deepEqual(await readFuseFile(backing, "/published"), Uint8Array.of(0,255));
+  } finally { await fs.destroy(); await close(); }
+  try {
+    assert.ok(!called.includes("destroy"));
+    assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(255,0,42));
+  } finally { await backing.destroy(); }
+});

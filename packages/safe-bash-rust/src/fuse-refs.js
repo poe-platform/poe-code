@@ -1,17 +1,18 @@
 import { FsError } from "@poe-code/safe-fs/contracts";
 
-let nextHostScope = 1n, nextDomain = 1n;
+let nextHostScope = 1n << 63n, nextDomain = 1n;
 const hostDomains = new WeakMap();
 
 export function fuseReferences(host, call) {
-  const scope = nextHostScope++, byKey = new Map(), byObject = new WeakMap();
+  if (host && nextHostScope >= 1n << 64n) throw new FsError("ENOSPC", { syscall: "fuse" });
+  const scope = host ? nextHostScope++ : 0n, byKey = new Map(), byObject = new WeakMap();
   const domains = new Map(), revisions = new Map(), revisionKeys = new WeakMap();
   const leases = new Map(), leaseKeys = new WeakMap();
   let next = 1n;
   const fail = code => { throw new FsError(code, { syscall: "fuse" }); };
   function save(kind, idScope, id, value) {
     const key = kind + "/" + idScope + "/" + id;
-    const item = { kind, scope: idScope, id, value, key, pins: 0, boundaries: new Set() };
+    const item = { kind, scope: idScope, id, value, key, pins: 0, lookups: 0, boundaries: new Set() };
     byKey.set(key, item);
     byObject.set(value, item);
     return item;
@@ -49,13 +50,19 @@ export function fuseReferences(host, call) {
       api.key("inode", value).root = true;
     },
     acquire(op, args, result) {
-      if (op === "open" || op === "opendir") {
-        itemOf(result).pins++;
+      if (op === "publishBatch" || op === "publishBatchBegin" || op === "publishBatchStep") {
+        if (Array.isArray(result)) for (const entry of result) api.acquire("publish", [], entry);
+      } else if (op === "open" || op === "opendir") {
+        const handle = itemOf(result);
+        handle.ino = args[0]; handle.pins++;
         itemOf(args[0]).pins++;
       } else if (result?.attr && result.ino) {
         const item = itemOf(result.ino);
-        item.pins++;
-        if (result.fh) { itemOf(result.fh).pins++; item.pins++; }
+        item.pins++; item.lookups++;
+        if (result.fh) {
+          const handle = itemOf(result.fh);
+          handle.ino = result.ino; handle.pins++; item.pins++;
+        }
         if (result.boundary && result.boundary !== result.ino && !item.boundaries.has(result.boundary)) {
           item.boundaries.add(result.boundary);
           itemOf(result.boundary).pins++;
@@ -63,8 +70,15 @@ export function fuseReferences(host, call) {
       }
     },
     retire(op, args) {
-      if (op === "forget") unpin(args[0], args[1]);
-      if (op === "release" || op === "releasedir") { unpin(args[1]); unpin(args[0]); }
+      if (op === "forget") {
+        const ino = itemOf(args[0]), count = args[1];
+        if (!Number.isSafeInteger(count) || count < 0 || count > ino.lookups) fail("EINVAL");
+        ino.lookups -= count;
+        unpin(args[0], count);
+      } else if (op === "release" || op === "releasedir") {
+        if (itemOf(args[1]).ino !== args[0]) fail("EBADF");
+        unpin(args[1]); unpin(args[0]);
+      }
     },
     domainKey(value) {
       let id = hostDomains.get(value);

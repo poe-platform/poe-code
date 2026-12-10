@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT AND MPL-2.0 AND LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause",
-  "description": "Zero-dependency Rust and WebAssembly @poe-platform/safe-bash runtime with poe-agent-rust integration",
+  "description": "Rust and WebAssembly @poe-platform/safe-bash runtime with poe-agent-rust integration",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
@@ -37,13 +37,15 @@
   },
   "scripts": {
     "build": "node ../mcp-protocol-rust/scripts/cargo.mjs build && node scripts/build-wasm.mjs",
-    "test": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/wasm.test.mjs",
-    "test:unit": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/wasm.test.mjs",
+    "test": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/fuse-wire.test.mjs src/fuse-bridge.test.mjs src/wasm.test.mjs",
+    "test:unit": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/fuse-wire.test.mjs src/fuse-bridge.test.mjs src/wasm.test.mjs",
     "lint": "cargo clippy --all-targets -- -D warnings",
-    "test:workerd": "workerd test tests/workerd/config.capnp",
+    "test:workerd": "esbuild tests/shell.mjs --bundle --platform=browser --conditions=workerd --format=esm --external:*.wasm --outfile=../../out/safe-bash-rust-workerd-test/shell.mjs && workerd test tests/workerd/config.capnp",
     "test:browser": "node tests/browser/run.mjs"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
+  },
   "peerDependencies": {
     "safe-bash-contracts": "*"
   },
@@ -54,7 +56,6 @@
   },
   "devDependencies": {
     "@poe-code/config-mutations-rust": "*",
-    "@poe-code/safe-fs": "*",
     "@poe-platform/safe-bash": "*",
     "esbuild": "0.28.1",
     "mcp-protocol-rust": "*",

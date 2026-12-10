@@ -5,25 +5,27 @@ import { fuseReferences } from "./fuse-refs.js";
 import { decodeResult, encodeRequest, requestArity, Writer } from "./fuse-wire.js";
 
 const encoder = new TextEncoder();
-const noSignal = new AbortController().signal;
 const operations = ["lookup", "forget", "sameInode", "access", "getattr", "getpath", "getxattr", "listxattr", "ioctl", "open", "read", "write", "append", "flush", "fsync", "release",
   "opendir", "readdir", "releasedir", "readlink", "seekEnd", "probeRead", "fileInfo", "create", "createAnonymous", "mkdir", "setattr", "rename", "symlink", "link",
-  "unlink", "rmdir", "checkEntries", "publish", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "trashPut", "trashList", "trashRestore"];
+  "unlink", "rmdir", "checkEntries", "publish", "publishBatch", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "trashPut", "trashList", "trashRestore"];
 const wireOptions = new Set(["access", "open", "write", "append", "release", "create", "mkdir", "setattr", "rename", "symlink", "link", "unlink", "rmdir",
-  "checkEntries", "publish", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup"]);
+  "checkEntries", "publish", "publishBatch", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup"]);
 const cleanup = new Set(["forget", "release", "releasedir"]);
 function swapSetattr(args) { [args[1], args[2]] = [args[2], args[1]]; }
 
 function retainedView(requestFrame, registerSource, rootBytes, limitBytes, owned, stopExecutions) {
   const refs = fuseReferences(false, invoke);
   async function invoke(op, args, options) {
-    let source;
-    if (op === "publish") {
-      if (!registerSource) throw new FsError("ENOTSUP", { syscall: "publish" });
-      source = registerSource(args[2], options?.signal);
-      args[2] = source.id;
-    }
+    const sources = [];
+    const register = source => {
+      if (!registerSource) throw new FsError("ENOTSUP", { syscall: op });
+      const producer = registerSource(source, options?.signal);
+      sources.push(producer);
+      return producer.id;
+    };
     try {
+      if (op === "publish") args[2] = register(args[2]);
+      if (op === "publishBatch") args[0] = args[0].map(file => ({ ...file, source: register(file.source) }));
       if (op === "setattr") swapSetattr(args);
       const frame = encodeRequest(op, args, refs);
       const data = await requestFrame(frame, { signal: options?.signal });
@@ -32,7 +34,11 @@ function retainedView(requestFrame, registerSource, rootBytes, limitBytes, owned
       return op === "getpath" ? new BytePath(result) : result;
     } finally {
       if (cleanup.has(op)) refs.retire(op, args);
-      if (source) await source.retire();
+      if (sources.length) {
+        // Rust has settled the operation. A repeated iterator close cannot
+        // replace its primary failure or its committed publication receipt.
+        await Promise.allSettled(sources.map(async producer => producer.retire()));
+      }
     }
   }
   const root = decodeResult("root", rootBytes, refs);
@@ -48,22 +54,27 @@ function retainedView(requestFrame, registerSource, rootBytes, limitBytes, owned
   for (const op of operations) {
     raw[op] = (...args) => invoke(op, args, args[requestArity(op) - Number(wireOptions.has(op))]);
   }
-  const view = scopeFuseFileSystem(raw, () => {}, noSignal);
+  const view = scopeFuseFileSystem(raw, () => {}, new AbortController().signal);
+  const retireView = view.destroy.bind(view);
   let closing;
-  return Object.create(view, { destroy: { value() {
-    if (!closing) {
-      const forks = stopExecutions?.();
-      const drain = view.destroy();
-      closing = (async () => {
-        try { await forks; await drain; }
-        finally {
-          try { if (owned) await invoke("destroy", []); }
-          finally { await refs.close(!owned); }
-        }
-      })();
-    }
+  view.destroy = () => {
+    if (closing) return closing;
+    let complete, reject;
+    closing = new Promise((resolve, refuse) => { complete = resolve; reject = refuse; });
+    const forks = stopExecutions?.();
+    const drain = retireView();
+    void (async () => {
+      const failures = [];
+      for (const job of await Promise.allSettled([forks, drain])) {
+        if (job.status === "rejected") failures.push(job.reason);
+      }
+      if (owned) { try { await invoke("destroy", []); } catch (error) { failures.push(error); } }
+      try { await refs.close(!owned); } catch (error) { failures.push(error); }
+      if (failures.length) throw failures[0];
+    })().then(complete, reject);
     return closing;
-  } } });
+  };
+  return view;
 }
 
 export async function createFuseFileSystem(request, registerSource) {
@@ -73,9 +84,12 @@ export async function createFuseFileSystem(request, registerSource) {
 }
 
 export function nativeFuseView(shell, owned, stopExecutions) {
-  const read = op => nativeRequest(shell, encodeRequest(op, []), undefined, true);
-  return retainedView((frame, { signal }) => nativeRequest(shell, frame, signal), fuseDriver(shell).source,
-    read("root"), read("pathLimits"), owned, stopExecutions);
+  const root = nativeRequest(shell, encodeRequest("root", []), undefined, true);
+  const viewScope = decodeResult("root", root, { token: (_kind, scope) => scope });
+  const request = (frame, signal, sync) => nativeRequest(shell, frame, signal, sync, undefined, viewScope);
+  const limits = request(encodeRequest("pathLimits", []), undefined, true);
+  return retainedView((frame, { signal }) => request(frame, signal), fuseDriver(shell).source,
+    root, limits, owned, stopExecutions);
 }
 
 export function companionFuseView(fs, ready, signal) {

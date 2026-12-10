@@ -40,18 +40,19 @@ export function guestSource(source, signal) {
 
 // A host provider may reject before asking for input. A step is acknowledged only
 // when the provider asks again, closes its input, or settles its publication.
-export function hostPublication(publish, diagnostic) {
-  let terminal, demand, waiting = deferred();
+export function hostPublication(publish, diagnostic, batchSize) {
+  let terminal, demand, stopped, waiting = deferred();
   const queue = [];
   const advance = () => {
     if (demand || !queue.length || terminal) return;
     demand = queue.shift();
-    waiting.resolve({ tag: demand.tag });
+    waiting.resolve(demand.index === undefined ? { tag: demand.tag } : { tag: demand.tag, index: demand.index });
   };
-  const ask = tag => {
+  const ask = (tag, index) => {
     if (terminal) return Promise.resolve({ done: true });
+    if (stopped) return Promise.reject(stopped.reason);
     const result = deferred();
-    queue.push({ tag, result });
+    queue.push({ tag, index, result });
     advance();
     return result.promise;
   };
@@ -62,19 +63,20 @@ export function hostPublication(publish, diagnostic) {
     queue.length = 0;
     waiting.resolve(status);
   };
-  const source = {
+  const source = index => ({
     [Symbol.asyncIterator]() {
-      return { next: () => ask(0), return: () => ask(1) };
+      return { next: () => ask(0, index), return: () => ask(1, index) };
     },
-  };
-  const settled = Promise.resolve().then(() => publish(source)).then(
+  });
+  const sources = batchSize === undefined ? source() : Array.from({ length: batchSize }, (_, index) => source(index));
+  const settled = Promise.resolve().then(() => publish(sources)).then(
     value => finish({ tag: 2, value }), error => finish({ tag: 3, error: diagnostic(error) }),
   );
   return {
     status() { return terminal ?? waiting.promise; },
-    step(step) {
+    step(step, index) {
       if (terminal) return terminal;
-      if (!demand || (demand.tag === 0 ? step.tag === 2 : step.tag < 2)) {
+      if (!demand || index !== demand.index || (demand.tag === 0 ? step.tag === 2 : step.tag < 2)) {
         throw new RangeError("Unexpected FUSE publication step");
       }
       const current = demand;
@@ -86,6 +88,7 @@ export function hostPublication(publish, diagnostic) {
       return waiting.promise;
     },
     async stop(error) {
+      stopped = { reason: error };
       for (const item of [demand, ...queue]) item?.result.reject(error);
       queue.length = 0;
       demand = undefined;

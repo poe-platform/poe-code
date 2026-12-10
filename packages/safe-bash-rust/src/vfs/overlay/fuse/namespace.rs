@@ -392,6 +392,8 @@ impl OverlayFuse {
                         }
                         {
                             let mut state = self.shared.state.lock().unwrap();
+                            let node = state.nodes.get_mut(&entry.ino.id).unwrap();
+                            node.version = node.version.wrapping_add(1);
                             state.generation = state.generation.wrapping_add(1);
                         }
                         entry.stat = self.qualify(entry.ino.id, 0, self.shared.layers[0].getattr(upper, None, &controls)?)?;

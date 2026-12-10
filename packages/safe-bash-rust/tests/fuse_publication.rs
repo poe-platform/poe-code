@@ -871,7 +871,8 @@ fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules()
                 &Default::default(),
             ))
             .unwrap(),
-            "directory" => run_fuse_future(mkdir_fuse_path(
+            "directory" => {
+                run_fuse_future(mkdir_fuse_path(
                 &storage.fuse(),
                 b"/entry",
                 &FuseMkdirPathOptions {
@@ -879,7 +880,8 @@ fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules()
                     ..Default::default()
                 },
             ))
-            .unwrap(),
+            .unwrap();
+            }
             "absent" => (),
             _ => unreachable!(),
         }

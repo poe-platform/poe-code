@@ -18,6 +18,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  actions: read
 env:
   POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
   BUILT_SOURCE: ${{ inputs.rescue_f206 && 'f206b307867465173b0af73b5252cbe9fa393063' || github.sha }}
@@ -78,7 +79,7 @@ jobs:
           BUILD_ONLY: ${{ inputs.build_only }}
       - name: Restore check cache
         id: check-cache
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.rescue_f206
         uses: actions/cache/restore@v4
         with:
           path: .turbo/ci-cache
@@ -189,28 +190,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p out/rescue-f206
+          gh api repos/poe-platform/poe-code/actions/artifacts/16424346205/zip > out/rescue-f206/build.zip
+          printf '%s  %s\n' '505f58bb5171ef48ff42889227006ee77a66037c759fbf1e1f630bd0cc34f267' 'out/rescue-f206/build.zip' | sha256sum --check --status
+          unzip -q out/rescue-f206/build.zip -d out/rescue-f206
+          tar -xf out/rescue-f206/build.tar
+          rm -rf out/rescue-f206
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           import { readFileSync, writeFileSync, statSync, readdirSync, appendFileSync } from "node:fs";
-          import { createWorkspaceBuildPlan } from "./scripts/build-workspaces.mjs";
-          import { prepareBuildCache } from "./scripts/check-cache.mjs";
-          const plan = createWorkspaceBuildPlan(process.cwd());
-          const cache = prepareBuildCache(plan, plan.stages, { environment: process.env });
-          for (const stage of plan.stages) if (cache.restore(stage)) console.log("Restored " + stage.name);
-          console.log(JSON.stringify(cache.stats));
           for (const entry of ["safe-fs/dist/index.js", "safe-js/dist/index.js", "safe-bash/dist/index.js", "safe-bash-rust/dist/workerd.js", "safe-playwright-cloudflare/dist/index.js"]) {
             assert.ok(statSync("packages/" + entry).size > 0, "Missing published output: " + entry);
           }
           assert.ok(readdirSync("packages/safe-bash-rust/dist", { recursive: true }).some(file => file.endsWith(".wasm")), "Missing native WebAssembly output");
-          // Restore fingerprints before applying these packaging-only range corrections.
+          // The archive is the completed f206 CLI build; only packaging ranges change.
           const root = JSON.parse(readFileSync("package.json", "utf8"));
           assert.equal(root.devDependencies["tiny-stdio-mcp-server"], "*");
           assert.equal(root.devDependencies.toolcraft, "*");
           root.devDependencies["tiny-stdio-mcp-server"] = "^0.1.0";
           root.devDependencies.toolcraft = "^1.0.0";
           writeFileSync("package.json", JSON.stringify(root, null, 2) + "\n");
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "Built source: " + process.env.BUILT_SOURCE + ". Restored existing outputs without compilation; packaging changes only: tiny-stdio-mcp-server ^0.1.0 and toolcraft ^1.0.0.\n");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "Built source: " + process.env.BUILT_SOURCE + ". Restored SHA256-verified build artifact 16424346205 from run 48575477857 without compilation; packaging changes only: tiny-stdio-mcp-server ^0.1.0 and toolcraft ^1.0.0.\n");
           NODE
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: |
           npm run build:workspaces -- --workspace=@poe-platform/safe-bash
           npm run build:workspaces -- --workspace=@poe-code/safe-playwright-cloudflare

@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -5,13 +7,13 @@ import { build } from "esbuild";
 import { createContext, runInContext } from "node:vm";
 import { Shell as NodeShell } from "../../src/node.js";
 import { parseDuration } from "safe-bash-command-timeout/duration";
-import { Shell, CommandRegistry, agentCommands, createAgentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, CommandRegistry, agentCommands, createAgentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 for (const option of ["-v", "--verbose"]) {
   test(`timeout ${option} preserves immediate child output and status`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createAgentCommands()) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(createAgentCommands()) });
     try {
       for (const [command, expectedCode, expectedOutput] of [
         [`timeout ${option} 2 cat "Changed input.txt"`, 0, "Changed12\r\n"],
@@ -28,7 +30,7 @@ for (const option of ["-v", "--verbose"]) {
 }
 
 test("verbose Node timeout reports signal delivery only when the deadline expires", async () => {
-  const shell = new NodeShell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createAgentCommands()) });
+  const shell = new NodeShell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createAgentCommands()) });
   try {
     const result = await shell.exec("timeout --verbose 0.001 sleep 1");
     assert.equal(result.exitCode, 124);
@@ -60,10 +62,10 @@ test("timeout parses finite GNU floating-point durations with millisecond roundi
 
 test("timeout admits positive infinity and native numeric overflow without deadline resources", async () => {
   const tokens = ["inf", "infinity", "INFINITY", "Inf", "infs", "infm", "+Infinityh", " infinityd", "1e1000", "2e1001", "1e999999", "0x1p999999"];
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Uint8Array.of(67, 252, 0, 13, 10);
-  await fs.writeFile("/infinite.bin", bytes);
-  const shell = new Shell({ fs: fs.fuse! });
+  await writeFuseFile(fs, "/infinite.bin", bytes);
+  const shell = new Shell({ fs: fs });
   await shell.use(agentCommands());
   try {
     for (const token of tokens) {
@@ -85,10 +87,10 @@ test("timeout admits positive infinity and native numeric overflow without deadl
 });
 
 test("timeout large finite durations preserve child bytes and status with the default scheduler", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Uint8Array.of(67, 252, 0, 13, 10);
-  await fs.writeFile("/Range.bin", bytes);
-  const shell = new NodeShell({ fs: fs.fuse! });
+  await writeFuseFile(fs, "/Range.bin", bytes);
+  const shell = new NodeShell({ fs: fs });
   await shell.use(agentCommands());
   try {
     for (const token of ["9007199254740.992", "9007199254741", "9007199254742", "10000000000000", "150119987580m", "2501999793h", "104249992d", "104249993d", "1e308d"]) {
@@ -107,10 +109,10 @@ test("timeout large finite durations preserve child bytes and status with the de
 });
 
 test("timeout GNU duration spellings preserve file and raw stdin bytes through Shell", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Uint8Array.of(67, 249, 0, 13, 10);
-  await fs.writeFile("/Changed duration.txt", bytes);
-  const shell = new Shell({ fs: fs.fuse! });
+  await writeFuseFile(fs, "/Changed duration.txt", bytes);
+  const shell = new Shell({ fs: fs });
   await shell.use(agentCommands());
   try {
     for (const token of ["+0.0", "-0.0", " 0.0", "0E-3", "0x0p+2", "+3.0", " 3.0", "3E-0", "0x1.8p1", "3E0s", "0x1.8p1s", "0.0s"]) {

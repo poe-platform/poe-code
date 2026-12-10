@@ -1,8 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { prCommands } from "../../../src/commands/pr/index.js";
 import { type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
 import { nativeCases } from "./native-cases.js";
@@ -15,16 +17,17 @@ function deferred() {
 
 test("pr native input supports unlimited defaults and explicit byte caps", async () => {
   for (const [limits, admitted] of [[{}, true], [{ maxBufferedBytes: Infinity }, true], [{ maxInputBytes: 2 }, true], [{ maxBufferedBytes: 128 }, true], [{ maxInputBytes: 1 }, false]] as const) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(65, 10));
-    const read = fs.fuse!.read;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Uint8Array.of(65, 10));
+    const backing = { ...fs };
+    const read = fs.read;
     let reads = 0;
-    fs.fuse!.read = async (ino, handle, offset, size, options) => {
+    fs.read = async (ino, handle, offset, size, options) => {
       reads++; assert.ok(size > 0 && size <= 16384);
       assert.equal(options?.signal?.aborted, false);
       return read(ino, handle, offset, size, options);
     };
-    const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits }));
+    const shell = new Shell({ fs: fs }).use(prCommands({ limits }));
     try {
       const result = await shell.exec("pr -t input");
       assert.equal(result.exitCode, admitted ? 0 : 1, result.stderr);
@@ -32,7 +35,7 @@ test("pr native input supports unlimited defaults and explicit byte caps", async
       assert.equal(reads, admitted ? 2 : 1);
       if (admitted) assert.equal(result.stderr, "");
       else assert.match(result.stderr, /input bytes limit exceeded/);
-      assert.deepEqual(await fs.readFile("/input"), Uint8Array.of(65, 10));
+      assert.deepEqual(await readFuseFile(backing, "/input"), Uint8Array.of(65, 10));
     } finally { await shell.dispose(); }
   }
 });
@@ -40,15 +43,15 @@ test("pr native input supports unlimited defaults and explicit byte caps", async
 for (const phase of ["native read", "native lookup", "owned stdout"] as const) {
   for (const reason of [false, 0, "", null, "dispose"] as const) {
     test(`pr actual Shell drains ${phase} for ${JSON.stringify(reason)}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", Buffer.from("A\nB\nC\n"));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", Buffer.from("A\nB\nC\n"));
       const entered = deferred(), gate = deferred();
       const caller = new AbortController(), consumer = new AbortController();
       let operationSignal: AbortSignal | undefined;
       let commandSignal: AbortSignal | undefined;
       let completed = false, settled = false, disposed = false;
       let reads = 0, returns = 0, writes = 0;
-      const native = fs.fuse!, read = native.read, lookup = native.lookup, release = native.release;
+      const native = fs, read = native.read, lookup = native.lookup, release = native.release;
       native.read = async (ino, handle, offset, size, options) => {
         reads++;
         if (phase === "native read") {
@@ -81,7 +84,7 @@ for (const phase of ["native read", "native lookup", "owned stdout"] as const) {
           },
         },
       };
-      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+      const shell = new Shell({ fs: fs, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
       shell.use(async (context, next) => { commandSignal = context.signal; return next(); });
       const execution = shell.exec("pr -t input", { signal: caller.signal, stdout: sink });
       void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -104,7 +107,7 @@ for (const phase of ["native read", "native lookup", "owned stdout"] as const) {
         if (phase === "native lookup") assert.equal(reads, 0);
         if (disposal) await disposal;
         else assert.equal((await shell.exec(":")).exitCode, 0);
-        assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "A\nB\nC\n");
+        assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "A\nB\nC\n");
       } finally {
         gate.resolve();
         await execution.catch(() => {});
@@ -116,7 +119,7 @@ for (const phase of ["native read", "native lookup", "owned stdout"] as const) {
 
 for (const reason of [false, 0, "", null]) {
   test(`pr consumer close drains its source and preserves diagnostic reason ${JSON.stringify(reason)}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const entered = deferred(), gate = deferred();
     const consumer = new AbortController();
     let completed = false, settled = false, returned = 0, reads = 0;
@@ -130,7 +133,7 @@ for (const reason of [false, 0, "", null]) {
       async return() { returned++; return { done: true, value: undefined }; },
     }; } };
     const failures: unknown[] = [];
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" }, onInternalError(error) { failures.push(error); } }).use(prCommands());
+    const shell = new Shell({ fs: fs, env: { LC_ALL: "C", TZ: "UTC" }, onInternalError(error) { failures.push(error); } }).use(prCommands());
     const execution = shell.exec("pr -t", { stdin: source, stdout: {
       async write() { assert.fail("closed output must not receive bytes"); },
       ownedOutput: { consumerClosed: consumer.signal, async write() { assert.fail("closed output must not receive owned bytes"); } },
@@ -164,7 +167,7 @@ test("pr owns reused input bytes while buffering downward columns", async () => 
       for (const byte of input) { shared[0] = byte; yield shared; shared[0] = 88; }
     } finally { shared[0] = 89; }
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec("pr -t -3 -l2 -w14", { stdin: source });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -180,7 +183,7 @@ test("pr input failure waits for iterator cleanup before returning diagnostics",
     async next() { throw failure; },
     async return() { returned++; entered.resolve(); await gate.promise; return { done: true, value: undefined }; },
   }; } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   const execution = shell.exec("pr -t", { stdin: source });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try {
@@ -196,12 +199,12 @@ test("pr input failure waits for iterator cleanup before returning diagnostics",
 for (const phase of ["open", "getattr"] as const) {
   for (const reason of [false, 0, "", null]) {
     test(`pr owns ${phase} acquisition that synchronously aborts with ${JSON.stringify(reason)}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", Uint8Array.of(65, 10));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", Uint8Array.of(65, 10));
       const caller = new AbortController();
       const entered = deferred(), gate = deferred();
       let reads = 0, returns = 0, settled = false;
-      const native = fs.fuse!, open = native.open, getattr = native.getattr, release = native.release;
+      const native = fs, open = native.open, getattr = native.getattr, release = native.release;
       native.open = async (...args) => { const handle = await open(...args); if (phase === "open") caller.abort(reason); return handle; };
       native.getattr = async (ino, handle, options) => {
         const attr = await getattr(ino, handle, options);
@@ -210,7 +213,7 @@ for (const phase of ["open", "getattr"] as const) {
       };
       native.read = async () => { reads++; assert.fail("canceled acquisition must not start a read"); };
       native.release = async (...args) => { returns++; entered.resolve(); await gate.promise; await release(...args); };
-      const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
+      const shell = new Shell({ fs: fs }).use(prCommands());
       const execution = shell.exec("pr -t input", { signal: caller.signal });
       void execution.then(() => { settled = true; }, () => { settled = true; });
       try {

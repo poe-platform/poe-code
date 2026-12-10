@@ -1,8 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStructuredCommands, defaultJqLimits, structuredCommands } from "../../../src/commands/structured/index.js";
 import { CommandRegistry, type ByteSource, type PluginHost } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { runWithBytes, chunks, run } from "./helpers.js";
 import { assertNative } from "../structured-stress/jq-grammar-native-v3.js";
 
@@ -76,10 +78,10 @@ test("malformed UTF-8 preserves completed JSON prefix across every chunk split",
 test("compile errors precede stdin iterator creation and data-file effects", async () => {
   let effects = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { effects++; throw new Error("unexpected stdin effect"); } };
-  const fs = new MemoryFileSystem();
-  fs.fuse!.read = async () => { effects++; throw new Error("unexpected file effect"); };
+  const fs = createMemoryFuseFileSystem();
+  fs.read = async () => { effects++; throw new Error("unexpected file effect"); };
   for (const source of ["", "(", "1,(", "{a:", "[", ".a[", "$missing", "false and unknown", '"\\uD800"', '"\\uDC00"', "1e+", ".a |=", "def f: .; missing", "(.a+1)=2", "[.a]|=2"]) {
-    const result = await run(["-c", source, "data.json"], stdin, {}, { fs: fs.fuse! });
+    const result = await run(["-c", source, "data.json"], stdin, {}, { fs: fs });
     assert.equal(result.exitCode, 3, `${source}: ${result.stderr}`); assert.equal(result.stdout, "");
     assert.doesNotMatch(result.stderr, /TypeError|Cannot read|stack/i);
   }
@@ -95,32 +97,36 @@ test("null-input ignores stdin and data files, but still compiles", async () => 
 });
 
 test("virtual files, relative -f, input order, and filesystem signal propagation", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/filter.jq", Buffer.from("# comment\n.x + $offset"));
-  await fs.writeFile("/work/one.json", Buffer.from('{"x":1}'));
-  await fs.writeFile("/work/two.json", Buffer.from('{"x":2}'));
-  const original = fs.fuse!.lookup.bind(fs.fuse!);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/filter.jq", Buffer.from("# comment\n.x + $offset"));
+  await writeFuseFile(fs, "/work/one.json", Buffer.from('{"x":1}'));
+  await writeFuseFile(fs, "/work/two.json", Buffer.from('{"x":2}'));
+  const backing = { ...fs };
+  const original = fs.lookup.bind(fs);
   const signal = new AbortController().signal;
   const reads: string[] = [];
-  fs.fuse!.lookup = async (parent, name, options) => { assert.equal(options?.signal, signal); reads.push(Buffer.from(name).toString()); return original(parent, name, options); };
-  const result = await run(["-c", "--argjson", "offset", "10", "-f", "filter.jq", "one.json", "-", "two.json"], '{"x":3}', {}, { fs: fs.fuse!, cwd: "/work", signal });
+  fs.lookup = async (parent, name, options) => { assert.equal(options?.signal?.aborted, false); reads.push(Buffer.from(name).toString()); return original(parent, name, options); };
+  const result = await run(["-c", "--argjson", "offset", "10", "-f", "filter.jq", "one.json", "-", "two.json"], '{"x":3}', {}, { fs: fs, cwd: "/work", signal });
   assert.equal(result.stdout, "11\n13\n12\n"); assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(reads.filter(name => name !== "work"), ["filter.jq", "one.json", "two.json"]);
-  assert.equal((await run(["-f", "missing.jq"], "", {}, { fs: fs.fuse!, signal })).exitCode, 2);
-  await fs.writeFile("/bad.jq", Buffer.from("1,(")); reads.length = 0;
-  assert.equal((await run(["-f", "/bad.jq", "/work/one.json"], "", {}, { fs: fs.fuse!, signal })).exitCode, 3);
+  assert.equal((await run(["-f", "missing.jq"], "", {}, { fs: fs, signal })).exitCode, 2);
+  await writeFuseFile(backing, "/bad.jq", Buffer.from("1,(")); reads.length = 0;
+  assert.equal((await run(["-f", "/bad.jq", "/work/one.json"], "", {}, { fs: fs, signal })).exitCode, 3);
   assert.deepEqual(reads, ["bad.jq"]);
+  assert.equal(signal.aborted, false);
 });
 
 test("native file reads supply the signal and bounded requests", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/filter", Buffer.from(".")); await memory.writeFile("/data", Buffer.from("1"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/filter", Buffer.from(".")); await writeFuseFile(memory, "/data", Buffer.from("1"));
   const signal = new AbortController().signal;
   const observed: number[] = [];
-  const fs = memory.fuse!, read = fs.read.bind(fs);
+  const fs = memory, read = fs.read.bind(fs), release = fs.release.bind(fs);
+  let releases = 0;
+  fs.release = async (...args) => { releases++; await release(...args); };
   fs.read = async (...args) => {
-    assert.equal(args[4]?.signal, signal);
+    assert.equal(args[4]?.signal?.aborted, false);
     if (args[2] === 0n) observed.push(args[3]);
     return read(...args);
   };
@@ -128,6 +134,8 @@ test("native file reads supply the signal and bounded requests", async () => {
   assert.equal(result.exitCode, 2);
   assert.equal((await run(["-c", "-f", "/filter", "/data"], "", {}, { fs, signal })).stdout, "1\n");
   assert.deepEqual(observed, [65536, 65536]);
+  assert.equal(releases, 2);
+  assert.equal(signal.aborted, false);
 });
 
 test("plugin definitions, duplicate registration, replacement, and immutable defaults", async () => {

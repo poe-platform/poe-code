@@ -1,15 +1,17 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { dateCases } from "./date-cases.js";
 import { run } from "./helpers.js";
 import { Shell } from "../../../src/shell/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 
 test("date prints unknown conversions and trailing percent literally through the shell", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   for (const [script, expected] of [
     ["date -u -d @0 '+100%'", "100%\n"],
     ["date -u -d @0 '+%Q|%+|%E'", "%Q|%+|%E\n"],
@@ -101,9 +103,9 @@ for (const [text, expected] of [["now", "2024-03-10 12:00:00"], ["today", "2024-
 }
 
 test("date resolves DST folds to the first occurrence and rejects gaps", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   const folded = await shell.exec("TZ=America/New_York date -d '2024-11-03 01:30' +'%s %Z'");
   assert.equal(folded.stderr, "");
   assert.equal(folded.stdout, "1730611800 EDT\n");
@@ -124,15 +126,15 @@ test("date uses only an own virtual TZ and ignores locale environment under its 
 });
 
 test("date reference reads VFS mtime through a symlink, preserves bytes and never uses the injected clock", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work"); await fs.writeFile("/work/file", Buffer.from("sentinel\0雪"));
-  await fs.symlink!("file", "/work/link"); await fs.utimes!("/work/file", 123, -1250);
-  const before = await fs.stat("/work/file");
-  const result = await run("date", ["-r", "link", "+%s %N %F %T"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs.fuse!, cwd: "/work" });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, "/work/file", Buffer.from("sentinel\0雪"));
+  await symlinkFusePath(fs, "file", "/work/link"); await setattrFusePath(fs, "/work/file", {atimeNs:BigInt(123)*1000000n,mtimeNs:BigInt(-1250)*1000000n});
+  const before = await statFusePath(fs, "/work/file");
+  const result = await run("date", ["-r", "link", "+%s %N %F %T"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs, cwd: "/work" });
   assert.equal(result.stdout, "-2 750000000 1969-12-31 23:59:58\n");
-  assert.deepEqual(await fs.stat("/work/file"), before);
-  assert.equal(Buffer.from(await fs.readFile("/work/file")).toString(), "sentinel\0雪");
-  const missing = await run("date", ["--reference=missing"], {}, { fs: fs.fuse! });
+  assert.deepEqual(await statFusePath(fs, "/work/file"), before);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "sentinel\0雪");
+  const missing = await run("date", ["--reference=missing"], {}, { fs: fs });
   assert.equal(missing.exitCode, 1); assert.equal(missing.stdout, ""); assert.match(missing.stderr, /no such file/);
 });
 
@@ -202,17 +204,17 @@ test("date rejects invalid clocks and bounded format expansion without writing s
 });
 
 test("date file options read each VFS line through cwd and symlinks", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", Buffer.from("2025-01-02T03:04:05Z\n2000-02-29"));
-  await fs.symlink!("input", "/work/link");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", Buffer.from("2025-01-02T03:04:05Z\n2000-02-29"));
+  await symlinkFusePath(fs, "input", "/work/link");
   for (const args of [["-f", "link"], ["-flink"], ["--file=link"], ["--file", "link"]]) {
-    const result = await run("date", [...args, "+%s"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs.fuse!, cwd: "/work" });
+    const result = await run("date", [...args, "+%s"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs, cwd: "/work" });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "1735787045\n951782400\n");
     assert.equal(result.stderr, "");
   }
-  assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "2025-01-02T03:04:05Z\n2000-02-29");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), "2025-01-02T03:04:05Z\n2000-02-29");
 });
 
 test("date file stdin continues after invalid lines and samples relative clock once", async () => {
@@ -229,22 +231,22 @@ test("date file stdin continues after invalid lines and samples relative clock o
 });
 
 test("date empty file emits nothing; missing files and conflicting sources fail", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
-  const empty = await run("date", ["-f/empty"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  const empty = await run("date", ["-f/empty"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs });
   assert.equal(empty.exitCode, 0); assert.equal(empty.stdout, ""); assert.equal(empty.stderr, "");
   for (const args of [["-f"], ["--file"], ["-fmissing"], ["--file="], ["-f/empty", "-d@0"], ["-r/empty", "-f/empty"], ["-f/empty", "--set=@0"]]) {
-    const result = await run("date", args, {}, { fs: fs.fuse! });
+    const result = await run("date", args, {}, { fs: fs });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.notEqual(result.stderr, "");
   }
 });
 
 test("date file output uses a cumulative quota and bounds input lines", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("@0\n@1\n"));
-  await assert.rejects(run("date", ["-f/input", "+%s"], { limits: { maxOutputBytes: 3 } }, { fs: fs.fuse! }), { code: "EFBIG" });
-  await fs.writeFile("/input", Buffer.from("@0000000000000000000000"));
-  await assert.rejects(run("date", ["-f/input"], { limits: { maxArgumentBytes: 16 } }, { fs: fs.fuse! }), { code: "EFBIG" });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("@0\n@1\n"));
+  await assert.rejects(run("date", ["-f/input", "+%s"], { limits: { maxOutputBytes: 3 } }, { fs: fs }), { code: "EFBIG" });
+  await writeFuseFile(fs, "/input", Buffer.from("@0000000000000000000000"));
+  await assert.rejects(run("date", ["-f/input"], { limits: { maxArgumentBytes: 16 } }, { fs: fs }), { code: "EFBIG" });
 });
 
 test("date supports ISO/RFC3339 precision prefixes, --rfc-822, >9 fractional digits, empty -d, and negative-year epochs", async () => {

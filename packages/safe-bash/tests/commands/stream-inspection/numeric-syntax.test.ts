@@ -1,8 +1,10 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 import { standardCommands } from "../../../src/commands/index.js";
@@ -25,9 +27,9 @@ for (const specimen of numericSyntaxCases) {
     assert.equal(result.exitCode, native.status, result.stderr);
     assert.equal(result.stdoutHex, native.stdoutHex);
     assert.equal(result.stderr, specimen.error ?? "");
-    assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name).sort(), Object.keys(specimen.files ?? {}).sort());
+    assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), Object.keys(specimen.files ?? {}).sort());
     for (const [name, hex] of Object.entries(specimen.files ?? {})) {
-      assert.equal(Buffer.from(await result.fs.readFile(`/work/${name}`)).toString("hex"), hex);
+      assert.equal(Buffer.from(await readFuseFile(result.fs, `/work/${name}`)).toString("hex"), hex);
     }
   });
 }
@@ -56,7 +58,7 @@ for (const specimen of numericSyntaxCases.filter(candidate => candidate.id.start
 }
 
 test("reported numeric syntax dispatches through the actual Shell plugin", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(standardCommands()).use(streamInspectionCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands()).use(streamInspectionCommands());
   try {
     for (const [script, stdoutHex] of [
       ["printf '\\tX\\tY\\t' | expand -2,5", "20205820205920"],
@@ -73,7 +75,7 @@ test("reported numeric syntax dispatches through the actual Shell plugin", async
 });
 
 test("legacy numeric syntax retains the actual shared shell output budget", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, limits: { maxOutputBytes: 32 } }).use(standardCommands()).use(streamInspectionCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), limits: { maxOutputBytes: 32 } }).use(standardCommands()).use(streamInspectionCommands());
   try {
     await assert.rejects(shell.exec("printf 'a\\tb\\n' | expand -32 | cat"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   } finally { await shell.dispose(); }

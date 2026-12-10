@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
 import { compileJsonSchema } from "toolcraft-schema";
@@ -6,7 +8,7 @@ import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -67,10 +69,10 @@ async function fixture(security?: "signature" | "protection" | "authors-only") {
     }
   }
   const bytes = storedArchive([...parts].map(([name, payload]) => ({ name, bytes: payload })));
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/review deck.pptx", bytes);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/review deck.pptx", bytes);
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
   return { bytes, parts, fs, shell };
 }
 
@@ -114,7 +116,7 @@ test("comments list exposes modern author identities without inventing absent th
     assert.deepEqual(data.comments, []);
     assert.deepEqual(data.authors, await readCommentAuthors(f.bytes, context));
     assert.deepEqual(data.authors.map((author: { id: string; userId: string }) => [author.id, author.userId]), [["person-a", "local:avery"], ["person-b", "local:blair"]]);
-    assert.deepEqual(await f.fs.readFile("/work/review deck.pptx"), f.bytes);
+    assert.deepEqual(await readFuseFile(f.fs, "/work/review deck.pptx"), f.bytes);
   } finally { await f.shell.dispose(); }
 });
 
@@ -127,7 +129,7 @@ test("slide rename and legacy comment edit retain modern parts and associations 
       const parts = new Map(inspectZip(result.stdoutBytes).map(member => [member.name, member.payload]));
       for (const name of ["ppt/comments/thread.xml", "ppt/authors.xml", "ppt/slides/_rels/slide1.xml.rels", "ppt/_rels/presentation.xml.rels"]) assert.deepEqual(parts.get(name), f.parts.get(name), name);
     }
-    assert.deepEqual(await f.fs.readFile("/work/review deck.pptx"), f.bytes);
+    assert.deepEqual(await readFuseFile(f.fs, "/work/review deck.pptx"), f.bytes);
   } finally { await f.shell.dispose(); }
 });
 
@@ -142,7 +144,7 @@ for (const security of [undefined, "signature", "protection"] as const) {
       assert.equal(result.exitCode, 1, result.stderr);
       assert.equal(result.stdoutBytes.length, 0);
       assert.ok(result.stderr.includes("unsupported-edit"), result.stderr);
-      assert.deepEqual(await f.fs.readFile("/work/review deck.pptx"), f.bytes);
+      assert.deepEqual(await readFuseFile(f.fs, "/work/review deck.pptx"), f.bytes);
     } finally { await f.shell.dispose(); }
   });
 }

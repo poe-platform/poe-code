@@ -1,8 +1,9 @@
 /// <reference lib="es2024.sharedmemory" />
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../../src/core.js';
 import * as python from '../../../src/commands/python/index.js';
 
@@ -13,7 +14,7 @@ function deferred<Value = void>() {
 }
 
 function context() {
-  const files = new MemoryFileSystem(); return { files, fs: { ...files.fuse! }, cwd: '/', signal: new AbortController().signal };
+  const files = createMemoryFuseFileSystem(); return { files, fs: { ...files }, cwd: '/', signal: new AbortController().signal };
 }
 
 async function assertPending(work: Promise<unknown>) {
@@ -81,7 +82,7 @@ test('host disposal drains an admitted manifest read and rejects new preparation
 
 test('host disposal waits for a requirements read without publishing a prepared session', { timeout: 2000 }, async () => {
   const host = context();
-  await host.files.writeFile('/requirements.txt', new TextEncoder().encode('demo==1\n'));
+  await writeFuseFile(host.files, '/requirements.txt', new TextEncoder().encode('demo==1\n'));
   const read = host.fs.read.bind(host.fs);
   const entered = deferred<AbortSignal>();
   const release = deferred();

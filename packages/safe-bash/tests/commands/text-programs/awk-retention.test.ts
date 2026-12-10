@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CommandRegistry, FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { createTextProgramCommands } from "../../../src/commands/text-programs/index.js";
 import { AwkRuntime } from "../../../src/commands/text-programs/awk-runtime.js";
@@ -12,9 +14,9 @@ import { AwkRetention } from "../../../src/commands/text-programs/awk-retention.
 
 function invocation(program: string, env: Record<string, string> = {}, operands: string[] = []) {
   let stdout = "", stderr = "";
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const context: CommandContext = {
-    command: "awk", args: [program, ...operands], env, cwd: "/", fs: fs.fuse!,
+    command: "awk", args: [program, ...operands], env, cwd: "/", fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()),
     stdout: { async write(chunk) { stdout += Buffer.from(chunk).toString(); } },
     stderr: { async write(chunk) { stderr += Buffer.from(chunk).toString(); } },
@@ -56,7 +58,7 @@ test("awk retires entries belonging only to completed function frames", async ()
 });
 
 test("public Shell enforces an explicit aggregate independently of per-value admission", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxRetainedBytes: 1024 })) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createTextProgramCommands({ maxRetainedBytes: 1024 })) });
   context.after(() => shell.dispose());
   const result = await shell.exec('awk \'BEGIN { x=sprintf("%100s", ""); for(i=0;i<34;i++) a[i]=x; print "unbounded" }\'');
   assert.equal(result.exitCode, 2);
@@ -70,7 +72,7 @@ for (const kind of ["input", "output"] as const) {
     const program = kind === "input" ? `BEGIN { getline x < "${name}" }` : `BEGIN { print "x" > "${name}" }`;
     for (const extra of [-1, 0]) {
       const { context, fs } = invocation(program);
-      await fs.writeFile(name, new Uint8Array());
+      await writeFuseFile(fs, name, new Uint8Array());
       const retention = new AwkRetention(30 + name.length + extra);
       let calls = 0;
       const open = context.fs.open.bind(context.fs);
@@ -87,7 +89,7 @@ for (const kind of ["input", "output"] as const) {
 test("awk cleanup joins all readers without replacing an execution failure", async () => {
   const program = 'BEGIN { getline a < "/a"; getline b < "/b"; x=1/0 }';
   const { context, fs } = invocation(program);
-  for (const path of ["/a", "/b"]) await fs.writeFile(path, Buffer.from("x\nsuffix"));
+  for (const path of ["/a", "/b"]) await writeFuseFile(fs, path, Buffer.from("x\nsuffix"));
   let secondClosing!: () => void, release!: () => void;
   const entered = new Promise<void>(resolve => { secondClosing = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -258,7 +260,7 @@ test("awk EOF input names remain charged until close and output names release on
       ? 'BEGIN { getline x < "/input"; getline x < "/input"; print 1 > "/dev/stderr"; close("/input"); print 2 > "/dev/stderr"; getline x < "/other"; print 3 > "/dev/stderr" }'
       : 'BEGIN { print "x" > "/first"; print "y" > "/first"; print 1 > "/dev/stderr"; close("/first"); print 2 > "/dev/stderr"; print "z" > "/other"; print 3 > "/dev/stderr" }';
     const { context, fs } = invocation(program);
-    for (const path of ["/input", "/first", "/other"]) await fs.writeFile(path, new Uint8Array());
+    for (const path of ["/input", "/first", "/other"]) await writeFuseFile(fs, path, new Uint8Array());
     let opens = 0, appends = 0;
     const open = context.fs.open.bind(context.fs), append = context.fs.append!.bind(context.fs);
     context.fs.open = async (...args) => { opens++; return open(...args); };
@@ -298,7 +300,7 @@ for (const main of [false, true]) {
     test(`awk ${main ? "main" : "named"} reader cleanup preserves ${mode} priority and falsey reasons`, async () => {
       const program = main ? '{ print "x"; exit }' : 'BEGIN { getline x < "/input"; print "x" }';
       const { context, fs } = invocation(program);
-      await fs.writeFile("/input", Buffer.from("a\nsuffix"));
+      await writeFuseFile(fs, "/input", Buffer.from("a\nsuffix"));
       const controller = new AbortController();
       let returns = 0;
       const source = {
@@ -341,7 +343,7 @@ for (const main of [false, true]) {
 test("awk shares one aggregate across main input, named readers, fields and array values", async () => {
   const program = '{ a[1]=$0; getline x < "/side"; print 1 }';
   const { context, fs } = invocation(program);
-  await fs.writeFile("/side", Buffer.from("b\nz\n"));
+  await writeFuseFile(fs, "/side", Buffer.from("b\nz\n"));
   const release = context.fs.release.bind(context.fs);
   // Main block=8, record/field/array each=1, key=1, FILENAME=1,
   // defaults=30, side name=5: 48 before acquiring the four-byte side block.
@@ -360,7 +362,7 @@ test("awk shares one aggregate across main input, named readers, fields and arra
 });
 
 test("awk current aggregate preserves small maxBufferBytes and isolates repeated Shell invocations", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxBufferBytes: 13 })) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createTextProgramCommands({ maxBufferBytes: 13 })) });
   context.after(() => shell.dispose());
   for (let invocation = 0; invocation < 2; invocation++) {
     const result = await shell.exec('awk \'BEGIN { a[1]="123456"; a[2]="654321"; print length(a) }\'');
@@ -372,7 +374,7 @@ test("awk current aggregate preserves small maxBufferBytes and isolates repeated
 for (const mode of ["run", "runSyncOrAsync"] as const) test(`awk terminal main close releases blocks before END without waiting ahead of named cleanup: ${mode}`, async () => {
   const program = '{ getline a < "/named"; exit } END { print length(a) > "/dev/stderr"; getline b < "/named"; print b > "/dev/stderr" }';
   const { context, fs } = invocation(program);
-  await fs.writeFile("/named", Buffer.from("a\nb\n"));
+  await writeFuseFile(fs, "/named", Buffer.from("a\nb\n"));
   let mainStarted!: () => void, releaseMain!: () => void;
   const entered = new Promise<void>(resolve => { mainStarted = resolve; });
   const blocked = new Promise<void>(resolve => { releaseMain = resolve; });
@@ -423,8 +425,8 @@ for (const [name, program, expected] of [
   ["FS/OFS", 'BEGIN { FS=":"; OFS="|"; print FS,OFMT,CONVFMT }', ":|%.6g|%.6g\n"],
 ] as const) {
   for (const independent of [false, true]) test(`repeated awk accounts for retained defaults before ${name}: independent shells=${independent}`, async context => {
-    const firstShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: independent ? "first" : "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
-    const shell = independent ? new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) }) : firstShell;
+    const firstShell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { X: independent ? "first" : "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = independent ? new Shell({ fs: (createMemoryFuseFileSystem()), env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) }) : firstShell;
     context.after(async () => { await firstShell.dispose(); if (independent) await shell.dispose(); });
     for (let round = 0; round < 3; round++) {
       const first = await firstShell.exec('awk \'BEGIN { FS=":"; OFS="|"; OFMT="%.1f"; CONVFMT="%.1f"; print "first" }\'');
@@ -468,8 +470,8 @@ test("awk cleanup balances textual ARGC before an independent run", async () => 
 });
 
 test("overlapping shells keep awk input and environment accounting independent", async context => {
-  const firstShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
-  const secondShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const firstShell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const secondShell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(async () => { await firstShell.dispose(); await secondShell.dispose(); });
   let entered!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -490,8 +492,8 @@ test("overlapping shells keep awk input and environment accounting independent",
 });
 
 test("a record-reading awk run cannot corrupt another shell's aggregation", async context => {
-  const firstShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
-  const secondShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const firstShell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const secondShell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(async () => { await firstShell.dispose(); await secondShell.dispose(); });
   const first = await firstShell.exec("awk '{print $1}'", { stdin: "1 2\n3 4\n" });
   assert.deepEqual([first.exitCode, first.stdout, first.stderr], [0, "1\n3\n", ""]);

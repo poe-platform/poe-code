@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { numfmtCommand } from "../../src/commands/numfmt.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const padding of [16000000, -16000000]) {
   test(`numfmt streams padding ${padding} under a small shell quota`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), limits: { maxOutputBytes: 1024 } });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([numfmtCommand()]), limits: { maxOutputBytes: 1024 } });
     const allocations: number[] = [];
     const start = String.prototype.padStart;
     const end = String.prototype.padEnd;
@@ -29,7 +29,7 @@ for (const padding of [16000000, -16000000]) {
 
 for (const padding of [2050, -2050]) {
   test(`numfmt preserves chunked padding ${padding} and format affixes`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" }, limits: { maxOutputBytes: 2055 } });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" }, limits: { maxOutputBytes: 2055 } });
     try {
       const result = await shell.exec(`numfmt --format='[%${padding}f]' 1`);
       assert.equal(result.exitCode, 0);

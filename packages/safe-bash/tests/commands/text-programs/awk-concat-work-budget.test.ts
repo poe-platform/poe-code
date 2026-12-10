@@ -4,7 +4,7 @@ import { awkCommand } from "../../../src/commands/text-programs/awk.js";
 import { textProgramCommands } from "../../../src/commands/text-programs/index.js";
 import { Budget } from "../../../src/commands/text-programs/shared.js";
 import { toByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { runVirtual } from "./helpers.js";
 
@@ -33,7 +33,7 @@ test("awk rejects concat work before copying the assigned result", async context
 });
 
 test("awk concat work limits apply through the public shell", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands({ maxSteps: 16, maxBufferBytes: 512 }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(textProgramCommands({ maxSteps: 16, maxBufferBytes: 512 }));
   try {
     const result = await shell.exec(`awk 'BEGIN { value="${"a".repeat(128)}" "${"b".repeat(128)}" }'`);
     assert.equal(result.exitCode, 2);
@@ -116,7 +116,7 @@ for (const reason of [new Error("concat admission cancelled"), null]) {
     });
     await assert.rejects(Promise.resolve(awkCommand({ maxSteps: 512, maxBufferBytes: 512 }).execute({
       command: "awk", args: [`BEGIN { value="${"a".repeat(128)}" "${"b".repeat(128)}" }`],
-      cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: controller.signal, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal: controller.signal, stdin: toByteSource(""),
       stdout: { async write() { assert.fail("cancelled concat must not write stdout"); } },
       stderr: { async write() { assert.fail("cancelled concat must not write diagnostics"); } },
     })), (error: unknown) => Object.is(error, reason));

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { textProgramCommands, type TextProgramOptions } from "../../../src/commands/text-programs/index.js";
 
 const originalPadStart = String.prototype.padStart;
 
 async function run(program: string, options: TextProgramOptions = {}) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands({ maxBufferBytes: 512, ...options }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(textProgramCommands({ maxBufferBytes: 512, ...options }));
   try { return await shell.exec(`awk '${program}'`); }
   finally { await shell.dispose(); }
 }

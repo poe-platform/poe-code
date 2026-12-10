@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, rmdirFusePath, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import zip64Oracle from "./fixtures/zip64-infozip.json" with { type: "json" };
 import { collectBytes, isPathWithin, resolvePath } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { DEFAULT_ARCHIVE_LIMITS as limits } from "../../src/commands/archive/internal.js";
 import { zip64Fields, stripZip64, zip64Extra, writeZip64End, zip64Member, zipEnd, zipDescriptor } from "../../src/commands/archive/zip/zip64.js";
 import { crc32, decodeZipEntry, makeZipEntry, readZipArchive, writeZipArchive, streamZipArchive, updateZipExtras, setZipEntryComment } from "../../src/commands/archive/zip-format.js";
@@ -354,7 +356,7 @@ for (const directory of [false, true]) for (const readonly of [false, true]) {
     const fs = await commandFixture(bytes);
     const result = await execute("unzip", fs, ["-o", "sample.zip"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.lstat(directory ? "/work/dir" : "/work/file")).mode & 0o777, expected & 0o777);
+    assert.equal((await statFusePath(fs, directory ? "/work/dir" : "/work/file", {followFinal:false})).mode! & 0o777, expected & 0o777);
   });
 }
 
@@ -575,11 +577,11 @@ test("ZIP -X and -X- repeated-hour updates preserve untouched members and absolu
       const original = fixture({ centralExtra: extra(0xbeef, Uint8Array.of(42)) });
       const fs = await commandFixture(original);
       const instant = Date.parse("2024-11-03T07:30:01Z");
-      await fs.writeFile("/work/fold", text.encode("fold"));
-      await fs.utimes!("/work/fold", instant, instant);
+      await writeFuseFile(fs, "/work/fold", text.encode("fold"));
+      await setattrFusePath(fs, "/work/fold", {atimeNs:BigInt(instant)*1000000n,mtimeNs:BigInt(instant)*1000000n});
       const result = await execute("zip", fs, ["-q", option, "sample.zip", "fold"]);
       assert.equal(result.exitCode, 0, result.stderr);
-      const restored = await readZipArchive(await fs.readFile("/work/sample.zip"), limits, signal);
+      const restored = await readZipArchive(await readFuseFile(fs, "/work/sample.zip"), limits, signal);
       const untouched = (await readZipArchive(original, limits, signal)).entries[0]!;
       assert.deepEqual(restored.entries[0], untouched);
       const updated = restored.entries[1]!;
@@ -603,7 +605,7 @@ test("ZIP -X and -X- repeated-hour updates preserve untouched members and absolu
         const owner = fields.get(0x7875)!;
         assert.equal(owner.length, 11);
         assert.deepEqual([owner[0], owner[1], owner[6]], [1, 4, 4]);
-        const source = await fs.stat("/work/fold");
+        const source = await statFusePath(fs, "/work/fold");
         assert.equal(new DataView(owner.buffer).getUint32(2, true), source.uid);
         assert.equal(new DataView(owner.buffer).getUint32(7, true), source.gid);
       }
@@ -621,18 +623,18 @@ test("ZIP DOS permission cancellation preserves an existing member and archive",
   const { view, central } = positions(bytes);
   view.setUint16(central + 4, 20, true); view.setUint32(central + 38, 1, true);
   const fs = await commandFixture(bytes);
-  await fs.writeFile("/work/file.txt", text.encode("keep"));
+  await writeFuseFile(fs, "/work/file.txt", text.encode("keep"));
   const controller = new AbortController();
   const reason = new Error("cancel DOS metadata staging");
-  const core = fs.fuse!;
+  const core = fs;
   const publish = core.publish!.bind(core);
   let attempts = 0;
   core.publish = async (...args) => { attempts++; controller.abort(reason); return publish(...args); };
   await assert.rejects(execute("unzip", fs, ["-o", "sample.zip"], {}, { signal: controller.signal }), error => error === reason);
   assert.equal(attempts, 1);
-  assert.deepEqual(await fs.readFile("/work/file.txt"), text.encode("keep"));
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["binary", "file.txt", "folder", "sample.zip"]);
+  assert.deepEqual(await readFuseFile(fs, "/work/file.txt"), text.encode("keep"));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), bytes);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["binary", "file.txt", "folder", "sample.zip"]);
   await assert.rejects(readZipArchive(bytes, limits, controller.signal), error => error === reason);
   await assert.rejects(writeZipArchive({ entries: [], comment: new Uint8Array() }, limits, controller.signal), error => error === reason);
 });
@@ -648,7 +650,7 @@ test("ZIP duplicate names retain member order and independent payloads", async (
   assert.equal((await execute("unzip", fs, ["-p", "sample.zip", "same"])).stdout.toString(), "firstlast");
   const result = await execute("unzip", fs, ["-o", "sample.zip"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/work/same"), text.encode("last"));
+  assert.deepEqual(await readFuseFile(fs, "/work/same"), text.encode("last"));
 });
 
 test("ZIP duplicate directory names restore the first member metadata after extracting children", async () => {
@@ -660,11 +662,11 @@ test("ZIP duplicate directory names restore the first member metadata after extr
   const fs = await commandFixture(bytes);
   const result = await execute("unzip", fs, ["-o", "sample.zip"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  const stat = await fs.stat("/work/same");
-  assert.equal(stat.mode & 0o777, 0o700);
-  assert.equal(stat.mtimeMs, modified.getTime());
-  assert.deepEqual(await fs.readFile("/work/same/child"), text.encode("child"));
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
+  const stat = await statFusePath(fs, "/work/same");
+  assert.equal(stat.mode! & 0o777, 0o700);
+  assert.equal(stat.mtimeNs, BigInt(modified.getTime()) * 1_000_000n);
+  assert.deepEqual(await readFuseFile(fs, "/work/same/child"), text.encode("child"));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), bytes);
 });
 
 for (const action of ["cancel", "replace", "unsupported"] as const) {
@@ -672,19 +674,19 @@ for (const action of ["cancel", "replace", "unsupported"] as const) {
     const directory = await makeZipEntry("same/", new Uint8Array(), { ...attributes, directory: true, mode: 0o040700 }, limits, signal, 0);
     const bytes = await writeZipArchive({ entries: [directory, directory], comment: new Uint8Array() }, limits, signal);
     const fs = await commandFixture(bytes);
-    await fs.mkdir("/work/same");
+    await mkdirFusePath(fs, "/work/same");
     const controller = new AbortController();
     const reason = new Error("cancel duplicate directory metadata");
-    const core = fs.fuse!;
+    const core = fs;
     const setattr = core.setattr!.bind(core);
     let attempts = 0;
     core.setattr = async (...args) => {
       attempts++;
       if (action === "cancel") controller.abort(reason);
       if (action === "replace") {
-        await fs.rmdir!("/work/same");
-        await fs.mkdir("/work/same");
-        await fs.writeFile("/work/same/foreign", text.encode("keep"));
+        await rmdirFusePath(fs, "/work/same");
+        await mkdirFusePath(fs, "/work/same");
+        await writeFuseFile(fs, "/work/same/foreign", text.encode("keep"));
       }
       return setattr(...args);
     };
@@ -701,17 +703,17 @@ for (const action of ["cancel", "replace", "unsupported"] as const) {
       assert.match(result.stderr, action === "replace" ? /EAGAIN: resource temporarily unavailable/ : /atomic directory metadata/);
     }
     assert.equal(attempts, action === "unsupported" ? 0 : 1);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
-    if (action === "replace") assert.deepEqual(await fs.readFile("/work/same/foreign"), text.encode("keep"));
-    assert.equal((await fs.readdir("/work")).some(entry => entry.name.startsWith(".unzip-")), false);
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), bytes);
+    if (action === "replace") assert.deepEqual(await readFuseFile(fs, "/work/same/foreign"), text.encode("keep"));
+    assert.equal((await readFuseDirectory(fs, "/work")).some(entry => Buffer.from(entry.name).toString("utf8").startsWith(".unzip-")), false);
   });
 }
 
 test("ZIP missing destination revision refuses overwrite while byte inspection remains available", async () => {
   const bytes = fixture();
   const fs = await commandFixture(bytes);
-  await fs.writeFile("/work/file.txt", text.encode("keep"));
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/work/file.txt", text.encode("keep"));
+  const core = fs;
   const unknown = new Proxy(core, { get(target, key) {
     const value = Reflect.get(target, key);
     if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
@@ -725,8 +727,8 @@ test("ZIP missing destination revision refuses overwrite while byte inspection r
   const result = await execute("unzip", unknown, ["-o", "sample.zip"]);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /destination revision/);
-  assert.deepEqual(await fs.readFile("/work/file.txt"), text.encode("keep"));
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/work/file.txt"), text.encode("keep"));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), bytes);
   const pipe = await execute("unzip", unknown, ["-p", "sample.zip"]);
   assert.equal(pipe.exitCode, 0, pipe.stderr);
   assert.equal(pipe.stdout.toString(), "123456789");
@@ -1033,22 +1035,22 @@ test("ZIP DOS rounding carries through local midnight and year boundaries withou
 });
 
 test("ZIP preserves literal POSIX colon and backslash names within the VFS root", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/target");
-  await fs.writeFile("/outside", text.encode("sentinel"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/target");
+  await writeFuseFile(fs, "/outside", text.encode("sentinel"));
   for (const name of ["a:b", "a\\b", "C:x", "a\\..\\outside"]) {
     const archive = await readZipArchive(fixture({ name: text.encode(name) }), limits, signal);
     assert.equal(archive.entries[0]!.name, name);
     const destination = resolvePath("/target", archive.entries[0]!.name);
     assert.ok(isPathWithin("/target", destination));
     const payload = await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), collectOptions);
-    await fs.writeFile(destination, payload);
-    assert.deepEqual(await fs.readFile(`/target/${name}`), text.encode("123456789"));
+    await writeFuseFile(fs, destination, payload);
+    assert.deepEqual(await readFuseFile(fs, `/target/${name}`), text.encode("123456789"));
     const made = await makeZipEntry(name, payload, attributes, limits, signal);
     const reread = await readZipArchive(await writeZipArchive({ entries: [made], comment: new Uint8Array() }, limits, signal), limits, signal);
     assert.equal(reread.entries[0]!.name, name);
   }
-  assert.deepEqual(await fs.readFile("/outside"), text.encode("sentinel"));
+  assert.deepEqual(await readFuseFile(fs, "/outside"), text.encode("sentinel"));
 });
 
 for (const oracle of zip64Oracle.cases.filter(item => item.unzipStatus === 0)) {

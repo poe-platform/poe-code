@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createStructuredCommands, type StructuredCommandsOptions } from "../../../src/commands/structured/index.js";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 export interface Fixture {
   readonly id: string;
@@ -28,7 +28,7 @@ export async function executeWithBytes(
     command: "jq", args: argv,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: sink("stdout"), stderr: sink("stderr"),
-    fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: AbortSignal.timeout(2000), ...overrides,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: AbortSignal.timeout(2000), ...overrides,
   };
   const result = await createStructuredCommands({ ...options, limits: {
     maxOutputBytes: 64 * 1024, maxResults: 4096, maxSteps: 100000, ...options.limits,

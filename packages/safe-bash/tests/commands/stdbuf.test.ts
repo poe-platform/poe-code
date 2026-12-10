@@ -1,13 +1,15 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
 test("stdbuf forwards pipeline input and runs unbuffered commands", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work", { recursive: true });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("printf 'a\\n' | stdbuf -oL cat; echo \"rc=$?\"; stdbuf -o0 -e0 echo hi; echo \"rc=$?\"");
   assert.equal(result.stdout, "a\nrc=0\nhi\nrc=0\n");
@@ -16,7 +18,7 @@ test("stdbuf forwards pipeline input and runs unbuffered commands", async t => {
 });
 
 test("stdbuf preserves command arguments and child exit status", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("stdbuf --output=L printf '%s\\n' 'a; echo injected' --help; stdbuf -o0 false");
   assert.equal(result.stdout, "a; echo injected\n--help\n");
@@ -27,7 +29,7 @@ test("stdbuf preserves command arguments and child exit status", async t => {
 });
 
 for (const character of ["é", "😀", "𐐀"]) test(`stdbuf preserves ${character} in invalid-option diagnostics`, async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(`stdbuf -${character}rest echo hidden`);
   assert.equal(result.exitCode, 125);
@@ -36,7 +38,7 @@ for (const character of ["é", "😀", "𐐀"]) test(`stdbuf preserves ${charact
 });
 
 test("configured stdbuf limits are applied by agentCommands", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ stdbuf: { limits: { maxArgumentBytes: 6 } } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ stdbuf: { limits: { maxArgumentBytes: 6 } } }));
   t.after(() => shell.dispose());
   const result = await shell.exec("stdbuf -oL echo hi");
   assert.equal(result.exitCode, 125);
@@ -49,7 +51,7 @@ for (const [script, stdout] of [
   ["stdbuf -o0 -e0 echo hi; echo \"rc=$?\"", "hi\nrc=0\n"],
 ] as const) {
   test(script, async t => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.stdout, stdout);
@@ -76,7 +78,7 @@ for (const [script, stdout, exitCode] of [
   ["f() { printf inherited; }; export -f f; stdbuf -o0 sh -c f", "inherited", 0],
 ] as const) {
   test(script, async t => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.stdout, stdout);

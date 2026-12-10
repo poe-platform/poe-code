@@ -8,7 +8,7 @@ import { type JqLimits } from "../../../src/commands/structured/index.js";
 import { runWithBytes, chunks, run } from "./helpers.js";
 import { assertNative } from "../structured-stress/jq-grammar-native-v3.js";
 import { Interpreter } from "../../../src/commands/structured/interpreter.js";
-import { agentCommands, createMemoryFileSystem, Shell, ShellLimitError } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell, ShellLimitError } from "../../../src/index.js";
 
 test("array assignment admits null padding before allocation or copying", async () => {
   const budget = new Budget(resolveJqLimits({ maxValueBytes: 16 }), new AbortController().signal);
@@ -44,7 +44,7 @@ test("array padding preserves assignment and byte boundary semantics", async () 
 });
 
 test("large array padding yields to a low shell CPU budget with bounded output", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     await assert.rejects(shell.exec("jq -nc '.[500000]=1'", {
       limits: { maxCpuMs: 25, maxOutputBytes: 64 },

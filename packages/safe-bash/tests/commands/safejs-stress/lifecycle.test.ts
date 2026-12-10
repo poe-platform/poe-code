@@ -1,8 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import type { ByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { contractRuntime, deferred, execute, operation } from "../safejs/helpers.js";
 
 test("fixture: guest writes await downstream backpressure before consuming more input", { timeout: 2000 }, async () => {
@@ -106,10 +108,10 @@ test("fixture: abandoned pending reads settle on completion without unhandled la
 test("fixture: pending native source loading propagates cancellation and observes late failure", { timeout: 2000 }, async () => {
   const entered = deferred();
   const blocked = deferred<Uint8Array>();
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/source.ajs", new TextEncoder().encode("return 1"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/source.ajs", new TextEncoder().encode("return 1"));
+  const core = fs;
   let hostSignal: AbortSignal | undefined;
   core.read = async (_ino, _handle, offset, size, options) => {
     assert.equal(offset, 0n);

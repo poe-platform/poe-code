@@ -1,10 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../../../src/shell/sync-extra-evaluators.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { tsortCommands } from "../../../src/commands/tsort/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { files, nativeCases } from "./fixtures.js";
 
 function quote(value: string): string { return `'${value.split("'").join("'\\''")}'`; }
@@ -19,9 +21,9 @@ for (const [name, input, stdout, status] of [
 ] as const) {
   for (const command of ["tsort input", "tsort < input", "cat input | tsort", "tsort input | cat"]) {
     test(`tsort capture preserves native ordering and status: ${name}, ${command}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", new TextEncoder().encode(input));
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C" } })
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
+      const shell = new Shell({ fs: fs, cwd: "/", env: { LC_ALL: "C" } })
         .use(standardCommands()).use(tsortCommands());
       try {
         const direct = await shell.exec(`set -o pipefail; ${command}`);
@@ -47,11 +49,11 @@ for (const fixture of nativeCases) {
   const information = ["help", "help-prefix", "version", "help-with-file", "help-after-file"].includes(fixture.name);
   test(`${information ? "qualified information" : "native"}: ${fixture.name}`, async () => {
     const { tsortCommands } = await import("../../../src/commands/tsort/index.js");
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    for (const [name, hex] of Object.entries(files)) await fs.writeFile(`/work/${name}`, Buffer.from(hex, "hex"));
-    await fs.writeFile("/work/input", Buffer.from(fixture.inputBase64, "base64"));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    for (const [name, hex] of Object.entries(files)) await writeFuseFile(fs, `/work/${name}`, Buffer.from(hex, "hex"));
+    await writeFuseFile(fs, "/work/input", Buffer.from(fixture.inputBase64, "base64"));
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
     try {
       const result = await shell.exec(`tsort ${fixture.args.map(quote).join(" ")} < input`);
       if (information) {

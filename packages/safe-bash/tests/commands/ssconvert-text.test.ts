@@ -1,17 +1,19 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import { createEngine, type Workbook, type Codec } from "safe-bash-command-ssconvert";
 
 test("Oleo coordinate boundaries survive virtual conversion, XML checkpoint and replay", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const volume = await createFixture({ "/input.oleo": 'C;r1x;c2;K99\nC;r1;c3;K7;E1+2\n', "/keep": "untouched" });
   for (const path of ["/input.oleo", "/keep"])
-    await fs.writeFile(path, await volume.readFile(path));
-  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [],
+    await writeFuseFile(fs, path, await readFuseFile(volume, path));
+  const shell = new Shell({ fs: fs }).use(ssconvertCommands({ codecs: [],
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 100, sheets: 3, operations: 1000 } }));
   try {
@@ -28,8 +30,8 @@ test("Oleo coordinate boundaries survive virtual conversion, XML checkpoint and 
     const recalc = await shell.exec("ssconvert --recalc -T Gnumeric_stf:stf_csv /checkpoint.xml fd://1");
     assert.equal(recalc.exitCode, 0, recalc.stderr);
     assert.equal(recalc.stdout, ",,3\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/keep")), "untouched");
-    assert.deepEqual((await fs.readdir("/")).map(e => e.name).sort(), ["checkpoint.xml", "input.oleo", "keep"]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/keep")), "untouched");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(e => Buffer.from(e.name).toString("utf8")).sort(), ["checkpoint.xml", "input.oleo", "keep"]);
   } finally { await shell.dispose(); }
 });
 
@@ -41,7 +43,7 @@ test("legacy text virtual imports use the SDK engine and treat SC directives as 
   ];
   for (const [id, text, expected] of fixtures) {
     const volume = await createFixture({ "/input": text!, "/keep": "original" });
-    const fs = volume.fuse!;
+    const fs = volume;
     const config = { codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" },
       limits: { inputBytes: 10000, outputBytes: 10000, cells: 100, sheets: 3, operations: 1000 } };
     const shell = new Shell({ fs }).use(ssconvertCommands(config)), engine = createEngine(config);
@@ -54,14 +56,14 @@ test("legacy text virtual imports use the SDK engine and treat SC directives as 
       assert.equal(sdk.exitCode, 0); assert.deepEqual(sdk.diagnostics, []);
       assert.equal(chunks.map(b => new TextDecoder().decode(b)).join(""), result.stdout);
       assert.deepEqual(await snapshotFiles(volume), { "/input": text, "/keep": "original" });
-      assert.equal((await volume.readdir("/")).some(e => e.name === "escaped"), false);
+      assert.equal((await readFuseDirectory(volume, "/")).some(e => Buffer.from(e.name).toString("utf8") === "escaped"), false);
     } finally { await shell.dispose(); await engine.dispose(); }
   }
 });
 
 test("virtual text export admits final encoded bytes and rejects expansion without namespace effects", async () => {
   const volume = await createFixture({ "/input.csv": "é\n" });
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [],
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000, outputBytes: 2, cells: 100, sheets: 1, operations: 100 } }));
@@ -80,7 +82,7 @@ test("virtual text export admits final encoded bytes and rejects expansion witho
 
 test("native text importer shares SDK/virtual command bytes, inference and namespace effects", async () => {
   const volume = await createFixture({ "/input.csv": 'date,value\n31/12/2020,1.20\n1/2/2020,2.30\n', "/keep": "original" });
-  const fs = volume.fuse!;
+  const fs = volume;
   const writer: Codec = { id: "checkpoint", description: "Original byte checkpoint", extensions: ["checkpoint"],
     async write(book) { return new TextEncoder().encode(JSON.stringify(book)); } };
   const config = { codecs: [writer], environment: { env: {}, locale: "C", timezone: "UTC" },
@@ -91,7 +93,7 @@ test("native text importer shares SDK/virtual command bytes, inference and names
   try {
     const actual = await shell.exec("ssconvert -T checkpoint /input.csv fd://1");
     assert.equal(actual.exitCode, 0, actual.stderr); assert.equal(actual.stderr, "");
-    const result = await engine.convert({ input: { kind: "stream", filename: "/input.csv", source: [new TextEncoder().encode(new TextDecoder().decode(await volume.readFile("/input.csv")) as string)] },
+    const result = await engine.convert({ input: { kind: "stream", filename: "/input.csv", source: [new TextEncoder().encode(new TextDecoder().decode(await readFuseFile(volume, "/input.csv")) as string)] },
       destination: { kind: "stream", sink: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } } }, exportType: "checkpoint" }, { signal: new AbortController().signal });
     assert.equal(result.exitCode, 0); assert.deepEqual(result.diagnostics, []);
     assert.equal(actual.stdout, chunks.map(b => new TextDecoder().decode(b)).join(""));
@@ -102,47 +104,47 @@ test("native text importer shares SDK/virtual command bytes, inference and names
     assert.deepEqual(await snapshotFiles(volume), { "/input.csv": 'date,value\n31/12/2020,1.20\n1/2/2020,2.30\n', "/keep": "original" });
     const denied = await shell.exec("ssconvert -I Gnumeric_stf:stf_assistant -T checkpoint /input.csv /keep");
     assert.equal(denied.exitCode, 1); assert.equal(denied.stderr, "E This importer can only be used with a GUI.\n");
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "original");
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), "original");
   } finally { await engine.dispose(); await shell.dispose(); }
 });
 
 test("configurable text and plain CSV export use the SDK engine and injected byte I/O", async () => {
   const volume = await createFixture({ "/input.csv": 'name,value\n"a,b",1.20\n', "/keep": "original" });
-  const fs = volume.fuse!;
+  const fs = volume;
   const config = { codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 10000, outputBytes: 10000, cells: 1000, sheets: 2, operations: 1000 } };
   const shell = new Shell({ fs }).use(ssconvertCommands(config));
   const engine = createEngine({ ...config, filesystem: {
-    async read(uri, signal) { signal.throwIfAborted(); return [await volume.readFile(uri)]; },
-    async write(uri, bytes, signal) { signal.throwIfAborted(); await volume.writeFile(uri, Buffer.from(bytes)); }
+    async read(uri, signal) { signal.throwIfAborted(); return [await readFuseFile(volume, uri)]; },
+    async write(uri, bytes, signal) { signal.throwIfAborted(); await writeFuseFile(volume, uri, Buffer.from(bytes)); }
   } });
   try {
     const actual = await shell.exec("ssconvert -T Gnumeric_stf:stf_assistant -O \"separator='||' eol=WINDOWS format=preserve\" /input.csv /keep");
     assert.equal(actual.exitCode, 0, actual.stderr); assert.equal(actual.stderr, "");
     const expected = 'name||value\r\n"a,b"||1.20\r\n';
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), expected);
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), expected);
     const result = await engine.convert({ input: { kind: "resource", uri: "/input.csv" },
       destination: { kind: "resource", uri: "/sdk" }, exportType: "Gnumeric_stf:stf_assistant",
       exportOptions: ["separator='||' eol=WINDOWS format=preserve"] }, { signal: new AbortController().signal });
     assert.equal(result.exitCode, 0); assert.deepEqual(result.diagnostics, []);
-    assert.deepEqual(Buffer.from(await volume.readFile("/sdk")), Buffer.from(await volume.readFile("/keep")));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/sdk")), Buffer.from(await readFuseFile(volume, "/keep")));
     const plain = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv /input.csv fd://1");
     assert.equal(plain.exitCode, 0, plain.stderr); assert.equal(plain.stderr, "");
     assert.equal(plain.stdout, 'name,value\n"a,b",1.2\n');
     const inferred = await shell.exec("ssconvert /input.csv /plain.csv");
     assert.equal(inferred.exitCode, 0, inferred.stderr); assert.equal(inferred.stderr, "");
-    assert.equal(new TextDecoder().decode(await volume.readFile("/plain.csv")), plain.stdout);
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/plain.csv")), plain.stdout);
     const raw = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv -O 'format=raw' /input.csv fd://1");
     assert.equal(raw.exitCode, 0, raw.stderr); assert.equal(raw.stderr, "");
     assert.deepEqual(raw.stdoutBytes, plain.stdoutBytes);
     const rejected = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv -O 'unknown=raw' /input.csv /keep");
     assert.equal(rejected.exitCode, 1);
     assert.equal(rejected.stderr, 'ssconvert: Invalid export option "unknown" for format Gnumeric_stf:stf_csv\n');
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), expected);
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), expected);
     const importOption = await shell.exec("ssconvert --import-options=x /input.csv /keep");
     assert.equal(importOption.exitCode, 1);
     assert.equal(importOption.stderr, "Unknown option --import-options=x\nRun 'ssconvert --help' to see a full list of available command line options.\n");
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), expected);
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), expected);
     assert.deepEqual(await snapshotFiles(volume), { "/input.csv": 'name,value\n"a,b",1.20\n', "/keep": expected,
       "/sdk": expected, "/plain.csv": 'name,value\n"a,b",1.2\n' });
   } finally { await engine.dispose(); await shell.dispose(); }

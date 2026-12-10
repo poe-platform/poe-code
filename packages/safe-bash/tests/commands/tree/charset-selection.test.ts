@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { run, wrapped } from "./helpers.js";
@@ -17,8 +19,8 @@ function deferred() {
 }
 
 async function fixture() {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
   return fs;
 }
 
@@ -130,7 +132,7 @@ test("selected environment values stop lower-priority getters", async () => {
 });
 
 test("invalid explicit charset remains status 2 before env or filesystem access", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
   const env = new Proxy<Record<string, string>>({}, { getOwnPropertyDescriptor() { throw new Error("unexpected env call"); } });
   for (const args of [["--charset="], ["--charset=bogus"], ["--charset= UTF-8"], ["--charset=ANSI"], ["--charset"], ["--charset=bogus", "--charset=UTF-8"]]) {
     const result = await run(args, {}, { fs, env });
@@ -154,7 +156,7 @@ test("environment scans are admitted before normalization and byte sizing", asyn
     return Reflect.apply(originalLength, Buffer, args) as number;
   };
   try {
-    const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
+    const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
     for (const key of ["TREE_CHARSET", "LC_ALL", "LC_CTYPE", "LANG"]) {
       await assert.rejects(run([], { limits: { maxPathBytes: 32 } }, { fs, env: { [key]: oversized } }), /path\/name limit/u);
       await assert.rejects(run([], { limits: { maxPathBytes: 256, maxSteps: 16 } }, { fs, env: { [key]: oversized } }), /work limit/u);
@@ -164,7 +166,7 @@ test("environment scans are admitted before normalization and byte sizing", asyn
 });
 
 test("environment metadata and work share existing cumulative limits", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
   await assert.rejects(run([], { limits: { maxMetadataBytes: 4 } }, { fs, env: { TREE_CHARSET: "UTF-8" } }), /metadata limit/u);
   await assert.rejects(run([], { limits: { maxSteps: 1 } }, { fs, env: { LC_ALL: "", LC_CTYPE: "", LANG: "C" } }), /work limit/u);
   await assert.rejects(run([], { limits: { maxPathBytes: 3 } }, { fs, env: { TREE_CHARSET: "éé" } }), /path\/name limit/u);
@@ -184,8 +186,8 @@ test("UTF-8 connectors charge encoded bytes and preserve a partial prefix on lim
 });
 
 test("UTF-8 locales render printable filenames while preserving escapes and JSON", async () => {
-  const fs = createMemoryFileSystem();
-  for (const name of ["雪", "é", "line\nfeed", "escape\u001b[31m"]) await fs.writeFile(`/${name}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (const name of ["雪", "é", "line\nfeed", "escape\u001b[31m"]) await writeFuseFile(fs, `/${name}`, new Uint8Array());
   const plain = await run(["--noreport"], {}, { fs, env: {} });
   const utf8 = await run(["--noreport"], {}, { fs, env: { LC_ALL: "en_US.UTF-8" } });
   assert.equal(utf8.stdout, plain.stdout.replaceAll("|-- ", "├── ").replaceAll("`-- ", "└── ").replaceAll("\\303\\251", "é").replaceAll("\\351\\233\\252", "雪"));
@@ -197,10 +199,10 @@ test("UTF-8 locales render printable filenames while preserving escapes and JSON
 });
 
 test("filename locale is independent of branch charset and preserves terminal safety", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/data");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/data");
   for (const name of ["a b", "é", "é", "中", "👋", "bidi\u202e", "line\u2028", "escape\u001b"]) {
-    await fs.writeFile(`/data/${name}`, new Uint8Array());
+    await writeFuseFile(fs, `/data/${name}`, new Uint8Array());
   }
   const c = "data\na b\nbidi\\342\\200\\256\nescape\\033\ne\\314\\201\nline\\342\\200\\250\n\\303\\251\n\\344\\270\\255\n\\360\\237\\221\\213\n";
   const utf8 = "data\na b\nbidi\\342\\200\\256\nescape\\033\né\nline\\342\\200\\250\né\n中\n👋\n";
@@ -211,7 +213,7 @@ test("filename locale is independent of branch charset and preserves terminal sa
     [{ LC_ALL: "", LC_CTYPE: "C.UTF-8", LANG: "C" }, utf8],
   ] as const) {
     assert.equal((await run(["-i", "--noreport", "--charset=ASCII", "data"], {}, { fs, env })).stdout, expected);
-    const shell = new Shell({ fs: fs.fuse!, env }).use(agentCommands());
+    const shell = new Shell({ fs: fs, env }).use(agentCommands());
     try { assert.equal((await shell.exec("tree -i --noreport data")).stdout, expected); }
     finally { await shell.dispose(); }
   }
@@ -220,10 +222,10 @@ test("filename locale is independent of branch charset and preserves terminal sa
 });
 
 test("locale filename rendering covers full paths, link targets and encoded output limits", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/data");
-  await fs.writeFile("/data/a é", new Uint8Array());
-  await fs.symlink!("a é", "/data/link");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/data");
+  await writeFuseFile(fs, "/data/a é", new Uint8Array());
+  await symlinkFusePath(fs, "a é", "/data/link");
   for (const [locale, expected] of [
     ["C", "data\ndata/a \\303\\251\ndata/link -> a \\303\\251\n"],
     ["C.UTF-8", "data\ndata/a é\ndata/link -> a é\n"],
@@ -271,14 +273,14 @@ test("caller abort preserves reason before lookup and during an awaited write", 
 
 test("default registry forwards charset through a real pipeline without leaking env", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, env: { LANG: "C", LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs, env: { LANG: "C", LC_ALL: "C" } }).use(agentCommands());
   try {
     const deviceUnicode = ".\n├── dev\n│   ├── fd\n│   │   ├── 0\n│   │   ├── 1\n│   │   └── 2\n│   ├── null\n│   ├── random\n│   ├── stderr\n│   ├── stdin\n│   ├── stdout\n│   ├── urandom\n│   └── zero\n└── file\n";
     const deviceAscii = ".\n|-- dev\n|   |-- fd\n|   |   |-- 0\n|   |   |-- 1\n|   |   `-- 2\n|   |-- null\n|   |-- random\n|   |-- stderr\n|   |-- stdin\n|   |-- stdout\n|   |-- urandom\n|   `-- zero\n`-- file\n";
     const result = await shell.exec("TREE_CHARSET=UTF8 tree --noreport -I listing | cat > /listing; cat /listing; tree --noreport -I listing");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, deviceUnicode + deviceAscii);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/listing")), deviceUnicode);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/listing")), deviceUnicode);
     assert.equal((await shell.exec("printenv TREE_CHARSET")).exitCode, 1);
   } finally { await shell.dispose(); }
 });

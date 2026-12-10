@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { after, before, mock } from "node:test";
@@ -7,7 +9,7 @@ import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/f
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -79,13 +81,13 @@ function advancedDeck(unsafe = false) {
 }
 
 async function chartShell(files: Record<string, Buffer>) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries(files)) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = { ...volume.fuse! };
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
@@ -120,7 +122,7 @@ test("pptx text replacement retains every unrelated advanced chart resource hash
     }
   }
   assert.deepEqual(
-    await volume.readFile("/work/source.pptx"),
+    await readFuseFile(volume, "/work/source.pptx"),
     source.bytes
   );
 });
@@ -166,11 +168,11 @@ test("pptx slide import retains advanced chart bytes and transitive style image 
   assert.ok(styleLinks.includes('Id="rId7"'));
   assert.ok(styleLinks.includes('Target="../media/tile-import1.bmp"'));
   assert.deepEqual(
-    await volume.readFile("/work/source.pptx"),
+    await readFuseFile(volume, "/work/source.pptx"),
     source.bytes
   );
   assert.deepEqual(
-    await volume.readFile("/work/destination.pptx"),
+    await readFuseFile(volume, "/work/destination.pptx"),
     destination.bytes
   );
 });
@@ -198,11 +200,11 @@ test("pptx slide import refuses unknown chart references before binary publicati
   assert.equal(binary.stdoutBytes.length, 0);
   assert.ok(binary.stderr.includes("unsupported-edit"));
   assert.deepEqual(
-    await volume.readFile("/work/source.pptx"),
+    await readFuseFile(volume, "/work/source.pptx"),
     source.bytes
   );
   assert.deepEqual(
-    await volume.readFile("/work/destination.pptx"),
+    await readFuseFile(volume, "/work/destination.pptx"),
     destination.bytes
   );
 });
@@ -210,10 +212,10 @@ after(() => mock.restoreAll());
 
 test("pptx chart creation preserves scatter pairs through quoted virtual shell data and binary output", async () => {
   const original = await createPresentation({ slides: [{}] }, context);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/seed deck.pptx", Buffer.from(original));
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  await writeFuseFile(volume, "/work/seed deck.pptx", Buffer.from(original));
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
@@ -240,7 +242,7 @@ test("pptx chart creation preserves scatter pairs through quoted virtual shell d
     { index: "0", value: "1" },
     { index: "2", value: "7" }
   ]);
-  assert.deepEqual(await volume.readFile("/work/seed deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/seed deck.pptx"), original);
   const malformed = await shell.exec(command + " --style 0 --dry-run --json");
   assert.equal(malformed.exitCode, 2, malformed.stdout + malformed.stderr);
 });

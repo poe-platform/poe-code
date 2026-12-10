@@ -82,7 +82,7 @@ test("awk paragraph records split newlines while preserving other control bytes"
 });
 
 test("awk shell pipelines preserve CRLF carriage returns in the last field and record", async () => {
-  const shell = new Shell({ fs: (await makeFileSystem()).fuse!, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: (await makeFileSystem()), cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
   try {
     const result = await shell.exec(String.raw`printf 'alpha beta\r\n' | awk '{ printf "%d|%s|%s|%s\n", NF, $1, $2, $0 }'`);
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "2|alpha|beta\r|alpha beta\r\n", ""]);

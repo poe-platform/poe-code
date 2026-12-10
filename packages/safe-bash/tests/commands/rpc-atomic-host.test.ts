@@ -1,8 +1,10 @@
+import { openFuseFile, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, type FuseFileHandle, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { archiveCommands, csplitCommands, createMemoryFileSystem, FsError, Shell } from "../../src/index.js";
-import { openFuseFile, readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+import { archiveCommands, csplitCommands, createMemoryFuseFileSystem, FsError, Shell } from "../../src/index.js";
+
+
 
 function rpcAdapter(backend: FuseFileSystem, before?: (method: string, args: unknown[]) => Promise<void>) {
   const calls: string[] = [], readers = new Set<FuseFileHandle>();
@@ -77,19 +79,19 @@ function rpcAdapter(backend: FuseFileSystem, before?: (method: string, args: unk
 }
 
 test("RPC retained native handles preserve opaque identity and bytes across pathname replacement", async () => {
-  const backend = createMemoryFileSystem(), input = Uint8Array.of(0, 255, 128, 10);
-  await backend.writeFile("/input", input);
-  const { fs, calls, readers } = rpcAdapter(backend.fuse!);
+  const backend = createMemoryFuseFileSystem(), input = Uint8Array.of(0, 255, 128, 10);
+  await writeFuseFile(backend, "/input", input);
+  const { fs, calls, readers } = rpcAdapter(backend);
   const observed = await resolveFusePath(fs, "/input"), reader = await openFuseFile(fs, "/input", { flag: "r" });
   try {
     const retained = await fs.getattr(reader.ino, reader.fh);
     assert.equal(reader.ino, observed.ino);
     assert.notEqual(retained, observed.attr);
     assert.equal(retained.revision, observed.attr.revision);
-    const local = await backend.fuse!.lookup(backend.fuse!.root, new TextEncoder().encode("input"));
+    const local = await backend.lookup(backend.root, new TextEncoder().encode("input"));
     assert.notEqual(reader.ino, local.ino);
-    await backend.fuse!.forget(local.ino, 1);
-    await backend.rm("/input"); await backend.writeFile("/input", Uint8Array.of(42));
+    await backend.forget(local.ino, 1);
+    await removeFusePath(backend, "/input"); await writeFuseFile(backend, "/input", Uint8Array.of(42));
     const replacement = await resolveFusePath(fs, "/input");
     try { assert.notEqual(replacement.ino, reader.ino); } finally { await replacement.forget(); }
     assert.deepEqual(await fs.read(reader.ino, reader.fh, 0n, input.length), input);
@@ -101,28 +103,28 @@ test("RPC retained native handles preserve opaque identity and bytes across path
 });
 
 test("serialized native RPC preserves ZIP extraction and csplit ownership", async context => {
-  const backend = createMemoryFileSystem(), input = Uint8Array.of(0, 255, 10, 128, 1, 10);
-  await backend.writeFile("/input", input);
-  const { fs, calls, readers } = rpcAdapter(backend.fuse!);
+  const backend = createMemoryFuseFileSystem(), input = Uint8Array.of(0, 255, 10, 128, 1, 10);
+  await writeFuseFile(backend, "/input", input);
+  const { fs, calls, readers } = rpcAdapter(backend);
   const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands());
   context.after(() => shell.dispose());
   for (const command of ["zip /bundle.zip /input", "unzip /bundle.zip -d /recovered", "csplit /recovered/input 2"]) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
   }
-  assert.deepEqual(await backend.readFile("/recovered/input"), input);
-  assert.deepEqual(await backend.readFile("/xx00"), input.subarray(0, 3));
-  assert.deepEqual(await backend.readFile("/xx01"), input.subarray(3));
+  assert.deepEqual(await readFuseFile(backend, "/recovered/input"), input);
+  assert.deepEqual(await readFuseFile(backend, "/xx00"), input.subarray(0, 3));
+  assert.deepEqual(await readFuseFile(backend, "/xx01"), input.subarray(3));
   for (const method of ["lookup", "getattr", "open", "read", "release", "publish"]) assert.ok(calls.includes(method), method);
   assert.equal(readers.size, 0);
-  assert.deepEqual((await backend.readdir("/")).map(entry => entry.name).sort(), ["bundle.zip", "input", "recovered", "xx00", "xx01"]);
+  assert.deepEqual((await readFuseDirectory(backend, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["bundle.zip", "input", "recovered", "xx00", "xx01"]);
 });
 
 for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) test(`RPC preserves native exclusive creation when publication is unavailable during ${command}`, async context => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
-  await backend.writeFile("/bundle.zip", Buffer.from("previous"));
-  const core = backend.fuse!, getattr = core.getattr.bind(core), lookup = core.lookup.bind(core);
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/input", Buffer.from("one\ntwo\n"));
+  await writeFuseFile(backend, "/bundle.zip", Buffer.from("previous"));
+  const core = backend, getattr = core.getattr.bind(core), lookup = core.lookup.bind(core);
   core.getattr = async (...args) => ({ ...await getattr(...args), atomicPublication: false });
   core.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, atomicPublication: false } }; };
   delete core.publish;
@@ -131,23 +133,23 @@ for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) test(`RPC p
   context.after(() => shell.dispose());
   const result = await shell.exec(command);
   assert.equal(result.exitCode, command.startsWith("zip") ? 2 : 0, result.stderr);
-  assert.deepEqual(await backend.readFile("/bundle.zip"), new TextEncoder().encode("previous"));
-  assert.deepEqual((await backend.readdir("/")).map(entry => entry.name).sort(), command.startsWith("zip") ? ["bundle.zip", "input"] : ["bundle.zip", "input", "xx00", "xx01"]);
+  assert.deepEqual(await readFuseFile(backend, "/bundle.zip"), new TextEncoder().encode("previous"));
+  assert.deepEqual((await readFuseDirectory(backend, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), command.startsWith("zip") ? ["bundle.zip", "input"] : ["bundle.zip", "input", "xx00", "xx01"]);
   if (command.startsWith("csplit")) {
-    assert.deepEqual(await backend.readFile("/xx00"), new TextEncoder().encode("one\n"));
-    assert.deepEqual(await backend.readFile("/xx01"), new TextEncoder().encode("two\n"));
+    assert.deepEqual(await readFuseFile(backend, "/xx00"), new TextEncoder().encode("one\n"));
+    assert.deepEqual(await readFuseFile(backend, "/xx01"), new TextEncoder().encode("two\n"));
   }
   assert.equal(readers.size, 0);
 });
 
 for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) test(`RPC conditional publication preserves a competing output during ${command}`, async context => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/input", Buffer.from("one\ntwo\n"));
   const destination = command.startsWith("zip") ? "/bundle.zip" : "/xx00";
   let raced = false;
-  const { fs, readers } = rpcAdapter(backend.fuse!, async (method, args) => {
+  const { fs, readers } = rpcAdapter(backend, async (method, args) => {
     if (!raced && method === (command.startsWith("zip") ? "publish" : "create") && new TextDecoder().decode(args[1] as Uint8Array) === destination.slice(1)) {
-      raced = true; await backend.writeFile(destination, Buffer.from("foreign owner"));
+      raced = true; await writeFuseFile(backend, destination, Buffer.from("foreign owner"));
     }
   });
   const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands());
@@ -155,7 +157,7 @@ for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) test(`RPC c
   const result = await shell.exec(command);
   assert.equal(raced, true);
   assert.notEqual(result.exitCode, 0);
-  assert.deepEqual(await backend.readFile(destination), new TextEncoder().encode("foreign owner"));
+  assert.deepEqual(await readFuseFile(backend, destination), new TextEncoder().encode("foreign owner"));
   assert.equal(readers.size, 0);
-  if (command.startsWith("csplit")) await assert.rejects(backend.lstat("/xx01"), { code: "ENOENT" });
+  if (command.startsWith("csplit")) await assert.rejects(statFusePath(backend, "/xx01", {followFinal:false}), { code: "ENOENT" });
 });

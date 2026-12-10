@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -7,7 +9,7 @@ import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tes
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -63,11 +65,11 @@ async function setup(twoCharts = false) {
         bytes: new Uint8Array(fixture.volume.readFileSync(path) as Buffer)
       }))
   );
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/seed deck.pptx", Buffer.from(bytes));
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  await writeFuseFile(volume, "/work/seed deck.pptx", Buffer.from(bytes));
   const reads: string[] = [];
-  const fs = trackFileOpens(volume.fuse!, reads);
+  const fs = trackFileOpens(volume, reads);
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 131072 })
@@ -130,7 +132,7 @@ test("pptx charts list and get expose original literal series through SDK and sh
     assert.deepEqual(envelope.locations, [sdk[0]!.location]);
   }
   assert.deepEqual(reads, ["/work/seed deck.pptx", "/work/seed deck.pptx"]);
-  assert.deepEqual(await volume.readFile("/work/seed deck.pptx"), bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/seed deck.pptx"), bytes);
 });
 
 test("pptx charts retain opaque selection, successful empty lists and missing get status", async () => {
@@ -188,7 +190,7 @@ test("pptx chart reads enforce lower trusted input and output limits", async () 
     assert.equal(result.exitCode, 4, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).errors[0].code, "resource-limit");
   }
-  assert.deepEqual(await volume.readFile("/work/seed deck.pptx"), bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/seed deck.pptx"), bytes);
 });
 
 test("pptx charts get reports every candidate when a read is ambiguous", async () => {

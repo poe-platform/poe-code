@@ -1,6 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import type { CommandContext, InvocationCleanup } from "../../../src/contracts/index.js";
 import { RandomIntegers } from "safe-bash-command-shuf/random";
 import { entropy, run } from "./helpers.js";
@@ -12,9 +14,9 @@ function deferred<Value>() {
 }
 
 async function fixture() {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/random", entropy);
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/random", entropy);
+  const fs = memory;
   const cleanup: InvocationCleanup[] = [];
   const context: CommandContext = {
     command: "shuf", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
@@ -118,7 +120,7 @@ test("native entropy is not read before repeat output truncates its alias", asyn
   const result = await run(["-ern1", "a", "b", "--random-source=/random", "-o/random"], undefined, undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "shuf: '/random': end of file\n");
-  assert.equal((await memory.readFile("/random")).length, 0);
+  assert.equal((await readFuseFile(memory, "/random")).length, 0);
 });
 
 test("single-choice entropy is opened but never read", async () => {

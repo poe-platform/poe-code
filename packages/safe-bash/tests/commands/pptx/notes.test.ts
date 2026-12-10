@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { SaxesParser } from "saxes";
@@ -13,7 +15,7 @@ import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -39,9 +41,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -60,14 +62,14 @@ test("notes reads do not create missing note slides or alter input bytes", async
     { slides: [{ name: "Harbor" }, { name: "Forest" }] },
     context
   );
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   try {
     const result = await shell.exec("pptx notes list deck.pptx --json");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     const envelope = JSON.parse(result.stdout);
     assert.equal(envelope.operation, "notes.list");
     assert.equal(envelope.affected, 0);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), Buffer.from(original));
     assert.equal(
       inspectZip(original).some((entry) => entry.name.startsWith("ppt/notesSlides/")),
       false
@@ -240,7 +242,7 @@ async function authoredHandout(opaque = true) {
 test("handout inventory and print settings agree through the public SDK and virtual CLI", async () => {
   const { shell, volume } = await fixture();
   const { bytes: original } = await authoredHandout();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   try {
     const inspect = await shell.exec("pptx inspect deck.pptx --json");
     assert.equal(inspect.exitCode, 0, inspect.stdout + inspect.stderr);
@@ -287,7 +289,7 @@ test("handout inventory and print settings agree through the public SDK and virt
       ).ok,
       true
     );
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), Buffer.from(original));
   } finally {
     await shell.dispose();
   }
@@ -296,7 +298,7 @@ test("handout inventory and print settings agree through the public SDK and virt
 test("slide edits and default text replacement retain handout print and view resources", async () => {
   const { shell, volume } = await fixture();
   const { bytes: original, parts: originalParts } = await authoredHandout();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   try {
     for (const command of [
       "pptx text replace deck.pptx --find Harbor --with Coastal --all --in-place --json",
@@ -306,7 +308,7 @@ test("slide edits and default text replacement retain handout print and view res
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
       const parts = new Map(
-        inspectZip(await volume.readFile("/work/deck.pptx")).map(
+        inspectZip(await readFuseFile(volume, "/work/deck.pptx")).map(
           (entry) => [entry.name, entry.payload]
         )
       );
@@ -329,7 +331,7 @@ test("slide edits and default text replacement retain handout print and view res
       assert.deepEqual(notes, [["6000000", "9000000"]]);
     }
     const sdkReplacement = await replacePresentationText(
-      await volume.readFile("/work/deck.pptx"),
+      await readFuseFile(volume, "/work/deck.pptx"),
       { scope: "handout-master", find: "Harbor imprint", with: "Coastal imprint", all: true },
       context
     );
@@ -339,9 +341,9 @@ test("slide edits and default text replacement retain handout print and view res
     assert.equal(scoped.exitCode, 0, scoped.stdout + scoped.stderr);
     assert.equal(JSON.parse(scoped.stdout).affected, 1);
     assert.equal(sdkReplacement.affected, 1);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(sdkReplacement.bytes));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), Buffer.from(sdkReplacement.bytes));
     const parts = new Map(
-      inspectZip(await volume.readFile("/work/deck.pptx")).map((entry) => [
+      inspectZip(await readFuseFile(volume, "/work/deck.pptx")).map((entry) => [
         entry.name,
         entry.payload
       ])
@@ -352,22 +354,22 @@ test("slide edits and default text replacement retain handout print and view res
     assert.ok(handout.includes('<p:hf hdr="0" ftr="1" dt="0" sldNum="1"/>'));
     for (const name of ["ppt/print-settings.xml", "ppt/window-settings.xml"])
       assert.deepEqual(parts.get(name), originalParts.get(name));
-    const beforeRejected = Buffer.from(await volume.readFile("/work/deck.pptx"));
+    const beforeRejected = Buffer.from(await readFuseFile(volume, "/work/deck.pptx"));
     const rejected = await shell.exec(
       "pptx text replace deck.pptx --scope handout-master --slide 1 --find Coastal --with Lost --all --in-place --json"
     );
     assert.equal(rejected.exitCode, 2, rejected.stdout + rejected.stderr);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), beforeRejected);
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), beforeRejected);
     const removal = await shell.exec("pptx slides remove deck.pptx --slide 2 --in-place --json");
     assert.equal(removal.exitCode, 1, removal.stdout + removal.stderr);
     assert.equal(JSON.parse(removal.stdout).errors[0].code, "dangling-reference");
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), beforeRejected);
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), beforeRejected);
     const plain = await authoredHandout(false);
-    await volume.writeFile("/work/plain.pptx", Buffer.from(plain.bytes));
+    await writeFuseFile(volume, "/work/plain.pptx", Buffer.from(plain.bytes));
     const removed = await shell.exec("pptx slides remove plain.pptx --slide 2 --in-place --json");
     assert.equal(removed.exitCode, 0, removed.stdout + removed.stderr);
     const retained = new Map(
-      inspectZip(await volume.readFile("/work/plain.pptx")).map((entry) => [
+      inspectZip(await readFuseFile(volume, "/work/plain.pptx")).map((entry) => [
         entry.name,
         entry.payload
       ])
@@ -385,7 +387,7 @@ test("slide edits and default text replacement retain handout print and view res
 
 test("speaker edits preserve placeholders, free note shapes and opaque note content", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/harbor deck.pptx", Buffer.from(await authoredNotes()));
+  await writeFuseFile(volume, "/work/harbor deck.pptx", Buffer.from(await authoredNotes()));
   try {
     const read = await shell.exec("pptx notes get 'harbor deck.pptx' --slide 1 --json");
     assert.equal(read.exitCode, 0, read.stdout + read.stderr);
@@ -403,7 +405,7 @@ test("speaker edits preserve placeholders, free note shapes and opaque note cont
     assert.equal(changed.exitCode, 0, changed.stdout + changed.stderr);
     assert.equal(JSON.parse(changed.stdout).affected, 1);
     const sdk = await readNotes(
-      await volume.readFile("/work/harbor deck.pptx"),
+      await readFuseFile(volume, "/work/harbor deck.pptx"),
       {},
       context
     );
@@ -412,7 +414,7 @@ test("speaker edits preserve placeholders, free note shapes and opaque note cont
       [[1, "明日 é 🐚", "2"]]
     );
     const entries = new Map(
-      inspectZip(await volume.readFile("/work/harbor deck.pptx")).map(
+      inspectZip(await readFuseFile(volume, "/work/harbor deck.pptx")).map(
         (entry) => [entry.name, new TextDecoder().decode(entry.payload)]
       )
     );
@@ -440,7 +442,7 @@ test("speaker edits preserve placeholders, free note shapes and opaque note cont
 
 test("explicit note shape and notes-master text scopes retain separate ownership", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await authoredNotes()));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await authoredNotes()));
   try {
     for (const command of [
       "pptx text frames set deck.pptx --scope notes --slide 1 --shape Footer --margin-left 1pt --in-place --json",
@@ -451,7 +453,7 @@ test("explicit note shape and notes-master text scopes retain separate ownership
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     }
     const entries = new Map(
-      inspectZip(await volume.readFile("/work/deck.pptx")).map((entry) => [
+      inspectZip(await readFuseFile(volume, "/work/deck.pptx")).map((entry) => [
         entry.name,
         new TextDecoder().decode(entry.payload)
       ])
@@ -474,8 +476,8 @@ test("explicit note shape and notes-master text scopes retain separate ownership
 
 test("virtual script creates, duplicates and removes notes without changing the original owner", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Harbor" }, { name: "Forest" }] }, context)));
-  await volume.writeFile("/work/notes.sh", Buffer.from("pptx notes add deck.pptx --slide 1 --text 'Tidal overview' --in-place --json\npptx slides duplicate deck.pptx --slide 1 --position 2 --in-place --json\npptx notes set deck.pptx --slide 2 --text 'Copy briefing' --in-place --json\npptx notes get deck.pptx --slide 1 --json\npptx notes get deck.pptx --slide 2 --json"));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Harbor" }, { name: "Forest" }] }, context)));
+  await writeFuseFile(volume, "/work/notes.sh", Buffer.from("pptx notes add deck.pptx --slide 1 --text 'Tidal overview' --in-place --json\npptx slides duplicate deck.pptx --slide 1 --position 2 --in-place --json\npptx notes set deck.pptx --slide 2 --text 'Copy briefing' --in-place --json\npptx notes get deck.pptx --slide 1 --json\npptx notes get deck.pptx --slide 2 --json"));
   try {
     const result = await shell.exec("sh notes.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -509,7 +511,7 @@ test("virtual script creates, duplicates and removes notes without changing the 
 test("notes dry-run, cardinality and schema failures leave the virtual input unchanged", async () => {
   const { shell, volume } = await fixture();
   const original = await createPresentation({ slides: [{}, {}] }, context);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   try {
     for (const [command, exit] of [
       ["pptx notes set deck.pptx --slide 1 --text Trial --dry-run --json", 0],
@@ -519,7 +521,7 @@ test("notes dry-run, cardinality and schema failures leave the virtual input unc
     ] as const) {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, exit, result.stdout + result.stderr);
-      assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
+      assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), Buffer.from(original));
     }
   } finally {
     await shell.dispose();
@@ -528,7 +530,7 @@ test("notes dry-run, cardinality and schema failures leave the virtual input unc
 
 test("notes schemas reject foreign fields and validate command records and stale tokens", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await authoredNotes()));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await authoredNotes()));
   try {
     for (const action of ["list", "get", "add", "set", "remove"]) {
       const schemaResult = await shell.exec(`pptx schema notes ${action} --json`);
@@ -582,9 +584,9 @@ test("notes schemas reject foreign fields and validate command records and stale
 test("slide import retains source notes and rejects competing masters without publication", async () => {
   const { shell, volume } = await fixture();
   const bytes = await authoredNotes(false);
-  await volume.writeFile("/work/destination.pptx", Buffer.from(bytes));
-  await volume.writeFile("/work/source.pptx", Buffer.from(bytes));
-  await volume.writeFile("/work/empty.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Destination" }] }, context)));
+  await writeFuseFile(volume, "/work/destination.pptx", Buffer.from(bytes));
+  await writeFuseFile(volume, "/work/source.pptx", Buffer.from(bytes));
+  await writeFuseFile(volume, "/work/empty.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Destination" }] }, context)));
   try {
     for (const command of [
       "pptx text replace source.pptx --scope notes-master --find 'Shared imprint' --with 'Source imprint' --all --in-place --json",
@@ -599,12 +601,12 @@ test("slide import retains source notes and rejects competing masters without pu
     assert.equal(rejected.exitCode, 1, rejected.stdout + rejected.stderr);
     assert.equal(JSON.parse(rejected.stdout).errors[0].code, "unsupported-edit");
     assert.equal(JSON.parse(rejected.stdout).affected, 0);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/destination.pptx")), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/destination.pptx")), Buffer.from(bytes));
     const imported = await shell.exec(
       "pptx slides import empty.pptx --source source.pptx --source-slides '[1]' --in-place --json"
     );
     assert.equal(imported.exitCode, 0, imported.stdout + imported.stderr);
-    const finalBytes = await volume.readFile("/work/empty.pptx");
+    const finalBytes = await readFuseFile(volume, "/work/empty.pptx");
     const sdk = await readNotes(finalBytes, {}, context);
     assert.deepEqual(
       sdk.map((note) => [note.slide, note.text]),

@@ -1,8 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 
 const warning = "xargs: warning: the -E option has no effect if -0 or -d is used.\n\n";
@@ -16,7 +18,7 @@ for (const fixture of [
   { options: "-0 -E '' -E END", input: "454e4400", output: "454e4400", warning: true },
   { options: "-0 -r -E END", input: "", output: "", warning: true },
 ]) test(`GNU ineffective EOF warning: ${fixture.options}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     const result = await shell.exec(`xargs ${fixture.options} printf '%s\\0'`, { stdin: Buffer.from(fixture.input, "hex") });
     assert.equal(result.exitCode, 0);
@@ -26,7 +28,7 @@ for (const fixture of [
 });
 
 test("warning output shares the Shell byte budget before input admission", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   let acquired = false;
   const stdin = { async *[Symbol.asyncIterator]() { acquired = true; yield Uint8Array.of(128, 0); } };
   try {
@@ -55,10 +57,10 @@ for (const fixture of [
   { input: "a\nb\0c\nd\n", options: "-0", output: "[a\nb][c\nd\n]" },
 ]) for (const source of ["stdin", "fragmented stdin", "argument file", "pipeline"]) {
   test(`GNU embedded NUL: ${JSON.stringify(fixture)}, ${source}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(fixture.input);
-    await fs.writeFile("/input", bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    await writeFuseFile(fs, "/input", bytes);
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     const stdin = source === "fragmented stdin" ? (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })() : bytes;
     try {
       const command = `xargs ${fixture.options ?? ""} ${source === "argument file" ? "-a /input" : ""} printf '${fixture.format ?? "[%s]"}' ${fixture.operands ?? ""}`;
@@ -71,7 +73,7 @@ for (const fixture of [
 }
 
 test("NUL warning respects the output budget and closes input before child admission", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   let closed = false;
   let invoked = false;
   shell.use({ name: "capture", setup({ commands }) { commands.register({ name: "capture", execute() { invoked = true; return { exitCode: 0 }; } }); } });

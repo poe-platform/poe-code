@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
 const cases = [
@@ -12,7 +12,7 @@ const cases = [
   ["dynamic IFS", `sep=":"; while IFS="$sep" read -r a b; do printf "[%s][%s]\\n" "$a" "$b"; sep=","; done <<< $'x:y\\nu,v'`, "[x][y]\n[u][v]\n"],
 ] as const;
 for (const [name, source, expected] of cases) test(name, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -45,7 +45,7 @@ test("empty arithmetic loop status", async () => {
 async function compare(source: string): Promise<void> {
   const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

@@ -1,8 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget, declareHostOperation, makeFsModule, run } from "@poe-code/safe-js";
 import { nodeCommands } from "../../src/commands/node/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { nodeReadFile } from "../../src/commands/node/filesystem.js";
 
@@ -38,9 +40,9 @@ for (const failure of [false, true]) test(`node cancels a queued readFile comple
 });
 
 test("node invokes fs.readFile callbacks before completing the command", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abc\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abc\n"));
+  const shell = new Shell({ fs: fs }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node --input-type=module -e 'import {readFile} from "fs"; readFile("input","utf8",(error,text)=>console.log(error?error.code:text))'`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -51,9 +53,9 @@ test("node invokes fs.readFile callbacks before completing the command", async (
 
 for (const moduleName of ["fs", "node:fs"]) {
   test(`node supports callback reads, errors, and Promise reads through ${moduleName}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("abc\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("abc\n"));
+    const shell = new Shell({ fs: fs }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node -e '
         const fs = require("${moduleName}");
@@ -81,9 +83,9 @@ for (const moduleName of ["fs", "node:fs"]) {
 
 for (const moduleName of ["fs", "node:fs"]) for (const moduleSyntax of [false, true]) {
   test(`node keeps ${moduleName} callbacks behind synchronous guest work (module=${moduleSyntax})`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("abc"));
-    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("abc"));
+    const shell = new Shell({ fs: fs }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node ${moduleSyntax ? "--input-type=module " : ""}-e '
         ${moduleSyntax ? `import fs from "${moduleName}";` : `const fs = require("${moduleName}");`}
@@ -106,9 +108,9 @@ for (const moduleName of ["fs", "node:fs"]) for (const moduleSyntax of [false, t
 }
 
 test("node drains reads and timers admitted by each other's callbacks", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abc"));
-  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abc"));
+  const shell = new Shell({ fs: fs }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e '
       const fs = require("fs");
@@ -133,9 +135,9 @@ test("node reports filesystem callback failures and applies shared limits", asyn
     [{maxOutputBytes:2}, 'console.log("large")', 124],
     [{maxSteps:1000}, 'while (true) {}', 124],
   ] as const) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("abc"));
-    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits }));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("abc"));
+    const shell = new Shell({ fs: fs }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec(`node -e 'require("fs").readFile("input", "utf8", () => { ${body}; })'`);
       assert.equal(result.exitCode, status, result.stderr);
@@ -145,7 +147,7 @@ test("node reports filesystem callback failures and applies shared limits", asyn
 });
 
 test("node bounds admission of filesystem callbacks", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits:{arrayLength:1} }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime, limits:{arrayLength:1} }));
   try {
     const result = await shell.exec(`node -e '
       setTimeout(() => {}, 1000);
@@ -160,9 +162,9 @@ test("node cancels an in-flight callback read without delivering output", async 
   const controller = new AbortController();
   const reason = new Error("cancel callback read");
   let delivered = false;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("late"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("late"));
+  const core = fs;
   const shell = new Shell({ fs: { ...core,
     async read(...args: Parameters<typeof core.read>) {
       controller.abort(reason);
@@ -181,7 +183,7 @@ test("node cancels an in-flight callback read without delivering output", async 
 });
 
 test("node validates an explicitly supplied readFile callback synchronously", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e '
       try { require("fs").readFile("input", "utf8", 1); }

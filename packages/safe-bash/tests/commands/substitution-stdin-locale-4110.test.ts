@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createCsvcutCommands } from "../../src/commands/csvcut/index.js";
 import { createCsvgrepCommands } from "../../src/commands/csvgrep/index.js";
 import { createLocaleCommands } from "../../src/commands/locale/index.js";
 
 function shell() {
-  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "regression", setup(host) {
+  return new Shell({ fs: (createMemoryFuseFileSystem()) }).use({ name: "regression", setup(host) {
     for (const command of [...createStandardCommands(), ...createCsvcutCommands(), ...createCsvgrepCommands(), ...createLocaleCommands()]) host.commands.register(command);
   } });
 }

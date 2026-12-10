@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { createMemoryFileSystem, MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError, readBytes, writeBytes, type ByteSource } from "../../../src/contracts/index.js";
 import { streamInspectionCommands, createStreamInspectionCommands, type StreamInspectionCommandsOptions } from "../../../src/commands/stream-inspection/index.js";
@@ -38,13 +40,13 @@ function deferred<Value>() {
   return { promise, resolve, reject };
 }
 
-function shell(fs = createMemoryFileSystem(), options: StreamInspectionCommandsOptions = {}): Shell {
-  return new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands(options));
+function shell(fs = createMemoryFuseFileSystem(), options: StreamInspectionCommandsOptions = {}): Shell {
+  return new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands(options));
 }
 
-async function workspace(): Promise<MemoryFileSystem> {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
+async function workspace(): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   return fs;
 }
 
@@ -100,7 +102,7 @@ const activeFixtures = fixtures.map(fixture => {
 for (const fixture of activeFixtures) {
   test(`frozen fixture: ${fixture.id}`, { timeout: 10000 }, async () => {
     const fs = await workspace();
-    for (const [name, hex] of Object.entries(fixture.files)) await fs.writeFile(`/work/${name}`, Buffer.from(hex, "hex"));
+    for (const [name, hex] of Object.entries(fixture.files)) await writeFuseFile(fs, `/work/${name}`, Buffer.from(hex, "hex"));
     const instance = shell(fs);
     try {
       const result = await instance.exec([fixture.command, ...fixture.args.map(quote)].join(" "), { stdin: Buffer.from(fixture.stdinHex, "hex"), env: { LC_ALL: fixture.locale } });
@@ -136,18 +138,18 @@ for (const id of ["tac-overlap-before", "tac-nul-before", "expand-backspace-revi
 for (const name of names) {
   test(`VFS error fidelity and continuation: ${name}`, async () => {
     const fs = await workspace();
-    await fs.mkdir("/work/directory");
-    await fs.writeFile("/work/good", encode("ABCD\n"));
+    await mkdirFusePath(fs, "/work/directory");
+    await writeFuseFile(fs, "/work/good", encode("ABCD\n"));
     const instance = shell(fs);
     try {
       const result = await instance.exec(`${name} missing directory good`);
-      if (process.env.STREAM_RESULTS_DIR) writeFileSync(resolve(process.env.STREAM_RESULTS_DIR, `contract-directory-${name}.json`), JSON.stringify({ exitCode: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex"), entries: await fs.readdir("/work"), goodHex: Buffer.from(await fs.readFile("/work/good")).toString("hex"), directoryEntries: await fs.readdir("/work/directory") }, null, 2) + "\n", { flag: "wx" });
+      if (process.env.STREAM_RESULTS_DIR) writeFileSync(resolve(process.env.STREAM_RESULTS_DIR, `contract-directory-${name}.json`), JSON.stringify({ exitCode: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex"), entries: await readFuseDirectory(fs, "/work"), goodHex: Buffer.from(await readFuseFile(fs, "/work/good")).toString("hex"), directoryEntries: await readFuseDirectory(fs, "/work/directory") }, null, 2) + "\n", { flag: "wx" });
       assert.equal(result.exitCode, 1);
       assert.equal(result.stderr, `${name}: ENOENT: no such file or directory, lookup '/work/missing'\n${name}: EISDIR: illegal operation on a directory, read\n`);
       assert.equal(result.stdout, "ABCD\n");
-      assert.deepEqual((await fs.readdir("/work")).sort((left, right) => left.name.localeCompare(right.name)), [{ name: "directory", type: "directory" }, { name: "good", type: "file" }]);
-      assert.deepEqual(await fs.readdir("/work/directory"), []);
-      assert.deepEqual(await fs.readFile("/work/good"), encode("ABCD\n"));
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(({ name, type }) => ({ name: Buffer.from(name).toString("utf8"), type })).sort((left, right) => left.name.localeCompare(right.name)), [{ name: "directory", type: "directory" }, { name: "good", type: "file" }]);
+      assert.deepEqual(await readFuseDirectory(fs, "/work/directory"), []);
+      assert.deepEqual(await readFuseFile(fs, "/work/good"), encode("ABCD\n"));
     } finally { await instance.dispose(); }
   });
 
@@ -160,8 +162,8 @@ for (const name of names) {
       [{ maxSteps: 1 }, "step"],
     ] satisfies [StreamInspectionCommandsOptions["limits"], string][]) {
       const fs = await workspace();
-      await fs.writeFile("/work/one", encode("ABCD\n"));
-      await fs.writeFile("/work/two", encode("EFGH\n"));
+      await writeFuseFile(fs, "/work/one", encode("ABCD\n"));
+      await writeFuseFile(fs, "/work/two", encode("EFGH\n"));
       const instance = shell(fs, { limits });
       try {
         const result = await instance.exec(`${name} one two`);
@@ -175,10 +177,10 @@ for (const name of names) {
 
   test(`native file reads respect chunk bounds and oversized producers refuse: ${name}`, async () => {
     const fs = await workspace();
-    await fs.writeFile("/work/input", encode("ABCD\n"));
-    const read = fs.fuse!.read.bind(fs.fuse!);
+    await writeFuseFile(fs, "/work/input", encode("ABCD\n"));
+    const read = fs.read.bind(fs);
     const requests: number[] = [];
-    fs.fuse!.read = async (ino, handle, offset, maximum, options) => {
+    fs.read = async (ino, handle, offset, maximum, options) => {
       requests.push(maximum);
       return read(ino, handle, offset, maximum, options);
     };
@@ -275,7 +277,7 @@ test("actual backpressure suspends upstream pull and retains sink bytes", { time
 
 test("literal invoke traverses middleware and retains virtual filesystem", async () => {
   const fs = await workspace();
-  await fs.writeFile("/work/a b", encode("first\nsecond\n"));
+  await writeFuseFile(fs, "/work/a b", encode("first\nsecond\n"));
   const visited: string[] = [];
   const instance = shell(fs).use(async (context, next) => { visited.push(context.command); return next(); });
   instance.register({ name: "literal", execute(context) { assert.ok(context.invoke); return context.invoke("tac", ["a b"]); } });
@@ -294,12 +296,12 @@ test("complex byte pipeline and VFS output effect", async () => {
     const result = await instance.exec("printf 'A\\tB\\nC\\tD\\n' | expand -t 4 | fold -w 5 | tac | tee saved | head -n 1");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "C   D\n");
-    assert.equal(Buffer.from(await fs.readFile("/work/saved")).toString(), "C   D\nA   B\n");
-    await fs.writeFile("/work/blob", Buffer.from([0,66,69,84,65,0,65,76,80,72,65,0]));
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/saved")).toString(), "C   D\nA   B\n");
+    await writeFuseFile(fs, "/work/blob", Buffer.from([0,66,69,84,65,0,65,76,80,72,65,0]));
     const extraction = await instance.exec("strings -a blob | sort | tac > markers; cat markers | wc -l");
     assert.equal(extraction.exitCode, 0, extraction.stderr);
     assert.equal(extraction.stdout.trim(), "2");
-    assert.equal(Buffer.from(await fs.readFile("/work/markers")).toString(), "BETA\nALPHA\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/markers")).toString(), "BETA\nALPHA\n");
   } finally { await instance.dispose(); }
 });
 
@@ -335,12 +337,12 @@ test("factory rejects invalid finite positive integer budgets", () => {
 });
 
 test("factory collision preflight and explicit replacement", async () => {
-  const instance = new Shell({ fs: (await workspace()).fuse! });
+  const instance = new Shell({ fs: (await workspace()) });
   instance.register({ name: "fold", execute: () => ({ exitCode: 42 }) });
   instance.use(streamInspectionCommands());
   try { await assert.rejects(instance.exec("fold"), /already registered/); assert.equal(instance.commands.has("tac"), false); }
   finally { await instance.dispose(); }
-  const replacement = new Shell({ fs: (await workspace()).fuse! });
+  const replacement = new Shell({ fs: (await workspace()) });
   replacement.register({ name: "fold", execute: () => ({ exitCode: 42 }) });
   replacement.use(streamInspectionCommands({ replace: true }));
   try { assert.equal((await replacement.exec("fold", { stdin: "ABC" })).stdout, "ABC"); }
@@ -352,15 +354,15 @@ test("VFS streamed read abort propagates supplied signal", { timeout: 3000 }, as
   const entered = deferred<AbortSignal>();
   const blocked = deferred<Uint8Array>();
   let reads = 0;
-  const fs = new MemoryFileSystem();
-  fs.fuse!.read = async (_ino, _handle, _offset, _maximum, options) => {
+  const fs = createMemoryFuseFileSystem();
+  fs.read = async (_ino, _handle, _offset, _maximum, options) => {
     assert.ok(options?.signal);
     reads++;
     entered.resolve(options.signal);
     return blocked.promise;
   };
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", encode("ABCD"));
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", encode("ABCD"));
   const instance = shell(fs);
   const controller = new AbortController();
   const running = instance.exec("tac input", { signal: controller.signal });
@@ -378,14 +380,14 @@ test("VFS streamed read abort propagates supplied signal", { timeout: 3000 }, as
 });
 
 test("VFS permission diagnostic preserves path and continuation", async () => {
-  const fs = new MemoryFileSystem();
-  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
-  fs.fuse!.lookup = async (parent, name, options) => {
+  const fs = createMemoryFuseFileSystem();
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = async (parent, name, options) => {
     if (new TextDecoder().decode(name) === "denied") throw new FsError("EACCES", { path: "/work/denied", syscall: "lookup" });
     return lookup(parent, name, options);
   };
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/good", encode("ABCD\n"));
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/good", encode("ABCD\n"));
   const instance = shell(fs);
   try {
     for (const name of names) {
@@ -433,7 +435,7 @@ test("internal pipe binary bytes remain exact with chunk ownership", async () =>
   try {
     const result = await instance.exec("sourcebytes | tac | sinkbytes > saved; cat saved");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/work/saved"), Uint8Array.of(128,0,10,255,10));
+    assert.deepEqual(await readFuseFile(fs, "/work/saved"), Uint8Array.of(128,0,10,255,10));
     assert.deepEqual(result.stdoutBytes, Uint8Array.of(128,0,10,255,10));
   } finally { await instance.dispose(); }
 });

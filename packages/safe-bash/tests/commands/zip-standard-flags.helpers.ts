@@ -1,7 +1,8 @@
+import { mkdirFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry, toByteSource, type CommandContext } from "../../src/contracts/index.js";
-import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { settings, type ArchiveCommandsOptions } from "../../src/commands/archive/internal.js";
 import { makeZipEntry, writeZipArchive, type ZipEntry } from "../../src/commands/archive/zip-format.js";
 import { descriptorFileSystem } from "../../src/shell/descriptor-filesystem.js";
@@ -31,19 +32,19 @@ export async function archiveBytes(input = members, change?: (entries: ZipEntry[
 }
 
 export async function fixture(bytes?: Uint8Array) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work/folder", { recursive: true });
-  await fs.writeFile("/work/binary", binary);
-  await fs.writeFile("/work/folder/data", compressed);
-  await fs.writeFile("/work/sample.zip", bytes ?? await archiveBytes());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/folder", { recursive: true });
+  await writeFuseFile(fs, "/work/binary", binary);
+  await writeFuseFile(fs, "/work/folder/data", compressed);
+  await writeFuseFile(fs, "/work/sample.zip", bytes ?? await archiveBytes());
   return fs;
 }
 
-export async function execute(command: "zip" | "unzip", fs: FileSystem | FuseFileSystem, args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function execute(command: "zip" | "unzip", fs: FuseFileSystem, args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command, args, fs: "fuse" in fs ? fs.fuse! : fs as FuseFileSystem, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
+    command, args, fs, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(chunk) { stdout.push(Uint8Array.from(chunk)); } },
     stderr: { async write(chunk) { stderr.push(Uint8Array.from(chunk)); } }, ...overrides,
   };
@@ -62,9 +63,9 @@ export async function execute(command: "zip" | "unzip", fs: FileSystem | FuseFil
   return { exitCode: result.exitCode, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
 }
 
-export function readOnlyArchive(fs: FileSystem) {
+export function readOnlyArchive(fs: FuseFileSystem) {
   const calls: { method: string; path: unknown }[] = [];
-  const core = fs.fuse!;
+  const core = fs;
   const readable = new Set(["lookup", "forget", "access", "getattr", "getpath", "open", "fileInfo", "seekEnd", "probeRead", "read", "release", "destroy"]);
   const paths = new Map([[core.root, "/"]]);
   const view = new Proxy(core, { get(target, property) {

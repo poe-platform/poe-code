@@ -1,8 +1,10 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTreeCommand, createTreeCommands, treeCommands } from "../../../src/commands/tree/index.js";
 import { CommandRegistry, FsError, type PluginHost } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { run, seed, shellRun, wrapped } from "./helpers.js";
@@ -24,7 +26,7 @@ test("standalone API, replacement preflight, snapshot options and positive integ
 });
 
 test("unsupported/invalid options preflight before any VFS or stdin access", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected getattr"); } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw new Error("unexpected getattr"); } });
   for (const args of [["--du"], ["-s"], ["--prune"], ["-C"], ["--filelimit=-1"], ["--filelimit=wat"], ["--filelimit"], ["-L0"], ["-L"],
     ["--sort=size"], ["--charset=ANSI"], ["-P", "**"], ["-P", "dir/*"], ["-I", "[x"], ["-P", "[z-a]"],
     ["--help", "--du"], [""], ["\0"], ["\ud800"]]) {
@@ -36,10 +38,10 @@ test("unsupported/invalid options preflight before any VFS or stdin access", asy
 });
 
 test("explicit name/version sorting, reverse and enumeration order", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/dir");
-  for (const name of ["v10", "v2", "v1"]) await backing.writeFile(`/dir/${name}`, new Uint8Array());
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir");
+  for (const name of ["v10", "v2", "v1"]) await writeFuseFile(backing, `/dir/${name}`, new Uint8Array());
+  const core = backing;
   const dir = await core.lookup(core.root, new TextEncoder().encode("dir"));
   const fs = wrapped(backing, { async readdir(inode, handle, cookie, count, options) {
     const page = await core.readdir(inode, handle, cookie, count, options);
@@ -59,9 +61,9 @@ test("explicit name/version sorting, reverse and enumeration order", async () =>
 });
 
 test("filelimit skips oversized directories successfully and respects visible filters", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  for (const name of ["a", "b", ".hidden"]) await fs.writeFile(`/dir/${name}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  for (const name of ["a", "b", ".hidden"]) await writeFuseFile(fs, `/dir/${name}`, new Uint8Array());
   const limited = await shellRun(fs, ["--filelimit=1", "--noreport", "dir"]);
   assert.equal(limited.exitCode, 0, limited.stderr);
   assert.equal(limited.stderr, "");
@@ -70,9 +72,9 @@ test("filelimit skips oversized directories successfully and respects visible fi
     "dir  [2 entries exceeds filelimit, not opening dir]\n\n1 directory, 0 files\n");
   assert.equal((await shellRun(fs, ["--filelimit", "1", "-I", "b", "--noreport", "dir"])).stdout, "dir\n`-- a\n");
   assert.equal((await shellRun(fs, ["--filelimit=0", "--noreport", "dir"])).stdout, "dir\n|-- a\n`-- b\n");
-  await fs.mkdir("/outer");
-  await fs.mkdir("/outer/nested");
-  for (const name of ["a", "b"]) await fs.writeFile(`/outer/nested/${name}`, new Uint8Array());
+  await mkdirFusePath(fs, "/outer");
+  await mkdirFusePath(fs, "/outer/nested");
+  for (const name of ["a", "b"]) await writeFuseFile(fs, `/outer/nested/${name}`, new Uint8Array());
   assert.equal((await shellRun(fs, ["--filelimit=1", "--noreport", "outer"])).stdout,
     "outer\n`-- nested  [2 entries exceeds filelimit, not opening dir]\n");
   const json = await shellRun(fs, ["-Ji", "--filelimit=1", "--noreport", "dir"]);
@@ -80,10 +82,10 @@ test("filelimit skips oversized directories successfully and respects visible fi
 });
 
 test("version sort preserves native leading-zero and long-number ordering", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
   const names = ["v000", "v001", "v00", "v01", "v010", "v09", "v0", "v1", "v1.2", "v1.10", "v1a", "v2", "v9", "v10", "v99999999999999999999", "v100000000000000000000"];
-  for (const name of [...names].reverse()) await fs.writeFile(`/dir/${name}`, new Uint8Array());
+  for (const name of [...names].reverse()) await writeFuseFile(fs, `/dir/${name}`, new Uint8Array());
   const result = await shellRun(fs, ["-Jiv", "--noreport", "dir"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout)[0].contents.map((entry: { name: string }) => entry.name), names);
@@ -99,10 +101,10 @@ test("version comparison compares fractional leading-zero runs lexicographically
   assert.ok(compareVersions(bytes("01200"), bytes("0129")) < 0);
   assert.ok(compareVersions(bytes("01100"), bytes("0129")) < 0);
 
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/d");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/d");
   for (const name of ["file012", "file0110", "file011", "0129", "01200", "01100"]) {
-    await fs.writeFile(`/d/${name}`, new Uint8Array());
+    await writeFuseFile(fs, `/d/${name}`, new Uint8Array());
   }
   const result = await shellRun(fs, ["-v", "--noreport", "d"]);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -110,10 +112,10 @@ test("version comparison compares fractional leading-zero runs lexicographically
 });
 
 test("files, missing operands, option-like names, repeat roots and valid error JSON", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array());
-  await fs.mkdir("/-dash");
-  await fs.writeFile("/-dash/child", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  await mkdirFusePath(fs, "/-dash");
+  await writeFuseFile(fs, "/-dash/child", new Uint8Array());
   assert.equal((await shellRun(fs, ["--noreport", "file"])).stdout, "file\n");
   assert.equal((await shellRun(fs, ["--noreport", "--", "-dash"])).stdout, "-dash\n`-- child\n");
   const result = await shellRun(fs, ["-Ji", "missing", "file", "file"]);
@@ -126,10 +128,10 @@ test("files, missing operands, option-like names, repeat roots and valid error J
 });
 
 test("Unicode, newline, terminal controls and link targets round-trip without control injection", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const names = ['quote"', "雪", "line\nfeed", "control\u001b[31m", "\u0085", "\u202e", "\u2028", "back\\slash"];
-  for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
-  await fs.symlink!("line\nfeed", "/symlink");
+  for (const name of names) await writeFuseFile(fs, `/${name}`, new Uint8Array());
+  await symlinkFusePath(fs, "line\nfeed", "/symlink");
   const text = await shellRun(fs, ["--noreport"]);
   assert.equal(text.stdout.split("\n").length, names.length + 15);
   assert.match(text.stdout, /\\033\[31m/u);
@@ -146,7 +148,7 @@ test("Unicode, newline, terminal controls and link targets round-trip without co
 });
 
 test("default nofollow includes operands; -l skips ancestors and later symlink aliases", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   await seed(fs);
   assert.equal((await shellRun(fs, ["--noreport", "link"])).stdout, "link -> dir\n");
   const result = await shellRun(fs, ["-li", "--noreport"]);
@@ -160,10 +162,10 @@ test("default nofollow includes operands; -l skips ancestors and later symlink a
 });
 
 test("followed aliases use visit order, including at the depth limit, in text and JSON", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/data/a", { recursive: true });
-  await fs.writeFile("/data/a/x", new Uint8Array());
-  await fs.symlink!("a", "/data/b");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/data/a", { recursive: true });
+  await writeFuseFile(fs, "/data/a/x", new Uint8Array());
+  await symlinkFusePath(fs, "a", "/data/b");
   for (const args of [["-li"], ["-li", "-L1"]]) {
     const result = await shellRun(fs, [...args, "--noreport", "data"]);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -178,7 +180,7 @@ test("followed aliases use visit order, including at the depth limit, in text an
   ] }]);
   const reversed = await shellRun(fs, ["-lri", "--noreport", "data"]);
   assert.equal(reversed.stdout, "data\nb -> a\nx\na\nx\n");
-  const core = fs.fuse!;
+  const core = fs;
   const withoutDisplayIdentity = wrapped(fs, { async lookup(...args: Parameters<typeof core.lookup>) {
     const entry = await core.lookup(...args);
     const attr = { ...entry.attr };
@@ -195,9 +197,9 @@ test("followed aliases use visit order, including at the depth limit, in text an
 });
 
 test("broken links remain entries, while denied stat/readlink/readdir remain failures", async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   await seed(backing);
-  const core = backing.fuse!;
+  const core = backing;
   const dir = await core.lookup(core.root, new TextEncoder().encode("dir"));
   const denied = wrapped(backing, { async readdir(inode, ...args: Parameters<typeof core.readdir> extends [unknown, ...infer Rest] ? Rest : never) {
     if (inode === dir.ino) throw new FsError("EACCES", { syscall: "readdir" });
@@ -211,15 +213,15 @@ test("broken links remain entries, while denied stat/readlink/readdir remain fai
   assert.ok(contents.some((entry: { name: string }) => entry.name === "雪"));
   const statDenied = wrapped(backing, { async getattr() { throw new FsError("EPERM"); } });
   assert.equal((await run(["link"], {}, { fs: statDenied })).exitCode, 1);
-  const noReadlink = wrapped(backing, { readlink: undefined });
+  const noReadlink = wrapped(backing, { async readlink() { throw new FsError("ENOTSUP"); } });
   assert.match((await run(["link"], {}, { fs: noReadlink })).stderr, /operation not supported/u);
   await core.forget(dir.ino, 1);
 });
 
 test("actual shell pipelines, files, substitutions and literal invocation preserve state", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/data"); await fs.writeFile("/data/a.txt", new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/data", env: { KEPT: "parent" } }).use(standardCommands()).use(treeCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/data"); await writeFuseFile(fs, "/data/a.txt", new Uint8Array());
+  const shell = new Shell({ fs: fs, cwd: "/data", env: { KEPT: "parent" } }).use(standardCommands()).use(treeCommands());
   shell.commands.register({ name: "call-tree", async execute(context) {
     return context.invoke!("tree", ["-fi", "--noreport", "."], { replaceEnv: true, env: {} });
   } });

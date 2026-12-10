@@ -1,6 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, CommandRegistry, createStandardCommands, MemoryFileSystem } from "../../src/index.js";
+import { Shell, CommandRegistry, createStandardCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { createYqCommands } from "safe-bash-command-yq/query";
 import { formatSyncYqYamlLines } from "../../src/commands/yq/index.js";
 
@@ -17,9 +19,9 @@ for (const [name, input, args, expected] of [
   ["TOML single quoted hash", "color = '#ff0000' # comment\n", "-p toml .color", '"#ff0000"\n'],
 ] as const) {
   test(`yq preserves ${name} in direct commands, substitutions and pipelines`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode(input));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createYqCommands()]) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createYqCommands()]) });
     try {
       for (const command of [`yq ${args} /input`, `cat /input | yq ${args}`]) {
         const direct = await shell.exec(command);

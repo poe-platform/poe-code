@@ -1,7 +1,9 @@
+import { mkdirFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { prCommands } from "../../../src/commands/pr/index.js";
 import { extraCases } from "./extra-fixtures.js";
 
@@ -13,13 +15,13 @@ for (const [args, date, title] of [
   ["--date-format='%F'", "2001-01-01", ""],
   ["-m --date-format='%F' a b", "2001-01-01", ""],
 ] as const) test(`custom header date: ${args}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   for (const name of ["a", "b"]) {
-    await fs.writeFile(`/work/${name}`, Buffer.from("alpha\nbeta\n"));
-    await fs.utimes(`/work/${name}`, 946684800000, 946684800000);
+    await writeFuseFile(fs, `/work/${name}`, Buffer.from("alpha\nbeta\n"));
+    await setattrFusePath(fs, `/work/${name}`, {atimeNs:BigInt(946684800000)*1000000n,mtimeNs:BigInt(946684800000)*1000000n});
   }
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC", POSIXLY_CORRECT: "1" } })
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC", POSIXLY_CORRECT: "1" } })
     .use(prCommands({ clock: () => 978307200000 }));
   try {
     const result = await shell.exec(`pr ${args}`, { stdin: Buffer.from("alpha\nbeta\n") });
@@ -31,7 +33,7 @@ for (const [args, date, title] of [
 });
 
 test("custom header date requires an argument", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(prCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(prCommands());
   try {
     const result = await shell.exec("pr --date-format");
     assert.equal(result.exitCode, 1);
@@ -49,11 +51,11 @@ for (const [args, stdout] of [
   ["-T -e8 data", "a       b\nc       d\n"],
   ["-T -W 30 -2 -e8 data", "a\tb      c       d\n"],
 ] as const) test(`input tabs at column-relative stops: ${args}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/data", Buffer.from("a\tb\nc\td\n"));
-  await fs.writeFile("/work/left", Buffer.from("LEFT\nRIGHT\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/data", Buffer.from("a\tb\nc\td\n"));
+  await writeFuseFile(fs, "/work/left", Buffer.from("LEFT\nRIGHT\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec(`pr ${args}`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -63,13 +65,13 @@ for (const [args, stdout] of [
 });
 
 for (const fixture of extraCases) test(`extra native: ${fixture.name}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work/directory", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/directory", { recursive: true });
   for (const [name, text] of Object.entries({ a: "a\nb\nc\nd\n", b: "B\n", empty: "" })) {
-    await fs.writeFile(`/work/${name}`, Buffer.from(text));
-    await fs.utimes(`/work/${name}`, 946684800000, 946684800000);
+    await writeFuseFile(fs, `/work/${name}`, Buffer.from(text));
+    await setattrFusePath(fs, `/work/${name}`, {atimeNs:BigInt(946684800000)*1000000n,mtimeNs:BigInt(946684800000)*1000000n});
   }
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands({ clock: () => 946684800000 }));
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands({ clock: () => 946684800000 }));
   try {
     const result = await shell.exec(`pr ${fixture.args.map(value => `'${value.split("'").join("'\\''")}'`).join(" ")}`, { stdin: Buffer.from(fixture.inputHex, "hex") });
     assert.deepEqual({ stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex"), status: result.exitCode }, {

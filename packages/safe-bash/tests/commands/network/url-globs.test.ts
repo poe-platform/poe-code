@@ -1,3 +1,5 @@
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toByteSource } from "../../../src/contracts/index.js";
@@ -42,9 +44,9 @@ test("curl substitutes captures in VFS output filenames", async () => {
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.equal(result.stdout.length, 0);
   for (const word of ["left", "right"]) for (const number of ["03", "04"]) {
-    assert.deepEqual(Buffer.from(await result.fs.readFile(`/work/piece-${word}-${number}`)), Buffer.from([255, ...Buffer.from(`${origin}/${word}/${number}`)]));
+    assert.deepEqual(Buffer.from(await readFuseFile(result.fs, `/work/piece-${word}-${number}`)), Buffer.from([255, ...Buffer.from(`${origin}/${word}/${number}`)]));
   }
-  await assert.rejects(result.fs.stat("/work/piece-#1-#2"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(result.fs, "/work/piece-#1-#2"), { code: "ENOENT" });
 });
 
 test("curl authorizes each expanded target and never transports a denied target", async () => {
@@ -137,14 +139,14 @@ test("curl glob transfers append all response headers to one dump file", async (
     },
   } });
   assert.equal(result.exitCode, 0, result.stderr.toString());
-  assert.equal(Buffer.from(await result.fs.readFile("/work/headers")).toString(),
+  assert.equal(Buffer.from(await readFuseFile(result.fs, "/work/headers")).toString(),
     `HTTP/1.1 200 OK\r\nX-Target: ${origin}/left\r\n\r\nHTTP/1.1 200 OK\r\nX-Target: ${origin}/right\r\n\r\n`);
 });
 
 test("quoted curl globs work through the actual Shell with constant output names", async () => {
   const requests: string[] = [];
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(networkCommands({
     authorize: () => true,
     async transport(request) {
       requests.push(request.url);
@@ -153,7 +155,7 @@ test("quoted curl globs work through the actual Shell with constant output names
   }));
   const result = await shell.exec(`curl -o piece '${origin}/{left,right}'`);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/work/piece")).toString(), `${origin}/right`);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/piece")).toString(), `${origin}/right`);
   assert.deepEqual(requests, [`${origin}/left`, `${origin}/right`]);
 });
 

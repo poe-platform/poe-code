@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { type Codec } from "safe-bash-command-ssconvert";
 import { createCommandArguments, type CommandContext } from "../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { standardCommands } from "../../src/commands/index.js";
@@ -30,7 +32,7 @@ const options = { codecs: [fixture],
 
 function invocation(args: readonly string[], overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "ssconvert", args, fs: new MemoryFileSystem().fuse!, cwd: "/",
+  const context: CommandContext = { command: "ssconvert", args, fs: createMemoryFuseFileSystem(), cwd: "/",
     env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdinIsDefault: true,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...overrides };
@@ -51,9 +53,9 @@ test("ssconvert XLSX shortcuts preserve sparse positions and dense conversions",
     "xl/_rels/workbook.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
     "xl/worksheets/sheet1.xml": encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="${firstRow}"><c r="A${firstRow}" t="inlineStr"><is><t>header</t></is></c></row><row r="${lastRow}"><c r="${lastColumn}${lastRow}"><v>42</v></c></row></sheetData></worksheet>`)
   });
-  const fs = new MemoryFileSystem(); await fs.writeFile("/book.xlsx", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/book.xlsx", bytes);
   const command = createSsconvertCommand(), args = ["-T", "Gnumeric_stf:stf_csv", "/book.xlsx", "fd://1"];
-  const call = invocation(args, { fs: fs.fuse! });
+  const call = invocation(args, { fs: fs });
   assert.equal((await command.execute(call.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(Buffer.concat(call.stdout)), expected);
   const shortcut = evalSyncSsconvert(command.execute, args, undefined, () => bytes);
@@ -64,7 +66,7 @@ test("ssconvert XLSX shortcuts preserve sparse positions and dense conversions",
     () => bytes, (_path, output) => { writes.push(output); return true; });
   if (fileShortcut === undefined) assert.deepEqual(writes, []);
   else assert.equal(new TextDecoder().decode(Buffer.concat(writes)), expected);
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(ssconvertCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(ssconvertCommands());
   try {
     const result = await shell.exec('value=$(ssconvert -T Gnumeric_stf:stf_csv /book.xlsx fd://1); echo "$value"');
     assert.equal(result.exitCode, 0, result.stderr);
@@ -95,9 +97,9 @@ test("ssconvert canonical factories enroll default executors for synchronous eva
 });
 
 test("ssconvert synchronous evaluation preserves configured argument limits", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", encode(""));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(ssconvertCommands({ replace: true, limits: { argumentBytes: 1 } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", encode(""));
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(ssconvertCommands({ replace: true, limits: { argumentBytes: 1 } }));
   try {
     for (const source of ["ssconvert --help", "ssconvert --help < /input", "ssconvert --help | cat"]) {
       const result = await shell.exec(`set -o pipefail; value="$(${source})"`);
@@ -109,15 +111,15 @@ test("ssconvert synchronous evaluation preserves configured argument limits", as
 });
 
 test("ssconvert shell output refusal retires staging and preserves the existing destination", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", encode("Name,Value\nexample,7\n"));
-  await fs.writeFile("/keep.csv", encode("keep"));
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 1 } }).use(ssconvertCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", encode("Name,Value\nexample,7\n"));
+  await writeFuseFile(fs, "/keep.csv", encode("keep"));
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 1 } }).use(ssconvertCommands());
   try {
     await assert.rejects(shell.exec("ssconvert -I Gnumeric_stf:stf_csvtab -T Gnumeric_stf:stf_csv /input.csv /keep.csv"),
       error => error instanceof Error && "limit" in error && error.limit === "maxOutputBytes");
-    assert.deepEqual(await fs.readFile("/keep.csv"), encode("keep"));
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["input.csv", "keep.csv"]);
+    assert.deepEqual(await readFuseFile(fs, "/keep.csv"), encode("keep"));
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["input.csv", "keep.csv"]);
   } finally { await shell.dispose(); }
 });
 
@@ -130,7 +132,7 @@ test("ssconvert factories accept omitted and empty options for built-in conversi
     assert.equal((await command.execute(call.context)).exitCode, 0, new TextDecoder().decode(Buffer.concat(call.stderr)));
     assert.equal(new TextDecoder().decode(Buffer.concat(call.stdout)), "Name,Value\nexample,7\n");
     assert.deepEqual(call.stderr, []);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(
       supplied === undefined ? ssconvertCommands() : ssconvertCommands(supplied)
     );
     try {
@@ -213,7 +215,7 @@ test("ssconvert forwards distinct invalid raw option bytes without display recon
 });
 
 test("ssconvert collision preflight changes no namespace and explicit replacement registers literal name", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   const original = { name: "ssconvert", async execute() { return { exitCode: 17 }; } };
   shell.commands.register(original);
   const before = shell.commands.list().map(command => command.name);
@@ -298,7 +300,7 @@ test("ssconvert cancellation drains admitted stderr writes before invocation set
 });
 
 test("ssconvert explicit plugin replaces the default during ordinary agent shell invocation", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands()).use(ssconvertCommands({ ...options, replace: true }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()).use(ssconvertCommands({ ...options, replace: true }));
   try {
     const result = await shell.exec("printf 'agent input' | ssconvert -T independent fd://0 fd://1");
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "agent input");
@@ -310,11 +312,11 @@ test("ssconvert public Shell diagnostics resolve resource identity against VFS c
     { PWD: "/reported", KEEP: "original" }, { PWD: "relative", KEEP: "original" }, { KEEP: "original" }
   ];
   for (const env of environments) {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/input.independent", encode("original"));
-    await fs.writeFile("/work/keep", encode("untouched"));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(ssconvertCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/input.independent", encode("original"));
+    await writeFuseFile(fs, "/work/keep", encode("untouched"));
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(ssconvertCommands(options));
     shell.commands.register({ name: "exact-env", async execute(context) {
       return context.invoke!("ssconvert", context.args, { replaceEnv: true, env });
     } });
@@ -330,20 +332,20 @@ test("ssconvert public Shell diagnostics resolve resource identity against VFS c
       const absolute = await shell.exec("exact-env /elsewhere.independent output.independent");
       assert.equal(absolute.exitCode, 1);
       assert.equal(absolute.stderr, "E /elsewhere.independent: No such file or directory\n");
-      assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input.independent", "keep"]);
-      assert.deepEqual(await fs.readFile("/work/input.independent"), encode("original"));
-      assert.deepEqual(await fs.readFile("/work/keep"), encode("untouched"));
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["input.independent", "keep"]);
+      assert.deepEqual(await readFuseFile(fs, "/work/input.independent"), encode("original"));
+      assert.deepEqual(await readFuseFile(fs, "/work/keep"), encode("untouched"));
     } finally { await shell.dispose(); }
   }
 });
 
 test("ssconvert uses a logical PWD only when its directory identity matches the actual cwd", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/physical/actual", { recursive: true });
-  await fs.mkdir("/logical");
-  await fs.symlink("/physical/actual", "/logical/alias");
-  await fs.writeFile("/physical/actual/input.independent", encode("original"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/physical/actual" }).use(ssconvertCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/physical/actual", { recursive: true });
+  await mkdirFusePath(fs, "/logical");
+  await symlinkFusePath(fs, "/physical/actual", "/logical/alias");
+  await writeFuseFile(fs, "/physical/actual/input.independent", encode("original"));
+  const shell = new Shell({ fs: fs, cwd: "/physical/actual" }).use(ssconvertCommands(options));
   shell.commands.register({ name: "exact-env", async execute(context) {
     return context.invoke!("ssconvert", context.args, { replaceEnv: true, env: { PWD: "/logical/alias" } });
   } });
@@ -356,23 +358,23 @@ test("ssconvert uses a logical PWD only when its directory identity matches the 
     assert.equal(exporter.stderr, "Unable to guess exporter to use for 'file:///logical/alias/output%20%23.unknown'.\nTry --list-exporters to see a list of possibilities.\n");
     const output = await shell.exec("exact-env input.independent ../output.independent");
     assert.equal(output.exitCode, 0, output.stderr);
-    assert.deepEqual(await fs.readFile("/logical/output.independent"), encode("original"));
-    assert.deepEqual((await fs.readdir("/physical")).map(entry => entry.name), ["actual"]);
-    assert.deepEqual((await fs.readdir("/logical")).map(entry => entry.name).sort(), ["alias", "output.independent"]);
+    assert.deepEqual(await readFuseFile(fs, "/logical/output.independent"), encode("original"));
+    assert.deepEqual((await readFuseDirectory(fs, "/physical")).map(entry => Buffer.from(entry.name).toString("utf8")), ["actual"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/logical")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["alias", "output.independent"]);
   } finally { await shell.dispose(); }
 });
 
 test("ssconvert VFS cwd remains distinct from exact invocation exports and GETENV(PWD)", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.independent", encode("original"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.independent", encode("original"));
   const observed: Readonly<Record<string, string>>[] = [];
   const codec: Codec = { ...fixture, async read(_bytes, context) {
     observed.push(context.environment.env);
     return { sheets: [{ id: "s", name: "Original", cells: [{ row: 0, column: 0,
       formula: '=GETENV("PWD")', formulaDirty: true, value: { kind: "string", value: "cached" } }] }] };
   } };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(ssconvertCommands({ ...options, codecs: [codec],
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(ssconvertCommands({ ...options, codecs: [codec],
     environment: { ...options.environment, env: { CONFIGURED: "private" } } }));
   shell.commands.register({ name: "exact-env", async execute(context) {
     return context.invoke!("ssconvert", ["--recalc", "-T", "Gnumeric_stf:stf_csv", "input.independent", "fd://1"], {
@@ -385,8 +387,8 @@ test("ssconvert VFS cwd remains distinct from exact invocation exports and GETEN
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "/reported\n");
     assert.deepEqual(observed, [{ PWD: "/reported", EXPORTED: "value" }]);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["input.independent"]);
-    assert.deepEqual(await fs.readFile("/work/input.independent"), encode("original"));
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input.independent"]);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.independent"), encode("original"));
   } finally { await shell.dispose(); }
 });
 
@@ -397,7 +399,7 @@ test("ssconvert preserves actual Shell default and pipeline stdin provenance ind
     return fixture.read!(bytes, context);
   } };
   const binding = { ...options, codecs: [codec] };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands()).use(ssconvertCommands({ ...binding, replace: true }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()).use(ssconvertCommands({ ...binding, replace: true }));
   try {
     for (const source of ["ssconvert -T independent fd://0 fd://1",
       "printf '' | ssconvert -T independent fd://0 fd://1"]) {
@@ -437,7 +439,7 @@ test("ssconvert cancellation drains cooperative codec ownership before rejection
 test("ssconvert registers cleanup synchronously before VFS acquisition and drains codec resources", async () => {
   const volume = await createFixture({ "/work/input.independent": "original", "/keep": "unchanged" });
   const events: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
-  const fs = volume.fuse!;
+  const fs = volume;
   const read = fs.read.bind(fs);
   fs.read = async (...args) => {
     assert.ok(cleanups.length > 0); events.push("read");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import {
-  Shell, agentCommands, createAgentCommands, createMemoryFileSystem, networkCommands, curlCommands,
+  Shell, agentCommands, createAgentCommands, createMemoryFuseFileSystem, networkCommands, curlCommands,
   createNetworkCommands, createCurlCommands, createCurlCommand, createFetchTransport,
   createOriginAuthorizer,
   cloudflareWorkerNetworkLimits, defaultNetworkLimits, CurlError, toByteSource, type NetworkCommandsOptions,
@@ -34,7 +34,7 @@ test("root exposes the explicit usable network capability without altering aggre
   };
   assert.equal(createCurlCommand(options).name, "curl");
   assert.deepEqual(createNetworkCommands(options).map(command => command.name), ["curl", "wget"]);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()).use(networkCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()).use(networkCommands(options));
   try {
     const result = await shell.exec("curl http://allowed.test/data | cat");
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "injected bytes");

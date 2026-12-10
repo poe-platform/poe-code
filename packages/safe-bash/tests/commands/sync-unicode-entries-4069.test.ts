@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createStructuredCommands } from "../../src/commands/structured/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
@@ -25,7 +25,7 @@ const cases = [
 for (const [name, command, input, expected] of cases) {
   for (const mode of ['direct', 'substitution', 'loop', 'arithmetic-loop'] as const) {
     test(`${name}: ${mode}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
       try {
         const invocation = `${command} <<< '${input}'`;
         const assignment = `out=$(${invocation})`;
@@ -40,7 +40,7 @@ for (const [name, command, input, expected] of cases) {
 }
 for (const mode of ['direct', 'substitution', 'loop', 'arithmetic-loop'] as const) {
   test(`entries reject k alias: ${mode}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
     try {
       const invocation = `jq -c 'from_entries' <<< '[{"k":"a","v":1}]'`;
       const source = mode === 'direct' ? invocation : mode === 'substitution' ? `out=$(${invocation})` : `${mode === 'loop' ? 'for i in 1 2' : 'for ((i=0;i<2;i++))'}; do out=$(${invocation}); done`;

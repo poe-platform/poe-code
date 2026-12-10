@@ -1,3 +1,5 @@
+import { readFuseFile, removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
@@ -8,8 +10,8 @@ import { createEngine } from "safe-bash-command-ssconvert";
 test("BIFF import shares actual virtual command/SDK bytes, replay and native filesystem effects", async () => {
   const source = new Uint8Array(30), view = new DataView(source.buffer);
   source.set([9, 2, 4, 0, 0, 3, 16, 0, 3, 2, 14, 0]); view.setFloat64(18, 42, true); source.set([10, 0, 0, 0], 26);
-  const volume = await createFixture({ "/keep": "original" }); await volume.writeFile("/input.xls", Buffer.from(source));
-  const fs = volume.fuse!;
+  const volume = await createFixture({ "/keep": "original" }); await writeFuseFile(volume, "/input.xls", Buffer.from(source));
+  const fs = volume;
   const config = { codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 8, operations: 1000 } };
   const shell = new Shell({ fs }).use(ssconvertCommands(config)), engine = createEngine(config);
@@ -20,7 +22,7 @@ test("BIFF import shares actual virtual command/SDK bytes, replay and native fil
     const sdk = await engine.convert({ input: { kind: "stream", filename: "input.xls", source: [source] },
       exportType: "Gnumeric_XmlIO:sax:0", destination: { kind: "stream", sink: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } } } }, { signal });
     assert.equal(sdk.exitCode, 0); assert.deepEqual(sdk.diagnostics, []);
-    assert.deepEqual(await volume.readFile("/round.xml"), new Uint8Array(Buffer.concat(chunks)));
+    assert.deepEqual(await readFuseFile(volume, "/round.xml"), new Uint8Array(Buffer.concat(chunks)));
     for (const profile of ["excel_biff7", "excel_biff8", "excel_dsf"]) {
       const exported: Uint8Array[] = [];
       const sdkExport = await engine.convert({ input: { kind: "stream", filename: "input.xls", source: [source] },
@@ -30,10 +32,10 @@ test("BIFF import shares actual virtual command/SDK bytes, replay and native fil
       assert.equal(sdkExport.exitCode, 0); assert.deepEqual(sdkExport.diagnostics, []);
       const commandExport = await shell.exec(`ssconvert -T Gnumeric_Excel:${profile} /input.xls /export.xls`);
       assert.equal(commandExport.exitCode, 0, commandExport.stderr); assert.equal(commandExport.stderr, "");
-      assert.deepEqual(await volume.readFile("/export.xls"), new Uint8Array(Buffer.concat(exported)));
+      assert.deepEqual(await readFuseFile(volume, "/export.xls"), new Uint8Array(Buffer.concat(exported)));
       const replayExport = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv /export.xls fd://1");
       assert.equal(replayExport.exitCode, 0, replayExport.stderr); assert.equal(replayExport.stderr, "");
-      assert.equal(replayExport.stdout, "42\n"); await volume.unlink("/export.xls");
+      assert.equal(replayExport.stdout, "42\n"); await removeFusePath(volume, "/export.xls");
     }
     const replay = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv /round.xml fd://1");
     assert.equal(replay.exitCode, 0, replay.stderr); assert.equal(replay.stderr, ""); assert.equal(replay.stdout, "42\n");
@@ -45,12 +47,12 @@ test("BIFF import shares actual virtual command/SDK bytes, replay and native fil
       24, 0, 24, 0, 32, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 12, 0, 95, 0, 65, 0, 30, 42, 0,
       10, 0, 0, 0, 9, 8, 4, 0, 0, 6, 16, 0, 10, 0, 0, 0
     ]);
-    await volume.writeFile("/names.xls", Buffer.from(named));
+    await writeFuseFile(volume, "/names.xls", Buffer.from(named));
     const names = await shell.exec("ssconvert -I Gnumeric_Excel:excel -T Gnumeric_XmlIO:sax:0 /names.xls fd://1");
     assert.equal(names.exitCode, 0, names.stderr); assert.equal(names.stderr, "");
     assert.match(names.stdout, /<gnm:name>Sheet_Title_A<\/gnm:name>/);
     assert.match(names.stdout, /<gnm:value>42<\/gnm:value>/);
-    await volume.writeFile("/names.xml", Buffer.from(names.stdout));
+    await writeFuseFile(volume, "/names.xml", Buffer.from(names.stdout));
     const checkpoint = await engine.readWorkbook({ kind: "stream", source: [new TextEncoder().encode(names.stdout)] }, {}, { signal });
     assert.deepEqual(JSON.parse(JSON.stringify(checkpoint.names)),
       [
@@ -62,15 +64,15 @@ test("BIFF import shares actual virtual command/SDK bytes, replay and native fil
     const nameReplay = await shell.exec("ssconvert -T Gnumeric_XmlIO:sax:0 /names.xml fd://1");
     assert.equal(nameReplay.exitCode, 0, nameReplay.stderr); assert.equal(nameReplay.stderr, "");
     assert.match(nameReplay.stdout, /<gnm:value>42<\/gnm:value>/);
-    await volume.unlink("/names.xls"); await volume.unlink("/names.xml");
+    await removeFusePath(volume, "/names.xls"); await removeFusePath(volume, "/names.xml");
     const listing = await shell.exec("ssconvert --list-importers");
     assert.equal(listing.exitCode, 0); assert.equal(listing.stdout, "");
     assert.match(listing.stderr, /Gnumeric_Excel:excel_enc/);
-    const before = await snapshotFiles(volume); await volume.writeFile("/input.xls", Buffer.from(source.subarray(0, 13)));
+    const before = await snapshotFiles(volume); await writeFuseFile(volume, "/input.xls", Buffer.from(source.subarray(0, 13)));
     const corrupt = await snapshotFiles(volume), denied = await shell.exec("ssconvert -I Gnumeric_Excel:excel -T Gnumeric_XmlIO:sax:0 /input.xls /round.xml");
     assert.equal(denied.exitCode, 1); assert.equal(denied.stdout, "");
     assert.equal(denied.stderr, "E Invalid Excel BIFF: truncated binary data\n"); assert.deepEqual(await snapshotFiles(volume), corrupt);
     assert.deepEqual(Object.keys(before).sort(), ["/input.xls", "/keep", "/round.xml"]);
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "original");
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), "original");
   } finally { await engine.dispose(); await shell.dispose(); }
 });

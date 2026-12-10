@@ -4,12 +4,12 @@ import { Session, records, settings } from "../../src/commands/stream-format/sha
 import { Budget, settings as tableSettings } from "../../src/commands/table-text/internal.js";
 import { type CommandContext } from "../../src/contracts/index.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 function context(signal = new AbortController().signal) {
   const chunks: Uint8Array[] = [];
   const command: CommandContext = {
-    command: "output-buffering", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal,
+    command: "output-buffering", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal,
     stdin: (async function* () { yield* []; })(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },

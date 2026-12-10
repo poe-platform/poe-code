@@ -1,6 +1,8 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 for (const [query, output, status] of [
   ["//z", "", 10],
@@ -10,9 +12,9 @@ for (const [query, output, status] of [
   ["boolean(//z)", "false\n", 0],
 ] as const) {
   test(`xmllint XPath status reaches the shell: ${query}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`echo '<r><a>1</a></r>' > f.xml; xmllint --xpath '${query}' f.xml; echo "rc=$?"`);
       assert.equal(result.stdout, `${output}rc=${status}\n`);

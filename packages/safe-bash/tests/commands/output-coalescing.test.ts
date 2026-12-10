@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import type { CommandContext, CommandDefinition } from "../../src/contracts/index.js";
 import { createStreamFormatCommands } from "../../src/commands/stream-format/index.js";
 import { createStreamInspectionCommands } from "../../src/commands/stream-inspection/index.js";
@@ -31,7 +31,7 @@ for (const [name, args, expected] of cases) {
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const context: CommandContext = {
-      command: name, args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem().fuse!,
+      command: name, args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
       signal: new AbortController().signal,
       stdin: (async function* () { yield Buffer.from(input); })(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
@@ -51,7 +51,7 @@ test("head with a negative count flushes accepted output before pulling another 
   let reads = 0;
   const chunks: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "head", args: ["-n", "-1"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "head", args: ["-n", "-1"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: (async function* () {
       reads++; yield Buffer.from("a\nb\n");
@@ -70,7 +70,7 @@ test("uniq flushes accepted groups before pulling another chunk", async () => {
   const definition = commands.find(command => command.name === "uniq")!;
   const chunks: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "uniq", args: ["--group=prepend"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "uniq", args: ["--group=prepend"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: (async function* () {
       yield Buffer.from("a\na\n");

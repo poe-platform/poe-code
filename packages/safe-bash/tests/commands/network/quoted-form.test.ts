@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
@@ -13,10 +15,10 @@ for (const flag of ["-F", "--form"]) {
       const host = await server();
       const fs = await fixture();
       const second = Buffer.from([255, 0, 248, 10]);
-      await fs.writeFile("/work/first", payload);
-      await fs.writeFile("/work/comma,input", payload);
-      await fs.writeFile("/work/second", second);
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+      await writeFuseFile(fs, "/work/first", payload);
+      await writeFuseFile(fs, "/work/comma,input", payload);
+      await writeFuseFile(fs, "/work/second", second);
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
       try {
         const operand = paths.map(path => `"${path}"`).join(",");
         const result = await shell.exec(`curl -s ${flag === "-F" ? "-F" : "--form "}'field=@${operand}' '${host.origin}/echo'`);
@@ -44,8 +46,8 @@ for (const flag of ["-F", "--form"]) {
 test("multiple-file forms retain upload bounds and read failures", async () => {
   const host = await server();
   const fs = await fixture();
-  await fs.writeFile("/work/first", payload);
-  await fs.writeFile("/work/second", Buffer.alloc(2048));
+  await writeFuseFile(fs, "/work/first", payload);
+  await writeFuseFile(fs, "/work/second", Buffer.alloc(2048));
   try {
     const bounded = await run(["-F", "field=@first,second", host.origin + "/echo"], { fs, options: { limits: { maxUploadBytes: 1024 } } });
     assert.equal(bounded.exitCode, 63);
@@ -57,9 +59,9 @@ test("multiple-file forms retain upload bounds and read failures", async () => {
 test("mixed file bodies agree with native curl including per-file attributes", async () => {
   const host = await server();
   const fs = await fixture();
-  await fs.mkdir("/dev");
-  await fs.writeFile("/dev/stdin", payload);
-  await fs.writeFile("/dev/null", new Uint8Array());
+  await mkdirFusePath(fs, "/dev");
+  await writeFuseFile(fs, "/dev/stdin", payload);
+  await writeFuseFile(fs, "/dev/null", new Uint8Array());
   try {
     // Native curl needs @- for piped input; explicit metadata preserves the VFS file profile.
     for (const [operand, nativeOperand] of [
@@ -99,9 +101,9 @@ for (const flag of ["-F", "--form"]) {
       test(`curl ${flag} parses quoted ${prefix} operand ${path}`, async () => {
         const host = await server();
         const fs = await fixture();
-        await fs.writeFile(`/work/${path}`, payload);
+        await writeFuseFile(fs, `/work/${path}`, payload);
         const operand = path.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-        const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+        const shell = new Shell({ fs: fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
         try {
           const result = await shell.exec(`curl -s ${flag} 'field=${prefix}"${operand}";type=application/octet-stream' '${host.origin}/echo'`);
           assert.equal(result.exitCode, 0, result.stderr);
@@ -112,7 +114,7 @@ for (const flag of ["-F", "--form"]) {
           assert.equal(headers.includes("filename="), prefix === "@");
           if (prefix === "@") assert.ok(headers.includes(`filename="${operand}"`));
           assert.ok(headers.includes("Content-Type: application/octet-stream"));
-          assert.deepEqual(Buffer.from(await fs.readFile(`/work/${path}`)), payload);
+          assert.deepEqual(Buffer.from(await readFuseFile(fs, `/work/${path}`)), payload);
         } finally { await shell.dispose(); await host.close(); }
       });
     }
@@ -122,7 +124,7 @@ for (const flag of ["-F", "--form"]) {
 test("curl decodes quoted filename overrides and preserves non-special backslashes", async () => {
   const host = await server();
   const fs = await fixture();
-  await fs.writeFile("/work/input.dat", payload);
+  await writeFuseFile(fs, "/work/input.dat", payload);
   try {
     for (const filename of ['"changed;output, name.dat"', String.raw`"quote\"and\\slash\q.dat"`]) {
       const result = await run(["-F", `field=@input.dat;filename=${filename}`, host.origin + "/echo"], { fs });

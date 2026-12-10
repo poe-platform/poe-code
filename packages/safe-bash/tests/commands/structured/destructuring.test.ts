@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { run } from "./helpers.js";
 
@@ -31,7 +31,7 @@ for (const filter of filters) test(`jq destructuring native parity: ${filter}`, 
   assert.equal(native.error, undefined);
   assert.equal(native.signal, null);
   assert.equal(native.status, 0, native.stderr);
-  const shell = new Shell({fs: (createMemoryFileSystem()).fuse!}).use(agentCommands());
+  const shell = new Shell({fs: (createMemoryFuseFileSystem())}).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, {stdin:'null\n'});
     assert.equal(result.exitCode, native.status, result.stderr);

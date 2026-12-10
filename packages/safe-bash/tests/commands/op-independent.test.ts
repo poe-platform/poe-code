@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
 import { createObjectBackend, opCommands, createOpCommand, createOpCommands, type OpLimits } from "../../src/commands/op/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 import { opCommands as packageOpCommands } from "safe-bash-command-op";
@@ -16,17 +18,17 @@ test("op factories accept omitted options and expose limits", () => {
 });
 
 test("standalone op plugin bridges cwd-relative VFS input and private output", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/template", encode("TOKEN={{ op://Team/Login/password }}\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(packageOpCommands({ backend: backendFixture() }));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/template", encode("TOKEN={{ op://Team/Login/password }}\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(packageOpCommands({ backend: backendFixture() }));
   const injected = await shell.exec("op inject -i template -o rendered");
   assert.equal(injected.exitCode, 0, injected.stderr);
-  assert.deepEqual(await fs.readFile("/work/rendered"), encode("TOKEN=synthetic-token\n"));
+  assert.deepEqual(await readFuseFile(fs, "/work/rendered"), encode("TOKEN=synthetic-token\n"));
   const read = await shell.exec("op read op://Team/Login/password -o secret");
   assert.equal(read.exitCode, 0, read.stderr);
-  assert.deepEqual(await fs.readFile("/work/secret"), encode("synthetic-token"));
-  assert.equal((await fs.lstat("/work/secret")).mode & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(fs, "/work/secret"), encode("synthetic-token"));
+  assert.equal((await statFusePath(fs, "/work/secret", {followFinal:false})).mode! & 0o777, 0o600);
 });
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -43,25 +45,25 @@ for (const [source, stdout] of [
   ["cat template | op inject --out-file rendered", "/work/rendered\n"],
   ["cat template | op inject --out-file rendered && cat rendered", "/work/rendered\nTOKEN=synthetic-token\n"],
 ] as const) test(`independent op pipeline injects stdin into cwd-relative VFS output: ${source}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/template", encode("TOKEN={{ op://Team/Login/password }}\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/template", encode("TOKEN={{ op://Team/Login/password }}\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(standardCommands());
   assert.notEqual((await shell.exec("op --version")).exitCode, 0);
   shell.use(opCommands({ backend: backendFixture(), authorize: () => "allow" }));
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, stdout);
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/work/rendered"), encode("TOKEN=synthetic-token\n"));
-  assert.equal((await fs.stat("/work/rendered")).mode & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(fs, "/work/rendered"), encode("TOKEN=synthetic-token\n"));
+  assert.equal((await statFusePath(fs, "/work/rendered")).mode! & 0o777, 0o600);
 });
 
 test("independent op child dispatch masks both streams and preserves parent environment", async context => {
   const reference = "op://Team/Login/password";
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/child-only", encode("virtual-only\n"));
-  const shell = new Shell({ fs: fs.fuse!, env: { TOKEN: reference, KEEP: "parent" } }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/child-only", encode("virtual-only\n"));
+  const shell = new Shell({ fs: fs, env: { TOKEN: reference, KEEP: "parent" } }).use(standardCommands());
   context.after(() => shell.dispose());
   let children = 0;
   shell.register({ name: "inspect-child", async execute(context) {
@@ -84,7 +86,7 @@ test("independent op child dispatch masks both streams and preserves parent envi
     assert.equal(virtual.exitCode, 7, interpreter);
     assert.equal(virtual.stdout, "virtual-only\n", interpreter);
     assert.equal(virtual.stderr, "<concealed by 1Password>", interpreter);
-    assert.deepEqual(await fs.readFile("/child-result"), encode("synthetic-token"));
+    assert.deepEqual(await readFuseFile(fs, "/child-result"), encode("synthetic-token"));
   }
   const parent = await shell.exec('printf "%s|%s" "$TOKEN" "$KEEP"');
   assert.equal(parent.exitCode, 0, parent.stderr);
@@ -92,7 +94,7 @@ test("independent op child dispatch masks both streams and preserves parent envi
   const virtual = await shell.exec("op run -- /bin/sh -c 'printf VFS_ONLY > /virtual-child; cat /virtual-child'");
   assert.equal(virtual.exitCode, 0, virtual.stderr);
   assert.equal(virtual.stdout, "VFS_ONLY");
-  assert.deepEqual(await fs.readFile("/virtual-child"), encode("VFS_ONLY"));
+  assert.deepEqual(await readFuseFile(fs, "/virtual-child"), encode("VFS_ONLY"));
   const hostRead = await shell.exec("op run -- /bin/sh -c 'cat /etc/passwd'");
   assert.notEqual(hostRead.exitCode, 0);
   assert.equal(hostRead.stdout, "");
@@ -105,13 +107,13 @@ test("independent op child dispatch masks both streams and preserves parent envi
 });
 
 test("independent op denial precedes VFS acquisition and child invocation", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let reads = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const open = core.open;
   core.open = async (...args) => { reads++; return open(...args); };
   const backend = backendFixture();
-  const shell = new Shell({ fs: fs.fuse! });
+  const shell = new Shell({ fs: fs });
   let decisions = 0;
   let children = 0;
   shell.register({ name: "effect", async execute() { children++; return { exitCode: 0 }; } });
@@ -130,7 +132,7 @@ test("independent op denial precedes VFS acquisition and child invocation", asyn
 
 test("independent resolved approval rejects a stale target without invoking its child", async () => {
   const backend = backendFixture();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { TOKEN: "op://Team/Login/password" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { TOKEN: "op://Team/Login/password" } });
   let children = 0;
   let resolutions = 0;
   let approvals = 0;
@@ -160,7 +162,7 @@ test("independent resolved approval rejects a stale target without invoking its 
 test("default op factories register a usable help command without options", async () => {
   assert.equal(createOpCommand().name, "op");
   assert.deepEqual(createOpCommands().map(command => command.name), ["op"]);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(opCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(opCommands());
   try {
     const result = await shell.exec("op --help");
     assert.equal(result.exitCode, 0, result.stderr);

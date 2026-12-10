@@ -1,3 +1,5 @@
+import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
@@ -12,7 +14,7 @@ for (const command of ["test", "["]) {
   const args = (flag: string, value: string) => [flag, value, ...(command === "[" ? ["]"] : [])];
   test(`${command} admits special-node and mode predicates`, async () => {
     const fs = await fixture({ "space file": "data" });
-    await fs.chmod("/work/space file", 0o7755);
+    await setattrFusePath(fs, "/work/space file", {mode:0o7755});
     for (const flag of ["-b", "-p", "-S", "-u", "-g", "-k"]) {
       const result = await run(command, args(flag, "space file"), { fs, commands: predicateCommands() });
       assert.equal(result.exitCode, ["-u", "-g", "-k"].includes(flag) ? 0 : 1, flag);
@@ -21,7 +23,7 @@ for (const command of ["test", "["]) {
     }
   });
   test(`${command} queries actual shell variables, references, options and pipe descriptors`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     const expression = (flag: string, value: string) => `${command} ${flag} ${value}${command === "[" ? " ]" : ""}; echo $?`;
     const source = `value=''; ${expression("-v", "value")}; ${expression("-v", "missing")}; ${expression("-R", "value")}; declare -n ref=value; ${expression("-R", "ref")}; ${expression("-v", "ref")}; ${expression("-o", "nounset")}; set -u; ${expression("-o", "nounset")}; ${expression("-o", "unknown")}; ${expression("-t", "1")}`;
     const result = await shell.exec(source);
@@ -50,7 +52,7 @@ for (const command of ["test", "["]) {
   });
   test(`${command} uses reported special-node types and mode bits`, async () => {
     const fs = await fixture({ file: "data" });
-    const core = fs.fuse!;
+    const core = fs;
     const lookup = core.lookup;
     for (const [flag, mode] of [["-b", 0o060600], ["-p", 0o010600], ["-S", 0o140600]] as const) {
       core.lookup = async (...args) => {

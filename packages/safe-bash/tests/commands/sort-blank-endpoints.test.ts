@@ -1,7 +1,9 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { textCommands } from "../../src/commands/text.js";
 
 for (const delimiter of ["\n", "\0"]) {
@@ -17,27 +19,27 @@ for (const delimiter of ["\n", "\0"]) {
       test(`sort ${mode} ${key} with ${separator ?? "blank"} fields and ${delimiter === "\n" ? "LF" : "NUL"} records`, async context => {
         const input = rows.join(delimiter) + delimiter;
         const expected = sorted.join(delimiter) + delimiter;
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/work");
-        await fs.writeFile("/work/records", new TextEncoder().encode(input));
-        const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use({ name: "sort-test", setup(host) { for (const command of textCommands()) host.commands.register(command); } });
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work");
+        await writeFuseFile(fs, "/work/records", new TextEncoder().encode(input));
+        const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use({ name: "sort-test", setup(host) { for (const command of textCommands()) host.commands.register(command); } });
         context.after(() => shell.dispose());
         const result = await shell.exec(`sort ${mode} ${delimiter === "\0" ? "-z" : ""} ${separator ? "-t '|'" : ""} -k ${key} records > actual.bin`);
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");
         assert.equal(result.stdout, "");
-        assert.deepEqual(await fs.readFile("/work/actual.bin"), new TextEncoder().encode(expected));
-        assert.deepEqual(await fs.readFile("/work/records"), new TextEncoder().encode(input));
+        assert.deepEqual(await readFuseFile(fs, "/work/actual.bin"), new TextEncoder().encode(expected));
+        assert.deepEqual(await readFuseFile(fs, "/work/records"), new TextEncoder().encode(input));
       });
     }
   }
 }
 
 test("sort inherits global blank offsets only for keys without local modifiers", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/records", new TextEncoder().encode("w|\t Q\nx| A\ny|\tM\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use({ name: "sort-test", setup(host) {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/records", new TextEncoder().encode("w|\t Q\nx| A\ny|\tM\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use({ name: "sort-test", setup(host) {
     for (const command of textCommands()) host.commands.register(command);
   } });
   context.after(() => shell.dispose());

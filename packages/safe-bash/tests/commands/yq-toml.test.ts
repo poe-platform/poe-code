@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MockS3Client, S3FileSystem } from "poe-code/safe-fs";
-import { Shell, createMemoryFileSystem } from "../../src/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "poe-code/safe-fs";
+import { Shell, createMemoryFuseFileSystem } from "../../src/index.js";
 import { createCommandArguments, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { shellValueFromBytes, type ShellValue } from "../../src/contracts/value.js";
@@ -13,7 +15,7 @@ async function run(args: readonly string[], input: string | Uint8Array, options:
     command: "yq", args, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     ...overrides,
   };
   const result = await createYqCommand(options).execute(context);
@@ -21,10 +23,10 @@ async function run(args: readonly string[], input: string | Uint8Array, options:
 }
 
 for (const backend of ["memory", "s3"] as const) test(`TOML queries and conversions use the supplied ${backend} VFS`, async () => {
-  const fs = backend === "memory" ? createMemoryFileSystem()
-    : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-  await fs.writeFile("/config.toml", Buffer.from('[package]\nname = "demo"\nversions = [1, 2]\n'));
-  const shell = new Shell({ fs: fs.fuse! }).use(yqCommands());
+  const fs = backend === "memory" ? createMemoryFuseFileSystem()
+    : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+  await writeFuseFile(fs, "/config.toml", Buffer.from('[package]\nname = "demo"\nversions = [1, 2]\n'));
+  const shell = new Shell({ fs: fs }).use(yqCommands());
   try {
     const query = await shell.exec("yq -p toml -o json -r '.package.name' /config.toml");
     assert.equal(query.exitCode, 0, query.stderr);
@@ -49,7 +51,7 @@ test("TOML SDK input format is captured and CLI selection overrides it", async (
   const options: YqCommandsOptions = { inputFormat: "toml" };
   const plugin = yqCommands(options);
   Object.assign(options, { inputFormat: "yaml" });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(plugin);
   try {
     const toml = await shell.exec("yq -o json -c .", { stdin: Buffer.from("x = 1\n") });
     assert.equal(toml.exitCode, 0, toml.stderr);
@@ -75,10 +77,10 @@ test("TOML input format validates options before input acquisition", async () =>
 });
 
 test("TOML files retain argv order and stdin is a separate document", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/one", Buffer.from("n=1"));
-  await fs.writeFile("/three", Buffer.from("n=3"));
-  assert.deepEqual(await run(["-p", "toml", "-o", "json", "-c", ".n", "/one", "-", "/three"], "n=2", {}, { fs: fs.fuse! }), {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one", Buffer.from("n=1"));
+  await writeFuseFile(fs, "/three", Buffer.from("n=3"));
+  assert.deepEqual(await run(["-p", "toml", "-o", "json", "-c", ".n", "/one", "-", "/three"], "n=2", {}, { fs: fs }), {
     status: 0, stdout: "1\n2\n3\n", stderr: "",
   });
 });
@@ -102,7 +104,7 @@ test("TOML refuses lossy raw query and filename bytes before reading input", asy
     args[position] = shellValueFromBytes(Buffer.from([0xff]));
     const carrier = createCommandArguments(args);
     let reads = 0;
-    const fs = new Proxy(createMemoryFileSystem().fuse!, { get(target, property) {
+    const fs = new Proxy(createMemoryFuseFileSystem(), { get(target, property) {
       const value = Reflect.get(target, property);
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {

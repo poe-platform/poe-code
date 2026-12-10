@@ -1,7 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, agentCommands } from "../../../src/core.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { type ByteSource } from "../../../src/contracts/index.js";
 import { type JqLimits } from "../../../src/commands/structured/index.js";
 import { chunks, run, runWithBytes } from "./helpers.js";
@@ -44,11 +46,11 @@ for (const [mode, argument, output] of [
 });
 
 test("jq positional arguments work through Shell with virtual filters, files, pipes and redirects", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/filter.jq", Buffer.from("[$ARGS.positional,.]"));
-  await fs.writeFile("/work/input", Buffer.from("7"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/filter.jq", Buffer.from("[$ARGS.positional,.]"));
+  await writeFuseFile(fs, "/work/input", Buffer.from("7"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     for (const [command, output] of [
       ["jq -n '$ARGS.positional' --args one two", '[\n  "one",\n  "two"\n]\n'],
@@ -68,9 +70,9 @@ const unreadable: ByteSource = { [Symbol.asyncIterator]() { throw new Error("mus
 
 for (const argument of ["", " ", "1 2", "[1,]", '{"x":', "truefalse"]) {
   test(`jq rejects malformed JSON positional argument ${JSON.stringify(argument)} before reading files or stdin`, async () => {
-    const fs = new MemoryFileSystem();
-    fs.readStream = () => { throw new Error("must not acquire files"); };
-    const result = await run(["-f", "filter.jq", "--jsonargs", argument], unreadable, {}, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    fs.open = async () => { throw new Error("must not acquire files"); };
+    const result = await run(["-f", "filter.jq", "--jsonargs", argument], unreadable, {}, { fs: fs });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "jq: invalid JSON text passed to --jsonargs\n");

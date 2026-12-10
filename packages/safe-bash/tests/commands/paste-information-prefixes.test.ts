@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { pasteCommands } from "../../src/commands/paste/index.js";
 
@@ -13,7 +13,7 @@ for (const [options, full] of [
   ["--del --help --vers", "--version"],
 ] as const) {
   test(`paste information prefixes across shell execution paths: ${options}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pasteCommands()).use({
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pasteCommands()).use({
       name: "standard",
       setup(host) { for (const command of createStandardCommands()) host.commands.register(command); },
     });

@@ -1,7 +1,9 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/index.js";
 import { createBoundedRegexProvider, type BoundedRegexProviderOptions } from "../../../src/commands/regex-execution/bounded-provider.js";
 import { RegexExecutor } from "../../../src/commands/regex-execution/portable.js";
@@ -19,9 +21,9 @@ for (const [source, stdout, exitCode] of [
   ["LC_ALL=C.UTF-8 expr match 'éé' '\\(é\\)\\1'", "é\n", 0],
   ["LC_ALL=C.UTF-8 expr 'é' : 'x'", "0\n", 1],
 ] as const) test(`default expr matches UTF-8: ${source}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.stderr, "");
@@ -58,7 +60,7 @@ async function exchange(worker: RegexWorker, request: RegexWorkerRequest): Promi
 }
 
 test("bounded expr supports portable command length, captures and anchored nonmatches", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   try {
     for (const [source, stdout, exitCode] of [
       ["expr 2 + 3", "5\n", 0],

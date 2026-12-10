@@ -1,3 +1,5 @@
+import { statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { createNodeRegexProvider } from "../../../src/node.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,7 +12,7 @@ import { discovered, inputFileSystem } from "./stdin-helpers.js";
 async function inputShell() {
   const fs = await inputFileSystem();
   const seen: { metadata: boolean | undefined; args: readonly string[] }[] = [];
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands({ regexExecutor: createNodeRegexProvider() })).use(searchCommands({ regexExecutor: createNodeRegexProvider() }));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(standardCommands({ regexExecutor: createNodeRegexProvider() })).use(searchCommands({ regexExecutor: createNodeRegexProvider() }));
   shell.use(async (context, next) => {
     if (context.command === "rg") seen.push({ metadata: context.stdinIsDefault, args: [...context.args] });
     return next();
@@ -96,9 +98,9 @@ test("stdin shell zero chunks before data retain nondefault metadata", async () 
 
 test("custom invoke forwards literal argv without shell interpolation", async () => {
   const { fs, shell, seen } = await inputShell();
-  await fs.writeFile("/work/literal ; $.txt", Buffer.from("$(touch injected); needle\n"));
+  await writeFuseFile(fs, "/work/literal ; $.txt", Buffer.from("$(touch injected); needle\n"));
   const result = await shell.exec("literal-invoke");
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "$(touch injected); needle\n"); assert.equal(result.stderr, "");
   assert.deepEqual(seen, [{ metadata: true, args: ["-F", "$(touch injected); needle", "literal ; $.txt"] }]);
-  await assert.rejects(fs.lstat("/work/injected"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/injected", {followFinal:false}), { code: "ENOENT" });
 });

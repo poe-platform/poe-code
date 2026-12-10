@@ -31,7 +31,7 @@ import { settings as treeSettings } from "safe-bash-command-tree/options";
 import { Budget as SplitBudget } from "safe-bash-command-split/io";
 import { settings as splitSettings } from "safe-bash-command-split/options";
 import { createCommandArguments } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createDdCommand } from "../../../safe-bash-command-dd/src/index.js";
 import { fmtCommand } from "../../../safe-bash-command-fmt/src/command.js";
 import { createNumfmtCommand } from "../../../safe-bash-command-numfmt/src/index.js";
@@ -82,7 +82,7 @@ for (const [name, factory] of frozenFactories) {
       else setTimeout(callback, 0);
     };
     const controller = new AbortController();
-    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
+    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
     const tick = factory(context);
     for (let index = 0; index < 3; index++) {
       let turnObserved = false;
@@ -106,7 +106,7 @@ for (const [name, factory] of factories) {
     const controller = new AbortController();
     let checkpoints = 0;
     registerYieldCheckpoint(controller.signal, () => { checkpoints++; });
-    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
+    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
     const tick = factory(context);
     await tick();
     assert.equal(checkpoints, 1);
@@ -161,7 +161,7 @@ for (const [name, command, args, chunks] of [
     const carrier = createCommandArguments(args);
     const result = await command.execute({
       command: command.name, args: carrier.args, argumentValues: carrier,
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: (async function* () { yield* chunks; })(),
       stdout: { async write() {} }, stderr: { async write() {} },
     });
@@ -178,7 +178,7 @@ for (const name of ["records", "readAllRecords"] as const) {
     t.mock.method(globalThis, "setImmediate", (callback: () => void) => immediate(() => { turns++; callback(); }));
     const source = (async function* () { yield Buffer.from("x\n".repeat(24576)); })();
     const signal = new AbortController().signal;
-    if (name === "records") { for await (const _record of records(source, 10, Infinity, signal)) { /* drain */ } }
+    if (name === "records") { for await (const ignoredRecord of records(source, 10, Infinity, signal)) { /* drain */ } }
     else await readAllRecords(source, 10, Infinity, Infinity, signal, []);
     assert.equal(turns, 3);
   });
@@ -190,7 +190,7 @@ for (const [name, factory] of factories.filter(([name]) => name === "column" || 
     const controller = new AbortController();
     const stopped = new Error("internal checkpoint stopped command");
     registerInternalYieldCheckpoint(controller.signal, () => controller.abort(stopped));
-    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
+    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
     const tick = factory(context);
     await assert.rejects(Promise.resolve().then(tick), error => error === stopped);
   });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { Shell } from '../../../src/core.js';
-import { MemoryFileSystem } from '../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../src/fs/memory/index.js';
 import { pythonCommands, type PythonAsyncExecutor, type PythonExecutorStart } from '../../../src/commands/python/index.js';
 import { createPythonExecutorPool } from '../../../src/commands/python/executor-pool.js';
 
@@ -34,7 +34,7 @@ test('review: shared shell admission stays full through retirement and shell dis
       async terminate() { retiring.resolve(); await release.promise; },
     };
   } });
-  const shells = Array.from({ length: 5 }, () => new Shell({ fs: (new MemoryFileSystem()).fuse! })
+  const shells = Array.from({ length: 5 }, () => new Shell({ fs: (createMemoryFuseFileSystem()) })
     .use(pythonCommands({ createExecutor: pool.createExecutor })));
   const execution = shells[0]!.exec('python -c pass');
   try {

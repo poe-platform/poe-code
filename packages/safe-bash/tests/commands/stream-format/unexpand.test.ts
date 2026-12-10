@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { shell, type NativeCase } from "./helpers.js";
 import { createStreamFormatCommands } from "../../../src/commands/stream-format/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
 
 test("unexpand preserves retained sink chunks across repeated scratch-buffer flushes", async () => {
@@ -10,7 +10,7 @@ test("unexpand preserves retained sink chunks across repeated scratch-buffer flu
   const chunks: Uint8Array[] = [];
   const command = createStreamFormatCommands().find(candidate => candidate.name === "unexpand")!;
   const result = await command.execute({
-    command: "unexpand", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "unexpand", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: toByteSource(lines.map(line => `        ${line}`).join("")),
     stdout: { async write(chunk) { chunks.push(chunk); } },

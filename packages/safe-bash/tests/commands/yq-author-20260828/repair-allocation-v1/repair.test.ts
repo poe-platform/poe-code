@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { toByteSource, type ByteSink, type CommandContext } from "../../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { createYqQuerySession, type YqOwnedWork } from "../../../../src/commands/structured/query-core.js";
 import { JqLimitError, type Json } from "../../../../src/commands/structured/limits.js";
 import { YqLedger } from "safe-bash-command-yq/accounting";
@@ -62,7 +62,7 @@ async function run(input: string, limits?: Partial<YqLimits>): Promise<{ status:
   const stderr = sink();
   const context: CommandContext = {
     command: "yq", args: [], stdin: toByteSource(input), stdout, stderr, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   };
   const result = await createYqCommand(limits === undefined ? {} : { limits }).execute(context);
   return { status: result.exitCode, stderr: new TextDecoder().decode(Buffer.concat(stderr.chunks)) };

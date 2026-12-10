@@ -5,7 +5,7 @@ import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { createAgentCommands, agentCommands } from "../../src/plugins/index.js";
 import { createAgentCommands as createDefaultCommands, agentCommands as defaultCommands } from "../../src/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import type { ExecutionCommandsOptions as RootExecutionOptions } from "../../src/index.js";
 import type { ExecutionCommandsOptions as DefaultExecutionOptions } from "../../src/index.js";
 
@@ -27,7 +27,7 @@ function launch(args: readonly string[], overrides: Partial<CommandContext> = {}
   const internalErrors: unknown[] = [];
   const controller = new AbortController();
   const context: CommandContext = {
-    command: "xargs", args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: controller.signal,
+    command: "xargs", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal,
     stdin: toByteSource("one two three"),
     stdout: { async write(chunk) { stdout.push(...chunk); } },
     stderr: { async write(chunk) { stderr.push(...chunk); } },

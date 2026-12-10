@@ -1,6 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { shellRun } from "./helpers.js";
 
 // Native tree 2.1.1, LC_ALL=C: only ^ negates a bracket set; ! is a member.
@@ -16,9 +18,9 @@ for (const [pattern, included, excluded] of [
 ] as const) {
   for (const [flag, expected] of [["-P", included], ["-I", excluded]] as const) {
     test(`tree ${flag} '${pattern}' follows native bracket and wildcard semantics`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/data");
-      for (const name of ["!", "a", "b", "z"]) await fs.writeFile(`/data/${name}`, new Uint8Array());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/data");
+      for (const name of ["!", "a", "b", "z"]) await writeFuseFile(fs, `/data/${name}`, new Uint8Array());
 
       const result = await shellRun(fs, ["-i", "--noreport", flag, pattern, "data"]);
 

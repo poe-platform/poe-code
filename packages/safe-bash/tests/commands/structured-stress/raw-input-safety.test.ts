@@ -1,11 +1,13 @@
+import { type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { standardCommands } from "../../../src/commands/index.js";
 import { structuredCommands, type JqLimits } from "../../../src/commands/structured/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { execute } from "./harness.js";
 
@@ -35,7 +37,7 @@ test("jq retains full output buffers until an asynchronous sink releases them", 
 });
 
 function filesystem(overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
-  return new Proxy(new MemoryFileSystem().fuse!, { get(target, property) {
+  return new Proxy(createMemoryFuseFileSystem(), { get(target, property) {
     if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
     const member: unknown = Reflect.get(target, property);
     return typeof member === "function" ? member.bind(target) : member;
@@ -82,16 +84,19 @@ for (const operation of ["read", "write", "file-read", "file-open", "cleanup"] a
       return: operation === "cleanup" ? pending : async () => ({ done: true, value: undefined }),
     }; } };
     const overrides: Partial<CommandContext> = { signal: controller.signal };
+    let operationSignal: AbortSignal | undefined, releases = 0;
     if (operation === "write") Object.assign(overrides, { stdout: { write: pending } });
     if (operation.startsWith("file")) {
-      const memory = new MemoryFileSystem();
-      await memory.writeFile("/input", Buffer.from("record\n"));
-      const native = memory.fuse!;
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, "/input", Buffer.from("record\n"));
+      const native = memory;
       const fs = new Proxy(native, { get(target, property) {
         if (property === (operation === "file-read" ? "read" : "open")) return (...args: unknown[]) => {
-          assert.equal((args.at(-1) as { signal?: AbortSignal })?.signal, controller.signal);
+          operationSignal = (args.at(-1) as { signal?: AbortSignal })?.signal;
+          assert.equal(operationSignal?.aborted, false);
           return pending();
         };
+        if (property === "release") return async (...args: Parameters<typeof target.release>) => { releases++; await target.release(...args); };
         const value: unknown = Reflect.get(target, property);
         return typeof value === "function" ? value.bind(target) : value;
       } });
@@ -102,8 +107,16 @@ for (const operation of ["read", "write", "file-read", "file-open", "cleanup"] a
     const rejected = assert.rejects(running, error => error === reason);
     await ready;
     controller.abort(reason);
-    await rejected;
-    rejectLate(new Error("late host failure"));
+    if (operation.startsWith("file")) {
+      assert.equal(operationSignal?.aborted, true);
+      assert.equal(operationSignal?.reason, reason);
+      rejectLate(new Error("late host failure"));
+      await rejected;
+      assert.equal(releases, operation === "file-read" ? 1 : 0);
+    } else {
+      await rejected;
+      rejectLate(new Error("late host failure"));
+    }
     await delay(0);
   });
 }
@@ -165,10 +178,10 @@ test("raw exact budgets distinguish values, records, slurp and join-output", asy
 
 test("raw native files share input and value budgets and consume stdin only once", async () => {
   const requests: number[] = [];
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/one", Buffer.from("ab"));
-  await memory.writeFile("/two", Buffer.from("cd"));
-  const native = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/one", Buffer.from("ab"));
+  await writeFuseFile(memory, "/two", Buffer.from("cd"));
+  const native = memory;
   const fs = new Proxy(native, { get(target, property) {
     if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
       if (args[2] === 0n) requests.push(args[3]);
@@ -234,9 +247,9 @@ test("raw downstream EPIPE propagates and closes the iterator", async () => {
 });
 
 test("raw MemoryFS pipelines preserve CR, partial records, slurp and join-output", { timeout: 3000 }, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/part", Buffer.from("first\npartial"));
-  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/part", Buffer.from("first\npartial"));
+  const shell = new Shell({ fs: fs, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   for (const [script, stdout] of [
     ["printf 'a\\r\\nb\\nlast' | jq -Rc '.' | jq -sc '.'", '["a\\r","b","last"]\n'],
     ["printf 'a\\nb' | jq -Rsj '.' | cat", "a\nb"],

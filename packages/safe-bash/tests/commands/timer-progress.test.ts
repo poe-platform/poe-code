@@ -5,13 +5,13 @@ import { runInNewContext } from "node:vm";
 import { createTimeEnvCommands } from "../../src/commands/time-env/index.js";
 import { createTimeoutCommand } from "../../src/commands/timeout/index.js";
 import { createDeadline, defaultSchedulerBinding } from "safe-bash-command-timeout/scheduler";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCommandArguments } from "../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import type { CommandContext } from "../../src/contracts/index.js";
 function captureContext(args: readonly string[], additions: Partial<CommandContext> = {}) {
   const context: CommandContext = { command: "timeout", args, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} }, ...additions };
   return { context };

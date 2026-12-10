@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
 const cases = [
@@ -22,7 +22,7 @@ for (const body of ['arr=(a b)', 'mapfile -t arr <<< "hi"', 'readarray -t arr <<
   test(`executed array statement: ${body}`, async () => {
     const source = `for i in 1 2; do ${body}; done; printf '<%s>\\n' "${'${arr[@]}'}"`;
     const expected = body.includes('file') || body.includes('array -t') ? '<hi>\n' : '<a>\n<b>\n';
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(source);
@@ -36,7 +36,7 @@ for (const [name, source] of cases) test(name, () => compare(source));
 async function compare(source: string): Promise<void> {
   const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.error, undefined);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

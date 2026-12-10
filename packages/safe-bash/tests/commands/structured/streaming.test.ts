@@ -1,10 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { structuredCommands } from "../../../src/commands/structured/index.js";
 import { FsError, type ByteSource, type ByteSink } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { run } from "./helpers.js";
 
@@ -74,20 +76,25 @@ test("cancellation interrupts pending stdin and observes late source rejection",
 
 test("pending program/data filesystem reads receive cancellation signal", { timeout: 2000 }, async () => {
   for (const args of [["-f", "/filter"], [".", "/data"]]) {
-    const controller = new AbortController(); const reason = new Error("abort fs"); const fs = new MemoryFileSystem();
-    await fs.writeFile(args[1]!, Buffer.from("1"));
+    const controller = new AbortController(); const reason = new Error("abort fs"); const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, args[1]!, Buffer.from("1"));
     let seen = false, closed = false;
-    const release = fs.fuse!.release.bind(fs.fuse!);
-    fs.fuse!.read = async (_ino, _fh, _offset, _size, options) => {
-      assert.equal(options?.signal, controller.signal); seen = true;
-      await new Promise<void>(resolve => options.signal!.addEventListener("abort", () => resolve(), { once: true }));
-      options.signal!.throwIfAborted(); return new Uint8Array();
+    let operationSignal: AbortSignal | undefined, releases = 0;
+    const release = fs.release.bind(fs);
+    fs.read = async (_ino, _fh, _offset, _size, options) => {
+      operationSignal = options?.signal;
+      assert.equal(operationSignal?.aborted, false); seen = true;
+      await new Promise<void>(resolve => operationSignal!.addEventListener("abort", () => resolve(), { once: true }));
+      operationSignal!.throwIfAborted(); return new Uint8Array();
     };
-    fs.fuse!.release = async (...args) => { closed = true; await release(...args); };
-    const running = run(args, "", {}, { fs: fs.fuse!, signal: controller.signal });
+    fs.release = async (...args) => { closed = true; releases++; await release(...args); };
+    const running = run(args, "", {}, { fs: fs, signal: controller.signal });
     const rejection = assert.rejects(running, error => error === reason);
     await delay(5); controller.abort(reason); await rejection;
     await delay(0); assert.ok(seen); assert.ok(closed);
+    assert.equal(releases, 1);
+    assert.equal(operationSignal?.aborted, true);
+    assert.equal(operationSignal?.reason, reason);
   }
 });
 
@@ -124,16 +131,31 @@ test("abort interrupts native reads and pending stdout with late rejection", { t
     let rejectHost!: (error: Error) => void; let started!: () => void;
     const ready = new Promise<void>(resolve => { started = resolve; });
     const operation = (): Promise<Uint8Array> => { started(); return new Promise((_, reject) => { rejectHost = reject; }); };
-    const memory = new MemoryFileSystem();
-    await memory.writeFile("/program", Buffer.from(".")); await memory.writeFile("/data", Buffer.from("1"));
-    const fs = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/program", Buffer.from(".")); await writeFuseFile(memory, "/data", Buffer.from("1"));
+    const fs = memory;
+    let operationSignal: AbortSignal | undefined, releases = 0;
+    const release = fs.release.bind(fs);
+    fs.release = async (...args) => { releases++; await release(...args); };
     fs.read = async (_ino, _fh, _offset, _size, options) => {
-      assert.equal(options?.signal, controller.signal); return operation();
+      operationSignal = options?.signal;
+      assert.equal(operationSignal?.aborted, false); return operation();
     };
     const args = mode === "program" ? ["-f", "/program"] : mode === "data" ? [".", "/data"] : ["-nc", "0"];
     const running = run(args, "", {}, { fs, signal: controller.signal, ...(mode === "stdout" ? { stdout: { async write() { await operation(); } } } : {}) });
     const rejection = assert.rejects(running, error => error === reason);
-    await ready; controller.abort(reason); await rejection; rejectHost(new Error("late host rejection")); await delay(0);
+    await ready; controller.abort(reason);
+    if (mode !== "stdout") {
+      assert.equal(operationSignal?.aborted, true);
+      assert.equal(operationSignal?.reason, reason);
+      rejectHost(new Error("late host rejection"));
+      await rejection;
+      assert.equal(releases, 1);
+    } else {
+      await rejection;
+      rejectHost(new Error("late host rejection"));
+    }
+    await delay(0);
   }
 });
 
@@ -144,8 +166,8 @@ test("pre-aborted signals produce no command I/O", async () => {
 });
 
 test("actual Shell pipeline transforms multiple values, slurps, and uses relative -f", { timeout: 3000 }, async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/filter.jq", Buffer.from(".a"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(structuredCommands());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, "/work/filter.jq", Buffer.from(".a"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(standardCommands()).use(structuredCommands());
   for (const program of ["jq -c '.a'", "jq -c -f filter.jq"]) {
     const result = await shell.exec(`printf '%s\\n' '{"a":1}' '{"a":2}' | ${program} | jq -sc 'add'`);
     assert.equal(result.stdout, "3\n"); assert.equal(result.exitCode, 0, result.stderr);
@@ -153,7 +175,7 @@ test("actual Shell pipeline transforms multiple values, slurps, and uses relativ
 });
 
 test("actual Shell downstream head closes a large jq generator", { timeout: 3000 }, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   const result = await shell.exec("jq -nc 'range(1000000000)' | head -n 1");
   assert.equal(result.stdout, "0\n"); assert.equal(result.exitCode, 0, result.stderr);
 });
@@ -175,10 +197,10 @@ test("stream mode emits leaves before the document completes and honors backpres
 });
 
 test("actual Shell jq stream and sequence modes read virtual files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/nested", Buffer.from('{"a":[1]}'));
-  await fs.writeFile("/sequence", Buffer.from('\x1e1\n\x1e2\n'));
-  const shell = new Shell({ fs: fs.fuse! }).use(structuredCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/nested", Buffer.from('{"a":[1]}'));
+  await writeFuseFile(fs, "/sequence", Buffer.from('\x1e1\n\x1e2\n'));
+  const shell = new Shell({ fs: fs }).use(structuredCommands());
   for (const mode of ["--stream", "--stream-errors"]) {
     const result = await shell.exec(`jq ${mode} -c . /nested`);
     assert.equal(result.exitCode, 0, result.stderr);

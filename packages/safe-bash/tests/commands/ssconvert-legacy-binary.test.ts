@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
@@ -46,42 +48,42 @@ test("legacy binary import shares virtual command, SDK, namespace and replay", a
       0, 0, 0, 0, 65, 16, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, ...Array<number>(18).fill(0)], expected: "1\n" }
   ];
   const volume = await createFixture({ "/keep": "original" });
-  const fs = volume.fuse!;
+  const fs = volume;
   const config = { codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 8, operations: 1000 } };
   const shell = new Shell({ fs }).use(ssconvertCommands(config)), engine = createEngine(config);
   try {
     for (const fixture of fixtures) {
-      const source = Uint8Array.from(fixture.bytes); await volume.writeFile("/input.binary", Buffer.from(source));
+      const source = Uint8Array.from(fixture.bytes); await writeFuseFile(volume, "/input.binary", Buffer.from(source));
       for (let replay = 0; replay < 2; replay++) {
         const command = await shell.exec(`ssconvert -I ${fixture.id} -T Gnumeric_stf:stf_csv /input.binary /output.csv`);
         assert.equal(command.exitCode, 0, command.stderr); assert.equal(command.stdout, ""); assert.equal(command.stderr, fixture.diagnosticBytes ?? fixture.diagnostics?.join("") ?? "");
-        assert.equal(new TextDecoder().decode(await volume.readFile("/output.csv")), fixture.expected);
+        assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/output.csv")), fixture.expected);
         let sdkBytes = new Uint8Array();
         const sdk = await engine.convert({ input: { kind: "stream", source: [source] }, importType: fixture.id,
           exportType: "Gnumeric_stf:stf_csv", destination: { kind: "stream", sink: { async write(bytes) { sdkBytes = new Uint8Array(bytes); } } } },
         { signal: new AbortController().signal });
         assert.equal(sdk.exitCode, 0); assert.deepEqual(sdk.diagnostics.map(d => d.message), fixture.diagnostics ?? []);
-        assert.deepEqual(await volume.readFile("/output.csv"), sdkBytes);
+        assert.deepEqual(await readFuseFile(volume, "/output.csv"), sdkBytes);
       }
     }
     const unavailable = new Uint8Array(colorSheet);
     new DataView(unavailable.buffer).setUint32(1290, 48, true);
-    await volume.writeFile("/input.binary", Buffer.from(unavailable));
-    const preserved = await volume.readFile("/output.csv");
+    await writeFuseFile(volume, "/input.binary", Buffer.from(unavailable));
+    const preserved = await readFuseFile(volume, "/output.csv");
     for (let replay = 0; replay < 2; replay++) {
       const rejected = await shell.exec("ssconvert -I Gnumeric_psiconv:psiconv -T Gnumeric_stf:stf_csv /input.binary /output.csv");
       assert.equal(rejected.exitCode, 1);
       assert.equal(rejected.stdout, "");
       assert.equal(rejected.stderr, "ssconvert Psion Sketch bit depth is not qualified\n");
-      assert.deepEqual(await volume.readFile("/output.csv"), preserved);
+      assert.deepEqual(await readFuseFile(volume, "/output.csv"), preserved);
       let writes = 0;
       await assert.rejects(engine.convert({ input: { kind: "stream", source: [unavailable] }, importType: "Gnumeric_psiconv:psiconv",
         exportType: "Gnumeric_stf:stf_csv", destination: { kind: "stream", sink: { async write() { writes++; } } } },
       { signal: new AbortController().signal }), { code: "unsupported-feature", exitCode: 1 });
       assert.equal(writes, 0);
     }
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "original");
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), "original");
     assert.deepEqual(Object.keys(await snapshotFiles(volume)).sort(), ["/input.binary", "/keep", "/output.csv"]);
   } finally { await engine.dispose(); }
 });

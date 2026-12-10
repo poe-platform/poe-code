@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type ByteSource, type FuseFileSystem } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createStreamInspectionCommands } from "../../../src/commands/stream-inspection/index.js";
 import { deferred, fixture, runFixture, type Name } from "./helpers.js";
 
@@ -39,13 +41,8 @@ test("tac: regex separators search right to left and preserve record bytes", asy
   assert.equal(bounded.exitCode, 1);
   assert.match(bounded.stderr, /limit/u);
 });
-function proxyFs(base: FileSystem, methods: Partial<FuseFileSystem>): FileSystem {
-  const core = { ...base.fuse!, ...methods };
-  return new Proxy(base, { get(target, key) {
-    if (key === "fuse") return core;
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+function proxyFs(base: FuseFileSystem, methods: Partial<FuseFileSystem>): FuseFileSystem {
+  return { ...base, ...methods };
 }
 
 for (const name of names) {
@@ -103,11 +100,12 @@ for (const name of names) {
   });
 
   test(`${name}: missing/directory operands fail, later valid file still runs`, async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/work/directory", { recursive: true });
-    const result = await runFixture(fixture("operands", name, ["missing", "directory", "valid"], "", { valid: Buffer.from("abcd\n").toString("hex") }), {}, { fs });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work/directory", { recursive: true });
+    await writeFuseFile(fs, "/work/valid", Buffer.from("abcd\n"));
+    const result = await runFixture(fixture("operands", name, ["missing", "directory", "valid"], ""), {}, { fs });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, "abcd\n");
     assert.match(result.stderr, /ENOENT.*missing/u); assert.match(result.stderr, /EISDIR.*directory/u);
-    assert.equal((await fs.readdir("/work")).length, 2);
+    assert.equal((await readFuseDirectory(fs, "/work")).length, 2);
   });
 
   test(`${name}: input/output/chunk quotas aggregate across operands`, async () => {
@@ -121,7 +119,7 @@ for (const name of names) {
 
   test(`${name}: argument and operand limits preflight before any file access`, async () => {
     let touched = false;
-    const fs = proxyFs(createMemoryFileSystem(), { async lookup() { touched = true; throw new Error("unexpected read"); } });
+    const fs = proxyFs(createMemoryFuseFileSystem(), { async lookup() { touched = true; throw new Error("unexpected read"); } });
     for (const limits of [{ maxFiles: 1 }, { maxArgumentBytes: 1 }]) {
       const result = await runFixture(fixture("preflight", name, ["left", "right"], ""), { limits }, { fs });
       assert.equal(result.exitCode, 1); assert.match(result.stderr, /(?:file|argument) limit exceeded/u);
@@ -155,25 +153,34 @@ test("zero/noninteger/nonfinite limits rejected at construction", () => {
 });
 
 test("native reads receive signal and bounded byte counts", async () => {
-  const base = createMemoryFileSystem();
+  const base = createMemoryFuseFileSystem();
+  await mkdirFusePath(base, "/work");
+  await writeFuseFile(base, "/work/file", Buffer.from("616263640a", "hex"));
   let seenSignal: AbortSignal | undefined, maximum: number | undefined;
+  const caller = new AbortController();
+  let releases = 0;
   const fs = proxyFs(base, { async read(...args) {
     seenSignal = args[4]?.signal;
+    assert.equal(seenSignal?.aborted, false);
     maximum ??= args[3];
-    return base.fuse!.read(...args);
-  } });
-  const result = await runFixture(fixture("bounded", "tac", ["file"], "", { file: "616263640a" }), { limits: { maxChunkBytes: 8 } }, { fs });
+    return base.read(...args);
+  }, async release(...args) { releases++; await base.release(...args); } });
+  const result = await runFixture(fixture("bounded", "tac", ["file"], ""), { limits: { maxChunkBytes: 8 } }, { fs, signal: caller.signal });
   assert.equal(result.stdout, "abcd\n"); assert.equal(maximum, 8); assert.equal(seenSignal?.aborted, true);
+  assert.equal(releases, 1);
+  assert.equal(caller.signal.aborted, false);
 });
 
 test("owned VFS signal aborts on downstream failure without aborting caller", async () => {
-  const base = createMemoryFileSystem(), caller = new AbortController();
+  const base = createMemoryFuseFileSystem(), caller = new AbortController();
+  await mkdirFusePath(base, "/work");
+  await writeFuseFile(base, "/work/file", Buffer.from("616263640a", "hex"));
   let seenSignal: AbortSignal | undefined, closed = false;
   const fs = proxyFs(base, {
-    async read(...args) { seenSignal = args[4]?.signal; return base.fuse!.read(...args); },
-    async release(...args) { closed = true; return base.fuse!.release(...args); },
+    async read(...args) { seenSignal = args[4]?.signal; return base.read(...args); },
+    async release(...args) { closed = true; return base.release(...args); },
   });
-  const result = await runFixture(fixture("downstream", "fold", ["file"], "", { file: "616263640a" }), {}, {
+  const result = await runFixture(fixture("downstream", "fold", ["file"], ""), {}, {
     fs, signal: caller.signal, stdout: { async write() { throw new FsError("EPIPE", { message: "sink closed" }); } },
   });
   assert.equal(result.exitCode, 141); assert.equal(result.stderr, "");
@@ -199,7 +206,9 @@ test("UTF8 locale does not decode or reject byte-preserving input", async () => 
 
 test("pending native lookup and read drain before exact cancellation settles", async () => {
   for (const operation of ["lookup", "read"] as const) {
-    const base = createMemoryFileSystem(), started = deferred(), controller = new AbortController();
+    const base = createMemoryFuseFileSystem(), started = deferred(), controller = new AbortController();
+    await mkdirFusePath(base, "/work");
+    await writeFuseFile(base, "/work/file", Buffer.from("616263640a", "hex"));
     const reason = new Error(`cancel ${operation}`);
     let rejectHost!: (error: Error) => void, signal: AbortSignal | undefined;
     const fs = proxyFs(base, operation === "lookup" ? {
@@ -207,7 +216,7 @@ test("pending native lookup and read drain before exact cancellation settles", a
     } : {
       read(_ino, _fh, _position, _maximum, options) { signal = options?.signal; started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; }); },
     });
-    const running = runFixture(fixture("blocked-vfs", "tac", ["file"], "", { file: "616263640a" }), {}, { fs, signal: controller.signal });
+    const running = runFixture(fixture("blocked-vfs", "tac", ["file"], ""), {}, { fs, signal: controller.signal });
     let settled = false;
     void running.then(() => { settled = true; }, () => { settled = true; });
     await started.promise; controller.abort(reason);
@@ -220,21 +229,24 @@ test("pending native lookup and read drain before exact cancellation settles", a
 });
 
 test("stream failure retains completed output, diagnostic path and later operand", async () => {
-  const base = createMemoryFileSystem();
+  const base = createMemoryFuseFileSystem();
+  await mkdirFusePath(base, "/work");
+  await writeFuseFile(base, "/work/broken", Buffer.from("00", "hex"));
+  await writeFuseFile(base, "/work/valid", Buffer.from("6c617465720a", "hex"));
   let broken: import("@poe-code/safe-fs/runtime-core").FuseInode | undefined;
   const fs = proxyFs(base, {
     async lookup(...args) {
-      const entry = await base.fuse!.lookup(...args);
+      const entry = await base.lookup(...args);
       if (Buffer.from(args[1]).toString() === "broken") broken = entry.ino;
       return entry;
     },
     async read(...args) {
-      if (args[0] !== broken) return base.fuse!.read(...args);
+      if (args[0] !== broken) return base.read(...args);
       if (args[2] === 0n) return Buffer.from("first\n");
       throw new FsError("EIO", { path: "/work/broken", message: "read failed: /work/broken" });
     },
   });
-  const result = await runFixture(fixture("read-error", "fold", ["broken", "valid"], "", { broken: "00", valid: "6c617465720a" }), {}, { fs });
+  const result = await runFixture(fixture("read-error", "fold", ["broken", "valid"], ""), {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "first\nlater\n"); assert.match(result.stderr, /read failed: \/work\/broken/u);
 });
 
@@ -275,16 +287,16 @@ for (const [input, width, columns, bytes] of [
   test(`default fold preserves UTF-8 scalars at width ${width}: ${input.trim()}`, async () => {
     const { Shell } = await import("../../../src/shell/index.js");
     const { agentCommands } = await import("../../../src/plugins/index.js");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from(input));
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C.UTF-8", LANG: "C.UTF-8" } }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from(input));
+    const shell = new Shell({ fs: fs, env: { LC_ALL: "C.UTF-8", LANG: "C.UTF-8" } }).use(agentCommands());
     try {
       for (const [flag, expected] of [["", columns], ["-b", bytes]] as const) {
         for (const source of [`fold ${flag} -w${width} /input`, `cat /input | fold ${flag} -w${width}`]) {
           const result = await shell.exec(source);
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(new TextDecoder("utf-8", { fatal: true }).decode(result.stdoutBytes), expected);
-          assert.deepEqual(Buffer.from(await fs.readFile("/input")), Buffer.from(input));
+          assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from(input));
         }
       }
     } finally { await shell.dispose(); }

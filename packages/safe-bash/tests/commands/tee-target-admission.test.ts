@@ -1,9 +1,11 @@
+import { readFuseFile, type FuseFileHandle, type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { FsError, type CommandDefinition, type VirtualShellPlugin } from "../../src/contracts/index.js";
-import type { FuseFileHandle, FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
+
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { createAgentCommands, agentCommands } from "../../src/plugins/index.js";
 import { createAgentCommands as createDefaultCommands, agentCommands as defaultCommands } from "../../src/index.js";
@@ -21,16 +23,16 @@ const routes: { name: string; create(maxTeeTargets?: number): readonly CommandDe
 
 for (const option of ["-i", "--ignore-interrupts", "-p", "--output-error", "--output-error=warn", "--output-error=exit", "--output-error=warn-nopipe", "--output-error=exit-nopipe", "-aip"]) {
   test(`tee compatibility: ${option} preserves stdout and file bytes`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/result", new TextEncoder().encode("before\n"));
-    const shell = new Shell({ fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/result", new TextEncoder().encode("before\n"));
+    const shell = new Shell({ fs: fs });
     shell.use(standardCommands());
     try {
       const result = await shell.exec(`tee ${option} /result`, { stdin: new Uint8Array([65, 0, 255, 10]) });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.deepEqual(result.stdoutBytes, new Uint8Array([65, 0, 255, 10]));
-      assert.deepEqual(await fs.readFile("/result"), new Uint8Array(option === "-aip" ? [98, 101, 102, 111, 114, 101, 10, 65, 0, 255, 10] : [65, 0, 255, 10]));
+      assert.deepEqual(await readFuseFile(fs, "/result"), new Uint8Array(option === "-aip" ? [98, 101, 102, 111, 114, 101, 10, 65, 0, 255, 10] : [65, 0, 255, 10]));
     } finally { await shell.dispose(); }
   });
 }
@@ -43,7 +45,7 @@ for (const options of ["--output-error=invalid", "--output-error=invalid -p", "-
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /invalid.*output-error/);
     assert.equal(setup.state.pulls, 0);
-    assert.equal(new TextDecoder().decode(await setup.backing.readFile("/first")), "Q");
+    assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/first")), "Q");
   } finally { await setup.shell.dispose(); }
 });
 
@@ -56,7 +58,7 @@ for (const mode of ["warn", "exit", "warn-nopipe", "exit-nopipe"]) {
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /tee:/);
       assert.equal(result.stdout, mode.startsWith("exit") ? "A" : "AB");
-      assert.equal(new TextDecoder().decode(await setup.backing.readFile("/second")), mode.startsWith("exit") ? "" : "AB");
+      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/second")), mode.startsWith("exit") ? "" : "AB");
       assert.equal(setup.state.active, 0);
     } finally { await setup.shell.dispose(); }
   });
@@ -75,13 +77,13 @@ for (const [options, expected] of [["--output-error=exit -p", "AB"], ["-p --outp
 }
 
 test("tee compatibility: end of options preserves option-shaped filenames", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   shell.use(standardCommands());
   try {
     const result = await shell.exec("tee -- -p --output-error", { stdin: "A" });
     assert.equal(result.exitCode, 0);
-    for (const path of ["/-p", "/--output-error"]) assert.equal(new TextDecoder().decode(await fs.readFile(path)), "A");
+    for (const path of ["/-p", "/--output-error"]) assert.equal(new TextDecoder().decode(await readFuseFile(fs, path)), "A");
   } finally { await shell.dispose(); }
 });
 
@@ -118,12 +120,12 @@ async function fixture(paths: readonly string[], options: {
   release?: ReturnType<typeof deferred>;
   maxOutputBytes?: number;
 } = {}) {
-  const backing = createMemoryFileSystem();
-  for (const path of new Set(paths)) await backing.writeFile(path, new TextEncoder().encode("Q"));
+  const backing = createMemoryFuseFileSystem();
+  for (const path of new Set(paths)) await writeFuseFile(backing, path, new TextEncoder().encode("Q"));
   const state = { access: 0, mutations: 0, opens: [] as string[], active: 0, closed: [] as string[], pulls: 0, inputClosed: false,
     firstRead: undefined as { active: number; contents: string[] } | undefined };
   let blocked = false;
-  const native = backing.fuse!;
+  const native = backing;
   const names = new Map<FuseInode, string>([[native.root, "/"]]);
   const handles = new Map<FuseFileHandle, string>();
   const fs: FuseFileSystem = {
@@ -176,7 +178,7 @@ async function fixture(paths: readonly string[], options: {
   const controller = new AbortController();
   const stdin = (async function* () {
     try {
-      const contents = await Promise.all(paths.map(async path => new TextDecoder().decode(await backing.readFile(path))));
+      const contents = await Promise.all(paths.map(async path => new TextDecoder().decode(await readFuseFile(backing, path))));
       state.firstRead = { active: state.active, contents };
       if (Object.hasOwn(options, "abortReason")) controller.abort(options.abortReason);
       const chunk = Uint8Array.of(65);
@@ -197,7 +199,7 @@ for (const route of routes) {
       assert.equal(result.exitCode, 2);
       assert.equal(result.stdout, "");
       assert.equal(setup.state.access + setup.state.mutations + setup.state.opens.length + setup.state.pulls, 0);
-      assert.equal(new TextDecoder().decode(await setup.backing.readFile("/kept")), "Q");
+      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/kept")), "Q");
     } finally { await setup.shell.dispose(); }
   });
 
@@ -219,7 +221,7 @@ for (const route of routes) {
       assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "A");
       assert.deepEqual(setup.state.firstRead, { active: 2, contents: ["", ""] });
       assert.equal(setup.state.active, 0); assert.equal(setup.state.closed.length, 2);
-      for (const path of ["/first", "/second"]) assert.equal(new TextDecoder().decode(await setup.backing.readFile(path)), "A");
+      for (const path of ["/first", "/second"]) assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, path)), "A");
     } finally { await setup.shell.dispose(); }
   });
 
@@ -250,7 +252,7 @@ for (const [count, limit, expectedCode, expectedOpens] of [[64, undefined, 1, 64
       const result = await setup.shell.exec(setup.script, { stdin: setup.stdin });
       assert.equal(result.exitCode, expectedCode); assert.equal(setup.state.opens.length, expectedOpens);
       assert.equal(setup.state.active, 0); assert.equal(setup.state.pulls, expectedOpens ? 1 : 0);
-      assert.equal(new TextDecoder().decode(await setup.backing.readFile("/kept")), "Q");
+      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/kept")), "Q");
     } finally { await setup.shell.dispose(); }
   });
 }
@@ -275,7 +277,7 @@ for (const append of [false, true]) {
       assert.equal((await setup.shell.exec(setup.script, { stdin: setup.stdin })).exitCode, 0);
       assert.equal(setup.state.firstRead?.active, 2);
       assert.deepEqual(setup.state.opens, ["/same", "/same"]);
-      assert.equal(new TextDecoder().decode(await setup.backing.readFile("/same")), append ? "QAA" : "A");
+      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/same")), append ? "QAA" : "A");
       assert.equal(setup.state.active, 0); assert.equal(setup.state.closed.length, 2);
     } finally { await setup.shell.dispose(); }
   });
@@ -288,8 +290,8 @@ for (const failure of ["openFailure", "writeFailure"] as const) {
       setup.shell.use(standardCommands({ maxTeeTargets: 3 }));
       const result = await setup.shell.exec(setup.script, { stdin: setup.stdin });
       assert.equal(result.exitCode, 1); assert.equal(result.stdout, "A");
-      for (const path of ["/first", "/last"]) assert.equal(new TextDecoder().decode(await setup.backing.readFile(path)), "A");
-      assert.equal(new TextDecoder().decode(await setup.backing.readFile("/bad")), failure === "openFailure" ? "Q" : "");
+      for (const path of ["/first", "/last"]) assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, path)), "A");
+      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/bad")), failure === "openFailure" ? "Q" : "");
       assert.equal(setup.state.active, 0); assert.equal(setup.state.closed.length, failure === "openFailure" ? 2 : 3);
     } finally { await setup.shell.dispose(); }
   });
@@ -315,10 +317,10 @@ test("tee target admission: admitted targets preserve backpressure and borrowed 
   try {
     await received.promise;
     assert.equal(setup.state.pulls, 1); assert.equal(setup.state.active, 2);
-    assert.equal((await setup.backing.readFile("/second")).length, 0);
+    assert.equal((await readFuseFile(setup.backing, "/second")).length, 0);
     release.resolve();
     const result = await running; assert.equal(result.exitCode, 0); assert.equal(result.stdout, "AB");
-    for (const path of ["/first", "/second"]) assert.equal(new TextDecoder().decode(await setup.backing.readFile(path)), "AB");
+    for (const path of ["/first", "/second"]) assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, path)), "AB");
     assert.equal(setup.state.active, 0);
   } finally { release.resolve(); await setup.shell.dispose(); }
 });
@@ -328,8 +330,8 @@ test("tee target admission: admitted output copies still share the shell byte bu
   try {
     setup.shell.use(standardCommands({ maxTeeTargets: 2 }));
     await assert.rejects(setup.shell.exec(setup.script, { stdin: setup.stdin }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-    assert.equal(new TextDecoder().decode(await setup.backing.readFile("/first")), "A");
-    assert.equal((await setup.backing.readFile("/second")).length, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/first")), "A");
+    assert.equal((await readFuseFile(setup.backing, "/second")).length, 0);
     assert.equal(setup.state.active, 0); assert.equal(setup.state.closed.length, 2);
   } finally { await setup.shell.dispose(); }
 });
@@ -340,8 +342,8 @@ test("tee target admission: rejection does not suppress prior Shell redirection 
     setup.shell.use(standardCommands({ maxTeeTargets: 0 }));
     const result = await setup.shell.exec("tee /kept > /outer", { stdin: setup.stdin });
     assert.equal(result.exitCode, 2); assert.equal(setup.state.pulls, 0);
-    assert.equal(new TextDecoder().decode(await setup.backing.readFile("/kept")), "Q");
-    assert.equal((await setup.backing.readFile("/outer")).length, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/kept")), "Q");
+    assert.equal((await readFuseFile(setup.backing, "/outer")).length, 0);
     assert.equal(setup.state.opens.includes("/kept"), false);
   } finally { await setup.shell.dispose(); }
 });

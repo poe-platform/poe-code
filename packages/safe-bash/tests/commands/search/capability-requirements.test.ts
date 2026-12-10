@@ -1,16 +1,18 @@
+import { readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createNodeRegexProvider } from "../../../src/node.js";
 import { CommandRegistry, FsError, evaluateCommandSupport, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { agentCommands } from "../../../src/index.js";
 import { fixture } from "../helpers.js";
 
 const provider = createNodeRegexProvider();
 
-function profile(backing: MemoryFileSystem, unavailable: readonly (keyof FuseFileSystem)[], calls: string[] = []): FuseFileSystem {
-  return new Proxy(backing.fuse!, {
+function profile(backing: ReturnType<typeof createMemoryFuseFileSystem>, unavailable: readonly (keyof FuseFileSystem)[], calls: string[] = []): FuseFileSystem {
+  return new Proxy(backing, {
     get(target, property) {
       if (unavailable.includes(property as keyof FuseFileSystem)) return property === "read" || property === "readdir" ? async () => { throw new FsError("ENOTSUP"); } : undefined;
       const member = Reflect.get(target, property);
@@ -47,7 +49,7 @@ test("portable search definitions expose stdin, file, and special filesystem mod
   try {
     for (const name of ["grep", "rg", "sed"]) {
       const command = commands.get(name)!;
-      const help = evaluateCommandSupport(command, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" ? undefined : Reflect.get(target, key); } }));
+      const help = evaluateCommandSupport(command, new Proxy(createMemoryFuseFileSystem(), { get(target, key) { return key === "read" ? undefined : Reflect.get(target, key); } }));
       assert.equal(help.declared, true, command.name);
       assert.equal(help.status, "partial", command.name);
       assert.equal(help.modes.find(mode => mode.id === "stdin")?.status, "supported", command.name);
@@ -133,8 +135,8 @@ test("rg depth zero does not admit unused directory or content operations", asyn
 
 test("rg directory symlink canonicalization does not require an unvisited child's listing", async () => {
   const backing = await fixture({ "tree/file": "match\n", "other/file": "match\n" });
-  await backing.symlink("../other", "/work/tree/link");
-  const fs = backing.fuse!;
+  await symlinkFusePath(backing, "../other", "/work/tree/link");
+  const fs = backing;
   const opendir = fs.opendir.bind(fs);
   fs.opendir = async (ino, options) => {
     assert.notEqual(new TextDecoder().decode((await fs.getpath!(ino)).bytes()), "/work/other");
@@ -173,16 +175,16 @@ test("native reads work without conditional publication while in-place writes ar
   assert.equal(refused.stdout, "");
   assert.equal(refused.pulls, 0);
   assert.equal(calls.some(call => ["write", "append", "publish", "create"].some(method => call.startsWith(method))), false);
-  assert.deepEqual((await backing.readdir("/work")).map(entry => entry.name).sort(), ["file", "output"]);
-  assert.equal(new TextDecoder().decode(await backing.readFile("/work/file")), "match\n");
-  assert.equal(new TextDecoder().decode(await backing.readFile("/work/output")), "keep");
+  assert.deepEqual((await readFuseDirectory(backing, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["file", "output"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/file")), "match\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/output")), "keep");
 });
 
 test("sed mutation modes reject before output initialization, input consumption, or backups", async () => {
   for (const [args, capabilities] of [
     [["-i", "s/match/new/", "file"], ["write"]],
     [["-i.bak", "w output", "file"], ["publish"]],
-    [["w output"], ["append"]],
+    [["w output"], ["write"]],
     [["s/match/new/w output"], ["write"]],
   ] as const) {
     const backing = await fixture({ file: "match\n", output: "keep" });
@@ -191,15 +193,15 @@ test("sed mutation modes reject before output initialization, input consumption,
     assert.match(result.stderr, /ENOTSUP|EROFS/);
     assert.equal(result.stdout, "");
     assert.equal(result.pulls, 0);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/file")), "match\n");
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/output")), "keep");
-    await assert.rejects(backing.stat("/work/file.bak"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/file")), "match\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/output")), "keep");
+    await assert.rejects(statFusePath(backing, "/work/file.bak"), { code: "ENOENT" });
   }
 });
 
 test("sed preflights all selected in-place paths before changing the first", async () => {
   const backing = await fixture({ first: "match\n", second: "match\n" });
-  const fs = backing.fuse!;
+  const fs = backing;
   const lookup = fs.lookup.bind(fs);
   fs.lookup = async (parent, name, options) => {
     const entry = await lookup(parent, name, options);
@@ -210,12 +212,12 @@ test("sed preflights all selected in-place paths before changing the first", asy
     return entry;
   };
   assert.match((await run("sed", ["-i", "s/match/new/", "first", "second"], fs)).stderr, /ENOTSUP/);
-  assert.equal(new TextDecoder().decode(await backing.readFile("/work/first")), "match\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/first")), "match\n");
 });
 
 test("sed lazy reads and grep quiet mode do not admit skipped paths", async () => {
   const backing = await fixture({ first: "match\n", second: "match\n", extra: "extra\n" });
-  const fs = backing.fuse!;
+  const fs = backing;
   const lookup = fs.lookup.bind(fs);
   fs.lookup = async (parent, name, options) => {
     if (["second", "extra"].includes(Buffer.from(name).toString())) throw new FsError("EACCES");

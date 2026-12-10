@@ -1,11 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, CommandRegistry, MemoryFileSystem, yqCommands, createStandardCommands } from "../../src/index.js";
+import { Shell, CommandRegistry, createMemoryFuseFileSystem, yqCommands, createStandardCommands } from "../../src/index.js";
 
 test("default yq shell plugin supports native flags in commands, pipelines, and substitutions", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.yaml", new TextEncoder().encode("a: 1\n"));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) }).use(yqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.yaml", new TextEncoder().encode("a: 1\n"));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()) }).use(yqCommands());
   try {
     for (const [command, stdout, exitCode] of [
       ["yq -i '.a = 2' /data.yaml", "", 0],

@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { createNodeRegexProvider } from "../../../../src/node.js";
 import assert from "node:assert/strict";
 import { EventEmitter, getEventListeners } from "node:events";
@@ -7,7 +9,7 @@ import { after, beforeEach, test } from "node:test";
 import type { Worker } from "node:worker_threads";
 import { RegexExecutor } from "../../../../src/commands/regex-execution/client.js";
 import { inputBytes, type GlobDescriptor, type Request } from "../../../../src/commands/regex-execution/protocol.js";
-import { agentCommands, MemoryFileSystem, Shell } from "../../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../../../src/index.js";
 
 const workerModule = createRequire(import.meta.url)("node:worker_threads") as { Worker: typeof Worker };
 const NativeWorker = workerModule.Worker;
@@ -124,14 +126,14 @@ test("glob acquisition error releases pending listener and invocation closes onc
 });
 
 for (const failure of ["messageerror", "match"] as const) test(`public ignore ${failure} preserves fatal-resource versus malformed-rule behavior`, { timeout: 2000 }, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
-  await backing.writeFile("/work/.ignore", Buffer.from("alpha.*\n"));
-  await backing.writeFile("/work/alpha.ts", Buffer.from("hit\n"));
-  await backing.mkdir("/work/nested");
-  await backing.writeFile("/work/nested/beta.ts", Buffer.from("hit\n"));
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
+  await writeFuseFile(backing, "/work/.ignore", Buffer.from("alpha.*\n"));
+  await writeFuseFile(backing, "/work/alpha.ts", Buffer.from("hit\n"));
+  await mkdirFusePath(backing, "/work/nested");
+  await writeFuseFile(backing, "/work/nested/beta.ts", Buffer.from("hit\n"));
   const listings: { path: string; afterRequest: boolean }[] = [];
-  const fs = backing.fuse!;
+  const fs = backing;
   const opendir = fs.opendir.bind(fs);
   fs.opendir = async (ino, options) => {
     listings.push({ path: new TextDecoder().decode((await fs.getpath!(ino)).bytes()), afterRequest: workers.some(worker => worker.requests.length > 0) });
@@ -155,12 +157,12 @@ for (const failure of ["messageerror", "match"] as const) test(`public ignore ${
 });
 
 test("errno-shaped abort during ignore loading preserves identity and stops VFS traversal", { timeout: 2000 }, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
   const controller = new AbortController();
   const reason = Object.assign(new Error("abort is not a missing ignore file"), { code: "ENOENT" });
   let afterAbortCalls = 0;
-  const fs = new Proxy(backing.fuse!, {
+  const fs = new Proxy(backing, {
     get(target, property) {
       const value: unknown = Reflect.get(target, property);
       if (typeof value !== "function") return value;

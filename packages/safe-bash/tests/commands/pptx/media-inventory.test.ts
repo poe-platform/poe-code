@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -7,7 +9,7 @@ import { compileJsonSchema } from "toolcraft-schema";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 const context = {
   limits: { maxBytes: 65536, maxReads: 1000, chunkBytes: 512 },
@@ -60,14 +62,14 @@ async function fixture(embedded = false) {
   const bytes = storedArchive(
     Object.entries(files).map(([name, xml]) => ({ name, bytes: new TextEncoder().encode(xml) }))
   );
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/harbor deck.pptx": Buffer.from(bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
   const reads: string[] = [];
-  const fs = trackFileOpens(volume.fuse!, reads);
+  const fs = trackFileOpens(volume, reads);
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
@@ -172,17 +174,17 @@ test("pptx media insertion and replacement share SDK behavior through explicit v
     71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 44, 0, 0, 0, 0, 1, 0, 1,
     0, 0, 2, 2, 68, 1, 0, 59
   ]);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({
     "/work/deck.pptx": Buffer.from(await createPresentation({ slides: [{}] }, context)),
     "/work/clip.mp4": Buffer.from(clip),
     "/work/poster.gif": Buffer.from(poster)
   })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = { ...volume.fuse! };
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
@@ -192,7 +194,7 @@ test("pptx media insertion and replacement share SDK behavior through explicit v
     "pptx media add deck.pptx --slide 1 --file clip.mp4 --poster poster.gif --kind video --mime-type video/mp4 --left 0emu --top 0emu --width 1in --height 1in --trim-start 3 --trim-end 20 --loop true --volume 30000 --output -"
   );
   assert.equal(added.exitCode, 0, added.stderr);
-  await volume.writeFile("/work/added.pptx", Buffer.from(added.stdoutBytes));
+  await writeFuseFile(volume, "/work/added.pptx", Buffer.from(added.stdoutBytes));
   const inventory = await readMedia(added.stdoutBytes, {}, context);
   assert.equal(inventory.occurrences.length, 1);
   assert.equal(inventory.occurrences[0]!.kind, "video");

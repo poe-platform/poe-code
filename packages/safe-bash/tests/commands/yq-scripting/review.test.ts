@@ -1,10 +1,12 @@
+import { mkdirFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCommandArguments, type ByteSource, type InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { Budget, JqLimitError } from "../../../src/commands/structured/limits.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { native, nativeOptions, run } from "./helpers.js";
 
 test("independent phase-one flow-comment boundaries against pinned yq", nativeOptions, async context => {
@@ -38,21 +40,21 @@ test("independent characterization: embedded quotes in plain flow scalars remain
 });
 
 test("independent native symlink parent traversal selects the resolved target", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.mkdir("/base");
-  await memory.mkdir("/real/inner", { recursive: true });
-  await memory.symlink!("../real/inner", "/base/link");
-  await memory.writeFile("/base/data.yaml", Buffer.from("selected: lexical-alias\n"));
-  await memory.writeFile("/real/data.yaml", Buffer.from("selected: actual-target\n"));
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/base");
+  await mkdirFusePath(memory, "/real/inner", { recursive: true });
+  await symlinkFusePath(memory, "../real/inner", "/base/link");
+  await writeFuseFile(memory, "/base/data.yaml", Buffer.from("selected: lexical-alias\n"));
+  await writeFuseFile(memory, "/real/data.yaml", Buffer.from("selected: actual-target\n"));
   for (const operand of ["./link/../data.yaml", "/base/link/../data.yaml", "//base/link/../data.yaml"]) {
-    assert.deepEqual(await run(["-o", "json", ".selected", operand], "", { cwd: "/base/", fs: memory.fuse! }), { status: 0, stdout: '"actual-target"\n', stderr: "" });
+    assert.deepEqual(await run(["-o", "json", ".selected", operand], "", { cwd: "/base/", fs: memory }), { status: 0, stdout: '"actual-target"\n', stderr: "" });
   }
 });
 
 test("independent raw invalid filenames never access their replacement-character aliases", async () => {
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   let accessed = 0;
-  const fs: FuseFileSystem = new Proxy(memory.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(memory, { get(target, property) {
     if (property === "lookup" || property === "open") return () => { accessed++; throw new Error("Invalid filename reached VFS"); };
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
@@ -63,9 +65,9 @@ test("independent raw invalid filenames never access their replacement-character
   }
   assert.equal(accessed, 0);
   for (const filename of ["\ufffd", "\ufeffdata", "caf\u00e9", "cafe\u0301"]) {
-    await memory.writeFile(`/${filename}`, Buffer.from(`selected: ${JSON.stringify(filename)}\n`));
+    await writeFuseFile(memory, `/${filename}`, Buffer.from(`selected: ${JSON.stringify(filename)}\n`));
     const argumentValues = createCommandArguments(["-o", "json", ".selected", shellValueFromBytes(Buffer.from(filename))]);
-    assert.deepEqual(await run(argumentValues.args, "", { argumentValues, fs: memory.fuse! }), { status: 0, stdout: JSON.stringify(filename) + "\n", stderr: "" });
+    assert.deepEqual(await run(argumentValues.args, "", { argumentValues, fs: memory }), { status: 0, stdout: JSON.stringify(filename) + "\n", stderr: "" });
   }
 });
 

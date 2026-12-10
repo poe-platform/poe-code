@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createNodeRegexProvider } from "../../../src/node.js";
 import { test } from "node:test";
@@ -21,7 +23,7 @@ test("public cooperative ERE primitives enforce shared work budgets and cancella
 
 test("default preset exposes search commands with explicit Node regex injection", async () => {
   assert.equal(typeof browser.agentCommands, "function");
-  const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(browser.agentCommands({ regexExecutor: provider }));
+  const shell = new browser.Shell({ fs: (browser.createMemoryFuseFileSystem()) }).use(browser.agentCommands({ regexExecutor: provider }));
   assert.equal((await shell.exec("grep x", { stdin: "x\n" })).exitCode, 0);
   assert.equal(shell.commands.list().length, 204);
   for (const name of ["lzma", "unlzma", "lzcat"]) assert.equal(shell.commands.has(name), true);
@@ -53,9 +55,9 @@ test("default registration preflights collisions and rejects invalid explicit pr
 
 test("portable pack preserves adversarial regex deadlines and sed step budgets", async () => {
   assert.equal(typeof browser.agentCommands, "function");
-  const fs = new browser.MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("a".repeat(40) + "!\n"));
-  const shell = new browser.Shell({ fs: fs.fuse! }).use(browser.agentCommands({ regexExecutor: provider, regex: { requestTimeoutMs: 20 }, text: { maxSteps: 20 } }));
+  const fs = browser.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("a".repeat(40) + "!\n"));
+  const shell = new browser.Shell({ fs: fs }).use(browser.agentCommands({ regexExecutor: provider, regex: { requestTimeoutMs: 20 }, text: { maxSteps: 20 } }));
   for (const source of ["grep -E '(a+)+$' /input", "rg '(a+)+$' /input"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 2);
@@ -68,12 +70,12 @@ test("portable pack preserves adversarial regex deadlines and sed step budgets",
 });
 
 async function capabilityShell(unavailable: readonly (keyof browser.FuseFileSystem)[]) {
-  const backing = new browser.MemoryFileSystem();
+  const backing = browser.createMemoryFuseFileSystem();
   for (const [path, text] of Object.entries({ "/input": "first\nsecond\n", "/patterns": "second\n", "/script": "s/second/changed/", "/output": "keep", "/denied": "keep denied", "/extra": "extra\n" })) {
-    await backing.writeFile(path, new TextEncoder().encode(text));
+    await writeFuseFile(backing, path, new TextEncoder().encode(text));
   }
   const calls: string[] = [];
-  const fs = new Proxy(backing.fuse!, {
+  const fs = new Proxy(backing, {
     get(target, property) {
       if (unavailable.includes(property as keyof browser.FuseFileSystem)) return property === "read" || property === "readdir" ? async () => { throw new browser.FsError("ENOTSUP"); } : undefined;
       const member = Reflect.get(target, property);
@@ -95,13 +97,13 @@ test("portable search help declares separate supported, unsupported, and unknown
   try {
     for (const name of ["grep", "rg", "sed"]) {
       const command = commands.get(name)!;
-      const help = browser.evaluateCommandSupport(command, new Proxy(new browser.MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" || key === "append" ? undefined : Reflect.get(target, key); } }));
+      const help = browser.evaluateCommandSupport(command, new Proxy(browser.createMemoryFuseFileSystem(), { get(target, key) { return key === "read" || key === "write" || key === "append" ? undefined : Reflect.get(target, key); } }));
       assert.equal(help.declared, true, name);
       assert.equal(help.modes.find(mode => mode.id === "stdin")?.status, "supported", name);
       assert.equal(help.modes.find(mode => mode.id === "file")?.status, "unsupported", name);
-      assert.equal(browser.evaluateCommandSupport(command, new browser.MemoryFileSystem().fuse!).modes.find(mode => mode.id === "file")?.status, "unknown", name);
+      assert.equal(browser.evaluateCommandSupport(command, browser.createMemoryFuseFileSystem()).modes.find(mode => mode.id === "file")?.status, "unknown", name);
     }
-    const help = browser.evaluateCommandSupport(commands.get("sed")!, new Proxy(new browser.MemoryFileSystem().fuse!, { get(target, key) { return key === "publish" || key === "append" ? undefined : Reflect.get(target, key); } }));
+    const help = browser.evaluateCommandSupport(commands.get("sed")!, new Proxy(browser.createMemoryFuseFileSystem(), { get(target, key) { return key === "publish" || key === "write" ? undefined : Reflect.get(target, key); } }));
     for (const id of ["in-place", "backup", "script-output"]) assert.equal(help.modes.find(mode => mode.id === id)?.status, "unsupported", id);
   } finally { await plugin.dispose?.(); }
 });
@@ -145,7 +147,7 @@ test("rg traversal admission is conditional and precedes unsupported directory m
     assert.equal(calls.some(call => call === "readdir"), false);
   } finally { await shell.dispose(); }
   const listing = await capabilityShell(["read"]);
-  await listing.backing.writeFile("/.ignore", Buffer.from("absent\n"));
+  await writeFuseFile(listing.backing, "/.ignore", Buffer.from("absent\n"));
   try {
     assert.equal((await listing.shell.exec("rg --files --no-ignore /")).exitCode, 0);
     const result = await listing.shell.exec("rg --files /");
@@ -155,14 +157,15 @@ test("rg traversal admission is conditional and precedes unsupported directory m
 });
 
 test("sed distinguishes native publication refusal from output operation failures", async () => {
-  for (const { unavailable, source, exitCode, pulls: expectedPulls, output, mutations } of [
-    { unavailable: "append", source: "sed 'w /output'", exitCode: 1, pulls: 1, output: "", mutations: ["setattr"] },
-    { unavailable: "write", source: "sed 'w /output'", exitCode: 0, pulls: 1, output: "second\n", mutations: ["setattr", "append"] },
-    { unavailable: "publish", source: "sed -i.bak -e 'w /output' /input", exitCode: 1, pulls: 0, output: "keep", mutations: [] },
-    { unavailable: "write", source: "sed -i -e 'w /output' /input", exitCode: 0, pulls: 0, output: "first\nsecond\n", mutations: ["setattr", "publish", "append", "append"] },
+  for (const { unavailable, rejectWrite, source, exitCode, pulls: expectedPulls, output, mutations } of [
+    { unavailable: "append", rejectWrite: true, source: "sed 'w /output'", exitCode: 1, pulls: 1, output: "", mutations: ["setattr", "write"] },
+    { unavailable: "append", rejectWrite: false, source: "sed 'w /output'", exitCode: 0, pulls: 1, output: "second\n", mutations: ["setattr", "write"] },
+    { unavailable: "publish", rejectWrite: false, source: "sed -i.bak -e 'w /output' /input", exitCode: 1, pulls: 0, output: "keep", mutations: [] },
+    { unavailable: "append", rejectWrite: false, source: "sed -i -e 'w /output' /input", exitCode: 0, pulls: 0, output: "first\nsecond\n", mutations: ["setattr", "publish", "write", "write"] },
   ] as const) {
     const { shell, backing, calls } = await capabilityShell([unavailable]);
-    await backing.writeFile("/input.bak", Buffer.from("original backup"));
+    await writeFuseFile(backing, "/input.bak", Buffer.from("original backup"));
+    if (rejectWrite) backing.write = async () => { throw new browser.FsError("ENOTSUP"); };
     let pulls = 0;
     const stdin = { async *[Symbol.asyncIterator]() { pulls++; yield new TextEncoder().encode("second\n"); } };
     try {
@@ -174,18 +177,18 @@ test("sed distinguishes native publication refusal from output operation failure
       assert.equal(pulls, expectedPulls, source);
       assert.deepEqual(calls.filter(call => ["write", "append", "publish", "create", "setattr"].includes(call)), mutations, source);
       assert.equal(calls.filter(call => call === "open").length, calls.filter(call => call === "release").length, source);
-      assert.equal(new TextDecoder().decode(await backing.readFile("/output")), output);
-      assert.equal(new TextDecoder().decode(await backing.readFile("/input")), "first\nsecond\n");
-      assert.equal(new TextDecoder().decode(await backing.readFile("/input.bak")), "original backup");
+      assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/output")), output);
+      assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/input")), "first\nsecond\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/input.bak")), "original backup");
     } finally { await shell.dispose(); }
   }
 });
 
 for (const target of ["input", "input.bak"]) test(`sed rejects missing native revision on ${target} before output initialization`, async () => {
   const { shell, backing, calls, fs } = await capabilityShell([]);
-  await backing.writeFile("/input.bak", Buffer.from("original backup"));
+  await writeFuseFile(backing, "/input.bak", Buffer.from("original backup"));
   const lookup = fs.lookup.bind(fs);
-  backing.fuse!.lookup = async (parent, name, options) => {
+  backing.lookup = async (parent, name, options) => {
     const entry = await lookup(parent, name, options);
     if (Buffer.from(name).toString() === target) {
       const { revision: ignoredRevision, ...attr } = entry.attr;
@@ -198,7 +201,7 @@ for (const target of ["input", "input.bak"]) test(`sed rejects missing native re
     assert.notEqual(result.exitCode, 0);
     assert.match(result.stderr, /ENOTSUP/);
     assert.equal(calls.some(call => ["write", "append", "publish", "create"].includes(call)), false);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/output")), "keep");
-    assert.equal(new TextDecoder().decode(await backing.readFile("/input.bak")), "original backup");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/output")), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/input.bak")), "original backup");
   } finally { await shell.dispose(); }
 });

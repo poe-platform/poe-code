@@ -1,9 +1,11 @@
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Budget, declareHostOperation, makeFsModule, parseSourceModule, run } from "@poe-code/safe-js";
 import { nodeCommands } from "../../src/commands/node/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 const runtime = { run, makeFsModule, declareHostOperation, parseSourceModule,
@@ -15,16 +17,16 @@ for (const flag of ["--check", "-c"]) {
       const source = 'console.log("executed"); require("fs").writeFile("effect", "bad"); throw new Error("executed");';
       const native = spawnSync(process.execPath, [flag, "-"], { input: source, encoding: "utf8" });
       assert.equal(native.status, 0, native.stderr);
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/work");
-      await fs.writeFile("/work/script.js", Buffer.from(source));
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      await writeFuseFile(fs, "/work/script.js", Buffer.from(source));
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(nodeCommands({ runtime }));
       try {
         const result = await shell.exec(`node ${flag}${input === "file" ? " script.js" : ""}`, { stdin: source });
         assert.equal(result.exitCode, native.status, result.stderr);
         assert.equal(result.stdout, native.stdout);
         assert.equal(result.stderr, native.stderr);
-        await assert.rejects(fs.stat("/work/effect"));
+        await assert.rejects(statFusePath(fs, "/work/effect"));
       } finally { await shell.dispose(); }
     });
   }
@@ -34,7 +36,7 @@ test("node syntax checking rejects trailing invalid syntax with status 1", async
   const source = 'console.log("executed"); const = ;';
   const native = spawnSync(process.execPath, ["--check", "-"], { input: source, encoding: "utf8" });
   assert.equal(native.status, 1);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node -c -", { stdin: source });
     assert.equal(result.exitCode, native.status, result.stderr);
@@ -44,7 +46,7 @@ test("node syntax checking rejects trailing invalid syntax with status 1", async
 });
 
 test("node checks CommonJS stdin grammar without executing or resolving require", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime }));
   try {
     for (const source of ['module.exports.n = 3; require("./missing.js"); console.log("effect");', 'console.log("effect"); await Promise.resolve();', 'import fs from "fs";', 'export const n = 3;']) {
       const native = spawnSync(process.execPath, ["--input-type=commonjs", "--check", "-"], { input: source, encoding: "utf8" });
@@ -56,9 +58,9 @@ test("node checks CommonJS stdin grammar without executing or resolving require"
 });
 
 test("node syntax checking parses modules without resolving imports", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/script.mjs", Buffer.from('\uFEFF#!/usr/bin/env node\nimport missing from "./missing.mjs"; import native from "node:child_process"; await missing();'));
-  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/script.mjs", Buffer.from('\uFEFF#!/usr/bin/env node\nimport missing from "./missing.mjs"; import native from "node:child_process"; await missing();'));
+  const shell = new Shell({ fs: fs }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node --check -- script.mjs");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -69,7 +71,7 @@ test("node syntax checking parses modules without resolving imports", async () =
 
 for (const selector of ["-e 'console.log(1)'", "-p '1'"]) {
   test(`node syntax checking refuses conflicting selector ${selector}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime }));
     try {
       for (const command of [`node -c ${selector}`, `node ${selector} --check`]) {
         const result = await shell.exec(command);
@@ -83,7 +85,7 @@ for (const selector of ["-e 'console.log(1)'", "-p '1'"]) {
 
 test("node syntax checking requires an explicitly injected parser", async () => {
   const { parseSourceModule: ignoredParser, ...withoutParser } = runtime;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: withoutParser }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime: withoutParser }));
   try {
     const result = await shell.exec("node -c -", { stdin: "console.log(1)" });
     assert.equal(result.exitCode, 2, result.stderr);
@@ -93,7 +95,7 @@ test("node syntax checking requires an explicitly injected parser", async () => 
 });
 
 test("node syntax checking preserves source limits", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 4 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 4 } }));
   try {
     const result = await shell.exec("node -c -", { stdin: "console.log(1)" });
     assert.equal(result.exitCode, 124, result.stderr);
@@ -104,9 +106,9 @@ test("node syntax checking preserves source limits", async () => {
 test("node syntax checking propagates cancellation during a virtual source read", async () => {
   let started!: () => void;
   const reading = new Promise<void>(resolve => { started = resolve; });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/pending.js", Buffer.from("pending"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/pending.js", Buffer.from("pending"));
+  const core = fs;
   const shell = new Shell({ fs: { ...core,
     async read(_inode, _handle, _offset, _size, options) {
       const signal = options?.signal;
@@ -129,7 +131,7 @@ test("node syntax checking propagates cancellation during a virtual source read"
 test("node syntax checking propagates cancellation after parser admission", async () => {
   const controller = new AbortController();
   const reason = new Error("cancel syntax parser");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime: {
     ...runtime, parseSourceModule(source, filename) {
       controller.abort(reason);
       return parseSourceModule(source, filename);

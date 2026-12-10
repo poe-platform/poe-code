@@ -1,13 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { portableSearchCommands } from "../../src/commands/search/portable.js";
 
 test("portable search defaults to the bounded provider", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("alpha\nbeta\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(portableSearchCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("alpha\nbeta\n"));
+  const shell = new Shell({ fs: fs }).use(portableSearchCommands());
   try {
     const result = await shell.exec("grep alpha /input; rg beta /input");
     assert.equal(result.stdout, "alpha\nbeta\n");

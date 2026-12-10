@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -7,18 +9,18 @@ import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/f
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 async function setup() {
   const fixture = opaqueDeck();
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(fixture.bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = { ...volume.fuse! };
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   return { shell, volume, fixture };
 }
@@ -38,7 +40,7 @@ test("pptx lists opaque active content without interpreting payload bytes", asyn
   assert.equal(object.activeContent, true);
   assert.equal(object.bytes, 11);
   assert.deepEqual(object.dependencies, ["/ppt/media/preview.bin"]);
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), fixture.bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), fixture.bytes);
 });
 
 test("pptx identifies parameterized active media types through an unknown relationship", async (t) => {
@@ -52,14 +54,14 @@ test("pptx identifies parameterized active media types through an unknown relati
     { name: "ppt/_rels/presentation.xml.rels", bytes: encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="note" Type="urn:opaque-note" Target="embeddings/note.dat"/></Relationships>') },
     { name: "ppt/embeddings/note.dat", bytes: new Uint8Array([5, 9, 17]) }
   ]);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
   const reads: string[] = [];
-  const fs = trackFileOpens(volume.fuse!, reads);
+  const fs = trackFileOpens(volume, reads);
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   const result = await shell.exec("pptx objects list deck.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -84,7 +86,7 @@ test("pptx identifies parameterized active media types through an unknown relati
   assert.deepEqual(object.externalRelationships, []);
   assert.deepEqual(reads, ["/work/deck.pptx"]);
   assert.equal(fetch.mock.callCount(), 0);
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), bytes);
 });
 
 test("pptx validates closure extraction without output and exposes font inventory", async () => {
@@ -128,29 +130,29 @@ test("pptx refuses slide import with an unsupported object reference before publ
     '<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="/ppt/embeddings/capsule.bin" ContentType="application/octet-stream"/>'
   ]).bytes());
   const source = storedArchive([...members].map(([name, bytes]) => ({ name, bytes })));
-  await volume.writeFile("/work/deck.pptx", Buffer.from(target));
-  await volume.writeFile("/work/source.pptx", Buffer.from(source));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(target));
+  await writeFuseFile(volume, "/work/source.pptx", Buffer.from(source));
   const result = await shell.exec("pptx slides import deck.pptx --source source.pptx --source-slides '[1]' --output -");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdoutBytes.length, 0);
   assert.ok(result.stderr.includes("unsupported-edit"));
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), target);
-  assert.deepEqual(await volume.readFile("/work/source.pptx"), source);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), target);
+  assert.deepEqual(await readFuseFile(volume, "/work/source.pptx"), source);
 });
 
 test("pptx extracts exact closure bytes to the supplied virtual filesystem", async () => {
   const fixture = opaqueDeck();
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/deck.pptx": Buffer.from(fixture.bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work", { recursive: true });
-  await fs.mkdir("/work/extracted objects", { recursive: true });
-  await fs.writeFile("/work/deck.pptx", await volume.readFile("/deck.pptx"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await mkdirFusePath(fs, "/work/extracted objects", { recursive: true });
+  await writeFuseFile(fs, "/work/deck.pptx", await readFuseFile(volume, "/deck.pptx"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   const result = await shell.exec("pptx objects extract deck.pptx --part /ppt/embeddings/capsule.bin --output-dir 'extracted objects' --allow-partial-output --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(result.stderr, "");
@@ -160,7 +162,7 @@ test("pptx extracts exact closure bytes to the supplied virtual filesystem", asy
   for (const item of output.data.outputs) {
     assert.equal(item.name.includes("/"), false);
     const expected = fixture.members.find(member => `/${member.name}` === item.part)!.bytes;
-    assert.deepEqual(await fs.readFile(`/work/${item.path}`), expected);
+    assert.deepEqual(await readFuseFile(fs, `/work/${item.path}`), expected);
   }
-  assert.deepEqual(await fs.readFile("/work/deck.pptx"), fixture.bytes);
+  assert.deepEqual(await readFuseFile(fs, "/work/deck.pptx"), fixture.bytes);
 });

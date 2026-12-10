@@ -1,9 +1,11 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { createPptxCommandEngine, createPresentation, comparePresentations } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -29,9 +31,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -49,9 +51,9 @@ test("comparison data and status survive quoted shell scripts and stdin", async 
   const deck = (text: string) => createPresentation({ slides: [{ shapes: [{ name: "Caption", x: 0, y: 0, width: 100, height: 100, text }] }] }, context);
   const left = await deck("Harbor 雲");
   const right = await deck("Meadow 雲");
-  await fs.writeFile("/work/left deck.pptx", left);
-  await fs.writeFile("/work/right deck.pptx", right);
-  await fs.writeFile("/work/compare.sh", Buffer.from("pptx diff 'left deck.pptx' 'right deck.pptx' --mode text --json\n"));
+  await writeFuseFile(fs, "/work/left deck.pptx", left);
+  await writeFuseFile(fs, "/work/right deck.pptx", right);
+  await writeFuseFile(fs, "/work/compare.sh", Buffer.from("pptx diff 'left deck.pptx' 'right deck.pptx' --mode text --json\n"));
   try {
     const different = await shell.exec("sh compare.sh");
     assert.equal(different.exitCode, 1, different.stdout + different.stderr);
@@ -69,7 +71,7 @@ test("comparison data and status survive quoted shell scripts and stdin", async 
     const stdin = await shell.exec("pptx diff - - --json");
     assert.equal(stdin.exitCode, 2);
     assert.equal(JSON.parse(stdin.stdout).ok, false);
-    assert.deepEqual(await fs.readFile("/work/left deck.pptx"), left);
-    assert.deepEqual(await fs.readFile("/work/right deck.pptx"), right);
+    assert.deepEqual(await readFuseFile(fs, "/work/left deck.pptx"), left);
+    assert.deepEqual(await readFuseFile(fs, "/work/right deck.pptx"), right);
   } finally { await shell.dispose(); }
 });

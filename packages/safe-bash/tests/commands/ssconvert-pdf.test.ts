@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
@@ -12,12 +14,12 @@ const binding = { codecs: [], limits: { inputBytes: 100000, outputBytes: 1000000
 const source = '<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>One</g:Name><g:Objects><g:SheetObjectGraph Name="graph" AnchorMode="2" ObjectBound="A1:A1" ObjectOffset="0 0 71 35"><GogObject type="GogGraph"/></g:SheetObjectGraph></g:Objects><g:Cells/></g:Sheet></g:Sheets></g:Workbook>';
 test("ssconvert PDF shares SDK bytes, first-object geometry and replay namespace effects", async () => {
   const volume = await createFixture({ "/input.gnumeric": source, "/keep": "untouched" });
-  const shell = new Shell({ fs: volume.fuse! }).use(ssconvertCommands(binding));
+  const shell = new Shell({ fs: volume }).use(ssconvertCommands(binding));
   const engine = createEngine(binding);
   try {
     const command = await shell.exec('ssconvert -T Gnumeric_pdf:pdf_assistant -O "object=graph paper=fit" /input.gnumeric /result.pdf');
     assert.equal(command.exitCode, 0, command.stderr); assert.equal(command.stdout, ""); assert.equal(command.stderr, "");
-    const expected = await volume.readFile("/result.pdf");
+    const expected = await readFuseFile(volume, "/result.pdf");
     const pdf = await PDFDocument.load(expected);
     assert.equal(pdf.getPageCount(), 1); assert.deepEqual(pdf.getPage(0).getSize(), { width: 71, height: 35 });
     const replay = await shell.exec('ssconvert -T Gnumeric_pdf:pdf_assistant -O "object=graph paper=fit" /input.gnumeric fd://1');
@@ -27,7 +29,7 @@ test("ssconvert PDF shares SDK bytes, first-object geometry and replay namespace
     assert.equal(sdk.exitCode, 0); assert.deepEqual(sdk.diagnostics, []); assert.deepEqual(chunks, [expected]);
     const missing = await shell.exec('ssconvert -T Gnumeric_pdf:pdf_assistant -O object=missing /input.gnumeric /missing.pdf');
     assert.equal(missing.exitCode, 1); assert.equal(missing.stderr, "ssconvert: There is no object with name 'missing'\n");
-    assert.equal(new TextDecoder().decode(await volume.readFile("/input.gnumeric")), source); assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "untouched");
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/input.gnumeric")), source); assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), "untouched");
     assert.deepEqual(Object.keys(await snapshotFiles(volume)).sort(), ["/input.gnumeric", "/keep", "/result.pdf"]);
   } finally { await engine.dispose(); await shell.dispose(); }
 });
@@ -36,11 +38,11 @@ test("PDF persisted print geometry survives XML checkpoint and command/SDK repla
   const input = '<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>One</g:Name><g:PrintInformation><g:paper>na_letter</g:paper><g:orientation>landscape</g:orientation><g:Scale type="percentage" percentage="50"/></g:PrintInformation><g:Cells>' + Array.from({ length: 90 }, (_, row) => `<g:Cell Row="${row}" Col="0" ValueType="60">row ${row}</g:Cell>`).join("") + '</g:Cells></g:Sheet></g:Sheets></g:Workbook>';
   const volume = await createFixture({ "/input.gnumeric": input, "/keep": "untouched" });
   const configuration = { ...binding, limits: { ...binding.limits, inputBytes: 1000000, workbookWork: 2000000 } };
-  const shell = new Shell({ fs: volume.fuse! }).use(ssconvertCommands(configuration));
+  const shell = new Shell({ fs: volume }).use(ssconvertCommands(configuration));
   const engine = createEngine(configuration);
   try {
     const cappedConfiguration = { ...configuration, limits: { ...configuration.limits, inputBytes: binding.limits.inputBytes } };
-    const cappedShell = new Shell({ fs: volume.fuse! }).use(ssconvertCommands(cappedConfiguration));
+    const cappedShell = new Shell({ fs: volume }).use(ssconvertCommands(cappedConfiguration));
     const cappedEngine = createEngine(cappedConfiguration);
     try {
       const refused = await cappedShell.exec('ssconvert -T Gnumeric_pdf:pdf_assistant /input.gnumeric /keep');
@@ -52,8 +54,8 @@ test("PDF persisted print geometry survives XML checkpoint and command/SDK repla
         exportType: "Gnumeric_pdf:pdf_assistant", destination: { kind: "stream", sink: { async write() { writes++; } } } },
       { signal: new AbortController().signal }), { code: "resource-limit", message: "ssconvert PDF font bytes limit exceeded" });
       assert.equal(writes, 0);
-      assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "untouched");
-      assert.equal(new TextDecoder().decode(await volume.readFile("/input.gnumeric")), input);
+      assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), "untouched");
+      assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/input.gnumeric")), input);
       assert.deepEqual(Object.keys(await snapshotFiles(volume)).sort(), ["/input.gnumeric", "/keep"]);
     } finally { await cappedEngine.dispose(); await cappedShell.dispose(); }
     const original = await shell.exec('ssconvert -T Gnumeric_pdf:pdf_assistant /input.gnumeric fd://1');
@@ -71,12 +73,12 @@ test("PDF persisted print geometry survives XML checkpoint and command/SDK repla
     const sdk = await engine.convert({ input: { kind: "stream", source: [new TextEncoder().encode(input)] }, exportType: "Gnumeric_pdf:pdf_assistant", destination: { kind: "stream", sink: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } } } }, { signal: new AbortController().signal });
     assert.equal(sdk.exitCode, 0);
     assert.deepEqual(chunks, [original.stdoutBytes]);
-    await volume.writeFile("/unsupported.gnumeric", Buffer.from(input.replace('<g:paper>', '<g:monochrome value="1"/><g:paper>')));
+    await writeFuseFile(volume, "/unsupported.gnumeric", Buffer.from(input.replace('<g:paper>', '<g:monochrome value="1"/><g:paper>')));
     const failure = await shell.exec('ssconvert -T Gnumeric_pdf:pdf_assistant /unsupported.gnumeric /keep');
     assert.equal(failure.exitCode, 1);
     assert.equal(failure.stderr, "Unsupported ssconvert feature: PDF print monochrome\n");
-    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "untouched");
-    assert.equal(new TextDecoder().decode(await volume.readFile("/input.gnumeric")), input);
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/keep")), "untouched");
+    assert.equal(new TextDecoder().decode(await readFuseFile(volume, "/input.gnumeric")), input);
     assert.deepEqual(Object.keys(await snapshotFiles(volume)).sort(), ["/checkpoint.xml", "/input.gnumeric", "/keep", "/unsupported.gnumeric"]);
   } finally { await engine.dispose(); await shell.dispose(); }
 });

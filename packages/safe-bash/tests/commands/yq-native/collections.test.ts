@@ -1,6 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { mikeYqCommands } from "safe-bash-command-yq/mike";
 import { Shell } from "../../../src/shell/shell.js";
 import { native, nativeOptions, run } from "./helpers.js";
@@ -34,15 +36,15 @@ test("Mike yq NUL output rejects embedded NUL before writing the value", async (
 });
 
 test("Mike yq output flags preserve bytes through shell redirection", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.yaml", Buffer.from("{a: 1}\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.yaml", Buffer.from("{a: 1}\n"));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("yq --prettyPrint --nul-output . input.yaml > output.yaml");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.deepEqual(Buffer.from(await fs.readFile("/output.yaml")), Buffer.from("a: 1\0"));
-  assert.equal(Buffer.from(await fs.readFile("/input.yaml")).toString(), "{a: 1}\n");
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output.yaml")), Buffer.from("a: 1\0"));
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input.yaml")).toString(), "{a: 1}\n");
 });
 
 test("output options match pinned Mike yq v4.53.3", nativeOptions, async () => {
@@ -55,14 +57,14 @@ test("output options match pinned Mike yq v4.53.3", nativeOptions, async () => {
 test("Mike yq output flags retain output limits and in-place publication", async () => {
   const result = await run(["-P0", "."], "{a: 1}\n", {}, { limits: { maxOutputBytes: 4 } });
   assert.deepEqual(result, { status: 1, stdout: "", stderr: "Error: yq limit exceeded: maxOutputBytes\n" });
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tmp");
-  await fs.writeFile("/input.yaml", Buffer.from("{a: 1}\n"));
-  assert.deepEqual(await run(["-iP0", ".", "input.yaml"], "", { fs: fs.fuse!, env: { TMPDIR: "/tmp" } }), {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tmp");
+  await writeFuseFile(fs, "/input.yaml", Buffer.from("{a: 1}\n"));
+  assert.deepEqual(await run(["-iP0", ".", "input.yaml"], "", { fs: fs, env: { TMPDIR: "/tmp" } }), {
     status: 0, stdout: "", stderr: "",
   });
-  assert.deepEqual(Buffer.from(await fs.readFile("/input.yaml")), Buffer.from("a: 1\0"));
-  assert.deepEqual(await fs.readdir("/tmp"), []);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input.yaml")), Buffer.from("a: 1\0"));
+  assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
 });
 
 const cases = [
@@ -94,15 +96,15 @@ const cases = [
 ] as const;
 
 for (const [expression, input, stdout] of cases) test(`Mike yq collection operator: ${expression} on ${input.trim()}`, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.yaml", Buffer.from(input));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.yaml", Buffer.from(input));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`yq '${expression}' input.yaml`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, stdout);
-  assert.equal(Buffer.from(await fs.readFile("/input.yaml")).toString(), input);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input.yaml")).toString(), input);
 });
 
 test("collection operators match pinned Mike yq v4.53.3", nativeOptions, async () => {

@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { createPresentation, createPptxCommandEngine, readAccessibility } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -28,9 +30,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture() {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
@@ -40,7 +42,7 @@ async function fixture() {
 }
 test("accessibility metadata survives quoted virtual script edits and SDK inspection", async () => {
   const { volume, shell } = await fixture();
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(await createPresentation(
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(await createPresentation(
       {
         slides: [
           {
@@ -52,7 +54,7 @@ test("accessibility metadata survives quoted virtual script edits and SDK inspec
       },
       context
     )));
-  await volume.writeFile("/work/accessibility.sh", Buffer.from("pptx accessibility set 'input deck.pptx' --slide 1 --shape 'Garden view' --alt-text 'Two benches & a fountain' --title 'Garden at noon' --decorative false --output 'accessible deck.pptx' --json\npptx accessibility get 'accessible deck.pptx' --json"));
+  await writeFuseFile(volume, "/work/accessibility.sh", Buffer.from("pptx accessibility set 'input deck.pptx' --slide 1 --shape 'Garden view' --alt-text 'Two benches & a fountain' --title 'Garden at noon' --decorative false --output 'accessible deck.pptx' --json\npptx accessibility get 'accessible deck.pptx' --json"));
   try {
     const result = await shell.exec("sh accessibility.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -65,7 +67,7 @@ test("accessibility metadata survives quoted virtual script edits and SDK inspec
     assert.equal(listed.data.objects[0].description, "Two benches & a fountain");
     assert.equal(listed.data.objects[0].decorative, false);
     const report = await readAccessibility(
-      await volume.readFile("/work/accessible deck.pptx"),
+      await readFuseFile(volume, "/work/accessible deck.pptx"),
       {},
       context
     );
@@ -88,14 +90,14 @@ test("accessibility rejects invalid intent and preserves input during dry run", 
     },
     context
   );
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   try {
     const dry = await shell.exec(
       "pptx accessibility set deck.pptx --all --decorative true --dry-run --json"
     );
     assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
     assert.equal(JSON.parse(dry.stdout).affected, 1);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
     for (const flags of [
       "--decorative yes --slide 1",
       "--title title",
@@ -106,7 +108,7 @@ test("accessibility rejects invalid intent and preserves input during dry run", 
         `pptx accessibility set deck.pptx ${flags} --output rejected.pptx --json`
       );
       assert.equal(rejected.exitCode, 2, rejected.stdout + rejected.stderr);
-      assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+      assert.equal((await statFusePath(volume, "/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
     }
     const missing = await shell.exec(
       "pptx accessibility get deck.pptx --slide 1 --shape Missing --json"

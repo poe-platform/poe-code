@@ -1,8 +1,10 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Runtime } from "../../src/shell/runtime.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createStructuredCommands } from "../../src/commands/structured/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
@@ -36,8 +38,8 @@ const cases = [
 for (const [name, input, filter, expected] of cases) {
   for (const mode of ["pipeline", "substitution", "loop", "arithmetic-loop"] as const) {
     test(`${name}: ${mode}`, async () => {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands(), ...createTableTextCommands()]) });
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands(), ...createTableTextCommands()]) });
       try {
         const pipeline = `printf '${input}' | ${filter}`;
         const source = mode === "pipeline" ? pipeline : mode === "substitution"
@@ -49,7 +51,7 @@ for (const [name, input, filter, expected] of cases) {
         assert.equal(result.stderr, "");
         assert.equal(result.exitCode, 0);
         if (name === "awk print redirection") {
-          assert.equal(new TextDecoder().decode(await fs.readFile("/gt")), "7\n");
+          assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/gt")), "7\n");
         }
       } finally { await shell.dispose(); }
     });
@@ -77,7 +79,7 @@ for (const [filter, expected] of [['index("a")', [0]], ['rindex("a")', [2]], ['i
 
 for (const mode of ["pipeline", "substitution", "loop", "arithmetic-loop"] as const) {
   test(`awk nonfinite int preserves the direct command output: ${mode}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
     try {
       const pipeline = `printf '1.5e309\\n' | awk '{ print int($1) }'`;
       const source = mode === "pipeline" ? pipeline : mode === "substitution" ? `out=$(${pipeline}); printf '%s\\n' "$out"`

@@ -1,21 +1,23 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem, Shell, agentCommands } from "../../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, agentCommands } from "../../../src/index.js";
 import { searchCommands } from "../../../src/commands/search/index.js";
 
 test("large file enumeration settles through sparse filters and early consumers", { timeout: 10_000 }, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const expected: string[] = [];
   for (let directory = 0; directory < 50; directory++) {
     const path = `/out/tree-${String(directory).padStart(3, "0")}`;
-    await fs.mkdir(path, { recursive: true });
+    await mkdirFusePath(fs, path, { recursive: true });
     for (let file = 0; file < 100; file++) {
       const name = `${path}/${String(file).padStart(4, "0")}${file === 99 && directory % 20 === 0 ? "-needle" : ""}`;
-      await fs.writeFile(name, new Uint8Array());
+      await writeFuseFile(fs, name, new Uint8Array());
       if (name.endsWith("-needle")) expected.push(name.slice(1));
     }
   }
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     for (const [command, output] of [
       ['rg --files out | rg needle | head -n 12', expected.join("\n") + "\n"],
@@ -31,7 +33,7 @@ test("large file enumeration settles through sparse filters and early consumers"
   } finally {
     await shell.dispose();
   }
-  const bounded = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(searchCommands({ maxFiles: 1000, replace: true }));
+  const bounded = new Shell({ fs: fs }).use(agentCommands()).use(searchCommands({ maxFiles: 1000, replace: true }));
   try {
     const result = await bounded.exec('set -o pipefail; rg --files out | rg needle | head -n 12');
     assert.notEqual(result.exitCode, 0);
@@ -43,22 +45,22 @@ test("large file enumeration settles through sparse filters and early consumers"
 });
 
 test("sparse recursive content search prunes generated trees and skips self symlinks", { timeout: 5_000 }, async () => {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/repo/.git", { recursive: true });
-  await memory.writeFile("/repo/.gitignore", new TextEncoder().encode("target/\n"));
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/repo/.git", { recursive: true });
+  await writeFuseFile(memory, "/repo/.gitignore", new TextEncoder().encode("target/\n"));
   const expected: string[] = [];
   for (let index = 0; index < 8; index++) {
     const path = `/repo/packages/p${index}`;
-    await memory.mkdir(`${path}/target`, { recursive: true });
-    await memory.writeFile(`${path}/Cargo.lock`, new TextEncoder().encode('name = "toolcraft-design-rust"\n'));
-    await memory.symlink(path, `${path}/self`);
+    await mkdirFusePath(memory, `${path}/target`, { recursive: true });
+    await writeFuseFile(memory, `${path}/Cargo.lock`, new TextEncoder().encode('name = "toolcraft-design-rust"\n'));
+    await symlinkFusePath(memory, path, `${path}/self`);
     for (let file = 0; file < 100; file++) {
-      await memory.writeFile(`${path}/target/${file}.rs`, new Uint8Array());
+      await writeFuseFile(memory, `${path}/target/${file}.rs`, new Uint8Array());
     }
     expected.push(`packages/p${index}/Cargo.lock`);
   }
   const listings: string[] = [];
-  const fs = memory.fuse!;
+  const fs = memory;
   const opendir = fs.opendir.bind(fs);
   fs.opendir = async (ino, options) => {
     listings.push(new TextDecoder().decode((await fs.getpath!(ino)).bytes()));

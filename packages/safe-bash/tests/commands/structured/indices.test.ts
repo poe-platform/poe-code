@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../../src/index.js";
 import { run } from "./helpers.js";
 import { Budget, JqLimitError, resolveJqLimits } from "../../../src/commands/structured/limits.js";
 import { indices } from "../../../src/commands/structured/indices.js";
@@ -34,7 +34,7 @@ for (const [stdin, filter] of cases) test(`indices native parity: ${stdin.trim()
   const native = spawnSync("jq", ["-c", filter], { input: stdin, encoding: "utf8" });
   assert.ifError(native.error);
   assert.equal(native.signal, null);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const actual = await shell.exec(`jq -c '${filter}'`, { stdin });
     assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr },

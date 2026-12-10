@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import {
@@ -8,7 +10,7 @@ import {
   type TableUpdate
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -34,9 +36,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -129,9 +131,9 @@ for (const scenario of [
             )
           ).bytes;
     const unchanged = new Uint8Array(initial);
-    await volume.writeFile("/work/deck.pptx", Buffer.from(initial));
+    await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(initial));
     const sentinel = new Uint8Array([80, 75, 7, 8, 22]);
-    await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
+    await writeFuseFile(volume, "/work/existing.pptx", Buffer.from(sentinel));
     const writes = mock.fn(fs.publish!);
     fs.publish = writes;
     try {
@@ -148,11 +150,11 @@ for (const scenario of [
         assert.equal(body.errors[0].code, "invalid-value");
         assert.equal(writes.mock.callCount(), 0);
         assert.deepEqual(
-          await volume.readFile("/work/deck.pptx"),
+          await readFuseFile(volume, "/work/deck.pptx"),
           unchanged
         );
         assert.deepEqual(
-          await volume.readFile("/work/existing.pptx"),
+          await readFuseFile(volume, "/work/existing.pptx"),
           sentinel
         );
       }

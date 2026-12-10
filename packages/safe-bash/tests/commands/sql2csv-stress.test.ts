@@ -1,8 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec, type DatabaseProvider, type DatabaseCell } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import parserReference from "../../../../docs/csvkit/oracle-3.14.2.json" with { type: "json" };
 
@@ -15,7 +17,7 @@ const bindings = {
 
 function fixture(columns: readonly string[] | null, rows: readonly (readonly DatabaseCell[])[]) {
   const effects: unknown[] = [];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const provider: DatabaseProvider = {
     profile: "sql2csv-stress-memory", schemes: ["sqlite"],
     async connect(url, options) {
@@ -40,7 +42,7 @@ function fixture(columns: readonly string[] | null, rows: readonly (readonly Dat
       };
     }
   };
-  return { fs, effects, shell: new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] })) };
+  return { fs, effects, shell: new Shell({ fs: fs }).use(csvkitCommands({ ...bindings, databases: [provider] })) };
 }
 
 for (const [flags, expected] of [
@@ -70,12 +72,12 @@ test("sql2csv query overrides a missing FILE and supplied stdin; repeated option
 test("sql2csv assembles the complete query file with universal newlines and never splits SQL delimiters", async () => {
   const f = fixture(["value"], [[1]]);
   const source = "SELECT 'a;b';\r\nSELECT 2;\rSELECT 3;\n";
-  await f.fs.writeFile("/query.sql", new TextEncoder().encode(source));
+  await writeFuseFile(f.fs, "/query.sql", new TextEncoder().encode(source));
   try {
     const result = await f.shell.exec("sql2csv /query.sql -e UTF-8");
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["value\n1\n", "", 0]);
     assert.deepEqual(f.effects[1], ["query", "SELECT 'a;b';\nSELECT 2;\nSELECT 3;\n", [], { no_parameters: true, stream_results: true }]);
-    assert.deepEqual(await f.fs.readFile("/query.sql"), new TextEncoder().encode(source));
+    assert.deepEqual(await readFuseFile(f.fs, "/query.sql"), new TextEncoder().encode(source));
   } finally { await f.shell.dispose(); }
 });
 

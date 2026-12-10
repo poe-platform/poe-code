@@ -21,7 +21,7 @@ import type { ByteSink } from "safe-bash-contracts/io";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { MemoryFileSystem, resolvePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, resolvePath } from "@poe-code/safe-fs/core";
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheet, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -1134,7 +1134,7 @@ function* runSofficeSteps(
           const chunks: Uint8Array[] = [];
           outputs.push({ name, chunks });
           return { async write(bytes) { chunks.push(bytes.slice()); } };
-        }, { fs: new MemoryFileSystem().fuse!, directory: "/" });
+        }, { fs: createMemoryFuseFileSystem(), directory: "/" });
         stdout += `convert ${inputPath} -> ${outPath} using filter : ${filterName}\n`;
         for (const { name, chunks } of outputs) {
           const path = resolvePath(cwd, outdir, `${stem}-${name}.csv`);
@@ -1339,7 +1339,7 @@ export async function runSofficeCli(
   if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => input.toLowerCase().endsWith(".docx")) &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(input => input.toLowerCase().endsWith(".docx")))) {
-    const fs = new MemoryFileSystem().fuse!;
+    const fs = createMemoryFuseFileSystem();
     for (const [path, bytes] of files) {
       const absolute = resolvePath(cwd, path);
       await mkdirFusePath(fs, absolute.slice(0, absolute.lastIndexOf("/")) || "/", { recursive: true });

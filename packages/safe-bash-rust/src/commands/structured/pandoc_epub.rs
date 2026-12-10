@@ -336,7 +336,7 @@ mod tests {
     use crate::commands::{collect_operand, write_operand};
     use crate::vfs::fuse::FuseCreateFlag;
     use super::super::{cmd_pandoc, write_zip_stored};
-    use crate::vfs::MemoryVfs;
+    use crate::{ExecutionBudget, vfs::MemoryVfs};
 
     fn book() -> Vec<(&'static str, String)> {
         vec![

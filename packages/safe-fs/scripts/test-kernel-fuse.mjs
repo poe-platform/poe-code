@@ -1,14 +1,16 @@
 import { spawn, execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 if (process.platform !== "linux") throw new Error("Kernel FUSE conformance requires Linux");
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-await mkdir(resolve(root, "out"), { recursive: true });
-const directory = await mkdtemp(resolve(root, "out/fuse-kernel-test-"));
-let child, timer, failure;
+const scratch = process.env.TMPDIR ?? resolve(root, "out");
+await mkdir(scratch, { recursive: true });
+const directory = await mkdtemp(resolve(scratch, "fuse-kernel-test-"));
+let child, timer, progress, failure;
 const execute = promisify(execFile);
 async function ownedNodes() {
   const nodes = [];
@@ -52,17 +54,26 @@ const listeners = signals.map(signal => [signal, () => interrupted(signal)]);
 for (const [signal, listener] of listeners) process.on(signal, listener);
 try {
   child = spawn(process.execPath, ["--expose-gc", "--import", "tsx", "--test",
+    ...process.argv.slice(2), "--test-reporter=tap",
     resolve(root, "packages/safe-fs/tests/integration/kernel-fuse-library.test.mjs"),
     resolve(root, "packages/safe-fs/tests/integration/kernel-fuse.test.ts")], {
-    cwd: root, env: { ...process.env, SAFE_FS_KERNEL_TEST_ROOT: directory },
-    detached: true, stdio: "inherit",
+    cwd: root, env: { ...process.env, SAFE_FS_KERNEL_TEST_ROOT: directory, TMPDIR: directory },
+    detached: true, stdio: ["inherit", "pipe", "inherit"],
   });
-  timer = setTimeout(() => { failure ??= new Error("Kernel FUSE tests exceeded 30 seconds"); killTests(); }, 30_000);
-  const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", resolve); });
+  // Bound a stalled case or shutdown, not the total runtime of the growing suite.
+  timer = setTimeout(() => { failure ??= new Error("Kernel FUSE tests made no progress for 30 seconds"); void killTests(); }, 30_000);
+  child.stdout.pipe(process.stdout, { end: false });
+  progress = createInterface({ input: child.stdout });
+  progress.on("line", line => {
+    if (line.startsWith("ok ") || line.startsWith("not ok ")) timer.refresh();
+  });
+  const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
   if (code !== 0) failure ??= new Error("Kernel FUSE tests failed");
 } catch (error) { failure ??= error; }
 finally {
   clearTimeout(timer);
+  progress?.close();
+  child?.stdout?.unpipe(process.stdout);
   await killTests();
   const decode = encoded => encoded.replace(/\\([0-7]{3})/g, (_, digits) => String.fromCharCode(Number.parseInt(digits, 8)));
   const mountPaths = async () => (await readFile("/proc/self/mounts", "utf8")).split("\n")

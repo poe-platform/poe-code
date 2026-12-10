@@ -12,8 +12,9 @@ const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
 test("kernel FUSE loads the ABI selected by its build headers", { skip: process.platform !== "linux" }, async context => {
-  await mkdir(resolve(root, "out"), { recursive: true });
-  const directory = await mkdtemp(resolve(root, "out/fuse-library-test-"));
+  const scratch = process.env.SAFE_FS_KERNEL_TEST_ROOT ?? resolve(root, "out");
+  await mkdir(scratch, { recursive: true });
+  const directory = await mkdtemp(resolve(scratch, "fuse-library-test-"));
   context.after(() => rm(directory, { recursive: true, force: true }));
   const binary = resolve(directory, "loader-test");
   await execute("cc", ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread",

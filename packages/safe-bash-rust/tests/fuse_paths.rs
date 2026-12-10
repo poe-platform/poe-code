@@ -201,6 +201,7 @@ struct ObservedFs {
     cancel_on_lookup: Option<CancellationToken>,
     cancel_on_error: Option<CancellationToken>,
     fail_cleanup: bool,
+    failure_override: Option<&'static str>,
     limits: Option<FusePathLimits>,
 }
 
@@ -215,6 +216,7 @@ impl ObservedFs {
             cancel_on_lookup: None,
             cancel_on_error: None,
             fail_cleanup: false,
+            failure_override: None,
             limits: None,
         }
     }
@@ -277,7 +279,7 @@ impl FuseFileSystem for ObservedFs {
                 if let Some(cancel) = &self.cancel_on_error {
                     cancel.cancel();
                 }
-                return Err(error);
+                return Err(self.failure_override.map(str::to_owned).unwrap_or(error));
             }
         };
         self.acquired.lock().unwrap().push(entry.ino);
@@ -308,6 +310,7 @@ impl FuseFileSystem for ObservedFs {
         options: &FuseAccessOptions<'_>,
     ) -> Result<(), String> {
         self.inner.access(ino, mask, options)
+            .map_err(|error| self.failure_override.map(str::to_owned).unwrap_or(error))
     }
     fn getattr(
         &self,
@@ -547,6 +550,79 @@ fn drop_retires_references_and_explicit_cleanup_failure_is_not_replayed() {
     assert_eq!(path.forget().unwrap_err(), first);
     drop(path);
     fs.assert_retired();
+}
+
+#[test]
+fn path_walks_preserve_provider_permission_reasons_and_paths() {
+    let storage = MemoryVfs::new();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/locked/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/locked",
+        &FuseAttributes {
+            mode: Some(0o600),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    for (path, reason, qualified) in [
+        (
+            "/locked/sub/f",
+            "EACCES: directory search denied",
+            "EACCES: provider search denied, lookup '/provider/ancestor'",
+        ),
+        (
+            "/locked/.",
+            "EACCES: access denied",
+            "EACCES: provider search denied, access '/provider/ancestor'",
+        ),
+        (
+            "/locked/..",
+            "EACCES: access denied",
+            "EACCES: provider search denied, access '/provider/ancestor'",
+        ),
+        (
+            "/locked/",
+            "EACCES: access denied",
+            "EACCES: provider search denied, access '/provider/ancestor'",
+        ),
+    ] {
+        for replacement in [None, Some("EACCES: permission denied"), Some(qualified)] {
+            for target in [false, true] {
+                for fail_cleanup in [false, true] {
+                    let mut fs = ObservedFs::new(&storage);
+                    fs.failure_override = replacement;
+                    fs.fail_cleanup = fail_cleanup;
+                    let error = if target {
+                        resolve_fuse_publication_target(&fs, path.as_bytes(), &Default::default())
+                            .err()
+                            .unwrap()
+                    } else {
+                        resolve_fuse_path(&fs, path.as_bytes(), &Default::default())
+                            .err()
+                            .unwrap()
+                    };
+                    let mut expected = replacement.unwrap_or(reason).to_owned();
+                    if fail_cleanup {
+                        expected.push_str(
+                            "; lookup cleanup also failed: EIO: injected cleanup failure",
+                        );
+                    }
+                    assert_eq!(error, expected, "{path}, target={target}");
+                    fs.assert_retired();
+                }
+            }
+        }
+    }
 }
 
 #[test]

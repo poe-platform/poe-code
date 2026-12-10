@@ -93,7 +93,7 @@ it.each([
   ["getHourCycles", "hourCycles"], ["getNumberingSystems", "numberingSystems"],
   ["getTimeZones", "timeZones"], ["getTextInfo", "textInfo"], ["getWeekInfo", "weekInfo"]
 ])("supports %s on every supported runtime", async (method, legacy) => {
-  const native = runInNewContext(`new Intl.Locale('en-US').${legacy}`);
+  const native = runInNewContext(`const locale = new Intl.Locale('en-US'); typeof locale.${method} === 'function' ? locale.${method}() : locale.${legacy}`);
   // Current ECMA-402 omits the older minimalDays field from getWeekInfo.
   const expected = method === "getWeekInfo" ? { firstDay: native.firstDay, weekend: native.weekend } : native;
   expect(await run(`const locale=new Intl.Locale('en-US');const first=locale.${method}();const second=locale.${method}();return [first,first!==second]`))

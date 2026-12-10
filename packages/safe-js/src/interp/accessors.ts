@@ -15,6 +15,8 @@ const readSetterAdapter = WeakMap.prototype.get.bind(setterAdapters);
 const writeSetterAdapter = WeakMap.prototype.set.bind(setterAdapters);
 // Strict arguments carry this native intrinsic; translate its identity, never execute it.
 const nativeRestrictedAccessor = Object.getOwnPropertyDescriptor(Function.prototype, "caller")!.get;
+// eslint-disable-next-line prefer-rest-params -- Capture the native strict-arguments accessor identity.
+const nativeArgumentsAccessor = Object.getOwnPropertyDescriptor((function () { return arguments; })(), "callee")!.get;
 
 /** Native descriptors store identity only. Guest code runs through invokeClosure. */
 export function accessorAdapter(closure: SandboxClosure, kind: "get" | "set"): NativeAccessor {
@@ -42,7 +44,7 @@ export function accessorAdapter(closure: SandboxClosure, kind: "get" | "set"): N
 
 export function accessorClosure(adapter: NativeAccessor | undefined, budget?: Budget): SandboxClosure | undefined {
   if (adapter === undefined) return undefined;
-  if (budget !== undefined && adapter === nativeRestrictedAccessor)
+  if (budget !== undefined && (adapter === nativeRestrictedAccessor || adapter === nativeArgumentsAccessor))
     return resolveIntrinsicIdentity(budget, '["%ThrowTypeError%"]') as SandboxClosure;
   const closure = readAccessorClosure(adapter);
   if (closure === undefined) throw new TypeError("Native accessors cannot execute in the sandbox.");

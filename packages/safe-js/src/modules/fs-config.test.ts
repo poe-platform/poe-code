@@ -4,10 +4,15 @@ import { parseFsConfig, resolveFsConfig } from "./fs-config.js";
 import * as sdk from "../index.js";
 
 const factories = vi.hoisted(() => ({ memory: vi.fn(), real: vi.fn() }));
-vi.mock("../../../safe-fs/src/fs/memory/index.js", () => ({
-  createMemoryFuseFileSystem: factories.memory
-}));
-vi.mock("../../../safe-fs/src/fs/real/fuse.js", () => ({ openRealFuseFileSystem: factories.real }));
+vi.mock("@poe-code/safe-fs", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/safe-fs")>();
+  return { ...actual, createNodeFileSystemAdapterRegistry(extensions: Parameters<typeof actual.createNodeFileSystemAdapterRegistry>[0]) {
+    const registry = new Map(actual.createNodeFileSystemAdapterRegistry(extensions));
+    registry.set("memory", { ...registry.get("memory")!, create: factories.memory });
+    registry.set("real", { ...registry.get("real")!, create: options => factories.real(options.root) });
+    return registry;
+  } };
+});
 
 const filesystem = Object.create(null) as FuseFileSystem;
 const memory = { adapter: { type: "memory", options: {} } };

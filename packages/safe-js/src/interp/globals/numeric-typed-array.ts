@@ -82,6 +82,7 @@ export function createNumericTypedArrayGlobal(budget: Budget, nativePrototype = 
     construct: (args, context) => {
       if (!nativePrototype) return allocateTypedArray(args[0], budget, Native);
       return (async () => {
+        const source = args[0] === null || typeof args[0] !== "object" ? typedArrayLength(args[0]) : args[0];
         const newTarget = context?.newTarget ?? constructor;
         let candidate: SandboxValue;
         if (context?.getProperty !== undefined) candidate = await context.getProperty(newTarget, "prototype");
@@ -131,9 +132,9 @@ export function createNumericTypedArrayGlobal(budget: Budget, nativePrototype = 
             setSandboxPrototype(result, prototype, budget);
             return result;
           }
-          const result = args[0] !== null && typeof args[0] === "object" && !isNumericTypedArray(args[0])
-            ? await allocateTypedArrayInput(args[0], budget, Native, context)
-            : allocateTypedArray(args[0], budget, Native);
+          const result = source !== null && typeof source === "object" && !isNumericTypedArray(source)
+            ? await allocateTypedArrayInput(source, budget, Native, context)
+            : allocateTypedArray(source, budget, Native);
           setSandboxPrototype(result, prototype, budget);
           return result;
         } finally { release(); }
@@ -192,6 +193,13 @@ async function allocateTypedArrayInput(source: SandboxValue, budget: Budget, Nat
   } finally { release(); }
 }
 
+function typedArrayLength(source: SandboxValue): number {
+  const number = typedArrayNumber(source);
+  const length = Number.isNaN(number) ? 0 : Math.trunc(number);
+  if (length < 0 || !Number.isSafeInteger(length)) throw new RangeError("Invalid typed array length.");
+  return length;
+}
+
 function allocateTypedArray(source: SandboxValue, budget: Budget, Native: NumericTypedArrayConstructor): NumericTypedArray {
       if (Array.isArray(source) || isNumericTypedArray(source)) {
         const length = isNumericTypedArray(source) ? typedArrayStorage(source).length : source.length;
@@ -213,10 +221,7 @@ function allocateTypedArray(source: SandboxValue, budget: Budget, Native: Numeri
         }
         return result;
       }
-      const number = typedArrayNumber(source);
-      const length = Number.isNaN(number) ? 0 : Math.trunc(number);
-      if (length < 0 || !Number.isSafeInteger(length))
-        throw new RangeError("Invalid typed array length.");
+      const length = typedArrayLength(source);
       checkTypedArrayAllocation(length, budget, Native.BYTES_PER_ELEMENT);
       return createOwnedTypedArray(Native, [length]);
 }

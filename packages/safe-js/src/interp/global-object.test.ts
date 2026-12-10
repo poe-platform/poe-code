@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { runInNewContext } from "node:vm";
+import { constants, runInNewContext } from "node:vm";
 import { run } from "../run.js";
 import { createRealm } from "../realm.js";
 import { Budget } from "./budget.js";
@@ -40,7 +40,7 @@ const cases = [
 ] as const;
 
 it.each(cases)("validates the native global-object control: %s", (source, expected) => {
-  expect(runInNewContext(`(function(){'use strict';${source}})()`)).toEqual(expected);
+  expect(runInNewContext(`(function(){'use strict';${source}})()`, constants.DONT_CONTEXTIFY)).toEqual(expected);
 });
 
 it.each(cases)("implements isolated global-object semantics: %s", async (source, expected) => {

@@ -78,11 +78,12 @@
     "@formatjs/intl-pluralrules": "6.3.13",
     "@noble/hashes": "2.4.0",
     "@petamoriken/float16": "^3.9.3",
-    "@poe-code/agent-spawn": "*",
-    "@poe-code/frontmatter": "*",
-    "@poe-code/safe-fs": "*",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.1",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "temporal-polyfill": "1.0.4",
-    "tiny-mcp-client": "*"
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.0",
+    "memfs": "4.56.10"
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/numberformat-data.mjs && rm -rf dist && tsc && node scripts/numberformat-data.mjs --copy && node ../../scripts/set-bin-executable.mjs",
@@ -107,6 +108,6 @@
   ],
   "devDependencies": {
     "cldr-units-full": "48.2.0",
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
   }
 }

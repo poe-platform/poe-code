@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
 import { run } from "../../run.js";
 import { accessorClosure } from "../accessors.js";
@@ -17,7 +16,8 @@ it.each([
     let error;try{d.get()}catch(e){error=e.name}
     return [d.get===d.set,d.get===f,d.enumerable,d.configurable,error];})()`;
   return expect(run(source)).resolves.toMatchObject({
-    ok: true, returnValue: runInNewContext(`(function(){${source}})()`)
+    // ECMA-262 edition 16 uses the same realm thrower for these accessors.
+    ok: true, returnValue: [true, true, false, false, "TypeError"]
   });
 });
 

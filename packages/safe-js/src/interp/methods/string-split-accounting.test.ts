@@ -118,6 +118,7 @@ it.each([
   const foreign = ["foreign"];
   let calls = 0;
   let result: SandboxArray;
+  let expected: string[], nativeCalls: number;
   Object.defineProperty(prototype, Symbol.split, {
     configurable: true,
     value: () => {
@@ -126,16 +127,20 @@ it.each([
     }
   });
   try {
+    expected = "left,right".split(",");
+    nativeCalls = calls;
+    calls = 0;
     result = split(",");
   } finally {
     if (original === undefined) Reflect.deleteProperty(prototype, Symbol.split);
     else Object.defineProperty(prototype, Symbol.split, original);
   }
-  expect(calls).toBe(1);
-  expect(result).toBe(foreign);
+  expect(calls).toBe(nativeCalls!);
+  expect(result).toEqual(expected!);
+  if (expected! === foreign) expect(result).toBe(foreign);
   const before = measureSandboxData([result]);
   foreign[0] = "x".repeat(1007);
-  expect(measureSandboxData([result])).toBe(before + 1000);
+  expect(measureSandboxData([result])).toBe(before + (expected! === foreign ? 1000 : 0));
 });
 
 it("checks native hook ownership after reading the split method getter", () => {
@@ -144,6 +149,7 @@ it("checks native hook ownership after reading the split method getter", () => {
   const foreign = ["foreign"];
   let reads = 0;
   let result: SandboxArray;
+  let expected: string[];
   Object.defineProperty(String.prototype, "split", {
     configurable: true,
     get() {
@@ -157,13 +163,15 @@ it("checks native hook ownership after reading the split method getter", () => {
   });
   try {
     result = split(",");
+    expected = Reflect.apply(native.value, "left,right", [","]);
   } finally {
     Object.defineProperty(String.prototype, "split", native);
     if (hook === undefined) Reflect.deleteProperty(String.prototype, Symbol.split);
     else Object.defineProperty(String.prototype, Symbol.split, hook);
   }
   expect(reads).toBe(1);
-  expect(result).toBe(foreign);
+  expect(result).toEqual(expected!);
+  if (expected! === foreign) expect(result).toBe(foreign);
 });
 
 it("preserves native Symbol.split dispatch through an altered prototype chain", () => {
@@ -171,6 +179,7 @@ it("preserves native Symbol.split dispatch through an altered prototype chain", 
   const foreign = ["foreign"];
   let calls = 0;
   let result: SandboxArray;
+  let expected: string[], nativeCalls: number;
   const proxy = new Proxy(Object.create(prototype), {
     get(target, key, receiver) {
       if (key === Symbol.split) {
@@ -182,12 +191,16 @@ it("preserves native Symbol.split dispatch through an altered prototype chain", 
   });
   Object.setPrototypeOf(String.prototype, proxy);
   try {
+    expected = "left,right".split(",");
+    nativeCalls = calls;
+    calls = 0;
     result = split(",");
   } finally {
     Object.setPrototypeOf(String.prototype, prototype);
   }
-  expect(calls).toBe(1);
-  expect(result).toBe(foreign);
+  expect(calls).toBe(nativeCalls!);
+  expect(result).toEqual(expected!);
+  if (expected! === foreign) expect(result).toBe(foreign);
 });
 
 it("invalidates array captures after an unsuccessful native length shrink", () => {

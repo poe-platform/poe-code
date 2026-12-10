@@ -4,7 +4,17 @@ export { basename, dirname, extname, isAbsolutePath as isAbsolute, joinPath as j
 export const sep = "/";
 export function resolve(...paths: string[]): string { return resolvePath(hostCwd(), ...paths); }
 export function relative(from: string, to: string): string { return relativePath(resolve(from), resolve(to)); }
-export default { basename, dirname, extname, isAbsolute: isAbsolutePath, join: joinPath, relative, resolve, sep };
+const paths: {
+  basename: typeof basename;
+  dirname: typeof dirname;
+  extname: typeof extname;
+  isAbsolute: typeof isAbsolutePath;
+  join: typeof joinPath;
+  relative: typeof relative;
+  resolve: typeof resolve;
+  sep: string;
+} = { basename, dirname, extname, isAbsolute: isAbsolutePath, join: joinPath, relative, resolve, sep };
+export default paths;
 
 export function pathToFileURL(path: string): URL {
   return new URL("file://" + resolve(path).split("/").map(segment => encodeURIComponent(segment)).join("/"));

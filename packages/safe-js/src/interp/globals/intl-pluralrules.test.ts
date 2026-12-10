@@ -35,6 +35,8 @@ it.each([
  const expected = runInNewContext(`(function(){"use strict";${source}})()`);
  // Older native implementations sort these alphabetically, contrary to 402 17.3.2.
  if (expected?.pluralCategories !== undefined) {
+   // SafeJS targets ECMA-402 edition 12; newer hosts also expose notation.
+   delete expected.notation;
    const order = ["zero", "one", "two", "few", "many", "other"];
    expected.pluralCategories.sort((a: string, b: string) => order.indexOf(a) - order.indexOf(b));
  }

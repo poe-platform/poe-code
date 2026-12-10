@@ -1,12 +1,13 @@
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import test from "node:test";
 import { promisify } from "node:util";
 import {
-  createMemoryFileSystem,
+  createMemoryFuseFileSystem,
 } from "poe-code/safe-fs";
-import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createDeviceFileSystem } from "../../../src/fs/devices/index.js";
+
+import { createDeviceFuseFileSystem } from "../../../src/fs/devices/index.js";
 import { basicCommands } from "../../../src/commands/basic.js";
 import { CommandRegistry } from "../../../src/contracts/command.js";
 import { Shell } from "../../../src/shell/index.js";
@@ -29,7 +30,7 @@ for (const script of [
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, encoding: "buffer", maxBuffer: 65536, timeout: 2000,
     });
     const shell = new Shell({
-      fs: createMountFuseFileSystem([{path:"/",core:createMemoryFileSystem().fuse!,readOnly:false},{path:"/dev",core:createDeviceFileSystem(),readOnly:false}]),
+      fs: createMountFuseFileSystem([{path:"/",core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dev",core:createDeviceFuseFileSystem(),readOnly:false}]),
       commands: new CommandRegistry(basicCommands()),
       limits: { maxWallClockMs: 1000 },
     });

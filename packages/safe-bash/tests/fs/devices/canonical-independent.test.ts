@@ -1,13 +1,14 @@
+import { createMountFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createDeviceFileSystem} from "../../../src/fs/devices/index.js";
-import {createMountFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
-import {resolveFusePath} from "@poe-code/safe-fs/runtime-core";
+import {createDeviceFuseFileSystem} from "../../../src/fs/devices/index.js";
+
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
+
 const encode=(value:string)=>new TextEncoder().encode(value);
 
 for(const reason of [false,0,"",null])test(`native device cancellation preserves ${String(reason)}`,async()=>{
-  const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,encode("zero")),fh=await fs.open(entry.ino,{special:"character",access:"readwrite"});
+  const fs=createDeviceFuseFileSystem(),entry=await fs.lookup(fs.root,encode("zero")),fh=await fs.open(entry.ino,{special:"character",access:"readwrite"});
   const signal=AbortSignal.abort(reason);
   try{
     for(const operation of [()=>fs.lookup(fs.root,encode("zero"),{signal}),()=>fs.read(entry.ino,fh,0n,8,{signal}),()=>fs.write!(entry.ino,fh,0n,new Uint8Array(),{signal}),()=>fs.append!(entry.ino,fh,new Uint8Array(),{signal})]){
@@ -18,7 +19,7 @@ for(const reason of [false,0,"",null])test(`native device cancellation preserves
 });
 
 test("native handles retain independent lifetime and destruction releases all handles",async()=>{
-  const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,encode("zero"));
+  const fs=createDeviceFuseFileSystem(),entry=await fs.lookup(fs.root,encode("zero"));
   const first=await fs.open(entry.ino,{special:"character"}),second=await fs.open(entry.ino,{special:"character"});
   assert.notEqual(first,second);await fs.release(entry.ino,first);
   await assert.rejects(fs.read(entry.ino,first,0n,1),{code:"EBADF"});
@@ -28,7 +29,7 @@ test("native handles retain independent lifetime and destruction releases all ha
 });
 
 test("shared device mounts isolate readonly admission without changing handle ownership",async()=>{
-  const devices=createDeviceFileSystem(),memory=createMemoryFileSystem().fuse!;
+  const devices=createDeviceFuseFileSystem(),memory=createMemoryFuseFileSystem();
   const fs=createMountFuseFileSystem([{path:"/",core:memory,readOnly:false},{path:"/dev",core:devices,readOnly:false},{path:"/readonly",core:devices,readOnly:true}]);
   const writable=await resolveFusePath(fs,"/dev/null"),readonly=await resolveFusePath(fs,"/readonly/null");
   try{

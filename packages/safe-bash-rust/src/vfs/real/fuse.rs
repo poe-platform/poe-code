@@ -958,6 +958,28 @@ impl FuseFileSystem for RealFuse {
             )
         })
     }
+    fn check_link(
+        &self,
+        source_parent: FuseInode,
+        source_name: &[u8],
+        target_parent: FuseInode,
+        target_name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        component(source_name)?;
+        component(target_name)?;
+        let state = self.admit()?;
+        let source = self.node(&state, source_parent)?;
+        let target = self.node(&state, target_parent)?;
+        if !source.metadata.is_dir() || !target.metadata.is_dir() {
+            return Err("ENOTDIR: hard link parent is not a directory".into());
+        }
+        if source.metadata.dev() != target.metadata.dev() {
+            return Err("EXDEV: hard link crosses devices".into());
+        }
+        Ok(())
+    }
     fn link<'a>(
         &'a self,
         ino: FuseInode,

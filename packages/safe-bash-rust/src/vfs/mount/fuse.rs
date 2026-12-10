@@ -1986,6 +1986,26 @@ impl FuseFileSystem for MountFuse {
                 .await
         })
     }
+    fn check_link(
+        &self,
+        source_parent: FuseInode,
+        source_name: &[u8],
+        target_parent: FuseInode,
+        target_name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let (source, target, _operation) = {
+            let mut state = self.live()?;
+            let source = self.mutation_parent(&state, source_parent, source_name)?;
+            let target = self.mutation_parent(&state, target_parent, target_name)?;
+            if source.mount != target.mount { return Err(error("EXDEV", "link spans mounts")); }
+            let operation = self.operation(&mut state, vec![source_parent, target_parent], None)?;
+            (source, target, operation)
+        };
+        self.mounts[source.mount].core.check_link(source.backing.unwrap(), source_name, target.backing.unwrap(), target_name, options)?;
+        options.check()
+    }
     fn link<'a>(
         &'a self,
         ino: FuseInode,

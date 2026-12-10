@@ -158,3 +158,21 @@ test("backup publication keeps a numbered slot created while reading the source"
     assert.deepEqual(await readFuseFile(fs, "/output.~1~"), Uint8Array.of(7));
   } finally { await fs.destroy(); }
 });
+
+for (const options of [[], ["-n"], ["--update=none"]]) test(`cp ${options.join(" ")} preserves an independently created missing destination`, async () => {
+  const invocation = await context([...options, "/source/nested/file", "/output"]), fs = invocation.fs;
+  const create = fs.create!;
+  let intercepted = false;
+  fs.create = async (parent, name, request) => {
+    if (!intercepted && new TextDecoder().decode(name) === "output") {
+      intercepted = true;
+      await writeFuseFile(fs, "/output", Uint8Array.of(77));
+    }
+    return create(parent, name, request);
+  };
+  try {
+    assert.equal((await createCpCommand().execute(invocation)).exitCode, options.length ? 0 : 1);
+    assert.equal(intercepted, true);
+    assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(77));
+  } finally { await fs.destroy(); }
+});

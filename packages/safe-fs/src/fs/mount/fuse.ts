@@ -3,7 +3,7 @@ import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat, FuseReleaseOptions } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat, FuseReleaseOptions } from "../../contracts/fuse.js";
 import { BytePath, fileOffset, type ExactFileStat } from "../../contracts/object.js";
 
 interface Mount {
@@ -540,6 +540,40 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node);
       });
     },
+    publishBatch(files, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        if (!Array.isArray(files)) fail("EINVAL");
+        const targets = Array.from(files, (file: FuseBatchFile) => {
+          if (!file) fail("EINVAL");
+          return { ...file, ...mutationParent(file.parent, file.name) };
+        });
+        const mount = targets[0]?.node.mount ?? root.mount;
+        if (!mount.core.publishBatch || targets.some(({ node }) => node.mount !== mount)) fail("ENOTSUP");
+        const controls = mutationOptions(options, mount);
+        const held = new Set(targets.map(target => target.node));
+        let settle!: () => void;
+        const marker = new Promise<void>(resolve => { settle = resolve; });
+        for (const node of held) node.pending.add(marker);
+        try {
+          const acquired = await dispatchMutation(mount.core, mount.core.publishBatch!, options,
+            targets.map(({ node, name, ...file }) => ({ ...file, parent: node.backing!, name })), controls);
+          const entries: FuseEntry[] = [];
+          try {
+            for (let index = 0; index < acquired.length; index++) {
+              const entry = acquired[index]!;
+              entries.push(publish(mount, entry.ino, undefined, entry.attr, true, boundaryOf(targets[index]!.node, entry)));
+            }
+            return entries;
+          } catch (error) {
+            for (const entry of entries) await cleanAcquired(() => forget(inode(entry.ino), 1), error);
+            for (const entry of acquired.slice(entries.length)) await cleanAcquired(() => mount.core.forget(entry.ino, 1), error);
+            throw error;
+          }
+        } finally { for (const node of held) { node.pending.delete(marker); retire(node); } settle(); }
+      });
+    },
     publishSymlink(parent, input, target, options) {
       options = { ...options };
       return invoke(async () => {
@@ -1041,7 +1075,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

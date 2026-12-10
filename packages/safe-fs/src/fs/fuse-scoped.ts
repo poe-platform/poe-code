@@ -1,7 +1,7 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "./fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "./fuse-runtime-identity.js";
 import type { FsOptions } from "../contracts/filesystem.js";
-import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
+import type { FuseBatchFile, FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { fuseAtomicInspections } from "./fuse-atomic.js";
@@ -315,6 +315,54 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         }, true);
       } finally { publications.delete(controller); cancellation?.dispose(); }
     },
+    publishBatch: async (files, settings = {}) => {
+      if (!Array.isArray(files)) throw new FsError("EINVAL");
+      files = Array.from(files, (file: FuseBatchFile) => {
+        if (!file || !(file.name instanceof Uint8Array)) throw new FsError("EINVAL");
+        return { ...file, name: file.name.slice() };
+      });
+      const controller = new AbortController();
+      const cancellation = settings.signal ? composeAbortSignals([settings.signal, controller.signal]) : undefined;
+      publications.add(controller);
+      try {
+        return await invoke({ ...settings, signal: cancellation?.signal ?? controller.signal }, async controls => {
+          if (!fuse.publishBatch) throw new FsError("ENOTSUP");
+          let selected: FuseMutationOptions = { ...controls };
+          for (const key of ["entries", "ancestors"] as const) {
+            const bindings = settings[key];
+            if (bindings) selected = { ...selected, [key]: bindings.map(binding => {
+              if (!(binding.name instanceof Uint8Array)) throw new FsError("EINVAL");
+              return { ...binding, name: binding.name.slice() };
+            }) };
+          }
+          const parents = new Set(files.map((file: FuseBatchFile) => file.parent));
+          for (const parent of parents) { assertInode(parent); selected = writeOptions(parent, selected); }
+          for (const parent of parents) inodePending.set(parent, (inodePending.get(parent) ?? 0) + 1);
+          try {
+            const prepared = [];
+            for (const file of files) {
+              const creation = file.mode === undefined && creationMask !== undefined
+                && (await dispatch(fuse.getattr, controls, file.parent, undefined, directoryOptions(controls))).permissions === false
+                ? file : creationOptions(file);
+              prepared.push(creation);
+            }
+            const entries = (await dispatch(fuse.publishBatch, controls, prepared, selected)).map(retainEntry);
+            for (let index = 0; index < entries.length; index++) inheritWriteAuthority(entries[index]!, files[index]!.parent, files[index]!.name);
+            return entries;
+          } finally {
+            for (const parent of parents) {
+              const remaining = inodePending.get(parent)! - 1;
+              if (remaining) inodePending.set(parent, remaining); else inodePending.delete(parent);
+              retireBoundaries(parent);
+            }
+          }
+        }, async entries => {
+          const results = await Promise.allSettled(entries.map(entry => forget(entry.ino, 1)));
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }, true);
+      } finally { publications.delete(controller); cancellation?.dispose(); }
+    },
     publishSymlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
       if (!fuse.publishSymlink) throw new FsError("ENOTSUP");
@@ -556,7 +604,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

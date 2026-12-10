@@ -25,6 +25,23 @@ commit cannot roll it back: return the committed entry and its lookup reference.
 Cleanup failure after commit must not be represented as an uncommitted write.
 The caller owns the returned lookup until `forget`.
 
+Optional `publishBatch(files, mutationOptions)` stages all sources before one
+storage transaction installs the regular files. Each `FuseBatchFile` supplies
+`parent`, `name`, `source`, `expected`, and optional `mode`, `maxBytes`, `atimeNs`
+and `mtimeNs` with the same types as single-file publication. Parents may differ
+within the owning storage session. Results follow input order, each with one
+lookup reference to forget. The shared mutation options guard all outputs;
+duplicates, invalid inputs and unsupported routes reject before any iterator is
+acquired. Source failure, cancellation, quota failure or stale guards leave all
+destinations unchanged. Batch publication has no backup, cleanup, identity
+preservation or companion removal options. Repeating `publish` cannot emulate it.
+
+Memory supports batches. Scoped, device and single-mount views forward them with
+their existing authority and cancellation. Overlay batches require parents
+already present in the upper layer and atomic lower observations where needed;
+they never create upper ancestors before publication. Unsupported overlay guards,
+cross-provider routes and quota views refuse batch publication.
+
 Default publication replaces the destination binding. Existing handles keep
 reading their original retained inode. `preserveIdentity: true` instead updates
 the existing regular inode, including hardlink aliases and open handles, in the

@@ -22,7 +22,7 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
       async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...entry.attr,conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}; },
       async getattr(ino,fh,options) { return {...await owned.getattr(ino,fh,options),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
       create: refuseMutation, createAnonymous: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation, removeTree: refuseMutation, removeRecursive: refuseMutation,
-      rename: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishSymlink: refuseMutation,
+      rename: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishBatch: refuseMutation, publishSymlink: refuseMutation,
       trashPut: refuseMutation, trashRestore: refuseMutation,
       prepareTreeCleanup: refuseMutation,
       write: refuseMutation, append: refuseMutation, setattr: refuseMutation,

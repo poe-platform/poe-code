@@ -114,6 +114,7 @@ test("cancellation after lookup and open settles every acquired reference", asyn
             async open(...args) { const fh = await core.open(...args); if (phase === "open")
                 controller.abort(reason); return fh; },
         };
+        if (phase === "open") delete wrapped.openSnapshot;
         await assert.rejects(readFuseFile(wrapped, "/dir/file", { signal: controller.signal }), error => error === reason);
         assert.deepEqual(usage(fs), before);
     }

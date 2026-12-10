@@ -524,7 +524,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
     const identities = new WeakMap<MemoryNode, FuseInode>([[this.root, root]]);
     const anonymous = new WeakSet<MemoryNode>();
     type OutputOwnership = { target: Location; revision: number };
-    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite"; ownership?: OutputOwnership }>();
+    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite"; ownership?: OutputOwnership; snapshot?: { allocation: MemoryAllocation; data: Uint8Array; attr: FuseStat } }>();
     const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
     const pending = new Set<Promise<void>>();
     const treeCleanups = new Map<FuseTreeCleanup, MemoryNode>();
@@ -710,6 +710,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         destruction = Promise.resolve().then(async () => {
           await Promise.allSettled([...pending]);
           this.ledger.release(0, handles.size + directories.size);
+          for (const opened of handles.values()) opened.snapshot?.allocation.release();
           handles.clear();
           directories.clear();
           let failure = suppressedCleanup;
@@ -1306,7 +1307,8 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       getattr: async (ino, fh, options = {}) => {
         const node = fh === undefined ? inode(ino, "getattr").node : handle(ino, fh, "getattr").node;
         options.signal?.throwIfAborted();
-        return stat(node);
+        const snapshot = fh === undefined ? undefined : handles.get(fh)!.snapshot;
+        return snapshot ? { ...snapshot.attr } : stat(node);
       },
       getpath: async (ino, options = {}) => {
         let node = inode(ino, "getpath").node;
@@ -1335,7 +1337,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         options.signal?.throwIfAborted();
         if (node.type === "directory") return ext4HtreeEof64;
         if (node.type !== "file") return fail("EINVAL", "lseek");
-        return BigInt(node.byteLength);
+        return BigInt(handles.get(fh)!.snapshot?.data.byteLength ?? node.byteLength);
       },
       open: async (ino, options = {}) => {
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return fail("EINVAL", "open");
@@ -1355,6 +1357,20 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         retained.node.references++;
         return fh;
       },
+      openSnapshot: async (ino, options = {}) => {
+        const retained = inode(ino, "openSnapshot"), node = retained.node;
+        options.signal?.throwIfAborted();
+        if (node.type !== "file") return fail("ENOTSUP", "openSnapshot");
+        this.permission(node, 4, "openSnapshot", "");
+        this.ledger.reserve(0, 1, "openSnapshot", "");
+        const snapshot = { allocation: node.allocation, data: node.data, attr: stat(node) };
+        snapshot.allocation.retain();
+        const fh = Object.freeze({}) as FuseFileHandle;
+        handles.set(fh, { ino, inode: retained, access: "read", snapshot });
+        retained.handles++;
+        node.references++;
+        return fh;
+      },
       read: async (ino, fh, offset, size, options = {}) => {
         const node = handle(ino, fh, "read").node;
         if (handles.get(fh)!.access === "write") return fail("EBADF", "read");
@@ -1364,9 +1380,10 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         fileOffset(offset);
         if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
         node.atimeNs = BigInt(Date.now()) * 1000000n;
-        if (offset >= BigInt(node.byteLength)) return new Uint8Array();
+        const data = handles.get(fh)!.snapshot?.data ?? node.data;
+        if (offset >= BigInt(data.byteLength)) return new Uint8Array();
         const start = Number(offset);
-        return node.data.slice(start, start + Math.min(size, node.byteLength - start));
+        return data.slice(start, start + Math.min(size, data.byteLength - start));
       },
       write: async (ino, fh, offset, bytes, options = {}) => {
         const node = handle(ino, fh, "write").node as FileNode;
@@ -1445,6 +1462,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       },
       release: async (ino, fh) => {
         const retained = handle(ino, fh, "release");
+        handles.get(fh)!.snapshot?.allocation.release();
         handles.delete(fh);
         this.ledger.release(0, 1);
         retained.handles--;
@@ -1813,7 +1831,8 @@ private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position
     const length = Math.max(curLen, end);
     this.admitSize(node, length, syscall, path);
     let allocation = node.allocation;
-    if (length > allocation.data.byteLength) {
+    if (allocation.shared) allocation = this.allocate(length, syscall, path);
+    else if (length > allocation.data.byteLength) {
       this.ledger.check(length, 0, syscall, path);
       let capacity: number;
       if (this.ledger.hasInfiniteRetained && this.ledger.hasInfiniteFileBytes && this.ledger.limits.maxBytes === undefined) {

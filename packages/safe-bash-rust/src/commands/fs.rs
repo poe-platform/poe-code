@@ -268,6 +268,17 @@ fn directory_entries(
     )
 }
 
+fn retained_directory_entries(
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget, entry: &FuseEntry,
+) -> Result<Vec<FuseDirectoryEntry>, String> {
+    let mut resolution = budget.fuse_path_options(".")?;
+    resolution.root = Some(entry.ino);
+    read_fuse_directory(fs, b".", &FuseReadDirectoryOptions {
+        resolution, max_entries: Some(budget.limits.max_memory_bytes / std::mem::size_of::<FuseDirectoryEntry>()),
+        max_bytes: Some(budget.limits.max_memory_bytes),
+    })
+}
+
 fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let ab = a.as_bytes();
     let bb = b.as_bytes();
@@ -3087,8 +3098,9 @@ fn cmd_ln(
                         fs.forget(entry.ino, 1)
                     };
                     if replace && backup_mode != BackupMode::None {
-                        let path = backup_path(&destination, backup_mode, backup_suffix, fs, budget)?.0;
+                        let (path, numbered) = backup_path(&destination, backup_mode, backup_suffix, fs, budget)?;
                         with_publication_target(fs, budget, &path, false, |slot, _| {
+                            if numbered && slot.entry.is_some() { return Err(format!("EEXIST: numbered backup already exists '{path}'")); }
                             if let Some(src) = &source && same_binding(fs, src, slot, controls)? {
                                 return Err(format!("EINVAL: backup would overwrite source or destination '{path}'"));
                             }
@@ -3978,12 +3990,7 @@ fn cmd_chmod(
                             let defer = recursive && directory && old & 0o777 & !new != 0;
                             if !defer { change(&entry, &display, old, new)?; }
                             if !recursive || !directory { return Ok(None); }
-                            let mut resolution = budget.fuse_path_options(&absolute_operand(cwd, &display))?;
-                            resolution.root = Some(entry.entry.ino);
-                            let names = read_fuse_directory(fs, b".", &FuseReadDirectoryOptions {
-                                resolution, max_entries: Some(budget.limits.max_memory_bytes / std::mem::size_of::<FuseDirectoryEntry>()),
-                                max_bytes: Some(budget.limits.max_memory_bytes),
-                            })?;
+                            let names = retained_directory_entries(fs, budget, &entry.entry)?;
                             Ok(Some((names, defer.then_some((old, new)))))
                         })();
                         match prepared {

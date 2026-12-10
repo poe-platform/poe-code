@@ -5,8 +5,8 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, formatFfprobeResult, formatFfprobeSourceChunks } from "./media.js";
 
-const artwork = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", import.meta.url));
-const video = readFileSync(new URL("../../mp4-ast/src/fixtures/mdhd-language-german.mp4", import.meta.url));
+const artwork = readFileSync(new URL("./fixtures/safe-bash-command-ffmpeg/m4a-cover.m4a", import.meta.url));
+const video = readFileSync(new URL("./fixtures/mp4-ast/mdhd-language-german.mp4", import.meta.url));
 
 // Native ffprobe selects the cover with v/v:0, but only real video with V/V:0.
 for (const [name, bytes, videoIndex] of [["artwork", artwork, 1], ["video", video, 0]] as const) {

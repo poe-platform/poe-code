@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 // Native FFmpeg fixture; attachment fields checked against native ffprobe.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
 for (const route of ["file", "stdin"]) it(`includes Matroska attachments without packets via ${route}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/tracks.mkv", bytes);

@@ -26,7 +26,7 @@ mp3.set([255, 251, 144, 0], 417);
 cases.push({ name: "tone.mp3", bytes: mp3, sampleFormat: "fltp" });
 for (const name of ["tone.ogg", "tone.m4a"]) {
   cases.push({ name, sampleFormat: "fltp",
-    bytes: readFileSync(new URL(`../../safe-bash-command-audio/fixtures/${name}`, import.meta.url)) });
+    bytes: readFileSync(new URL(`./fixtures/safe-bash-command-audio/${name}`, import.meta.url)) });
 }
 
 it.each(cases)("reports decoded sample format for $name", async ({ name, bytes, sampleFormat }) => {

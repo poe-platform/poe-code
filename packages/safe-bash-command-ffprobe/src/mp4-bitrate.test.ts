@@ -9,7 +9,7 @@ for (const [fixture, video, audio] of [
   ['aac-external', '22691', '70312']
 ] as const) {
   it(`reports native AAC stream bitrate through ffprobe: ${fixture}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';

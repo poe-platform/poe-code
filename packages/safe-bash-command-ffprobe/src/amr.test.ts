@@ -7,7 +7,7 @@ import { createFfprobeCommand, evalSyncFfprobe } from './media.js';
 for (const band of ['nb', 'wb']) {
   for (const suffix of ['', '-flat']) {
     it(`reports native AMR-${band} stream and frame metadata${suffix}`, async () => {
-      const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-${band}${suffix}.3gp`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/amr-${band}${suffix}.3gp`, import.meta.url));
       const args = ['-v', 'error', '-show_entries',
         'stream=codec_name,codec_long_name,codec_tag_string,sample_rate,channels,channel_layout,bits_per_sample:frame=channels,channel_layout',
         '-of', 'json', '/in.3gp'];

@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 // Native FFmpeg PCM Matroska; expected metadata verified with native ffprobe.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/stream-tags.mka", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/stream-tags.mka", import.meta.url));
 for (const route of ["file", "stdin"]) it(`preserves Matroska stream names and UID-scoped tags via ${route}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/meeting.mka", bytes);

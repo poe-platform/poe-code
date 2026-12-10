@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 for (const fixture of ["h264-b-frames.mp4", "h264-edit-list.mp4", "aac-external.mp4"]) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
   for (const mode of ["file", "stdin", "sync"]) {
     it(`reports H.264 configuration for ${fixture} via ${mode}`, async () => {
       const args = ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=chroma_location,is_avc,nal_length_size,bits_per_raw_sample", "-of", "json", mode === "file" ? "/clip.mp4" : "-"];

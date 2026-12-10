@@ -8,10 +8,11 @@ for (const [fixture, audioPackets, videoFrames] of [
   ['packet-positions-interleaved.mp4', 9, 5], ['aac-external.mp4', 189, 80]
 ] as const) for (const route of ['file', 'stdin', 'stream']) for (const showFrames of [false, true]) {
   it(`excludes AAC priming from decoded frames: ${fixture}, ${route}, frames=${showFrames}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
     const base = createMemoryFuseFileSystem();
     await writeFuseFile(base, '/input.mp4', bytes);
     const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
             if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
       const value = Reflect.get(target, key, target);
       return typeof value === 'function' ? value.bind(target) : value;
@@ -44,10 +45,11 @@ for (const [fixture, audioPackets, videoFrames] of [
 }
 
 for (const route of ['file', 'stdin', 'stream']) it(`reports AAC priming packet metadata: ${route}`, async () => {
-  const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url));
+  const bytes = readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url));
   const base = createMemoryFuseFileSystem();
   await writeFuseFile(base, '/input.mp4', bytes);
   const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
         if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;

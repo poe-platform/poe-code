@@ -12,7 +12,7 @@ for (const [fixture, sizes] of [
 ] as const) {
   for (const mode of ["file", "stdin", "sync"]) {
     it(`reports native decoder configuration sizes for ${fixture} via ${mode}`, async () => {
-      const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
       const args = ["-v", "error", "-show_entries", "stream=index,codec_name,extradata_size", "-of", "json", mode === "file" ? "/clip.mp4" : "-"];
       let output = "", diagnostic = "";
       if (mode === "sync") output = evalSyncFfprobe(bytes, args)!;
@@ -44,7 +44,7 @@ const nativeHashes = ['SHA256:36a23ef9171253deeb121b49fb1f0db68e6fa4005760493e69
 for (const mode of ['file', 'stdin', 'sync']) {
   for (const flags of [[], ['-show_data'], ['-show_data_hash', 'sha256'], ['-show_data', '-show_data_hash', 'sha256']]) {
     it(`exposes only requested stream configuration data via ${mode}: ${flags.join(' ')}`, async () => {
-      const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url));
+      const bytes = readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url));
       const args = [...flags, '-show_entries', 'stream=index,extradata_size,extradata,extradata_hash', '-of', 'json', mode === 'file' ? '/clip.mp4' : '-'];
       let output = '', diagnostic = '';
       if (mode === 'sync') output = evalSyncFfprobe(bytes, args)!;

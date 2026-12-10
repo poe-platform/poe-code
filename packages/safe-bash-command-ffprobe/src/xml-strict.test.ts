@@ -74,7 +74,7 @@ it.each(["xml=x=invalid", "xml=xsd_strict=invalid", "json=x=1"])("rejects invali
 });
 
 it.each([[], ["-noprivate"], ["-noshow_private_data"], ["-noprivate", "-private"]])("honors codec-private field selection %j", async (...flags) => {
-  const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
   const args = [...flags, "-of", "json", "-show_entries", "stream=codec_name,is_avc,nal_length_size", "/input"];
   const result = await run(args, bytes);
   expect(result.exitCode, result.stderr).toBe(0);
@@ -91,7 +91,7 @@ it.each([[], ["-noprivate"], ["-noshow_private_data"], ["-noprivate", "-private"
 });
 
 it("omits H.264 private fields in strict XML while retaining codec data size", async () => {
-  const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
   const args = ["-noprivate", "-of", "xml=xsd_strict=1", "-show_entries", "stream=codec_name,is_avc,nal_length_size,extradata_size", "/input"];
   const result = await run(args, bytes);
   expect(result.exitCode, result.stderr).toBe(0);

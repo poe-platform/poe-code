@@ -11,6 +11,7 @@ for(const writer of ['json','csv','compact','flat','default'])for(const fragment
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
 
   const fs = new Proxy(core, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
     if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<typeof core.fileInfo>>) => {
       const info = await target.fileInfo!(...args); return inputs.has(args[1]) && route === "stream" ? { ...info, seekable: false } : info;

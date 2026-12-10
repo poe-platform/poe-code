@@ -12,7 +12,7 @@ for (const [name, hex, dump] of [
   ["drop", "000000000000000100007530000003e91e000000",
     "\n00000000: 0000 0000 0000 0001 0000 7530 0000 03e9  ..........u0....\n00000010: 1e00 0000                                ....\n"]
 ] as const) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/timecode-${name}.mp4`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/timecode-${name}.mp4`, import.meta.url));
   for (const route of ["file", "stdin", "readFile", "sync"]) {
     for (const flags of [[], ["-show_data"], ["-show_data_hash", "sha256"], ["-show_data", "-show_data_hash", "sha256"]]) {
       it(`reports ${name} timecode description independently of its packet (${route}, ${flags.join(" ")})`, async () => {

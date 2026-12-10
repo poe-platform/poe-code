@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './media.js';
 
 for (const stdin of [false, true]) {
   it(`reports native Matroska DisplayUnit=3 stream and frame aspect ratios (stdin=${stdin})`, async () => {
-    const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/display-unit-ratio.mkv', import.meta.url));
+    const bytes = readFileSync(new URL('./fixtures/mp4-ast/display-unit-ratio.mkv', import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mkv', bytes);
     let output = '', diagnostic = '';

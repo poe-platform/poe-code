@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Native ffmpeg AAC fixture, with -metadata key=value for every expected tag.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/album-tags.m4a", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/album-tags.m4a", import.meta.url));
 const expected = { title: "One", artist: "Solo", album_artist: "Band", composer: "Writer",
   track: "3/12", disc: "1/2", compilation: "1", copyright: "Studio", description: "Session" };
 

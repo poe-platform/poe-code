@@ -4,8 +4,8 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const mkv = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
-const m4a = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", import.meta.url));
+const mkv = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
+const m4a = readFileSync(new URL("./fixtures/safe-bash-command-ffmpeg/m4a-cover.m4a", import.meta.url));
 
 for (const route of ["file", "stdin", "sync"]) {
   it.each([

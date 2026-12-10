@@ -7,7 +7,7 @@ import { evalSyncFfprobe } from "./media.js";
 
 // Native ffprobe selects attachment stream 3; attachments have no packets.
 for (const fixture of ["attachments", "data-absent"]) {
-  const bytes = readFileSync(new URL(fixture === "attachments" ? "../../mp4-ast/src/fixtures/attachments.mkv" : "./fixtures/data-absent.mp4", import.meta.url));
+  const bytes = readFileSync(new URL(fixture === "attachments" ? "./fixtures/mp4-ast/attachments.mkv" : "./fixtures/data-absent.mp4", import.meta.url));
   const filename = fixture === "attachments" ? "/input.mkv" : "/input.mp4";
   for (const selector of ["t", "t:0", "t:1"]) {
     for (const section of ["streams", "packets", "interval"]) {

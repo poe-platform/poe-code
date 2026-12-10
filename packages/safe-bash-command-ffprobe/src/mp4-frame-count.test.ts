@@ -7,7 +7,7 @@ import { createFfprobeCommand } from './media.js';
 
 // Expected metadata and read counts verified against native ffprobe.
 for (const layout of ['fragmented', 'interleaved']) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.mp4`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/packet-positions-${layout}.mp4`, import.meta.url));
   it(`reports only declared MP4 frame counts through the SDK: ${layout}`, () => {
     expect(probeMp4(bytes).streams.map(stream => stream.nb_frames)).toEqual(
       layout === 'fragmented' ? [undefined, undefined] : ['5', '9']

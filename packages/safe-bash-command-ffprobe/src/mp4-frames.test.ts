@@ -7,11 +7,12 @@ import { createFfprobeCommand, formatFfprobeResult } from './media.js';
 
 for (const channels of [1, 2]) for (const route of ['file', 'stdin', 'stream']) it(`reports AAC frame channel layout: channels=${channels}, ${route}`, async () => {
   const bytes = channels === 1
-    ? readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url))
+    ? readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url))
     : createSyntheticMp4({ frameCount: 4, includeAudio: true, channels });
   const base = createMemoryFuseFileSystem();
   await writeFuseFile(base, '/input.mp4', bytes);
   const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
         if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;
@@ -42,6 +43,7 @@ for(const fragmented of [false,true])for(const route of ['explicit','automatic',
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
 
   const fs = new Proxy(core, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
     if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<typeof core.fileInfo>>) => {
       const info = await target.fileInfo!(...args); return inputs.has(args[1]) && route === "stream" ? { ...info, seekable: false } : info;
@@ -77,7 +79,7 @@ for(const writer of ['default','csv','compact','flat'])it(`formats selected fram
 });
 
 for (const mixed of [false, true]) it(`emits B-frames in presentation order, mixed=${mixed}`, async () => {
-  const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/h264-b-frames.mp4', import.meta.url));
+  const bytes = readFileSync(new URL('./fixtures/mp4-ast/h264-b-frames.mp4', import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/input.mp4', bytes);
   let output = '', diagnostic = '';
@@ -106,7 +108,7 @@ for (const mixed of [false, true]) it(`emits B-frames in presentation order, mix
 });
 
 for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-interleaved.mp4', 'h264-b-frames.mp4']) it(`reports decoded frame DTS for ${fixture}`, async () => {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/input.mp4', bytes);
   let output = '', diagnostic = '';

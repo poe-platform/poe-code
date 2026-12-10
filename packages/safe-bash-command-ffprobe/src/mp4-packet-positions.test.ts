@@ -6,9 +6,9 @@ import { createFfprobeCommand } from "./media.js";
 
 for (const layout of ["faststart", "interleaved", "fragmented"]) {
   it(`reports native MP4 packet file offsets for ${layout}`, async () => {
-    const fixture = new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.mp4`, import.meta.url);
+    const fixture = new URL(`./fixtures/mp4-ast/packet-positions-${layout}.mp4`, import.meta.url);
     const bytes = readFileSync(fixture);
-    const expected = JSON.parse(readFileSync(new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.json`, import.meta.url), "utf8"));
+    const expected = JSON.parse(readFileSync(new URL(`./fixtures/mp4-ast/packet-positions-${layout}.json`, import.meta.url), "utf8"));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/clip.mp4", bytes);
     let output = "", diagnostic = "";

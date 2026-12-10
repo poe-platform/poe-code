@@ -8,7 +8,7 @@ for (const fixture of ["wav-multiple-data.wav", "wav-multiple-data-gap.wav"]) {
   for (const target of ["pipe:0", "/input.wav"]) {
     for (const extra of [[], ["-f", "wav"], ["-show_data_hash", "sha256"], ["-count_packets", "-count_frames"]]) {
       it(`reports every PCM chunk from ${fixture} ${target} ${extra.join(" ")}`, async () => {
-        const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+        const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
         const args = ["-v", "error", ...extra, "-show_entries", "packet=pts,size,pos:stream=nb_read_packets,nb_read_frames", "-of", "json", target];
         const last = { pts: target === "pipe:0" ? 4 : 0, size: "6", pos: fixture.includes("gap") ? "72" : "60" };
         const expected = target === "pipe:0" ? [{ pts: 0, size: "8", pos: "44" }, last] : [last];

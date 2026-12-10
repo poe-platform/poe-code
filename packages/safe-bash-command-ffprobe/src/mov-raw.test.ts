@@ -10,7 +10,7 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 // Expected metadata and packets verified with native ffprobe on these same bytes.
 for (const mode of ["file", "stdin", "sync"]) {
   it(`reports QuickTime raw RGB video via ${mode}`, async () => {
-    const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/raw-rgb24.mov", import.meta.url));
+    const bytes = readFileSync(new URL("./fixtures/mp4-ast/raw-rgb24.mov", import.meta.url));
     const args = ["-v", "error", "-show_entries",
       "stream=codec_name,pix_fmt,width,height,avg_frame_rate:packet=pts,size",
       "-of", "json", mode === "file" ? "/clip.mov" : "-"];

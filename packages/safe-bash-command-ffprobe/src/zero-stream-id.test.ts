@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 for (const [fixture, cases] of [
-  ["../../mp4-ast/src/fixtures/attachments.mkv", [
+  ["./fixtures/mp4-ast/attachments.mkv", [
     ["#0", [0, 1, 2, 3], [0, 1, 2]],
     ["i:0", [0, 1, 2, 3], [0, 1, 2]],
     ["#0x0", [0, 1, 2, 3], [0, 1, 2]],

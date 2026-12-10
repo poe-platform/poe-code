@@ -9,7 +9,7 @@ for (const [fixture, ticks, timescale, bitrate] of [
   ['wb', 1840, 16000, '24400'], ['wb-flat', 1920, 16000, '24400']
 ] as const) {
   it(`reports AMR bitrate independently of presentation trimming through ffprobe: ${fixture}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-bitrate-${fixture}.3gp`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/amr-bitrate-${fixture}.3gp`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';

@@ -13,7 +13,7 @@ for (const [fixture, timeBase, ticks] of [
   ["tone.m4a", "1/48000", 5760]
 ] as const) for (const file of [true, false]) for (const selected of [true, false]) {
   it(`reports duration ticks for ${fixture}, file=${file}, selected=${selected}`, async () => {
-    const bytes = readFileSync(new URL(`../../safe-bash-command-audio/fixtures/${fixture}`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/safe-bash-command-audio/${fixture}`, import.meta.url));
     const filename = file ? `/input.${fixture}` : "-";
     const args = ["-v", "error", ...(selected
       ? ["-show_entries", "stream=time_base,duration_ts"] : ["-show_streams"]), "-of", "json", filename];

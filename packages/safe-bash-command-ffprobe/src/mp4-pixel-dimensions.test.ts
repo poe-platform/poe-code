@@ -13,6 +13,7 @@ for (const fixture of ['pixel-square', 'pixel-wide']) {
       const base = createMemoryFuseFileSystem();
       await writeFuseFile(base, '/clip.mp4', bytes);
       const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
                 if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
         const value = Reflect.get(target, key, target);
         return typeof value === 'function' ? value.bind(target) : value;

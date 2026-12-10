@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, evalSyncFfprobe } from './media.js';
 
-const base = parseMp4(readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url)));
+const base = parseMp4(readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url)));
 // ffprobe's signed fixed-point coefficients, including its row labels and padding.
 for (const [name, matrix, rotation, displaymatrix] of [
   ['identity', [65536, 0, 0, 0, 65536, 0, 0, 0, 1073741824], 0, undefined],

@@ -41,7 +41,7 @@ for (const samples of [8, 528]) for (const target of ["/input.wav", "-"]) {
 }
 
 it("retains decoder delay and flush order in combined FLAT output", async () => {
-  const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.mp4", bytes);
   let output = "";

@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './media.js';
 
 // ffmpeg -f lavfi -i sine=frequency=523:duration=0.5 -ar 22050 -ac 1
 // -c:a aac -b:a 64k -movflags frag_keyframe+empty_moov -f mp4 pipe:1
-const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/fragmented-aac.mp4', import.meta.url));
+const bytes = readFileSync(new URL('./fixtures/mp4-ast/fragmented-aac.mp4', import.meta.url));
 
 for (const input of ['/clip.mp4', '-']) {
   it(`reports native fragmented AAC timing and bitrates from ${input}`, async () => {

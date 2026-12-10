@@ -5,17 +5,17 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 for (const [fixture, codecs] of [
-  ["mp4-ast/src/fixtures/aac-external.mp4", ["avc1.640016", "mp4a.40.2"]],
-  ["safe-bash-command-audio/fixtures/tone.m4a", ["mp4a.40.2"]],
-  ["safe-bash-command-audio/fixtures/tone.flac", ["flac"]],
-  ["safe-bash-command-audio/fixtures/cbr.mp3", ["mp4a.40.34"]],
-  ["safe-bash-command-audio/fixtures/tone.ogg", ["vorbis"]],
-  ["safe-bash-command-audio/fixtures/s16.wav", [undefined]]
+  ["mp4-ast/aac-external.mp4", ["avc1.640016", "mp4a.40.2"]],
+  ["safe-bash-command-audio/tone.m4a", ["mp4a.40.2"]],
+  ["safe-bash-command-audio/tone.flac", ["flac"]],
+  ["safe-bash-command-audio/cbr.mp3", ["mp4a.40.34"]],
+  ["safe-bash-command-audio/tone.ogg", ["vorbis"]],
+  ["safe-bash-command-audio/s16.wav", [undefined]]
 ] as const) {
   for (const mode of ["file", "stdin", "sync", ...(fixture.endsWith(".mp4") ? ["source-file", "source-stdin"] : [])]) {
     for (const selected of [false, true]) {
       it(`reports MIME codecs for ${fixture} via ${mode}, selected=${selected}`, async () => {
-        const bytes = readFileSync(new URL(`../../${fixture}`, import.meta.url));
+        const bytes = readFileSync(new URL(`./fixtures/${fixture}`, import.meta.url));
         const args = ["-v", "error", ...(mode.startsWith("source-") ? ["-f", "mp4"] : []), ...(selected ? ["-show_entries", "stream=index,mime_codec_string"] : ["-show_streams"]), "-of", "json", mode.endsWith("file") ? "/input" : "-"];
         let output = "", diagnostic = "";
         if (mode === "sync") output = evalSyncFfprobe(bytes, args)!;

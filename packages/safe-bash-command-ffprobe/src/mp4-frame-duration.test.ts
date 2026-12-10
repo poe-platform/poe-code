@@ -8,7 +8,7 @@ import { createFfprobeCommand } from './media.js';
 for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-interleaved.mp4']) {
   for (const fields of [undefined, 'duration', 'duration,duration_time,pkt_duration,pkt_duration_time']) {
     it(`emits native MP4 frame duration fields for ${fixture}, fields=${fields}`, async () => {
-      const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, '/input.mp4', bytes);
       let output = '', diagnostic = '';
@@ -35,7 +35,7 @@ for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-inter
     });
   }
   it(`emits native duration fields through the SDK for ${fixture}`, () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
     const result = probeMp4(bytes, { showFrames: true, showPackets: true });
     const frames = result.frames!.filter(frame => frame.media_type === 'video');
     expect(frames).toHaveLength(5);

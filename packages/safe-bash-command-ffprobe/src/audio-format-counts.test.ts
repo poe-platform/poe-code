@@ -4,10 +4,10 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
-const native = JSON.parse(readFileSync(new URL("../../safe-bash-command-audio/fixtures/ffprobe.json", import.meta.url), "utf8"));
+const native = JSON.parse(readFileSync(new URL("./fixtures/safe-bash-command-audio/ffprobe.json", import.meta.url), "utf8"));
 
 for (const fixture of ["s16.wav", "tone.flac", "cbr.mp3"]) {
-  const bytes = readFileSync(new URL(`../../safe-bash-command-audio/fixtures/${fixture}`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/safe-bash-command-audio/${fixture}`, import.meta.url));
   for (const mode of ["file", "stdin"]) {
     for (const selection of [
       ["-show_format"],

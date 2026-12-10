@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/safe-bash-command-ffmpeg/m4a-cover.m4a", import.meta.url));
 const sideData = [{
   side_data_type: "Skip Samples", skip_samples: 1024, discard_padding: 0, skip_reason: 0, discard_reason: 0
 }];

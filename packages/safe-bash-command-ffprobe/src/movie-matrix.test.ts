@@ -7,7 +7,7 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 for (const file of ["movie-rotation.mp4", "movie-rotation-cancel.mp4"]) {
   for (const target of ["/input.mp4", "pipe:0"]) {
     it(`probes the composed display matrix (${file}, ${target})`, async () => {
-      const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${file}`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${file}`, import.meta.url));
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.mp4", bytes);
       const args = ["-v", "error", "-show_streams", "-of", "json", target];

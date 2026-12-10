@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './index.js';
 
 for (const fixture of ['track', 'many', 'long']) for (const file of [true, false]) {
   it(`reads native QuickTime chapters: ${fixture}, file=${file}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/chapters/${fixture}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/chapters/${fixture}.mp4`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     if (file) await writeFuseFile(fs, '/input.mp4', bytes);
     const args = ['-v', 'error', '-of', 'json', '-show_chapters', '-show_entries',

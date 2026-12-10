@@ -13,7 +13,7 @@ const cases = [
 ];
 
 for (const { name, sideData } of cases) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/projection-${name}.mkv`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/projection-${name}.mkv`, import.meta.url));
   const args = ["-v", "error", "-show_streams", "-of", "json"];
 
   it(`reports original ${name} projection synchronously`, () => {

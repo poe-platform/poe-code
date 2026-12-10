@@ -5,7 +5,7 @@ import { probeMp4 } from '@poe-code/mp4-ast';
 import { encodeWav } from '@poe-code/audio-ast';
 import { formatFfprobeResult, formatFfprobeSourceChunks } from './media.js';
 
-const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url));
+const bytes = readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url));
 const probe = probeMp4(bytes, { showPackets: true, showFrames: true });
 const opts = { printFormat: 'json', showFormat: false, showStreams: true, showPackets: true, showFrames: true, showChapters: false, showPrograms: false };
 async function* rows<T>(values: Iterable<T>) { yield* values; }

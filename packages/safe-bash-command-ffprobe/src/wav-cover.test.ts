@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/wav-cover.wav", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/wav-cover.wav", import.meta.url));
 for (const cover of [false, true]) for (const route of ["file", "stdin"]) for (const explicit of [false, true]) {
   it(`probes WAV attached artwork (${cover}) via ${route}, explicit=${explicit}`, async () => {
     const bytes = cover ? input : Buffer.concat([input.subarray(0, 36), input.subarray(160)]);

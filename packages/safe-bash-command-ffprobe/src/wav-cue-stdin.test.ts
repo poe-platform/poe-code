@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/wav-cue-before-data.wav", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/wav-cue-before-data.wav", import.meta.url));
 
 // Native ffprobe: the last cue ends at its start on stdin, at EOF for a file.
 for (const target of ["pipe:0", "-", "/input.wav"]) {

@@ -11,7 +11,7 @@ for (const [fixture, expected] of [
   ['packet-positions-faststart.mp4', [{ width: 32, height: 24, sample_aspect_ratio: '1:1', display_aspect_ratio: '4:3' }]]
 ] as const) {
   it(`preserves native aspect ratio presence through ffprobe: ${fixture}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';

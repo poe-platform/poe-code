@@ -14,7 +14,7 @@ const cases = [
 ];
 
 for (const { name, tag, sideData } of cases) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/stereo-${name}.mkv`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/stereo-${name}.mkv`, import.meta.url));
   const args = ["-v", "error", "-show_streams", "-of", "json"];
 
   it(`reports Matroska ${name} stereo metadata synchronously`, () => {

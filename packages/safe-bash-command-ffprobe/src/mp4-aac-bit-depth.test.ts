@@ -8,7 +8,7 @@ for (const fixture of [
   'aac-external', 'packet-positions-fragmented'
 ] as const) {
   it(`reports zero AAC sample bit depth through ffprobe: ${fixture}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';

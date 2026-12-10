@@ -12,7 +12,7 @@ for (const [fixture, width, height] of [
   ['aac-external', 640, 360]
 ] as const) {
   it(`reports native cropped H.264 dimensions through ffprobe: ${fixture}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';

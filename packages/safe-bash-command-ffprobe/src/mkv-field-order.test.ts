@@ -16,7 +16,7 @@ for (const [fixture, fieldOrder, order, interlaced] of [
   ['top', 'progressive', 0, 1]
 ] as const) {
   it(`reports Matroska field order through ffprobe: ${fixture} ${fieldOrder}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/vp8-field-${fixture}.mkv`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/vp8-field-${fixture}.mkv`, import.meta.url));
     // Change only the one-byte EBML values for additional native-verified cases.
     if (order !== undefined && interlaced !== undefined) {
       const orderOffset = bytes.indexOf(Buffer.from([0x9d, 0x81]));

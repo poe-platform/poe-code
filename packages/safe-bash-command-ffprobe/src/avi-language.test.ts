@@ -7,7 +7,7 @@ import { createFfprobeCommand } from './media.js';
 for (const stdin of [false, true]) {
   for (const titled of [false, true]) {
     it(`omits undeclared AVI language while retaining titles (stdin=${stdin}, titled=${titled})`, async () => {
-      const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/stream-names.avi', import.meta.url));
+      const bytes = readFileSync(new URL('./fixtures/mp4-ast/stream-names.avi', import.meta.url));
       if (!titled) {
         let offset;
         while ((offset = bytes.indexOf("strn")) !== -1) bytes.write("JUNK", offset);

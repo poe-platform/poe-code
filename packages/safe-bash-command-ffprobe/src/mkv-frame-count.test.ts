@@ -5,7 +5,7 @@ import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
 // Native ffprobe omits stream duration, ID and declared frame count for these bytes.
-const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/chapters.mka', import.meta.url));
+const bytes = readFileSync(new URL('./fixtures/mp4-ast/chapters.mka', import.meta.url));
 for (const count of [false, true]) {
   it(`keeps Matroska metadata separate from requested read counts: count=${count}`, async () => {
     const fs = createMemoryFuseFileSystem();

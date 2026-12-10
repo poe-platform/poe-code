@@ -4,11 +4,11 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
-const audioBytes = readFileSync(new URL("../../mp4-ast/src/fixtures/chapters.mka", import.meta.url));
+const audioBytes = readFileSync(new URL("./fixtures/mp4-ast/chapters.mka", import.meta.url));
 // Native ffprobe on these exact fixture bytes (positions include container headers).
 const positions = [642, 2697, 4752, 6807, 8862, 10917, 12972, 15027].map(String);
 const sizes = [2048, 2048, 2048, 2048, 2048, 2048, 2048, 1664].map(String);
-const groupedBytes = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+const groupedBytes = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
 for (const route of ["file", "stdin"]) {
   for (const kind of ["packets", "frames", "grouped packets"]) {
     const grouped = kind === "grouped packets";

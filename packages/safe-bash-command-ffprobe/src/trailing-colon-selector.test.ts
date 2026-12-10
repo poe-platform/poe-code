@@ -14,7 +14,7 @@ for (const [fixture, selector, indices] of [
   ["mdhd-language-german.mp4", "d:", [1]],
   ["mdhd-language-german.mp4", "v:", [0]],
 ] as const) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
   for (const route of ["file", "stdin", "sync"]) {
     for (const section of ["streams", "packets", "interval"]) {
       if (section === "interval" && route === "sync") continue;

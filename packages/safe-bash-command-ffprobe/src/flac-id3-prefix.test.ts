@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 for (const name of ["base", "bare", "v3", "v4", "id3only"]) {
-  const bytes = readFileSync(new URL(`../../audio-ast/src/fixtures/id3-prefix-${name}.flac`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/audio-ast/id3-prefix-${name}.flac`, import.meta.url));
   for (const route of ["file", "stdin", "sync"]) for (const packets of [false, true]) {
     it(`probes ${name} FLAC with leading ID3 via ${route}, packets=${packets}`, async () => {
       const args = ["-v", "error", "-show_entries",

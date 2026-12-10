@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './media.js';
 
 for (const stdin of [false, true]) {
   it(`reports native uncompressed RGB NUT metadata and packet timestamps (stdin=${stdin})`, async () => {
-    const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/rgb.nut', import.meta.url));
+    const bytes = readFileSync(new URL('./fixtures/mp4-ast/rgb.nut', import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.nut', bytes);
     let output = '', diagnostic = '';

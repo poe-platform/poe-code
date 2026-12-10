@@ -7,7 +7,7 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Native ffprobe results for unchanged fixtures differing only in track 1's mdhd language.
 for (const [name, language] of [["tagged", "eng"], ["french", "fra"], ["german", "ger"], ["packed", "eng"]] as const) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/mdhd-language-${name}.mp4`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/mdhd-language-${name}.mp4`, import.meta.url));
   const expected = { streams: [{ tags: { language } }] };
 
   it(`decodes ${name} mdhd language through both MP4 readers`, async () => {

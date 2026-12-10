@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Packet sequence verified with native ffprobe on these exact bytes.
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
 for (const subtitlePts of [100, 900]) {
   const bytes = new Uint8Array(fixture);
   // Change only the subtitle Block timestamp, leaving its demux position before the 128ms audio.

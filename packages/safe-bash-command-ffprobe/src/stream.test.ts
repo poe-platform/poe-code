@@ -27,6 +27,7 @@ async function run(route: "stdin" | "file", options: { maxInput?: number; source
   if (route === "file") await writeFuseFile(base, "/input.wav", new Uint8Array());
   const sources = new Map<FuseFileHandle, AsyncGenerator<Uint8Array>>();
   const fs = new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
       const info = await target.fileInfo!(...args); return sources.has(args[1]) ? { ...info, seekable: false } : info;
     };

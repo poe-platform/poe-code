@@ -11,7 +11,7 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
 ] as const) for (const route of ["file", "stream", "stdin", "sync"]) {
   for (const section of ["streams", "packets", "frames"]) {
     it(`uses the demuxer clock for ${fixture} ${section} via ${route}`, async () => {
-      const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
       const args = ["-v", "error", "-show_format", "-show_streams", "-show_data_hash", "sha256", ...(section === "streams" ? [] : [`-show_${section}`]),
         "-of", "json", route === "stdin" ? "-" : "/input"];
       let output = "", diagnostic = "";
@@ -20,6 +20,7 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
         const base = createMemoryFuseFileSystem();
         await writeFuseFile(base, "/input", bytes);
         const fs = route === "stream" ? new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
                     if (key === "fileInfo") return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
           const value = Reflect.get(target, key, target);
           return typeof value === "function" ? value.bind(target) : value;

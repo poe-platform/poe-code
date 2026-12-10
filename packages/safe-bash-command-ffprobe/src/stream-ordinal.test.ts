@@ -7,7 +7,7 @@ import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe, formatFfprobeResult, formatFfprobeSourceChunks } from "./media.js";
 import { encodeWav } from "@poe-code/audio-ast";
 
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
 
 for (const route of ["file", "stdin", "sync"]) {
   it.each(["1", "01", "0x1", "0X1", "a:1", "a:01", "a:0x1", "a:0X1"])(`selects stream one with %s via ${route}`, async selector => {
@@ -48,7 +48,7 @@ it.each(["08", "a:08", "09", "a:09", "0x", "a:0X", "0xg", "a:0x1g", "1x", "a:1.0
   expect(evalSyncFfprobe(undefined, args, () => bytes)).toBeUndefined();
 });
 
-const probe = probeMp4(readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url)), { showPackets: true });
+const probe = probeMp4(readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url)), { showPackets: true });
 const streams = Array.from({ length: 12 }, (_, index) => ({ ...probe.streams[1]!, index }));
 const packets = streams.map(({ index }) => ({ ...probe.packets!.find(packet => packet.stream_index === 1)!, stream_index: index }));
 

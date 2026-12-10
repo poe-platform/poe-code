@@ -7,7 +7,7 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 const fixtures = [
   ...["packet-positions-faststart", "packet-positions-interleaved"].map(name => ({
-    name, bytes: readFileSync(new URL(`../../mp4-ast/src/fixtures/${name}.mp4`, import.meta.url))
+    name, bytes: readFileSync(new URL(`./fixtures/mp4-ast/${name}.mp4`, import.meta.url))
   })),
   { name: "wav", bytes: encodeWav({ sampleRate: 8000, channels: [new Float64Array(80)] }) }
 ];

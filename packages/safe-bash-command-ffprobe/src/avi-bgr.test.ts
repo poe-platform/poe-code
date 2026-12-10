@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './media.js';
 
 for (const stdin of [false, true]) {
   it(`reports native uncompressed BGR AVI metadata and padded packets (stdin=${stdin})`, async () => {
-    const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/bgr24.avi', import.meta.url));
+    const bytes = readFileSync(new URL('./fixtures/mp4-ast/bgr24.avi', import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.avi', bytes);
     let output = '', diagnostic = '';

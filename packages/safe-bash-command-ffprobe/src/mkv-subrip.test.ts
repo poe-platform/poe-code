@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Native ffprobe on these exact bytes reports one SubRip packet: Hello at 100 ms.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
 for (const route of ["file", "stdin", "sync"]) {
   for (const packets of [false, true]) it(`probes native Matroska SubRip without MP4 sample conversion via ${route}, packets=${packets}`, async () => {
     const args = ["-v", "error", "-of", "json", "-select_streams", "2", "-show_streams", ...(packets ? ["-show_packets"] : []), "-show_frames",

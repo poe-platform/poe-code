@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 // Native ffprobe: seven 1024-sample blocks followed by 832 samples, mono PCM16 at 8 kHz.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/chapters.mka", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/chapters.mka", import.meta.url));
 for (const route of ["file", "stdin"]) it(`uses the actual PCM sample count for Matroska frames and packet durations via ${route}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/meeting.mka", bytes);

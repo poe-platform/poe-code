@@ -12,7 +12,7 @@ function syncSamples() {
 
 // Native FFmpeg fixtures: three H.264 frames with normal and 30000/1001 drop-frame tmcd tracks.
 for (const [name, timecode] of [["tagged", "01:02:03:04"], ["drop", "01:02:03;04"]] as const) {
-  const bytes = new Uint8Array(readFileSync(new URL(`../../mp4-ast/src/fixtures/timecode-${name}.mp4`, import.meta.url)));
+  const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/mp4-ast/timecode-${name}.mp4`, import.meta.url)));
   it(`reads ${name} timecode through resident and bounded source probes`, async () => {
     expect(probeMp4(bytes).streams[1]?.tags?.timecode).toBe(timecode);
     const packet = parseMp4(bytes).tracks[1]!.samples[0]!;
@@ -67,7 +67,7 @@ it.each([
   [1800, 1, 30000, 0, 30, undefined],
   [1800, 1, 30000, 1001, 0, undefined]
 ] as const)("decodes frame count %i with flags %i and rate %i/%i (%i frames)", async (count, flags, rate, duration, frames, expected) => {
-  const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/timecode-drop.mp4", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/mp4-ast/timecode-drop.mp4", import.meta.url));
   const configuration = bytes.lastIndexOf("tmcd") + 12;
   const packet = parseMp4(bytes).tracks[1]!.samples[0]!;
   bytes.writeUInt32BE(count, packet.offset!);

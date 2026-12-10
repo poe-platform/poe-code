@@ -15,7 +15,7 @@ for (const [fixture, selectors, index, pts] of [
   for (const selector of selectors) {
     for (const countsOnly of [false, true]) {
       it(`reads selected interval ${selector}, countsOnly=${countsOnly}`, async () => {
-        const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+        const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
         const fs = createMemoryFuseFileSystem();
         await writeFuseFile(fs, "/input", bytes);
         let output = "", diagnostic = "";

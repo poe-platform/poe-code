@@ -56,7 +56,7 @@ it.each(['default', 'xml', 'ini', 'flat', 'csv', 'compact'])('prints program mem
 });
 
 it('keeps programs empty for containers without programs', () => {
-  const mp4 = new Uint8Array(readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url)));
+  const mp4 = new Uint8Array(readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url)));
   const parsed = JSON.parse(evalSyncFfprobe(undefined, ['-show_programs', '-of', 'json', '/input.mp4'], () => mp4)!);
   expect(parsed.programs).toEqual([]);
 });

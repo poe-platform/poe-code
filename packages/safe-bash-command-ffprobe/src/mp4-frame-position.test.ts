@@ -13,7 +13,7 @@ for (const [layout, start, positions] of [
 ] as const) {
   const expected = positions.map((pkt_pos, i) => ({ pts: start + i * 2048, pkt_pos }));
   for (const selected of [false, true]) it(`reports native MP4 frame positions: ${layout}, selected=${selected}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/packet-positions-${layout}.mp4`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/input.mp4', bytes);
     let output = '', diagnostic = '';
@@ -33,7 +33,7 @@ for (const [layout, start, positions] of [
     else expect(frames).toMatchObject(expected);
   });
   it(`reports native MP4 frame positions through the SDK: ${layout}`, () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/packet-positions-${layout}.mp4`, import.meta.url));
     const frames = probeMp4(bytes, { showFrames: true }).frames!.filter(frame => frame.media_type === 'video');
     expect(frames.map(frame => frame.pkt_pos)).toEqual(positions);
   });

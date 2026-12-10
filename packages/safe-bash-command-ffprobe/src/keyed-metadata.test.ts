@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Native FFmpeg fixture generated with -movflags +use_metadata_tags.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/keyed.m4a", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/keyed.m4a", import.meta.url));
 const expected = { title: "Meeting", session_id: "abc123" };
 
 for (const route of ["file", "stdin", "sync"] as const) {

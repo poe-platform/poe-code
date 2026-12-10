@@ -50,7 +50,7 @@ for (const [name, mask, layout] of [
   ["s16.wav", undefined, undefined]
 ] as const) {
   it(`reports ${name} layout with mask ${mask}`, async () => {
-    const bytes = new Uint8Array(readFileSync(new URL(`../../safe-bash-command-audio/fixtures/${name}`, import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/safe-bash-command-audio/${name}`, import.meta.url)));
     if (mask !== undefined) new DataView(bytes.buffer).setUint32(40, mask, true);
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, `/input.${name.split(".").at(-1)}`, bytes);

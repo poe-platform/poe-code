@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/comments.flac", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/safe-bash-command-ffmpeg/comments.flac", import.meta.url));
 const expected = { title: "Meeting", ARTIST: "Alice;Bob", album_artist: "Band", track: "2", disc: "1", comment: "Notes" };
 for (const route of ["file", "stdin", "sync"]) it(`reports FLAC Vorbis comments only at format scope via ${route}`, async () => {
   const args = ["-v", "error", "-show_entries", "stream=codec_name:stream_tags:format_tags", "-of", "json", route === "stdin" ? "-" : "/in.flac"];

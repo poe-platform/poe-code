@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './media.js';
 
 for (const mixed of [false, true]) it(`omits unknown MP4 picture types, mixed=${mixed}`, async () => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, '/input.mp4', readFileSync(new URL('../../mp4-ast/src/fixtures/h264-picture-types.mp4', import.meta.url)));
+  await writeFuseFile(fs, '/input.mp4', readFileSync(new URL('./fixtures/mp4-ast/h264-picture-types.mp4', import.meta.url)));
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe',

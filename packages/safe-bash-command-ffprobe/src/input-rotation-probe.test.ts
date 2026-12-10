@@ -6,7 +6,7 @@ import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, evalSyncFfprobe } from './media.js';
 
 for (const rotation of [45, -45]) it(`reports the original ${rotation} degree MP4 matrix through all probe routes`, async () => {
-  const bytes = readFileSync(new URL(`../../safe-bash-command-ffmpeg/src/fixtures/rotation-${rotation === 45 ? "45" : "minus-45"}.mp4`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/safe-bash-command-ffmpeg/rotation-${rotation === 45 ? "45" : "minus-45"}.mp4`, import.meta.url));
   const displaymatrix = rotation === 45
     ? "\n00000000:        46341      -46341           0\n00000001:        46341       46341           0\n00000002:            0           0  1073741824\n"
     : "\n00000000:        46341       46341           0\n00000001:       -46341       46341           0\n00000002:            0           0  1073741824\n";

@@ -12,7 +12,7 @@ const cases = [
   { format: "wav", bytes: encodeWav({ sampleRate: 8000, channels: [new Float64Array(2000)] }), score: 99 },
   { format: "flac", bytes: readFileSync(new URL("./fixtures/unknown-duration.flac", import.meta.url)), score: 100 },
   { format: "mp3", bytes: readFileSync(new URL("./fixtures/stdin.mp3", import.meta.url)), score: 25 },
-  { format: "mp3", bytes: readFileSync(new URL("../../safe-bash-command-audio/fixtures/vbr.mp3", import.meta.url)), score: 52 }
+  { format: "mp3", bytes: readFileSync(new URL("./fixtures/safe-bash-command-audio/vbr.mp3", import.meta.url)), score: 52 }
 ];
 for (const { format, bytes, score } of cases) for (const file of [false, true]) {
   for (const selection of ["format=format_name,probe_score", "format=probe_score", "format"]) {

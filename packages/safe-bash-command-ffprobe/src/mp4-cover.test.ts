@@ -6,7 +6,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Native FFmpeg-generated AAC M4A with a 16x16 PNG in the covr metadata item.
-const bytes = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/safe-bash-command-ffmpeg/m4a-cover.m4a", import.meta.url));
 for (const explicit of [false, true]) for (const selection of [[], ["-select_streams", "v"], ["-select_streams", "v:0"]]) {
   it(`reports MP4 cover artwork explicit=${explicit} with selection ${selection.join(" ") || "all"}`, async () => {
     const fs = createMemoryFuseFileSystem();

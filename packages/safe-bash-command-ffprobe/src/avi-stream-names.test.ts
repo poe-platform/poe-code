@@ -6,7 +6,7 @@ import { createFfprobeCommand } from './media.js';
 
 for (const stdin of [false, true]) {
   it(`reports native AVI stream titles independently (stdin=${stdin})`, async () => {
-    const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/stream-names.avi', import.meta.url));
+    const bytes = readFileSync(new URL('./fixtures/mp4-ast/stream-names.avi', import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.avi', bytes);
     let output = '', diagnostic = '';

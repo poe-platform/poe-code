@@ -6,7 +6,7 @@ import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
 for (const layout of ['faststart', 'interleaved']) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.mp4`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/packet-positions-${layout}.mp4`, import.meta.url));
   it(`preserves the resident MP4 video encoder: ${layout}`, () => {
     expect(probeMp4(bytes).streams[0]!.tags?.encoder).toBe('Lavc63.1.101 libx264');
   });

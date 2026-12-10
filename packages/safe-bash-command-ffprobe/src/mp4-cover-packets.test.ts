@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/safe-bash-command-ffmpeg/m4a-cover.m4a", import.meta.url));
 const document = parseMp4(bytes);
 const art = document.metadata.coverArt!.data;
 

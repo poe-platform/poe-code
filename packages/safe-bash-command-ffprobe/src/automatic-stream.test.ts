@@ -30,6 +30,8 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
   const sources = new Map<FuseFileHandle, AsyncGenerator<Uint8Array>>();
   const scratch = new Set<FuseFileHandle>();
   const fs = new Proxy(base, { get(target, key) {
+    // This fixture models a live stream, without snapshot or range handles.
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
       if (sources.has(args[1])) {
         if (mode === "info-other") throw new FsError("EACCES", { message: "file info denied" });

@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/chapid3.wav", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/chapid3.wav", import.meta.url));
 // Native ffprobe output for a one-second PCM WAV containing ID3 CHAP and nested TIT2.
 const expected = [{ id: 0, time_base: "1/1000", start: 250, start_time: "0.250000",
   end: 750, end_time: "0.750000", tags: { title: "Verse" } }];

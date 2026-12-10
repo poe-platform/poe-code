@@ -9,7 +9,7 @@ for (const fixture of [
   "packet-positions-interleaved", "packet-positions-faststart",
   "packet-positions-fragmented", "aac-external", "h264-b-frames"
 ]) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
   it(`reports zero stream groups in buffered ${fixture} metadata`, () => {
     expect(probeMp4(bytes).format).toHaveProperty("nb_stream_groups", 0);
   });

@@ -8,10 +8,11 @@ for (const [band, samples, skip, count] of [['nb', 160, 50, 7], ['wb', 320, 80, 
   for (const flat of [false, true]) for (const route of ['file', 'stdin', 'stream']) {
     for (const section of ['packet', 'frame', 'both']) {
       it(`reports AMR ${band} edit-list timing: flat=${flat}, ${route}, ${section}`, async () => {
-        const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-edit-${band}${flat ? '-flat' : ''}.3gp`, import.meta.url));
+        const bytes = readFileSync(new URL(`./fixtures/mp4-ast/amr-edit-${band}${flat ? '-flat' : ''}.3gp`, import.meta.url));
         const base = createMemoryFuseFileSystem();
         await writeFuseFile(base, '/input.3gp', bytes);
         const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
+    if (key === "openSnapshot" || key === "openReadRange") return undefined;
                     if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
           const value = Reflect.get(target, key, target);
           return typeof value === 'function' ? value.bind(target) : value;

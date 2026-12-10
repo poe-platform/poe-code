@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/timecode-tagged.mp4", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/timecode-tagged.mp4", import.meta.url));
 // Native ffprobe output for the unchanged QuickTime timecode fixture.
 const packet = {
   codec_type: "data", stream_index: 1, pts: 0, pts_time: "0.000000", dts: 0, dts_time: "0.000000",

@@ -8,7 +8,7 @@ for (const [fixture, padding] of [
   ['aac-external', 1024], ['packet-positions-fragmented', 0]
 ] as const) {
   for (const selected of [false, true]) it(`reports AAC initial padding through ffprobe: ${fixture}, selected=${selected}`, async () => {
-    const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+    const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';

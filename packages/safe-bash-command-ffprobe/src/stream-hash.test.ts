@@ -11,7 +11,7 @@ for (const [fixture, algorithm, hashes] of [
 ] as const) {
   for (const mode of ["file", "stdin", "sync"]) {
     it(`hashes ${fixture} configuration with ${algorithm} via ${mode}`, async () => {
-      const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
+      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.mp4`, import.meta.url));
       const args = ["-show_data_hash", algorithm, "-show_entries", "stream=index,extradata_hash,extradata", "-of", "json", mode === "file" ? "/clip.mp4" : "-"];
       let output = "";
       if (mode === "sync") output = evalSyncFfprobe(bytes, args)!;

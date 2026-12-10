@@ -8,9 +8,9 @@ import { createFfprobeCommand, evalSyncFfprobe, formatFfprobeResult } from "./me
 
 // Native ffprobe -select_streams u -show_entries stream=index -of json.
 const fixtures = [
-  { path: "../../mp4-ast/src/fixtures/attachments.mkv", inventory: [0, 1, 2, 3], usable: [0, 1, 2] },
-  { path: "../../mp4-ast/src/fixtures/mdhd-language-german.mp4", inventory: [0, 1], usable: [0] },
-  { path: "../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", inventory: [0, 1], usable: [0, 1] }
+  { path: "./fixtures/mp4-ast/attachments.mkv", inventory: [0, 1, 2, 3], usable: [0, 1, 2] },
+  { path: "./fixtures/mp4-ast/mdhd-language-german.mp4", inventory: [0, 1], usable: [0] },
+  { path: "./fixtures/safe-bash-command-ffmpeg/m4a-cover.m4a", inventory: [0, 1], usable: [0, 1] }
 ];
 
 for (const { path, inventory, usable } of fixtures) {
@@ -47,7 +47,7 @@ for (const [selector, indices] of [
   for (const route of ["file", "stdin", "sync"]) {
     for (const section of ["streams", "packets"]) {
       it(`selects ${selector} ${section} via ${route}`, async () => {
-        const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+        const bytes = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
         const args = ["-v", "error", "-select_streams", selector, "-show_entries",
           section === "streams" ? "stream=index" : "packet=stream_index", "-of", "json",
           route === "stdin" ? "-" : "/input.mkv"];

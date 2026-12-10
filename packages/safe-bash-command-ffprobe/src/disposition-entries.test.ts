@@ -4,14 +4,14 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-faststart.mp4", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-faststart.mp4", import.meta.url));
 
 for (const fixture of ["h264-b-frames.mp4", "aac-external.mp4"]) {
   for (const selected of [false, true]) {
     it(`includes zero-valued newer dispositions for ${fixture} in ${selected ? "selected" : "ordinary"} output`, async () => {
       const disposition = { non_diegetic: 0, captions: 0, descriptions: 0, metadata: 0, dependent: 0, still_image: 0, multilayer: 0 };
       const fs = createMemoryFuseFileSystem();
-      await writeFuseFile(fs, "/clip.mp4", readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url)));
+      await writeFuseFile(fs, "/clip.mp4", readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url)));
       const args = ["-v", "error", ...(selected ? ["-show_entries", `stream_disposition=${Object.keys(disposition).join(",")}`] : ["-show_streams"]), "-of", "json", "/clip.mp4"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({

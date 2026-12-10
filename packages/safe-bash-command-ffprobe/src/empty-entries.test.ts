@@ -6,7 +6,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 const inputs = {
-  mp4: readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-faststart.mp4", import.meta.url)),
+  mp4: readFileSync(new URL("./fixtures/mp4-ast/packet-positions-faststart.mp4", import.meta.url)),
   wav: encodeWav({ sampleRate: 8000, channels: [new Float64Array(100)] }, { tags: { title: "Example" } })
 };
 

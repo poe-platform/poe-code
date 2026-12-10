@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/attachments.mkv", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/attachments.mkv", import.meta.url));
 
 for (const route of ["file", "stdin", "sync"]) {
   for (const section of ["packet", "frame"]) {

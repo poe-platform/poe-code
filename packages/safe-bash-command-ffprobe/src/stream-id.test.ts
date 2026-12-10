@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, evalSyncFfprobe } from './media.js';
 
-const bytes = new Uint8Array(readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url)));
+const bytes = new Uint8Array(readFileSync(new URL('./fixtures/mp4-ast/packet-positions-interleaved.mp4', import.meta.url)));
 const tracks = parseMp4Boxes(bytes).find(box => box.type === 'moov')!.children!.filter(box => box.type === 'trak');
 for (const [index, track] of tracks.entries()) {
   const header = track.children!.find(box => box.type === 'tkhd')!.payload;

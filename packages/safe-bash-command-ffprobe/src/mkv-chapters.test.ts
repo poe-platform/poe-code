@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 // FFmpeg PCM Matroska with two FFMETADATA chapters; expected records from native ffprobe.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/chapters.mka", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/chapters.mka", import.meta.url));
 for (const route of ["file", "stdin"]) it(`reports Matroska chapter IDs, nanosecond timestamps and titles via ${route}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/meeting.mka", bytes);

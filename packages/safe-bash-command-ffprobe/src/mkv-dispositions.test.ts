@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 // Native FFmpeg fixture; dispositions verified with native ffprobe.
-const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url));
 for (const route of ["file", "stdin"]) it(`reports encoded Matroska track dispositions via ${route}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/meeting.mka", bytes);

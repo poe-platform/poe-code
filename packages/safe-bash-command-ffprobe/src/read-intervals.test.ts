@@ -6,7 +6,7 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 async function probe(interval: string, layout = "faststart", extra: string[] = [], stdin = false) {
   const bytes = readFileSync(new URL(layout === "keyframes" ? "./fixtures/read-intervals-keyframes.mp4"
-    : `../../mp4-ast/src/fixtures/${layout.startsWith("h264") ? layout : `packet-positions-${layout}`}.mp4`, import.meta.url));
+    : `./fixtures/mp4-ast/${layout.startsWith("h264") ? layout : `packet-positions-${layout}`}.mp4`, import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/clip.mp4", bytes);
   let output = "", diagnostic = "";

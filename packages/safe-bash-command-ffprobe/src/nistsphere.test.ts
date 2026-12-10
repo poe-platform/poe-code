@@ -14,7 +14,7 @@ for (const [fixture, filename, codec, pos] of [
 ] as const) {
   it(`probes NIST reference ${filename} with file-relative packet positions`, async () => {
     const fs = createMemoryFuseFileSystem();
-    await writeFuseFile(fs, `/${filename}`, readFileSync(new URL(`../../mp4-ast/src/fixtures/nist-${fixture}`, import.meta.url)));
+    await writeFuseFile(fs, `/${filename}`, readFileSync(new URL(`./fixtures/mp4-ast/nist-${fixture}`, import.meta.url)));
     let output = "", diagnostic = "";
     const args = ["-v", "error", "-show_entries",
       "format=format_name:format_tags:stream=codec_name,channels,sample_rate,duration_ts:packet=pos,pts,size,duration",

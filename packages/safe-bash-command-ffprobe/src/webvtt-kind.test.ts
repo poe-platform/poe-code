@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 for (const kind of ["subtitles", "captions", "descriptions", "metadata"]) {
-  const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/webvtt-${kind}.webm`, import.meta.url));
+  const bytes = readFileSync(new URL(`./fixtures/mp4-ast/webvtt-${kind}.webm`, import.meta.url));
   const args = ["-v", "error", "-select_streams", "s:0", "-show_entries",
     "stream=codec_name,codec_type:stream_disposition=captions,descriptions,metadata", "-of", "json", "/in.webm"];
   const expected = { programs: [], stream_groups: [], streams: [{ codec_name: "webvtt", codec_type: "subtitle", disposition: {

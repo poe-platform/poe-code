@@ -10,7 +10,7 @@ it.each([
   ['tagged', '266']
 ])('reports exact timecode stream bitrate: %s', async (fixture, bitrate) => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, '/clip.mp4', readFileSync(new URL(`../../mp4-ast/src/fixtures/timecode-${fixture}.mp4`, import.meta.url)));
+  await writeFuseFile(fs, '/clip.mp4', readFileSync(new URL(`./fixtures/mp4-ast/timecode-${fixture}.mp4`, import.meta.url)));
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-select_streams', '1',

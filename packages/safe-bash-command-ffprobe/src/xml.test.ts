@@ -67,7 +67,7 @@ it("escapes streamed packet fields without losing split Unicode characters", asy
 });
 
 it("keeps delayed B-frames in decode order under the combined XML parent", async () => {
-  const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.mp4", bytes);
   let output = "", diagnostic = "";

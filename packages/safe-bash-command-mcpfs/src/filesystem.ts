@@ -155,7 +155,10 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
         node.children!.set("~value", finalize(value)); return node;
       }
       const alias = files.get(node.data);
-      if (alias) { alias.links++; return alias; }
+      // Each catalog path also appears in its global namespace, even before
+      // that lazy directory is materialized.
+      if (alias) { alias.links += 2; return alias; }
+      node.links = 2;
       files.set(node.data, node); node.children = undefined;
       node.size = node.data.size ?? 0;
       if (node.data.tool) script(node, `${node.data.tool.name}\n${node.data.tool.description ?? ""}\nInput schema: ${JSON.stringify(node.data.tool.inputSchema)}\n${node.data.tool.outputSchema ? `Output schema: ${JSON.stringify(node.data.tool.outputSchema)}` : ""}`);

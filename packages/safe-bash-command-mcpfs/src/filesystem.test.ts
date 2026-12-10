@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readFuseFile, readFuseDirectory, openFuseFile } from "@poe-code/safe-fs";
+import { readFuseFile, readFuseDirectory, openFuseFile, statFusePath } from "@poe-code/safe-fs";
 import { createMcpFileSystem } from "./index.js";
 
 import { fixture } from "./fixture.js";
@@ -40,6 +40,8 @@ it("qualifies merged tool collisions without making one server a dependency of a
   const fs = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }, { name: "tools", url: "https://b/mcp" }], fetch: f.fetch });
   expect((await readFuseDirectory(fs, "/tools")).map(entry => text(entry.name))).toEqual(["a:echo", "tools:echo"]);
   expect(text(await readFuseFile(fs, "/~server-tools/tools/echo"))).toContain("Echo text");
+  expect((await statFusePath(fs, "/tools/tools:echo")).nlink).toBe(2n);
+  expect((await statFusePath(fs, "/~server-tools/tools/echo")).nlink).toBe(2n);
   await fs.destroy();
 });
 
@@ -52,4 +54,25 @@ it("keeps server identity in every file alias and discovers only the selected se
   expect(text(await readFuseFile(fs, "/resources/a/skill/demo/SKILL.md"))).toBe(f.skill);
   expect(f.calls.every(call => call.host === "a")).toBe(true);
   await fs.destroy();
+});
+
+it("reports every file alias in stable link counts before and after global discovery", async () => {
+  const f = fixture();
+  const fs = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
+  try {
+    for (const paths of [
+      ["/a/tools/echo", "/tools/echo"],
+      ["/a/resources/memo/one/~value", "/resources/a/memo/one/~value"],
+      ["/a/skills/demo/SKILL.md", "/a/resources/skill/demo/SKILL.md", "/skills/a/demo/SKILL.md", "/resources/a/skill/demo/SKILL.md"]
+    ]) {
+      const first = await statFusePath(fs, paths[0]);
+      expect(first.nlink).toBe(BigInt(paths.length));
+      for (const path of paths) {
+        const stat = await statFusePath(fs, path);
+        expect(stat.ino).toBe(first.ino);
+        expect(stat.nlink).toBe(first.nlink);
+      }
+      expect((await statFusePath(fs, paths[0])).nlink).toBe(first.nlink);
+    }
+  } finally { await fs.destroy(); }
 });

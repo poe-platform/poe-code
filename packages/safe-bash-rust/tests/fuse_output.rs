@@ -356,6 +356,7 @@ struct PartialFs {
     maximum: usize,
     invalid_count: bool,
     foreign_before_error: bool,
+    after_write: std::sync::Mutex<Option<fn(&MemoryVfs)>>,
     writes: std::sync::Mutex<Vec<usize>>,
     releases: std::sync::atomic::AtomicUsize,
     syncs: std::sync::atomic::AtomicUsize,
@@ -386,6 +387,7 @@ impl PartialFs {
             maximum: 257,
             invalid_count: false,
             foreign_before_error: false,
+            after_write: Default::default(),
             writes: Default::default(),
             releases: 0.into(),
             syncs: 0.into(),
@@ -433,6 +435,8 @@ impl FuseFileSystem for PartialFs {
     }
     delegate! {
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
+        check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
+        same_inode(ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
@@ -533,7 +537,10 @@ impl FuseFileSystem for PartialFs {
             token.cancel();
             return Err("EIO: lookup failed".into());
         }
-        self.inner.lookup(parent, name, options)
+        let mut entry = self.inner.lookup(parent, name, options)?;
+        entry.stat.atomic_publication = false;
+        entry.stat.preserve_identity_publication = false;
+        Ok(entry)
     }
     fn getattr(
         &self,
@@ -545,7 +552,10 @@ impl FuseFileSystem for PartialFs {
             token.cancel();
             return Err("EIO: root getattr failed".into());
         }
-        self.inner.getattr(ino, fh, options)
+        let mut stat = self.inner.getattr(ino, fh, options)?;
+        stat.atomic_publication = false;
+        stat.preserve_identity_publication = false;
+        Ok(stat)
     }
     fn create<'a>(
         &'a self,
@@ -650,13 +660,17 @@ impl FuseFileSystem for PartialFs {
             pending[offset..offset + count].copy_from_slice(&bytes[..count]);
             return Ok(count);
         }
-        self.inner.write(
+        let count = self.inner.write(
             ino,
             fh,
             offset,
             &bytes[..bytes.len().min(self.maximum)],
             options,
-        )
+        )?;
+        if let Some(after_write) = self.after_write.lock().unwrap().take() {
+            after_write(&self.storage);
+        }
+        Ok(count)
     }
     fn append(
         &self,
@@ -2225,4 +2239,341 @@ fn staged_outputs_keep_truncation_and_payload_private_through_views() {
             }
         }
     }
+}
+
+#[test]
+fn apply_patch_ordinary_writes_preserve_aliases_modes_and_live_readers() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    let storage = MemoryVfs::new();
+    let inner = storage.fuse();
+    run_fuse_future(write_fuse_file(
+        &inner,
+        b"/file",
+        b"old\n",
+        &OpenFuseOutputOptions {
+            mode: 0o640,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(link_fuse_path(
+        &inner,
+        b"/file",
+        b"/alias",
+        true,
+        &Default::default(),
+    ))
+    .unwrap();
+    let before = inner
+        .lookup(inner.root(), b"file", &Default::default())
+        .unwrap();
+    let reader = run_fuse_future(inner.open(
+        before.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let fs = Arc::new(PartialFs::new(&storage));
+    let mut shell = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let body = "x".repeat(70_000);
+    let result = shell.exec(&format!(
+        "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: /file\n+{body}\n*** Add File: /new\n+new\n*** End Patch\nPATCH"
+    )).unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    let expected = format!("{body}\n").into_bytes();
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&inner, b"/alias", &Default::default(),)).unwrap(),
+        expected
+    );
+    assert_eq!(
+        inner
+            .read(before.ino, reader, 0, expected.len(), &Default::default(),)
+            .unwrap(),
+        expected
+    );
+    let after = inner
+        .lookup(inner.root(), b"file", &Default::default())
+        .unwrap();
+    assert_eq!(after.ino, before.ino);
+    assert_eq!(after.stat.metadata.mode, before.stat.metadata.mode);
+    let new = inner
+        .lookup(inner.root(), b"new", &Default::default())
+        .unwrap();
+    assert_eq!(new.stat.metadata.mode, 0o100666);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&inner, b"/new", &Default::default(),)).unwrap(),
+        b"new\n"
+    );
+    let writes = fs.writes.lock().unwrap();
+    assert_eq!(writes[0], 65_536);
+    assert!(writes.len() > 2);
+    assert!(writes.iter().all(|size| *size <= 65_536));
+    inner
+        .release(before.ino, reader, &Default::default())
+        .unwrap();
+    for ino in [before.ino, after.ino, new.ino] {
+        inner.forget(ino, 1).unwrap();
+    }
+}
+
+#[test]
+fn apply_patch_ordinary_failure_keeps_prefix_and_stops_later_targets() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
+        max_file_bytes: 400,
+        ..Default::default()
+    })
+    .unwrap();
+    for path in [b"/file".as_slice(), b"/later"] {
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            path,
+            b"old\n",
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let fs = Arc::new(PartialFs::new(&storage));
+    let mut shell = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let result = shell.exec(&format!(
+        "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: /file\n+{}\n*** Add File: /later\n+changed\n*** End Patch\nPATCH",
+        "x".repeat(1000),
+    )).unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert!(result.stderr.contains("EFBIG:"), "{}", result.stderr);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default(),
+        ))
+        .unwrap(),
+        vec![b'x'; 257]
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/later",
+            &Default::default(),
+        ))
+        .unwrap(),
+        b"old\n"
+    );
+    assert_eq!(fs.writes.lock().unwrap().len(), 2);
+    assert_eq!(fs.flushes.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert!(fs.releases.load(std::sync::atomic::Ordering::Relaxed) > 0);
+}
+
+#[test]
+fn apply_patch_ordinary_writes_reject_target_parent_and_other_target_races() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    for race in ["target", "parent", "other"] {
+        let storage = MemoryVfs::new();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/dir",
+            &Default::default(),
+        ))
+        .unwrap();
+        for path in [b"/dir/file".as_slice(), b"/other"] {
+            run_fuse_future(write_fuse_file(
+                &storage.fuse(),
+                path,
+                b"old\n",
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let after_write: fn(&MemoryVfs) = match race {
+            "target" => |storage| {
+                run_fuse_future(rename_fuse_path(
+                    &storage.fuse(),
+                    b"/dir/file",
+                    b"/retained",
+                    false,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &storage.fuse(),
+                    b"/dir/file",
+                    b"foreign",
+                    &Default::default(),
+                ))
+                .unwrap();
+            },
+            "parent" => |storage| {
+                run_fuse_future(rename_fuse_path(
+                    &storage.fuse(),
+                    b"/dir",
+                    b"/moved",
+                    false,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(mkdir_fuse_path(
+                    &storage.fuse(),
+                    b"/dir",
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &storage.fuse(),
+                    b"/dir/file",
+                    b"foreign",
+                    &Default::default(),
+                ))
+                .unwrap();
+            },
+            _ => |storage| {
+                run_fuse_future(write_fuse_file(
+                    &storage.fuse(),
+                    b"/other",
+                    b"foreign",
+                    &Default::default(),
+                ))
+                .unwrap();
+            },
+        };
+        let fs = PartialFs::new(&storage);
+        *fs.after_write.lock().unwrap() = Some(after_write);
+        let fs = Arc::new(fs);
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell.exec(&format!(
+            "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: /dir/file\n+{}\n*** Add File: /other\n+changed\n*** End Patch\nPATCH",
+            "x".repeat(1000),
+        )).unwrap();
+        assert_ne!(result.exit_code, 0, "{race}");
+        assert!(
+            result.stderr.contains("EAGAIN:"),
+            "{race}: {}",
+            result.stderr
+        );
+        let prefix_path = match race {
+            "target" => b"/retained".as_slice(),
+            "parent" => b"/moved/file",
+            _ => b"/dir/file",
+        };
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                prefix_path,
+                &Default::default(),
+            ))
+            .unwrap(),
+            vec![b'x'; 257],
+            "{race}"
+        );
+        let foreign_path = if race == "other" {
+            b"/other".as_slice()
+        } else {
+            b"/dir/file"
+        };
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                foreign_path,
+                &Default::default(),
+            ))
+            .unwrap(),
+            b"foreign",
+            "{race}"
+        );
+        if race != "other" {
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &storage.fuse(),
+                    b"/other",
+                    &Default::default(),
+                ))
+                .unwrap(),
+                b"old\n",
+                "{race}"
+            );
+        }
+        assert_eq!(fs.writes.lock().unwrap().len(), 2, "{race}");
+        assert_eq!(
+            fs.flushes.load(std::sync::atomic::Ordering::Relaxed),
+            0,
+            "{race}"
+        );
+    }
+}
+
+#[test]
+fn apply_patch_ordinary_output_budget_fails_before_truncation() {
+    use safe_bash_rust::{BackendMode, Shell, ShellLimits, ShellOptions};
+    use std::sync::Arc;
+
+    let storage = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    let fs = Arc::new(PartialFs::new(&storage));
+    let mut shell = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    shell.set_limits(ShellLimits {
+        max_output_bytes: 64,
+        ..Default::default()
+    });
+    let result = shell.exec(&format!(
+        "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: /file\n+{}\n*** End Patch\nPATCH",
+        "x".repeat(1000),
+    ));
+    let error = match result {
+        Ok(output) => {
+            assert_ne!(output.exit_code, 0);
+            output.stderr
+        }
+        Err(error) => error,
+    };
+    assert!(error.contains("maxOutputBytes"), "{error}");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default(),
+        ))
+        .unwrap(),
+        b"old\n"
+    );
+    assert!(fs.writes.lock().unwrap().is_empty());
 }

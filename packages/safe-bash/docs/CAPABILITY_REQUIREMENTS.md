@@ -1,180 +1,82 @@
-# Capability-aware command requirements
+# Command filesystem requirements
 
-Command definitions carry optional `filesystemRequirements` metadata. The browser
-and root entry points export `evaluateCommandSupport`, `assertCommandRequirements`,
-and the `CommandFileSystemRequirement`, `CommandModeSupport`, and `CommandSupport`
-types. Hosts can derive help directly from their installed definitions:
+Commands can declare `filesystemRequirements` as modes with an `id`,
+`description`, required FUSE `operations`, optional `anyOf` operation groups,
+and a `mutates` marker. Evaluate the installed definition against the actual
+`FuseFileSystem` instance:
 
 ```ts
-import { createBrowserCommands, evaluateCommandSupport } from "poe-code/safe-bash/browser";
+import { createStandardCommands, evaluateCommandSupport } from "@poe-platform/safe-bash";
 
-const commands = createBrowserCommands();
-const help = commands.map(command => ({
+const help = createStandardCommands().map(command => ({
   name: command.name,
-  ...evaluateCommandSupport(command, filesystem.capabilities),
+  ...evaluateCommandSupport(command, filesystem),
 }));
 ```
 
 ## Reporting
 
-- Missing metadata means unknown: `declared: false`, `status: "partial"`, and no
-  modes. It must not be presented as a supported command.
-- An explicit empty array declares no filesystem requirements: `declared: true`,
-  `status: "supported"`. This does not declare requirements for shell redirections.
-- Each mode has an ID, description, mandatory `capabilities`, optional `anyOf`
-  alternatives, and a `mutates` marker. Every capability in an alternative must
-  be supported; one complete alternative suffices.
-- Modes report `supported`, `unsupported`, or `unknown`, with separate `missing`
-  and `unknown` capability names. Absent flags are unknown, never inferred from
-  required or optional method presence. `readOnly: true` rejects mutating modes.
-- The aggregate is supported when every declared mode is supported, unsupported
-  when every mode is unsupported, and partial otherwise. Inspect individual
-  modes before describing the supported subset. No-op or stdin modes can remain
-  supported on a filesystem that rejects every mutation.
+- Absent metadata reports `declared: false`, `status: "partial"`, and no modes.
+- An explicit empty requirement array reports supported; it declares no
+  filesystem work for the command itself.
+- A missing required method makes a mode unsupported. For `anyOf`, one complete
+  group of available methods is sufficient to avoid that structural refusal.
+- Present methods report unknown support. Their presence cannot establish
+  permission or support for a selected inode, mount, open flag, or attribute.
+- A mode with no required operations is supported. The aggregate is supported
+  when every declared mode is supported, unsupported when every mode is
+  unsupported, and partial otherwise. Inspect the modes to describe a subset.
 
-These are primitive/mode declarations, not a guarantee that arbitrary paths,
-permissions, byte limits, provider preconditions, or combinations of operands
-succeed. Some modes are additive: copying a directory containing symbolic links
-needs the recursive, file-copy, and link-preservation requirements together.
+`missing` and `unknown` contain FUSE operation names. `mutates` describes the
+mode; it does not bypass or independently enforce filesystem policy. There is
+no global capability map or selected-path capability callback.
 
 ## Execution and coverage
 
-The browser pack declares every installed command. Pure commands (`echo`,
-`printf`, `true`, `false`, `basename`, `dirname`, `tr`) use explicit empty metadata.
-`pwd` distinguishes logical output from physical path resolution; `test` and `[`
-distinguish expressions, metadata predicates, and access predicates. Predicate
-short-circuiting does not admit filesystem modes that are never evaluated.
+`assertCommandRequirements(context, requirements, selectedIds)` checks
+cancellation and rejects structurally unavailable modes with `ENOTSUP`. Unknown
+support proceeds to the actual FUSE operation, which enforces access, readonly
+policy, quotas, supported flags, and conditional mutation guarantees. Supplying
+an unknown mode ID is a programming error.
 
-`cat`, `head`, `tail`, `wc`, `cut`, `sort`, and `uniq` distinguish stdin from file
-input. File input admits streaming reads or ordinary reads, not method existence.
-`sort -o` and `uniq` output files have an additional write/truncate mode. Their
-input/output admission runs before consuming stdin or opening an output file.
-`tee` distinguishes stdout-only, overwrite, and append requirements; the shared
-file-output implementation additionally checks the actual selected write route.
+Read each installed command's declaration. Pure output and stdin-only modes
+may need no filesystem operations. File input acquires retained inode and
+handle authority and reads incrementally. Metadata, directory enumeration,
+symlink traversal, writes, and publication have distinct operations; a read
+method does not imply seekability or conditional publication support.
 
-The filesystem family declares `mkdir`, `touch`, `cp`, `mv`, `rm`, `rmdir`, `ln`,
-`readlink`, `realpath`, and `ls`. Execution selects the same requirement records
-that help evaluates. In particular:
+Commands retain their own ordering and admission rules. Early termination,
+quiet searches, and unvisited inputs need not access the filesystem. A
+requirement check neither consumes data nor takes a snapshot, so concurrent
+changes and backend errors can still occur after it succeeds. It does not
+synthesize a missing operation or authorize an unchecked fallback.
 
-- Missing-file `touch` needs exclusive creation; existing-file `touch` needs
-  timestamps. Reference timestamps on a new file need both. Missing `touch -c`
-  does not need a mutation primitive.
-- `mkdir` needs explicit directories, distinct from an implicit prefix namespace;
-  `-p` also needs recursive creation. Recursive copy needs real directory creation,
-  traversal, and copying; recursive removal is separate from file/empty-dir removal.
-- Rename is distinct from atomic rename. Native `ENOTSUP` is never converted into
-  a new copy/delete fallback. The existing `EXDEV` move route remains available;
-  its metadata separately describes source removal and destination publication.
-  Its existing visited plan admits every required removal, copy, exclusive copy,
-  directory creation, and link operation before publishing any destination.
-- Link inspection and symbolic/hard-link creation are separate. Forced replacement
-  admits removal before unlinking. Forced copy conservatively admits its exclusive
-  replacement fallback when a target already exists.
-
-Mutating filesystem-family operations preflight their operands; recursive copy
-also visits source descendants without creating destinations. Unsupported known
-requirements reject before mutation, including a later `touch` operand or a
-parent of `rmdir -p`. Ordinary operand errors retain per-operand diagnostics.
-Preflight is not a transaction or snapshot: subsequent concurrent changes,
-backend failures, and undeclared capabilities can still fail during execution.
-Copy preflight does not consume provider identity-authority decisions. Execution
-retains the actual comparison and the fresh comparison before forced replacement.
-No unsupported primitive is emulated by the requirement evaluator. Existing
-explicitly configured adapter and cross-device behaviors remain their own contracts.
-
-For routed filesystems, optional `capabilitiesFor(path, { signal })` supplies
-selected-path declarations. Filesystem-family admission uses the selected profile
-rather than rejecting a capable path from an aggregate intersection; an explicit
-global read-only policy still prohibits mutations. Missing parent lookup can use
-the nearest existing parent's profile; this neither creates the parent nor
-certifies missing-path validity.
-
-Multi-mount rename and copy behavior depends on both endpoints. Global metadata
-therefore leaves `rename`, `copy`, and `exclusiveCopy` unknown. Selected-path
-metadata also omits those claims when an existing cross-mount route may differ
-from the selected backend's native operation. It retains copy refusal when both
-the native copy and possible publication primitives are explicitly unavailable,
-including independent exclusive creation (`wx`); unavailable ordinary overwrite
-does not prohibit a create-only destination. Streaming write declarations alone
-do not certify exclusive creation. Read-only policy is retained. Unknown does not
-certify a route: actual adapter,
-permission, identity-authority, and exclusive-creation checks remain in force.
-There is no pair-specific capability API or new transfer implementation.
-
-Read-only wrappers copy only known inspection metadata and explicitly prohibit
-mutations. They do not forward unknown authority extensions or claim a delegated
-`snapshotRmdir` profile. An overlay's `readOnly` describes its upper's actual
-policy; missing staging primitives produce unsupported mutation modes, not a
-fabricated read-only policy.
-
-Empty-directory removal never substitutes listing plus recursive deletion for
-`rmdir`. When removal is known unsupported but ordinary writes and directory
-inspection are not known unavailable, nonmutating inspection can preserve an
-`ENOTEMPTY` diagnostic. The unavailable removal primitive is not called. An
-entirely unsupported writable overlay profile still refuses with `ENOTSUP`,
-whereas a read-only policy refuses with `EROFS`.
+For routed storage, inspect the resolved entry and directory metadata where a
+specific guarantee is needed. For example, atomic publication requires the
+selected backend's publication support and revision guards; a method forwarded
+by a mount is insufficient proof. Wrappers retain their own authority and
+policy rather than exposing a backing filesystem to bypass them.
 
 ## Portable search pack
 
-The opt-in `portableSearchCommands()` pack declares requirements for all three
-installed definitions: `grep`, `rg`, and `sed`. Their execution uses the same
-requirement records that the evaluator reports. No provider/workerd permission,
-network capability, or filesystem primitive is enabled by these declarations.
+The opt-in `portableSearchCommands()` pack declares modes for `grep`, `rg`, and
+`sed`. Data files, pattern/program files, directory walking, ignore files,
+output files, and in-place updates can require different operations. Admission
+follows the command's actual execution path and preserves its input ordering,
+short circuits, output preparation, and cleanup ownership.
 
-`grep` distinguishes stdin, file operands, and `-f` pattern files. Ordinary input
-and pattern files can use an advertised stream or ordinary read route; a known
-unsupported route is not selected simply because its method exists. Pattern files
-are loaded when needed to construct the matcher, even with `-m0`. Data-file
-admission stays lazy: `-m0` does not open/admit data files, and `-q` does not admit
-files after a successful short circuit.
-
-`rg` distinguishes stdin/content reads, named-operand metadata, directory walking,
-directory-link canonicalization, pattern files, and ignore files. Pattern and
-ignore files use ordinary `readFile`, so streaming-only support does not imply
-support for those modes. `--files --no-ignore` does not require content reading.
-Ignore configuration is admitted only when the walker attempts to load it,
-including inherited ignore files and repository-related configuration. Directory
-capabilities are checked at actual traversal, not for every named operand:
-`-m0`, quiet-mode completion, and depth limits preserve their no-I/O short
-circuits. Enumerated file types do not require an extra child `stat`, and resolving
-a directory link does not require an unvisited child's `readdir` capability.
-
-`sed` distinguishes stdin/file input, `-f` program files, `r` script reads, `w`
-and substitution-write outputs, in-place rewriting, and optional backups.
-Program files require ordinary reads. Output requirements come from the existing
-parsed instruction list, not another script parser. `-i` needs metadata and
-ordinary write/truncate; `-iSUFFIX` additionally needs copying for backup
-destinations. Script output files need ordinary write/truncate and append because
-the interpreter initializes them before processing records and appends selected
-records afterward. Declared readonly/unsupported writes or backups are rejected
-before initialization, input consumption, or mutation of earlier output paths.
-
-Non-mutating sed input stays lazy, including quit and unreached addressed `r`
-instructions. A reached pending `r` is admitted before the cycle's automatic
-printing. Mutating scripts conservatively preflight their parsed input/read/output
-plan before any output initialization, including all selected in-place targets
-and backup destinations. This is not a transaction or proof that every branch
-executes: it prevents known unsupported planned file access from failing only
-after a destination has already been truncated. Runtime failures and changes
-after admission remain possible.
+In-place and backup operations still require the relevant provider guarantees.
+Requirements do not make a group of writes transactional, and method presence
+cannot certify that a selected destination supports an atomic update.
 
 ## Boundaries
 
-Optional command packs outside `createBrowserCommands()` are not automatically
-annotated. In particular, absent metadata on `curl -o`, Node
-metadata/archive/patch commands, or other separately installed commands remains
-unknown, not supported. Inspect the actual installed definition rather than
-assuming all exports share browser-pack coverage. Shared network output may have
-its own execution admission without complete command help metadata.
+Optional and custom command packs are not automatically annotated. Registering
+metadata neither parses argv nor enforces modes. Custom commands select their
+modes and call `assertCommandRequirements` before effects; the FUSE provider
+remains responsible for the operation's actual policy and atomicity.
 
-Shell redirection is an execution-layer concern independent of a command's argv:
-`echo > file` requires output capabilities even though `echo` itself does not.
-Command help does not certify redirections, append/exclusive combinations, or
-independently opened descriptor interactions. The output layer must admit those
-against its selected filesystem/path and preserve its own cleanup and budgets.
-
-Custom commands opt in by declaring modes and calling `assertCommandRequirements`
-with the selected IDs before effects. Registering metadata alone does not parse
-custom argv or automatically enforce it. Unknown declarations remain compatible
-at execution time; hosts requiring exclusively proven support can impose a
-stricter admission policy using the evaluator.
+Shell redirection is independent of command requirements. `echo > file` needs
+output operations even though `echo` needs none. Append, exclusive creation,
+descriptor interactions, cancellation, and cleanup are enforced by the shared
+FUSE runtime and shell output layer. Command help cannot certify those routes.

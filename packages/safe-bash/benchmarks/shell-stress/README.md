@@ -394,8 +394,8 @@ node --import tsx --test --test-name-pattern=timer-cancellation tests/shell-stre
 ## Scope and oracle
 
 The suite uses the actual public `Shell`, `CommandRegistry`,
-`createStandardCommands`, `MemoryFileSystem`, and byte-stream helpers from
-`src/index.ts`. Custom commands only expose streaming, cancellation, and
+`createStandardCommands`, and byte-stream helpers from `src/index.ts`, with
+`createMemoryFuseFileSystem` providing its storage. Custom commands only expose streaming, cancellation, and
 side-effect observations; none implements shell parsing or evaluation.
 
 The existing 88-case fixture corpus and `tests/shell/oracle.ts` were inspected,

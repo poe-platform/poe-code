@@ -1,0 +1,31 @@
+name: CI terminal-text
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/terminal-text/**
+      - .github/workflows/ci-github-terminal-text.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/terminal-text/**
+      - .github/workflows/ci-github-terminal-text.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-terminal-text-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: terminal-text

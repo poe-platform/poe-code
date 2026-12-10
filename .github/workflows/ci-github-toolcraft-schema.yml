@@ -1,0 +1,31 @@
+name: CI toolcraft-schema
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/toolcraft-schema/**
+      - .github/workflows/ci-github-toolcraft-schema.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/toolcraft-schema/**
+      - .github/workflows/ci-github-toolcraft-schema.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-toolcraft-schema-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: toolcraft-schema

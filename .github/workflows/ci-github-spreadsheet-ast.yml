@@ -1,0 +1,31 @@
+name: CI spreadsheet-ast
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/spreadsheet-ast/**
+      - .github/workflows/ci-github-spreadsheet-ast.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/spreadsheet-ast/**
+      - .github/workflows/ci-github-spreadsheet-ast.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-spreadsheet-ast-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: spreadsheet-ast

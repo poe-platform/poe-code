@@ -160,10 +160,13 @@ for (const race of ["file", "child", "symlink", "destination"] as const) {
   test(`rename rejects a lower ${race} change inside the upper commit callback`, async () => {
     const { fs, upper, lower } = fixture();
     if (race === "child") { await mkdirFusePath(lower, "/source"); await writeFuseFile(lower, "/source/child", bytes("before")); }
-    else if (race === "symlink") await symlinkFusePath(lower, "before", "/source");
+    else if (race === "symlink") {
+      await writeFuseFile(lower, "/before", bytes("target"));
+      await symlinkFusePath(lower, "before", "/source");
+    }
     else await writeFuseFile(lower, "/source", bytes("before"));
     const rename = upper.rename!.bind(upper);
-    vi.spyOn(upper, "rename").mockImplementation(async (...args) => {
+    const commit = vi.spyOn(upper, "rename").mockImplementation(async (...args) => {
       if (race === "symlink") {
         const prior = await lower.lookup(lower.root, bytes("source"));
         await lower.publishSymlink!(lower.root, bytes("source"), bytes("foreign"), { expected: prior.attr.revision! });
@@ -172,6 +175,7 @@ for (const race of ["file", "child", "symlink", "destination"] as const) {
       return rename(...args);
     });
     await expect(renameFusePath(fs, "/source", "/destination", { noReplace: true })).rejects.toMatchObject({ code: "EAGAIN" });
+    expect(commit).toHaveBeenCalledOnce();
     if (race === "symlink") expect(await readlinkFusePath(fs, "/source")).toBe("foreign");
     else expect(await readFuseFile(fs, race === "child" ? "/source/child" : race === "destination" ? "/destination" : "/source")).toEqual(bytes("foreign"));
     if (race !== "destination") await expect(statFusePath(fs, "/destination", { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });

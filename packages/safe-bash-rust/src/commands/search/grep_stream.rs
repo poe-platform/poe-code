@@ -394,11 +394,11 @@ pub(super) fn run(
             )
         } else if let Some(path) = path {
             (|| {
-                if path.is_empty() {
-                    return Err("ENOENT: no such file or directory ''".into());
-                }
                 if cfg.max_count == Some(0) {
                     return Ok(());
+                }
+                if path.is_empty() {
+                    return Err("ENOENT: no such file or directory ''".into());
                 }
                 let mut next =
                     super::super::coreutils::open_record_input(&path, "/", fs, budget, false, 65536)?;

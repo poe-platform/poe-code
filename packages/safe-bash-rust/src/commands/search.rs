@@ -1054,7 +1054,7 @@ impl ZeroRegex {
                 .map_err(|_| "Invalid regular expression")?
                 .into_owned()
         };
-        let (ere, _) = super::text::sed_pattern(&source, false)?;
+        let (ere, _) = super::text::sed_pattern(&source, false, true)?;
         let branches =
             parse_rx_branches(&ere, false, RxDialect::Csplit).map_err(|err| err.message)?;
         let mut rx = Self::from_branches([branches], false, false, false);
@@ -2505,6 +2505,8 @@ fn parse_rx_branches(
     let mut out = Vec::new();
     let mut alts = Vec::new();
     let mut groups = Vec::new();
+    let mut search_group_starts = Vec::new();
+    let mut repetition_wrappers = Vec::new();
     let mut group_count = 0;
     let mut closed = [false; 9];
     let mut rg_names = std::collections::BTreeSet::new();
@@ -2538,6 +2540,7 @@ fn parse_rx_branches(
         if idx == chars.len() {
             break;
         }
+        let mut atom_start = idx;
         let mut atom = match chars[idx] {
             '\\' if yq && chars.get(idx + 1) == Some(&'Q') => {
                 let previous = out.len();
@@ -3317,6 +3320,9 @@ fn parse_rx_branches(
                 } else {
                     None
                 };
+                if rg {
+                    search_group_starts.push(atom_start);
+                }
                 groups.push((
                     std::mem::take(&mut out),
                     std::mem::take(&mut alts),
@@ -3338,6 +3344,9 @@ fn parse_rx_branches(
             }
             ')' if !groups.is_empty() => {
                 idx += 1;
+                if rg {
+                    atom_start = search_group_starts.pop().unwrap();
+                }
                 let (outer, outer_alts, mut kind, slot, outer_mode) = groups.pop().unwrap();
                 if let RxGroup::BranchReset { end, .. } = &mut kind {
                     *end = (*end).max(group_count);
@@ -3410,6 +3419,23 @@ fn parse_rx_branches(
         let mut min = 1usize;
         let mut max = Some(1usize);
         let mut lazy = mode.ungreedy;
+        let mut repeated_atom = false;
+        if rg {
+            let mut inner = &atom;
+            while let RxAtom::Group { index, .. } = inner {
+                let [branch] = parsed.groups[*index].as_slice() else {
+                    break;
+                };
+                let [token] = branch.as_slice() else {
+                    break;
+                };
+                if token.min != 1 || token.max != Some(1) {
+                    repeated_atom = true;
+                    break;
+                }
+                inner = &token.atom;
+            }
+        }
         if matches!(
             atom,
             RxAtom::Begin
@@ -3632,20 +3658,25 @@ fn parse_rx_branches(
             let stacked = rg
                 && idx != before_quantifier
                 && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'));
+            if rg && idx != before_quantifier {
+                // The ergonomic grammar serializes a repeated atom as (atom)op.
+                // Track those parentheses in the parser, including repetitions
+                // exposed through a group, to retain delegated error offsets.
+                if repeated_atom {
+                    repetition_wrappers.push((atom_start, before_quantifier));
+                }
+                repeated_atom = true;
+            }
             if rg && parsed.bounded_error.is_none() {
                 let error = if matches!(atom, RxAtom::Group { nullable: true, .. })
                     && max.is_none_or(|n| n > 1)
                 {
                     Some((before_quantifier, "nullable captured repetition"))
-                } else if stacked {
-                    Some((idx, "stacked repetition"))
                 } else {
                     None
                 };
                 if let Some((pos, message)) = error {
-                    let (prefix, _, headers) =
-                        translate_search_pattern(&chars[..pos].iter().collect::<String>(), true);
-                    parsed.bounded_error = Some((prefix.encode_utf16().count() - headers, message));
+                    parsed.bounded_error = Some((pos, message));
                 }
             }
             if stacked {
@@ -3705,6 +3736,18 @@ fn parse_rx_branches(
     parsed.requires_vm |= out.is_empty() && !alts.is_empty();
     alts.push(out);
     parsed.root = alts;
+    if let Some((pos, message)) = parsed.bounded_error {
+        let (prefix, headers) =
+            translate_search_pattern(&chars[..pos].iter().collect::<String>(), true);
+        let wrappers: usize = repetition_wrappers
+            .iter()
+            .map(|&(start, end)| usize::from(start <= pos) + usize::from(end <= pos))
+            .sum();
+        parsed.bounded_error = Some((
+            prefix.encode_utf16().count() - headers + wrappers,
+            message,
+        ));
+    }
     Ok(parsed)
 }
 
@@ -4897,9 +4940,8 @@ fn json_escape_str(s: &str) -> String {
 
 // Translate grep syntax to the common search parser. The bounded provider's
 // diagnostics refer to its translated ERE, where group names are omitted.
-fn translate_search_pattern(source: &str, extended: bool) -> (String, Option<usize>, usize) {
+fn translate_search_pattern(source: &str, extended: bool) -> (String, usize) {
     let mut out = String::with_capacity(source.len());
-    let mut offset = None;
     let mut group_headers = 0;
     let mut chars = source.chars().peekable();
     let mut bracket = false;
@@ -4908,9 +4950,6 @@ fn translate_search_pattern(source: &str, extended: bool) -> (String, Option<usi
     while let Some(c) = chars.next() {
         let first = branch_start;
         branch_start = false;
-        if (!c.is_ascii() || c == '\0') && offset.is_none() {
-            offset = Some(out.encode_utf16().count() - group_headers);
-        }
         if !bracket
             && (extended && c == '{' || !extended && c == '\\' && chars.next_if_eq(&'{').is_some())
         {
@@ -4954,9 +4993,6 @@ fn translate_search_pattern(source: &str, extended: bool) -> (String, Option<usi
         } else if c == '\\'
             && let Some(next) = chars.next()
         {
-            if (!next.is_ascii() || next == '\0') && offset.is_none() {
-                offset = Some(out.encode_utf16().count() - group_headers);
-            }
             if !bracket && !extended && "()+?|}".contains(next) {
                 branch_start = matches!(next, '(' | '|');
                 out.push(next);
@@ -5042,7 +5078,7 @@ fn translate_search_pattern(source: &str, extended: bool) -> (String, Option<usi
             out.push(c);
         }
     }
-    (out, offset, group_headers)
+    (out, group_headers)
 }
 
 fn grep_literal_stdin(
@@ -5139,8 +5175,7 @@ fn grep_literal_stdin(
     }
     if result.exit_code != 0 {
         result.exit_code = 2;
-    } else if invalid || read.is_err() {
-        let error = read.err().unwrap_or_else(|| "bounded regex unsupported: literal patterns and subjects require valid non-NUL UTF-8 bytes".into());
+    } else if let Err(error) = read {
         if write(2, &format!("grep: {error}\n"), &mut result) {
             result.exit_code = 2;
         }
@@ -5281,17 +5316,7 @@ fn cmd_grep(
     let mut count_arg = None;
     let mut devices = None;
     let mut filters = Vec::new();
-    // Production expands -NUM before parsing, even when another option consumes it.
-    let mut normalized = std::borrow::Cow::Borrowed(args);
-    for (i, arg) in args.iter().take_while(|a| a.as_str() != "--").enumerate() {
-        if let Some(digits) = arg.strip_prefix('-')
-            && !digits.is_empty()
-            && digits.bytes().all(|b| b.is_ascii_digit())
-        {
-            normalized.to_mut()[i] = format!("-C{digits}");
-        }
-    }
-    let mut args_iter = normalized.iter().map(String::as_str);
+    let mut args_iter = args.iter().map(String::as_str);
     while let Some(arg) = args_iter.next() {
         if arg == "--" {
             targets.extend(args_iter.map(str::to_owned));
@@ -5299,6 +5324,14 @@ fn cmd_grep(
         }
         if !arg.starts_with('-') || arg == "-" {
             targets.push(arg.to_owned());
+            continue;
+        }
+        if arg[1..].bytes().all(|b| b.is_ascii_digit()) {
+            let Some(n) = number(&arg[1..]) else {
+                return error(format!("{}: invalid context length argument", &arg[1..]));
+            };
+            before_ctx = n;
+            after_ctx = n;
             continue;
         }
         let long = arg.starts_with("--");
@@ -5374,6 +5407,7 @@ fn cmd_grep(
                     | "group-separator"
             ) {
                 let Some(value) = attached
+                    .or_else(|| (long && key == "color").then_some("auto"))
                     .or_else(|| (!rest.is_empty()).then_some(rest))
                     .or_else(|| args_iter.next())
                 else {
@@ -5500,7 +5534,7 @@ fn cmd_grep(
     }
     if help_requested {
         return ok_out(
-            "Usage: grep [OPTION]... PATTERN [FILE]...\nPrint lines matching PATTERN. With no FILE, or FILE -, read standard input.\n\n  -G, --basic-regexp       Use basic regular expressions (default)\n  -E, --extended-regexp    Use extended regular expressions\n  -F, --fixed-strings      Use fixed strings\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -i, --ignore-case        Ignore case distinctions\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -H, --with-filename      Print filenames\n  -h, --no-filename        Suppress filenames\n  -o, --only-matching      Print only matching parts\n  -c, --count              Print matching line counts\n  -l, --files-with-matches Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent    Suppress normal output\n  -m, --max-count=NUM      Stop after NUM selected lines per file\n  -A, --after-context=NUM  Print NUM lines after selected lines\n  -B, --before-context=NUM Print NUM lines before selected lines\n  -C, --context=NUM        Print NUM lines before and after selected lines\n  -s, --no-messages        Suppress file error messages\n  -a, --text               Process input as text\n  -z, --null-data          Use NUL-delimited records\n  -b, --byte-offset        Print byte offsets (match offsets with -o)\n  -Z, --null               Follow printed filenames with NUL\n  -r, --recursive          Search directories recursively\n  -R, --dereference-recursive Follow links during recursive search\n  -d, --directories=ACTION Read, skip or recurse into directories\n  -D, --devices=ACTION     Read or skip special files\n      --include=GLOB      Search matching basenames\n      --exclude=GLOB      Skip matching basenames\n      --exclude-dir=GLOB  Skip matching directories\n      --exclude-from=FILE Read exclusion globs from FILE\n      --no-group-separator Suppress separators between context groups\n      --no-ignore-case    Use case-sensitive matching\n      --line-buffered     Accepted; output writes are already awaited\n      --color=WHEN, --colour=WHEN Accept never or auto for non-terminal output\n      --binary-files=text Treat input as text within regex executor limits\n      --binary            Preserve bytes (no Windows text-mode translation)\n      --label=LABEL       Name standard input in filename prefixes\n      --initial-tab       Insert a tab after line prefixes\n      --group-separator=SEP Use SEP between context groups\n      --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default bounded matcher rejects BRE groups, intervals, backreferences and escape extensions.\nUse extended alternation: grep -E 'Remove upvote|Upvoted'\nFor literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'\nIf an action succeeded but filtering failed, retry only the read-only verification;\ninspect the resulting state before repeating the action.\n",
+            "Usage: grep [OPTION]... PATTERN [FILE]...\nPrint lines matching PATTERN. With no FILE, or FILE -, read standard input.\n\n  -G, --basic-regexp       Use basic regular expressions (default)\n  -E, --extended-regexp    Use extended regular expressions\n  -F, --fixed-strings      Use fixed strings\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -i, --ignore-case        Ignore case distinctions\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -H, --with-filename      Print filenames\n  -h, --no-filename        Suppress filenames\n  -o, --only-matching      Print only matching parts\n  -c, --count              Print matching line counts\n  -l, --files-with-matches Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent    Suppress normal output\n  -m, --max-count=NUM      Stop after NUM selected lines per file\n  -A, --after-context=NUM  Print NUM lines after selected lines\n  -B, --before-context=NUM Print NUM lines before selected lines\n  -C, --context=NUM        Print NUM lines before and after selected lines\n  -s, --no-messages        Suppress file error messages\n  -a, --text               Process input as text\n  -z, --null-data          Use NUL-delimited records\n  -b, --byte-offset        Print byte offsets (match offsets with -o)\n  -Z, --null               Follow printed filenames with NUL\n  -r, --recursive          Search directories recursively\n  -R, --dereference-recursive Follow links during recursive search\n  -d, --directories=ACTION Read, skip or recurse into directories\n  -D, --devices=ACTION     Read or skip special files\n      --include=GLOB      Search matching basenames\n      --exclude=GLOB      Skip matching basenames\n      --exclude-dir=GLOB  Skip matching directories\n      --exclude-from=FILE Read exclusion globs from FILE\n      --no-group-separator Suppress separators between context groups\n      --no-ignore-case    Use case-sensitive matching\n      --line-buffered     Accepted; output writes are already awaited\n      --color=WHEN, --colour=WHEN Accept never or auto for non-terminal output\n      --binary-files=text Treat input as text within regex executor limits\n      --binary            Preserve bytes (no Windows text-mode translation)\n      --label=LABEL       Name standard input in filename prefixes\n      --initial-tab       Insert a tab after line prefixes\n      --group-separator=SEP Use SEP between context groups\n      --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default bounded matcher supports BRE groups, intervals and escaped operators.\nBRE backreferences and character-class escape extensions remain unsupported.\nUse extended alternation: grep -E 'Remove upvote|Upvoted'\nFor literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'\nIf an action succeeded but filtering failed, retry only the read-only verification;\ninspect the resulting state before repeating the action.\n",
         );
     }
     if invoked_as == "zgrep" && (saw_recursive || dir_action.is_some() || devices.is_some()) {
@@ -5576,9 +5610,9 @@ fn cmd_grep(
     }
     let mut patterns = Vec::with_capacity(raw_patterns.len());
     for bytes in raw_patterns {
-        // The fixed-string provider admits UTF-8. The ergonomic regex parser receives
-        // a string with one character per pattern byte, including bytes read from -f.
-        let pat = if fixed_strings && !text {
+        // The default provider admits UTF-8 patterns. Explicit binary-text mode
+        // keeps the ergonomic parser's one-character-per-byte representation.
+        let pat = if !text {
             let Some(pat) = String::from_utf8(bytes)
                 .ok()
                 .filter(|pat| !pat.contains('\0'))
@@ -5606,14 +5640,7 @@ fn cmd_grep(
         let pat = if fixed_strings {
             source
         } else {
-            let (expr, offset, _) = translate_search_pattern(source, extended_regexp);
-            if profile_error.is_none()
-                && let Some(i) = offset
-            {
-                profile_error = Some(format!(
-                    "unsupported ERE profile at {i}: only non-NUL ASCII in the C/POSIX profile"
-                ));
-            }
+            let (expr, _) = translate_search_pattern(source, extended_regexp);
             normalized = expr;
             &normalized
         };
@@ -5683,7 +5710,7 @@ fn cmd_grep(
         ignore_case,
         word_regexp && !line_regexp,
         line_regexp,
-        !use_vm && word_regexp && bounded_ere,
+        false,
     );
     if use_vm {
         rx.search = RxSearch::Rg {
@@ -5691,8 +5718,6 @@ fn cmd_grep(
             binary_text: text,
             word_assertions: true,
         };
-    } else if word_regexp && bounded_ere {
-        rx.search = RxSearch::BytewiseLongest;
     }
     if !use_vm && null_data {
         // The bounded ERE dot includes LF within a NUL-delimited record.
@@ -5769,7 +5794,7 @@ fn cmd_grep(
         multiline: false,
         show_column: false,
         ignore_binary: binary_files == "without-match"
-            || invoked_as == "zgrep" && binary_files == "binary" && !fixed_strings,
+            || binary_files == "binary" && !fixed_strings && !literal,
         count_matches: false,
         include_zero: true,
         trim: false,
@@ -6975,7 +7000,7 @@ impl RgFiles {
                 let path = absolute_operand(cwd, &label);
                 let report = |e: String, op| {
                     if explicit && e.starts_with("EACCES:") {
-                        return Some(Err(format!("rg: EACCES: permission denied, {op} '{path}'\n")));
+                        return Some(Err(format!("rg: {}\n", super::coreutils::stream_file_error(e, op, &path))));
                     }
                     let message = format!(
                         "rg: {}\n",
@@ -7153,6 +7178,9 @@ fn search_fs_error(error: &str, op: &str, path: &str) -> String {
     if path.is_empty() {
         return "ENOENT: no such file or directory ''".into();
     }
+    if error.split_once(", ").is_some_and(|(_, location)| location.contains(" '")) {
+        return error.to_owned();
+    }
     if error.starts_with("ELOOP:") {
         return format!("ELOOP: too many symbolic links encountered '{path}'");
     }
@@ -7234,7 +7262,8 @@ impl GrepFiles<'_> {
             .rev()
             .map(|t| Visit::Entry(t.clone(), true))
             .collect::<Vec<_>>();
-        if pending.is_empty() {
+        let implicit = pending.is_empty();
+        if implicit {
             pending.push(Visit::Entry(
                 if self.recursive { "." } else { "-" }.into(),
                 true,
@@ -7251,7 +7280,7 @@ impl GrepFiles<'_> {
                     }
                     Visit::Entry(label, explicit) => (label, explicit),
                 };
-                if label == "-" {
+                if explicit && label == "-" {
                     return Some(SearchInput::Stdin);
                 }
                 let base = label.rsplit('/').next().unwrap_or("");
@@ -7301,7 +7330,11 @@ impl GrepFiles<'_> {
                             let prefix = label.strip_suffix('/').unwrap_or(&label);
                             pending.extend(children.into_iter().rev().map(|c| {
                                 Visit::Entry(
-                                    format!("{prefix}/{}", bytes_to_stream_string(&c.name)),
+                                    if implicit && explicit {
+                                        bytes_to_stream_string(&c.name)
+                                    } else {
+                                        format!("{prefix}/{}", bytes_to_stream_string(&c.name))
+                                    },
                                     false,
                                 )
                             }));
@@ -8009,10 +8042,6 @@ fn run_grep_engine(
                 if matches!(cfg.grep_input, GrepInput::PlainLiteral)
                     && (line.contains(&0) || std::str::from_utf8(line).is_err())
                 {
-                    had_error = true;
-                    if !cfg.no_messages {
-                        err.push_str("grep: bounded regex unsupported: literal patterns and subjects require valid non-NUL UTF-8 bytes\n");
-                    }
                     break;
                 }
                 if binary_records
@@ -12150,6 +12179,29 @@ mod tests {
     }
 
     #[test]
+    fn search_preserves_option_values_binary_stops_and_pattern_bytes() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        for (script, code, stdout, stderr) in [
+            ("grep --colour -c a <<< a", 0, "1\n", ""),
+            ("grep -e --colour <<< --colour", 0, "--colour\n", ""),
+            ("grep -e -1 <<< -C1", 1, "", ""),
+            ("grep -A -23 a <<< a", 2, "", "grep: -23: invalid context length argument\n"),
+            ("grep -m0 x ''", 1, "", ""),
+            ("printf 'a\\ninvalid\\0\\n' | grep a", 0, "a\n", ""),
+            ("printf 'a\\ninvalid\\0\\n' | grep -n a", 1, "", ""),
+            ("printf 'é\\nxé\\n' | grep é", 0, "é\nxé\n", ""),
+            ("printf 'aaa\\n' | grep -Eo 'a++'", 0, "aaa\n", ""),
+            ("printf 'a\\n' | grep -Ex '(a?)++'", 2, "", "grep: unsupported ERE profile at 9: nullable captured repetition\n"),
+            ("printf 'a\\n' | grep -o 'a*\\+'", 2, "", "grep: unsupported ERE profile at 4: nullable captured repetition\n"),
+            ("printf 'abc\\n' | sed 's/[a-\\d]/x/g'", 0, "xxx\n", ""),
+        ] {
+            let result = shell.exec(script).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (code, stdout, stderr), "{script}");
+        }
+    }
+
+    #[test]
     fn failed_search_stream_does_not_publish_a_count_or_finished_file_stats() {
         let (mut shell, _) = crate::shell::Shell::with_memory_fs();
         for script in [
@@ -12429,7 +12481,8 @@ mod tests {
         ] {
             for split in 1..bytes.len() {
                 for (cmd, expected) in [
-                    ("grep -q needle", hit),
+                    ("grep -aq needle", hit),
+                    ("grep -q needle", hit_before_binary),
                     ("grep -Iq needle", hit_before_binary),
                 ] {
                     let r = shell
@@ -12824,14 +12877,15 @@ mod tests {
             ("rg -bo '[0-9]{2,3}?'", "2:12\n4:34\n10:67\n"),
             ("grep -Ebo '[0-9]{2}'", "2:12\n4:34\n10:67\n"),
             ("rg -bo -r '$1' '[0-9]{2}(x)'", "10:x\n"),
-            ("rg -bow '[0-9]{2,5}'", "2:12345\n"),
+            ("rg -bow '[0-9]{2,5}'", ""),
+            ("rg -bow 'λ[0-9]{2,5}'", "0:λ12345\n"),
         ] {
             let r = shell
                 .exec_with_stream(cmd, [Ok("λ12345 é67x".as_bytes().to_vec())].into_iter())
                 .unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
-                (0, expected, ""),
+                (i32::from(expected.is_empty()), expected, ""),
                 "{cmd}"
             );
         }

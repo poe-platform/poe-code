@@ -1005,12 +1005,13 @@ fn validate_sed_labels(cmds: &[SedCmd]) -> Result<(), String> {
     check_sed_branches(cmds, &labels)
 }
 
-fn sed_bracket_char(chars: &mut std::str::Chars<'_>) -> Result<char, &'static str> {
+fn sed_bracket_char(chars: &mut std::str::Chars<'_>, shorthands: bool) -> Result<char, &'static str> {
     let c = chars.next().ok_or("unterminated bracket expression")?;
     if c != '\\' {
         return Ok(c);
     }
     let decoded = match chars.clone().next() {
+        Some(c @ ('d' | 'D' | 'w' | 'W' | 's' | 'S')) if !shorthands => c,
         Some('n') => '\n',
         Some('t') => '\t',
         Some('r') => '\r',
@@ -1024,7 +1025,7 @@ fn sed_bracket_char(chars: &mut std::str::Chars<'_>) -> Result<char, &'static st
     Ok(decoded)
 }
 
-pub(super) fn sed_pattern(source: &str, extended: bool) -> Result<(String, usize), String> {
+pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool) -> Result<(String, usize), String> {
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars();
     let (mut groups, mut depth) = (0, 0usize);
@@ -1059,23 +1060,23 @@ pub(super) fn sed_pattern(source: &str, extended: bool) -> Result<(String, usize
                         [b'\\', b'd' | b'D' | b'w' | b'W' | b's' | b'S', ..]
                     )
                 };
-                if shorthand(rest) {
+                if bracket_shorthands && shorthand(rest) {
                     chars = rest[2..].chars();
                     if chars.as_str().starts_with('-') && !chars.as_str().starts_with("-]") {
                         return Err("character class cannot be a range endpoint".into());
                     }
                     continue;
                 }
-                let low = sed_bracket_char(&mut chars)?;
+                let low = sed_bracket_char(&mut chars, bracket_shorthands)?;
                 if let Some(tail) = chars.as_str().strip_prefix('-')
                     && !tail.is_empty()
                     && !tail.starts_with(']')
                 {
-                    if shorthand(tail) {
+                    if bracket_shorthands && shorthand(tail) {
                         return Err("character class cannot be a range endpoint".into());
                     }
                     chars = tail.chars();
-                    let high = sed_bracket_char(&mut chars)?;
+                    let high = sed_bracket_char(&mut chars, bracket_shorthands)?;
                     if low
                         .encode_utf16(&mut [0; 2])
                         .iter()
@@ -1087,7 +1088,17 @@ pub(super) fn sed_pattern(source: &str, extended: bool) -> Result<(String, usize
                 }
             }
             out.push('[');
-            out.push_str(&start[..start.len() - chars.as_str().len()]);
+            let mut bracket = start[..start.len() - chars.as_str().len()].chars();
+            while let Some(c) = bracket.next() {
+                if c == '\\' && let Some(escaped) = bracket.next() {
+                    if bracket_shorthands || !"dDwWsS".contains(escaped) {
+                        out.push(c);
+                    }
+                    out.push(escaped);
+                } else {
+                    out.push(c);
+                }
+            }
             continue;
         }
         let escaped = c == '\\';
@@ -1325,7 +1336,7 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
                 return Err("sed: unterminated substitution\n".to_string());
             }
             let (pat, groups) =
-                sed_pattern(&parts[0], extended).map_err(|e| format!("sed: {e}\n"))?;
+                sed_pattern(&parts[0], extended, extended).map_err(|e| format!("sed: {e}\n"))?;
             if !pat.is_empty() && max_sed_repl_backref(&parts[1]) > groups {
                 return Err("sed: replacement references an undefined capture group\n".to_string());
             }
@@ -1628,7 +1639,7 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
                         Some("sed: flags on an empty regex are not supported\n".to_string()),
                     );
                 }
-                let conv = match sed_pattern(&pat, extended) {
+                let conv = match sed_pattern(&pat, extended, extended) {
                     Ok((p, _)) => p,
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),
                 };

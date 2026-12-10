@@ -240,6 +240,21 @@ describe("content-addressed check cache", () => {
     expect(key()).not.toBe(before);
   });
 
+  it.each(["test", "spec", "schema-test"])("keeps .%s.ts edits out of build and consumer test fingerprints", kind => {
+    const state = fixture();
+    const file = `packages/beta/src/index.${kind}.ts`;
+    state.files.push(file);
+    state.fileSystem.writeFileSync("/repo/" + file, "first test");
+    const keys = event => createTaskFingerprints(state.plan, {
+      files: state.files, fileSystem: state.fileSystem, environment: {}, runtime: "node-test", event
+    });
+    const build = keys("build"), tests = keys("test:unit");
+    state.fileSystem.writeFileSync("/repo/" + file, "changed test");
+    expect(keys("build")).toEqual(build);
+    expect(keys("test:unit").get("alpha")).toBe(tests.get("alpha"));
+    expect(keys("test:unit").get("beta")).not.toBe(tests.get("beta"));
+  });
+
   it("keeps build fingerprints independent of unit test source and setup", () => {
     const state = fixture();
     const key = () => createTaskFingerprints(state.plan, { files: state.files, fileSystem: state.fileSystem, environment: {}, runtime: "node-test", event: "build" }).get("alpha");

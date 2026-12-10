@@ -256,7 +256,7 @@ export function createTaskFingerprints(plan, {
   }
   const isWorkspaceTestFile = file => {
     const segments = file.split("/").slice(2);
-    return segments[0] === "tests" || segments[0] === "test" || segments.includes("__tests__") || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
+    return segments[0] === "tests" || segments[0] === "test" || segments.includes("__tests__") || /\.(test|spec|schema-test)\.[cm]?[jt]sx?$/.test(file);
   };
   const hashRootInputs = (hash, name, task) => {
     const settings = { ...turboTasks?.[task], ...turboTasks?.[name + "#" + task] };

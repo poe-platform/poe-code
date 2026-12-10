@@ -710,7 +710,7 @@ impl FuseFileSystem for RealFuse {
     fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         let state = self.admit()?;
         options.operation.check()?;
-        if mask > 7 {
+        if mask > 7 || options.append_bytes.is_some() && mask & 2 == 0 {
             return Err("EINVAL: invalid access mask".into());
         }
         let node = self.node(&state, ino)?;

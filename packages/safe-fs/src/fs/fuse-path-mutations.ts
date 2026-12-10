@@ -212,6 +212,13 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
         return;
       }
       if (!fs.rmdir) throw new FsError("ENOTSUP");
+      try {
+        await fs.rmdir(directory, name, options);
+        return;
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        if (!isFsError(error, "ENOTEMPTY")) { absent(error, allowMissing); return; }
+      }
       for (;;) {
         options.signal?.throwIfAborted();
         let dh: FuseDirectoryHandle | undefined;

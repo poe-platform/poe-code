@@ -102,3 +102,47 @@ test('zlib rejects unsupported options and invalid inputs rather than silently c
   assert.equal(result.exitCode,0,result.stderr);
   assert.throws(()=>createNodeCommand({libraries:[{zlib:async()=>({source:'module.exports={};',names:[]})}]}),/Invalid library name/);
 });
+
+test('callback codecs run after current microtasks and support both callback signatures',async()=>{
+  const result=await run(`
+    const zlib=require('zlib');
+    const returned=zlib.gzip('café 😀',{level:1},(error,compressed)=>{
+      if(error)throw error;
+      zlib.gunzip(compressed,(error,plain)=>{if(error)throw error;console.log(plain.toString());});
+      console.log('compressed');
+    });
+    if(returned!==undefined)throw new Error('unexpected callback return');
+    console.log('entry');Promise.resolve().then(()=>console.log('promise'));process.nextTick(()=>console.log('tick'));
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'entry\npromise\ntick\ncompressed\ncafé 😀\n');
+});
+
+test('callback codecs validate arguments synchronously and report codec failures asynchronously',async()=>{
+  const result=await run(`
+    const zlib=require('zlib');let callbacks=0;
+    for(const operation of [()=>zlib.gzip('x'),()=>zlib.gzip(null,()=>callbacks++),()=>zlib.gzip('x',{level:10},()=>callbacks++)]){
+      let failed=false;try{operation();}catch(error){failed=true;}
+      if(!failed)throw new Error('invalid arguments accepted');
+    }
+    zlib.inflate(Buffer.from('invalid'),error=>{console.log(error.code,callbacks);});
+    console.log('entry');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'entry\nZ_DATA_ERROR 0\n');
+});
+
+test('callback exceptions and returned rejections fail compression invocations',async()=>{
+  for(const callback of [`()=>{throw new Error('callback failed');}`,`async()=>{throw new Error('callback failed');}`]){
+    const result=await run(`require('zlib').gzip('data',${callback});`);
+    assert.equal(result.exitCode,1);
+    assert.match(result.stderr,/callback failed/);
+  }
+});
+
+test('handling a callback error cannot suppress the compression budget',async()=>{
+  const compressed=gzipSync(Buffer.alloc(4096)).toString('base64');
+  const result=await run(`require('zlib').gunzip(Buffer.from(${JSON.stringify(compressed)},'base64'),()=>{});`,{limits:{fileBytes:128}});
+  assert.equal(result.exitCode,1);
+  assert.match(result.stderr,/compression limit exceeded/);
+});

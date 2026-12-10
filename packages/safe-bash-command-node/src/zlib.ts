@@ -6,7 +6,7 @@ for (const [name, direction, format] of [
   ['deflateRaw','encode','raw'],['inflateRaw','decode','raw'],
   ['gzip','encode','gzip'],['gunzip','decode','gzip'],['unzip','decode','zlib-or-gzip'],
 ]) {
-  zlib[name + 'Sync'] = (input, options = {}) => {
+  const argumentsFor = (input, options = {}) => {
     options ??= {};
     if (typeof options !== 'object') throw new TypeError('Expected compression options');
     for (const key of Object.keys(options)) if (!['level','chunkSize','maxOutputLength'].includes(key)) throw new TypeError('Unsupported compression option: ' + key);
@@ -19,7 +19,19 @@ for (const [name, direction, format] of [
     else if (ArrayBuffer.isView(input)) bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
     else if (input instanceof ArrayBuffer) bytes = new Uint8Array(input);
     else throw new TypeError('Expected a string, ArrayBuffer or byte view');
-    return Buffer.from(call('zlibSync', direction, format, Array.from(bytes), level, chunkSize, maxOutputLength));
+    return [direction, format, Array.from(bytes), level, chunkSize, maxOutputLength];
+  };
+  zlib[name + 'Sync'] = (input, options) => Buffer.from(call('zlibSync', ...argumentsFor(input, options)));
+  zlib[name] = (input, options, callback) => {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    const args = argumentsFor(input, options);
+    setImmediate(() => {
+      let bytes;
+      try { bytes = Buffer.from(call('zlibSync', ...args)); }
+      catch (error) { return callback(error); }
+      return callback(null, bytes);
+    });
   };
 }
 builtins.zlib = zlib;

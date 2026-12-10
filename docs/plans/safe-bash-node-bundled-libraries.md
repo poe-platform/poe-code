@@ -469,7 +469,7 @@ support from import-only smoke tests or substitute APIs.
   engine. Native Node cross-decoding verifies raw DEFLATE/zlib/gzip, concatenated
   gzip members, Unicode/binary views, corrupt/truncated data and bounded expansion.
   The png-js 3.0.0 Node entry decodes an actual PNG with exact pixel verification.
-  PDFKit 0.19.0 now passes the missing zlib import but encounters a URL/asset
+  PDFKit 0.21.0 now passes the missing zlib import but encounters a URL/asset
   loading failure in its bundled dependency graph; unchanged Node-entry PDFKit
   support is still not claimed. Streaming/callback compression remains absent.
 - Synchronous codec verification passes 173 unit tests, 36 integrations,
@@ -477,3 +477,11 @@ support from import-only smoke tests or substitute APIs.
   build. Local workerd runs the standalone libraries, TypeScript and compression
   with 3,908,116 compressed bytes and the same five WASM modules. No release or
   package publication claimed.
+- Synchronous zlib is verified on remote main as 813a270a8d after rebasing over
+  an unrelated mcpfs fix. Added callback codecs using the invocation scheduler,
+  with synchronous argument checks, deferred codec errors, callback exception/
+  rejection propagation and fatal byte budgets. png-js 3.0.0's asynchronous
+  decodePixels workflow returns the same independently checked pixel bytes.
+  Verification passes 177 unit tests, 36 integrations, scoped lint/typecheck,
+  maintained build and local workerd callback compression (3,908,170 compressed
+  bytes, five WASM modules). Package CI for the prior increment was pending.

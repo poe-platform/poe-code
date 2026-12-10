@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { openRetainedXmlDocument } from './retained-xml-document.js';
 const encode = (text: string) => new TextEncoder().encode(text);
 const source = (text: string) => (async function* () { yield encode(text); })();
@@ -11,8 +11,8 @@ for (const markup of [
   '<港 a="😀">\r\n<😀child/>\r\n</港>'.replace('😀child', '𐀀child'),
   '<root />', '<root></root>'
 ]) it(`retains exact markup and element shells: ${markup}`, async () => {
-  const fs = createMemoryFileSystem();
-  const doc = await openRetainedXmlDocument(source(markup), { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const fs = createMemoryFuseFileSystem();
+  const doc = await openRetainedXmlDocument(source(markup), { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   try {
     expect(await collect(doc.markup(doc.root))).toBe(markup);
     let expected = markup;
@@ -25,11 +25,11 @@ for (const markup of [
     expect(declarations).toEqual(markup.includes('xmlns') ? [['xmlns', 'urn:root'], ['xmlns:p', 'urn:p']] : []);
   } finally { await doc.close(); }
   await expect(collect(doc.markup(doc.root))).rejects.toMatchObject({ code: 'invalid-handle' });
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('rejects foreign and non-element handles for markup, shells and element traversal', async () => {
-  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/' } };
+  const fs = createMemoryFuseFileSystem(), settings = { workingStorage: { fs, directory: '/' } };
   const doc = await openRetainedXmlDocument(source('<root attr="x">text</root>'), settings), other = await openRetainedXmlDocument(source('<other/>'), settings);
   try {
     const attribute = (await doc.attributes(doc.root).next()).value!;
@@ -44,14 +44,14 @@ for (const encoding of ['utf-8', 'utf-16le', 'utf-16be'] as const) it(`preserves
   let bytes: Uint8Array;
   if (encoding === 'utf-8') bytes = new Uint8Array([239, 187, 191, ...encode(declaration + markup)]);
   else { const text = declaration + markup; bytes = new Uint8Array(2 + text.length * 2); const view = new DataView(bytes.buffer); view.setUint16(0, 0xfeff, encoding === 'utf-16le'); for (let i = 0; i < text.length; i++) view.setUint16(2 + i * 2, text.charCodeAt(i), encoding === 'utf-16le'); }
-  const doc = await openRetainedXmlDocument((async function* () { for (let offset = 0; offset < bytes.length; offset += 3) yield bytes.subarray(offset, offset + 3); })(), { workingStorage: { fs: createMemoryFileSystem().fuse!, directory: '/', cacheBytes: 16384 } });
+  const doc = await openRetainedXmlDocument((async function* () { for (let offset = 0; offset < bytes.length; offset += 3) yield bytes.subarray(offset, offset + 3); })(), { workingStorage: { fs: createMemoryFuseFileSystem(), directory: '/', cacheBytes: 16384 } });
   try { expect(await collect(doc.markup(doc.root))).toBe(markup); expect(await collect(doc.shell(doc.root))).toBe(markup.replace('<child/>', '')); }
   finally { await doc.close(); }
 });
 
 for (const mode of ['success', 'cancel', 'storage', 'closed'] as const) it(`streams deep wide markup with bounded caller IO and cleanup: ${mode}`, async () => {
-  const owner = createMemoryFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
-  const native = owner.fuse!;
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
+  const native = owner;
   const fs = {
     ...native,
     async createAnonymous(...args: Parameters<NonNullable<typeof native.createAnonymous>>) {
@@ -90,12 +90,12 @@ for (const mode of ['success', 'cancel', 'storage', 'closed'] as const) it(`stre
       expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384);
     } finally { await doc.close(); }
   }
-  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await owner.readdir('/')).toEqual([]);
+  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await readFuseDirectory(owner, '/')).toEqual([]);
 });
 
 it('walks document-level and nested nodes in order with backed parent links', async () => {
-  const fs = createMemoryFileSystem();
-  const doc = await openRetainedXmlDocument(source('<?xml version="1.0"?> \n<!--before--><root a="x">text<child><![CDATA[value]]></child><?pi data?></root> \n'), {workingStorage: {fs: fs.fuse!, directory: '/', cacheBytes: 16384}});
+  const fs = createMemoryFuseFileSystem();
+  const doc = await openRetainedXmlDocument(source('<?xml version="1.0"?> \n<!--before--><root a="x">text<child><![CDATA[value]]></child><?pi data?></root> \n'), {workingStorage: {fs, directory: '/', cacheBytes: 16384}});
   try {
     const rows = [];
     for await (const {node, depth} of doc.nodes()) rows.push([node.kind, depth, node.kind === 'element' ? await collect(doc.raw(node.name)) : await collect(doc.text(node))]);
@@ -106,12 +106,12 @@ it('walks document-level and nested nodes in order with backed parent links', as
     expect(rows.length).toBe(doc.nodeCount);
   } finally {await doc.close();}
   await expect(doc.nodes().next()).rejects.toMatchObject({code: 'invalid-handle'});
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('reconstructs standalone namespace scope in first declaration order across nested rebinding', async () => {
-  const fs = createMemoryFileSystem();
-  const doc = await openRetainedXmlDocument(source('<r xmlns="urn:r" xmlns:a="urn:old" xmlns:b="urn:b"><s xmlns:a="urn:new&amp;&quot;&#9;&#10;&#13;&lt;" xmlns:c="urn:c"><t xmlns="" xmlns:b="urn:local"><a:child/></t></s></r>'), {workingStorage: {fs: fs.fuse!, directory: '/', cacheBytes: 16384}});
+  const fs = createMemoryFuseFileSystem();
+  const doc = await openRetainedXmlDocument(source('<r xmlns="urn:r" xmlns:a="urn:old" xmlns:b="urn:b"><s xmlns:a="urn:new&amp;&quot;&#9;&#10;&#13;&lt;" xmlns:c="urn:c"><t xmlns="" xmlns:b="urn:local"><a:child/></t></s></r>'), {workingStorage: {fs, directory: '/', cacheBytes: 16384}});
   try {
     const s = (await doc.children(doc.root).next()).value!;
     const t = (await doc.children(s).next()).value!;
@@ -120,13 +120,13 @@ it('reconstructs standalone namespace scope in first declaration order across ne
     expect(await collect(doc.markup(child, true))).toBe('<a:child xmlns="" xmlns:a="urn:new&amp;&quot;&#9;&#10;&#13;&lt;" xmlns:b="urn:local" xmlns:c="urn:c"/>');
     expect(await collect(doc.markup(doc.root, true))).toBe(await collect(doc.markup(doc.root)));
   } finally {await doc.close();}
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const mode of ['success', 'retire', 'cancel', 'storage'] as const) it(`bounds standalone namespace storage and cleans up after ${mode}`, async () => {
-  const owner = createMemoryFileSystem(), controller = new AbortController();
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController();
   let admission = true, written = 0, outstanding = 0, peak = 0;
-  const native = owner.fuse!;
+  const native = owner;
   const fs = {
     ...native,
     async write(...args: Parameters<NonNullable<typeof native.write>>) {
@@ -163,16 +163,16 @@ for (const mode of ['success', 'retire', 'cancel', 'storage'] as const) it(`boun
     expect(outstanding).toBe(0);
     if (mode === 'retire') expect(await collect(doc.markup(child))).toBe('<child/>');
   } finally {await doc.close();}
-  expect(await owner.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(owner, '/')).toEqual([]);
 });
 
 it('applies the standalone UTF-16 output limit after namespace escaping', async () => {
-  const fs = createMemoryFileSystem(), markup = "<r xmlns:a='" + '"'.repeat(100) + "'><c>" + 'x'.repeat(400) + '</c></r>';
-  const doc = await openRetainedXmlDocument(source(markup), {xmlLimits: {maxBytes: encode(markup).length}, workingStorage: {fs: fs.fuse!, directory: '/', cacheBytes: 16384}});
+  const fs = createMemoryFuseFileSystem(), markup = "<r xmlns:a='" + '"'.repeat(100) + "'><c>" + 'x'.repeat(400) + '</c></r>';
+  const doc = await openRetainedXmlDocument(source(markup), {xmlLimits: {maxBytes: encode(markup).length}, workingStorage: {fs, directory: '/', cacheBytes: 16384}});
   try {
     const child = (await doc.children(doc.root).next()).value!;
     // Escaping the decoded namespace increases output beyond the admitted input.
     await expect(collect(doc.markup(child, true))).rejects.toMatchObject({code: 'resource-limit'});
   } finally {await doc.close();}
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

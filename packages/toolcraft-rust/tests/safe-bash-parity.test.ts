@@ -1,4 +1,4 @@
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile, symlinkFusePath} from "@poe-code/safe-fs/core";
 import {expect,it} from "vitest";
 import * as own from "../dist/safe-bash.js";
 import * as reference from "../../toolcraft/dist/safe-bash.js";
@@ -98,11 +98,11 @@ it("preserves native filesystem flags, inherited missing codes, receivers and ca
   const result=await both(async api=>{
     const trace:string[]=[];
     const missing=Object.create({code:"ENOENT"}), foreign={code:"EACCES"};
-    const memory=new MemoryFileSystem();
-    await memory.mkdir("/work");
-    await memory.writeFile("/input",new TextEncoder().encode("input"));
-    await memory.writeFile("/work/present",new Uint8Array());
-    const fs=memory.fuse!, lookup=fs.lookup.bind(fs);
+    const memory=createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/work");
+    await writeFuseFile(memory, "/input",new TextEncoder().encode("input"));
+    await writeFuseFile(memory, "/work/present",new Uint8Array());
+    const fs=memory, lookup=fs.lookup.bind(fs);
     fs.lookup=async(parent,name,options)=>{
       const filename=new TextDecoder().decode(name);
       if(filename==="missing")throw missing;
@@ -129,7 +129,7 @@ it("preserves native filesystem flags, inherited missing codes, receivers and ca
       expect(await handler.exists("missing")).toBe(false);
       expect(await handler.exists("present")).toBe(true);
       await expect(handler.exists("denied")).rejects.toBe(foreign);
-      await memory.symlink("file","/work/link");
+      await symlinkFusePath(memory, "file","/work/link");
       const symlink=(await handler.lstat("link")).isSymbolicLink();
       await handler.rename("file","other");await handler.unlink("other");
       fs.unlink=undefined;
@@ -137,7 +137,7 @@ it("preserves native filesystem flags, inherited missing codes, receivers and ca
       return {flags,read,symlink};
     });
     const status=await api.createToolcraftCommandExecutor(library).execute(["go","--output","json"],call);
-    expect(new TextDecoder().decode(await memory.readFile("/work/exclusive"))).toBe("b");
+    expect(new TextDecoder().decode(await readFuseFile(memory, "/work/exclusive"))).toBe("b");
     return {status,trace,value:JSON.parse(call.output.join("")),errors:call.errors};
   });
   expect(result).toMatchObject({status:{exitCode:0},value:{read:"input",symlink:true},errors:[]});

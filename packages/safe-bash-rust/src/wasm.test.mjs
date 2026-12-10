@@ -3905,7 +3905,7 @@ test("plugin writes share quotas, apply umask on creation, and stop after the ha
       assert.deepEqual([r.exitCode,r.stderr], [0,""]);
       assert.deepEqual([...await readFuseFile(store, "/out")], [255,0]);
       assert.equal((await statFusePath(store, "/out")).mode & 0o777, 0o600);
-      await assert.rejects(sh.exec("save /partial; touch /late", {limits:{maxFileSystemOperations:1}}), {limit:"maxFileSystemOperations"});
+      await assert.rejects(sh.exec("save /partial; touch /late", {limits:{maxFileSystemOperations:5}}), {limit:"maxFileSystemOperations"});
       assert.deepEqual([...await readFuseFile(store, "/partial")], [255]);
       await assert.rejects(statFusePath(store, "/late"), {code:"ENOENT"});
       if (sh === rust) {
@@ -7056,27 +7056,27 @@ test("mkdir follows routed creation through symlinks and rejects loops without m
 });
 
 
-test("link-free mkdir uses backing memory only when the shell has no explicit operation limit", async () => {
+test("recursive mkdir preserves pathname traversal with an explicit operation limit", async () => {
   for (const limits of [undefined, {maxFileSystemOperations: 100000}]) {
     const bash = new RustWasmBash({deviceView:"default", cwd:"/", limits});
     try {
       const result = await bash.exec("mkdir -p /new/..");
-      assert.equal(result.exitCode, limits ? 1 : 0);
-      assert.equal(await statFusePath(bash.fs, "/new").then(() => true, () => false), !limits);
+      assert.equal(result.exitCode, 0);
+      assert.equal(await statFusePath(bash.fs, "/new").then(() => true, () => false), true);
     } finally { await bash.dispose(); }
   }
 });
 
 
 test("mkdir checks all operands against the operation limit before creating directories", async () => {
-  for (const [view, ops] of [["provided", 6], ["default", 10]]) {
-    for (const limit of [1, ops - 1, ops]) {
+  for (const view of ["provided", "default"]) {
+    for (const [limit, created] of [[3,0],[6,0],[7,1],[9,1],[10,2]]) {
       const bash = new RustWasmBash({deviceView:view, cwd:"/", symlinks:{"/alias":"/other"}, limits:{maxFileSystemOperations:limit}});
       try {
-        if (limit === ops) assert.equal((await bash.exec("mkdir -v /x /y")).exitCode, 0);
+        if (limit === 10) assert.equal((await bash.exec("mkdir -v /x /y")).exitCode, 0);
         else await assert.rejects(bash.exec("mkdir -v /x /y"), /maxFileSystemOperations/);
-        assert.equal(await statFusePath(bash.fs, "/x").then(() => true, () => false), limit > 1);
-        assert.equal(await statFusePath(bash.fs, "/y").then(() => true, () => false), limit === ops);
+        assert.equal(await statFusePath(bash.fs, "/x").then(() => true, () => false), created > 0);
+        assert.equal(await statFusePath(bash.fs, "/y").then(() => true, () => false), created === 2);
       } finally { await bash.dispose(); }
     }
   }

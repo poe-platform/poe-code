@@ -1,4 +1,4 @@
-import { scopeFuseFileSystem, resolveFusePath, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { FsError, scopeFuseFileSystem, resolveFusePath, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { CsvkitBlocked } from "../errors.js";
 import type { ByteSource } from "../contracts.js";
 
@@ -7,11 +7,6 @@ export interface ReplayFile {
   seal(): Promise<void>;
   read(): ByteSource;
   close(): Promise<void>;
-}
-
-function verify(actual: FuseStat, expected: FuseStat): void {
-  if (actual.type !== "file" || actual.size !== expected.size || actual.revision !== expected.revision ||
-    actual.mtimeNs !== expected.mtimeNs || actual.ctimeNs !== expected.ctimeNs) throw new CsvkitBlocked("replay storage changed");
 }
 
 /** Caller storage owns the anonymous inode and its retained handle. */
@@ -26,6 +21,18 @@ async function createRetainedReplayFile(core: FuseFileSystem, directory: string,
   const { ino, fh } = file;
   let size = 0n;
   let expected: FuseStat | undefined;
+  const verify = async (): Promise<void> => {
+    const stat = expected!;
+    let actual: FuseStat;
+    try { actual = await fs.getattr(ino, fh, stat.revision === undefined ? { signal } : { signal, expected: stat.revision }); }
+    catch (error) {
+      signal.throwIfAborted();
+      if (stat.revision !== undefined && error instanceof FsError && error.code === "EAGAIN") throw new CsvkitBlocked("replay storage changed");
+      throw error;
+    }
+    if (actual.type !== "file" || (actual.revision === undefined) !== (stat.revision === undefined) || actual.size !== stat.size || actual.mtimeNs !== stat.mtimeNs
+      || actual.ctimeNs !== stat.ctimeNs) throw new CsvkitBlocked("replay storage changed");
+  };
   let sealing: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let pending: Promise<unknown> = Promise.resolve();
@@ -57,12 +64,12 @@ async function createRetainedReplayFile(core: FuseFileSystem, directory: string,
       if (!expected) throw new CsvkitBlocked("replay storage not sealed");
       for (let position = 0n; position < size;) {
         const bytes = await serialize(async () => {
-          verify(await fs.getattr(ino, fh, { signal }), expected!);
+          await verify();
           const count = Number(size - position > 16384n ? 16384n : size - position);
           const bytes = await fs.read(ino, fh, position, count, { signal });
           if (!bytes.length || bytes.length > count) throw new CsvkitBlocked("invalid replay range");
           const owned = new Uint8Array(bytes);
-          verify(await fs.getattr(ino, fh, { signal }), expected!);
+          await verify();
           return owned;
         });
         position += BigInt(bytes.length);

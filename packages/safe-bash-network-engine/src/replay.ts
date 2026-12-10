@@ -2,12 +2,6 @@ import { FsError } from "safe-bash-contracts";
 import { resolveFusePath, scopeFuseFileSystem, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
-function verify(actual: FuseStat, expected: FuseStat): void {
- if (actual.type !== "file" || actual.size !== expected.size || actual.revision !== expected.revision
-  || actual.mtimeNs !== expected.mtimeNs || actual.ctimeNs !== expected.ctimeNs)
-  throw new FsError("EBUSY", { message: "Upload replay storage changed" });
-}
-
 /** Anonymous caller-owned storage remains pinned throughout every replay. */
 export async function createReplay(core: FuseFileSystem, directory: string, signal: AbortSignal) {
  const fs = scopeFuseFileSystem(core, () => {}, signal);
@@ -21,6 +15,18 @@ export async function createReplay(core: FuseFileSystem, directory: string, sign
   signal.throwIfAborted();
  } catch (error) { await fs.destroy().catch(() => {}); throw error; }
  const { ino, fh } = stage;
+ const verify = async (replaySignal: AbortSignal): Promise<void> => {
+  let actual: FuseStat;
+  try { actual = await fs.getattr(ino, fh, sealed.revision === undefined ? { signal: replaySignal } : { signal: replaySignal, expected: sealed.revision }); }
+  catch (error) {
+   signal.throwIfAborted();
+   replaySignal.throwIfAborted();
+   if (sealed.revision !== undefined && error instanceof FsError && error.code === "EAGAIN") throw new FsError("EBUSY", { message: "Upload replay storage changed" });
+   throw error;
+  }
+  if (actual.type !== "file" || (actual.revision === undefined) !== (sealed.revision === undefined) || actual.size !== sealed.size || actual.mtimeNs !== sealed.mtimeNs
+   || actual.ctimeNs !== sealed.ctimeNs) throw new FsError("EBUSY", { message: "Upload replay storage changed" });
+ };
  let size = 0n;
  let replayStarted = false;
  let closing: Promise<void> | undefined;
@@ -44,11 +50,11 @@ export async function createReplay(core: FuseFileSystem, directory: string, sign
    for (let position = 0n; position < size;) {
     if (++chunks % 256 === 0) await yieldTurn(replaySignal);
     replaySignal.throwIfAborted();
-    verify(await fs.getattr(ino, fh, { signal: replaySignal }), sealed);
+    await verify(replaySignal);
     const count = Number(size - position > 16384n ? 16384n : size - position);
     const bytes = await fs.read(ino, fh, position, count, { signal: replaySignal });
     if (!bytes.length || bytes.length > count) throw new FsError("EIO", { message: "Invalid upload replay read" });
-    verify(await fs.getattr(ino, fh, { signal: replaySignal }), sealed);
+    await verify(replaySignal);
     position += BigInt(bytes.length);
     yield bytes.slice();
    }

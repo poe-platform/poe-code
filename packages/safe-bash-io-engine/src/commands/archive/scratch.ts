@@ -1,4 +1,4 @@
-import { resolveFusePath, type FuseCreatedEntry, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, resolveFusePath, type FuseCreatedEntry, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandContext } from "safe-bash-contracts";
 import { archiveStorageContext, fail, type ArchiveLimits } from "./internal.js";
 import type { ArchiveMetadataFactory, ArchiveMetadataSpool, ArchiveReadSource } from "./metadata-types.js";
@@ -105,9 +105,13 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
             await fs.flush?.(file!.ino, file!.fh, { signal });
             const stat = await fs.getattr(file!.ino, file!.fh, { signal });
             const validate = async () => {
-              const current = await fs.getattr(file!.ino, file!.fh, { signal });
+              const current = await fs.getattr(file!.ino, file!.fh, stat.revision === undefined ? { signal } : { signal, expected: stat.revision }).catch(error => {
+                signal.throwIfAborted();
+                if (stat.revision !== undefined && error instanceof FsError && error.code === "EAGAIN") fail("ZIP scratch changed after sealing");
+                throw error;
+              });
               if (current.type !== "file" || current.size !== BigInt(size)
-                || current.revision !== stat.revision || current.mtimeNs !== stat.mtimeNs
+                || (current.revision === undefined) !== (stat.revision === undefined) || current.mtimeNs !== stat.mtimeNs
                 || current.ctimeNs !== stat.ctimeNs) fail("ZIP scratch changed after sealing");
             };
             await validate();

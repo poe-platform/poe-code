@@ -289,6 +289,7 @@ function __setup(config, platformSource) {
     },
     release: { name: 'node' },
   };
+  Object.defineProperty(process, Symbol.toStringTag, {value:'process', writable:true});
   globalThis.console = {
     log: (...values) => { process.stdout.write(values.map(String).join(' ') + '\n'); },
     error: (...values) => { process.stderr.write(values.map(String).join(' ') + '\n'); },

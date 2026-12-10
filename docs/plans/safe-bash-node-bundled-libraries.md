@@ -770,3 +770,17 @@ support from import-only smoke tests or substitute APIs.
   after the command, alongside earlier library probes (5,710,595 compressed
   bytes, five WASM modules). Package CI on prior main remains pending. No npm
   publication or deployed-worker acceptance is claimed.
+
+- ExcelJS streaming-reader support is verified on remote main as 992524e249.
+  Traced Unzipper's premature-close gap to Bluebird's Node detection: without
+  process's native object tag it selected browser microtasks, finishing the
+  parser before asynchronous input reached EOF. Added Symbol.toStringTag with
+  native Node's property descriptor. This fixes ordinary promise pipeline plus
+  async iteration; no library-specific stream workaround is required.
+- Native differential process identity checks, 286 units, all 53 integrations,
+  scoped lint/typecheck, maintained workspace build and 18 public boundary cases
+  pass. Workerd now additionally verifies Unzipper pipelines with seven-byte
+  file reads, plus prior library workflows (5,825,442 compressed bytes, five WASM
+  modules). Node detection makes PDF.js report its unavailable native canvas and
+  builtin-loader setup; byte parsing/text extraction still pass. Rendering and
+  external asset loading remain unsupported. CI remains pending; no publication.

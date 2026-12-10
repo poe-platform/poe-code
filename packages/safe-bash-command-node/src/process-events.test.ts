@@ -21,6 +21,7 @@ test('process emits exit after queued work and preserves EventEmitter listener s
   const source = `
     import importedProcess from 'node:process'; import events from 'node:events';
     console.log(process instanceof events.EventEmitter,importedProcess===process);
+    console.log(Object.prototype.toString.call(process),JSON.stringify(Object.getOwnPropertyDescriptor(process,Symbol.toStringTag)));
     const removed=()=>console.log('removed');
     process.on('exit',removed);process.removeListener('exit',removed);
     process.prependOnceListener('exit',function(code){console.log('first',code,this===process);});

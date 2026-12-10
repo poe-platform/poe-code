@@ -16,9 +16,6 @@ pub(super) fn open_copy_source<'a>(
             "maxInputBytes", budget.limits.max_input_bytes,
         )));
     }
-    if entry.stat.metadata.mode & 0o400 == 0 {
-        return Err("EACCES: permission denied, openReadFile".into());
-    }
     let revision = entry.stat.revision.clone().ok_or("ENOTSUP: copy requires a versioned source")?;
     let ino = entry.ino;
     let opening = Box::pin(async move {

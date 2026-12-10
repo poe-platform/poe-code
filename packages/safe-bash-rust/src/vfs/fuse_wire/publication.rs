@@ -85,3 +85,53 @@ pub(super) fn dispatch<'source>(
     }
     Ok(())
 }
+
+pub(super) fn batch<'source>(
+    fs: &dyn FuseFileSystem,
+    resources: &Mutex<Resources>,
+    r: &mut Input<'_>,
+    control: FuseOptions<'_>,
+    out: &mut Output,
+    mut source_for: impl FnMut(u32) -> Box<dyn FuseByteSource + 'source>,
+) -> Result<(), String> {
+    let mut source_ids = std::collections::HashSet::new();
+    let files = r.list(|r| {
+        let parent = r.ino()?;
+        let name = r.bytes()?.to_vec();
+        let id = r.u32()?;
+        if !source_ids.insert(id) {
+            return Err("EINVAL: duplicate publication source ID".into());
+        }
+        Ok(FuseBatchFile {
+            parent,
+            name,
+            source: source_for(id),
+            expected: r.optional(Input::revision)?,
+            max_bytes: r.optional(Input::u64)?,
+            mode: r.optional(Input::u32)?,
+            atime_ns: r.optional(Input::i128)?,
+            mtime_ns: r.optional(Input::i128)?,
+        })
+    })?;
+    let guards = r.guards()?;
+    r.end()?;
+    let count = files.len();
+    let entries = run_fuse_future(fs.publish_batch(
+        files,
+        &FuseMutationOptions {
+            operation: control,
+            ..guards.options()
+        },
+    ))?;
+    if entries.len() != count {
+        for entry in entries {
+            fs.forget(entry.ino, 1)?;
+        }
+        return Err("EIO: incorrect batch publication result count".into());
+    }
+    out.u32(count as u32);
+    for entry in &entries {
+        super::entry(resources, out, entry)?;
+    }
+    Ok(())
+}

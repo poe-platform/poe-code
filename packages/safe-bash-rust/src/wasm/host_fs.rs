@@ -62,12 +62,7 @@ struct HostFs {
     path_limits: Option<FusePathLimits>,
     cleanup_ids: Arc<Mutex<BTreeMap<usize, u64>>>,
 }
-enum PublicationStatus {
-    Demand,
-    Close,
-    Done(FusePublishedEntry),
-    Failed(String),
-}
+mod publication;
 impl HostFs {
     fn publication_options(
         &self,
@@ -101,19 +96,6 @@ impl HostFs {
         }
         w.guards(self.root.scope, &o.mutation)
     }
-    fn publication_status(&self, r: &mut Input<'_>) -> Result<PublicationStatus, String> {
-        match r.byte()? {
-            0 => Ok(PublicationStatus::Demand),
-            1 => Ok(PublicationStatus::Close),
-            2 => Ok(PublicationStatus::Done(FusePublishedEntry {
-                entry: self.entry(r)?,
-                cleanup: r.optional(Input::u64)?.map(|id| self.cleanup(id)),
-            })),
-            3 => Ok(PublicationStatus::Failed(r.text()?.to_owned())),
-            _ => Err("EIO: invalid publication status".into()),
-        }
-    }
-
     fn request<T>(
         &self,
         op: &str,
@@ -991,117 +973,69 @@ impl FuseFileSystem for HostFs {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mut source: Box<dyn FuseByteSource + 'a>,
+        source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FusePublishedEntry> {
         Box::pin(async move {
-            let begin = self.request(
-                "publishBegin",
+            self.drive_publication(
+                vec![source],
+                &options.mutation.operation,
+                false,
                 |w| {
                     w.ino(parent);
                     w.bytes(name)?;
                     self.publication_options(w, options)
                 },
-                |r| Ok((r.u32()?, self.publication_status(r)?)),
-            );
-            let mut closed = false;
-            let mut eof = false;
-            let mut close_requested = false;
-            let mut failure = None;
-            let mut cancel = options
-                .mutation
-                .operation
-                .cancel
-                .map(|token| Box::pin(token.cancelled()));
-            let outcome = async {
-                let (stream, mut next) = begin?;
-                loop {
-                    let (action, bytes) = match next {
-                        PublicationStatus::Done(value) if eof && closed && failure.is_none() => {
-                            return Ok(value);
-                        }
-                        PublicationStatus::Done(_) => {
-                            return Err(failure.take().unwrap_or_else(|| {
-                                String::from(
-                                    "EIO: host completed publication before source finished",
-                                )
-                            }));
-                        }
-                        PublicationStatus::Failed(error) => {
-                            return Err(failure.take().unwrap_or(error));
-                        }
-                        PublicationStatus::Demand if !closed && !eof && failure.is_none() => {
-                            let chunk = std::future::poll_fn(|cx| {
-                                if cancel
-                                    .as_mut()
-                                    .is_some_and(|wait| wait.as_mut().poll(cx).is_ready())
-                                {
-                                    return std::task::Poll::Ready(Some(Err(String::from(
-                                        "ECANCELED: filesystem operation cancelled",
-                                    ))));
-                                }
-                                source.poll_next(cx)
-                            })
-                            .await;
-                            match chunk {
-                                Some(Ok(bytes)) => (0, bytes),
-                                None => {
-                                    // A host may commit immediately when it receives EOF.
-                                    closed = true;
-                                    match std::future::poll_fn(|cx| source.poll_close(cx)).await {
-                                        Ok(()) => {
-                                            eof = true;
-                                            (1, Vec::new())
-                                        }
-                                        Err(error) => {
-                                            failure = Some(error.clone());
-                                            (3, error.into_bytes())
-                                        }
-                                    }
-                                }
-                                Some(Err(error)) => {
-                                    failure = Some(error.clone());
-                                    (3, error.into_bytes())
-                                }
-                            }
-                        }
-                        PublicationStatus::Close if closed && !close_requested => {
-                            close_requested = true;
-                            (2, Vec::new())
-                        }
-                        PublicationStatus::Close if !closed => {
-                            closed = true;
-                            close_requested = true;
-                            match std::future::poll_fn(|cx| source.poll_close(cx)).await {
-                                Ok(()) => (2, Vec::new()),
-                                Err(error) => {
-                                    failure.get_or_insert_with(|| error.clone());
-                                    (3, error.into_bytes())
-                                }
-                            }
-                        }
-                        _ => return Err("EIO: repeated host publication demand".into()),
-                    };
-                    next = self.request(
-                        "publishStep",
-                        |w| {
-                            w.u32(stream);
-                            w.byte(action);
-                            if matches!(action, 0 | 3) {
-                                w.bytes(&bytes)?;
-                            }
-                            Ok(())
-                        },
-                        |r| self.publication_status(r),
-                    )?;
-                }
+                |r| {
+                    Ok(FusePublishedEntry {
+                        entry: self.entry(r)?,
+                        cleanup: r.optional(Input::u64)?.map(|id| self.cleanup(id)),
+                    })
+                },
+            )
+            .await
+        })
+    }
+    fn publish_batch<'a>(
+        &'a self,
+        files: Vec<FuseBatchFile<'a>>,
+        mutation: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseEntry>> {
+        Box::pin(async move {
+            let count =
+                u32::try_from(files.len()).map_err(|_| "EOVERFLOW: publication file count")?;
+            let mut frame = Output::default();
+            frame.u32(count);
+            let mut sources = Vec::with_capacity(files.len());
+            for (index, file) in files.into_iter().enumerate() {
+                frame.ino(file.parent);
+                frame.bytes(&file.name)?;
+                frame.u32(index as u32);
+                frame.opt_host_rev(self.root.scope, file.expected.as_ref())?;
+                frame.optional(file.max_bytes, Output::u64);
+                frame.optional(file.mode, Output::u32);
+                frame.optional(file.atime_ns, Output::i128);
+                frame.optional(file.mtime_ns, Output::i128);
+                sources.push(file.source);
             }
-            .await;
-            if !closed {
-                let close = std::future::poll_fn(|cx| source.poll_close(cx)).await;
-                return crate::vfs::fuse_runtime::combine_cleanup(outcome, close);
-            }
-            outcome
+            frame.guards(self.root.scope, mutation)?;
+            self.drive_publication(
+                sources,
+                &mutation.operation,
+                true,
+                |w| {
+                    w.0.append(&mut frame.0);
+                    Ok(())
+                },
+                |r| {
+                    let entries = r.list(|r| self.entry(r))?;
+                    if entries.len() != count as usize {
+                        return Err("EIO: incorrect batch publication result count".into());
+                    }
+                    Ok(entries)
+                },
+            )
+            .await
         })
     }
     fn publish_symlink<'a>(

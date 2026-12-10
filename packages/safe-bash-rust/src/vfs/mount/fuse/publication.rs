@@ -98,7 +98,9 @@ impl MountFuse {
                 cleanup: published.cleanup,
             }),
             Err(reason) => {
-                let cleanup = published.cleanup.map(|lease| self.remove_failed_cleanup(lease));
+                let cleanup = published
+                    .cleanup
+                    .map(|lease| self.remove_failed_cleanup(lease));
                 self.record_cleanup(core.forget(backing, 1));
                 if let Some(cleanup) = cleanup {
                     cleanup.await;
@@ -106,5 +108,77 @@ impl MountFuse {
                 Err(reason)
             }
         }
+    }
+
+    pub(super) async fn publish_files<'a>(
+        &'a self,
+        mut files: Vec<FuseBatchFile<'a>>,
+        options: &'a FuseMutationOptions<'a>,
+    ) -> Result<Vec<FuseEntry>, String> {
+        let (parents, mount, entries, ancestors, operation) = {
+            let mut state = self.live()?;
+            options.operation.check()?;
+            let parents = files
+                .iter()
+                .map(|file| self.mutation_parent(&state, file.parent, &file.name))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mount = parents.first().unwrap_or(&state.nodes[&self.root]).mount;
+            if parents.iter().any(|p| p.mount != mount) {
+                return Err(error("ENOTSUP", "atomic publication spans mount routes"));
+            }
+            let (entries, ancestors) = self.guards(&state, mount, options)?;
+            let mut pins = files.iter().map(|file| file.parent).collect();
+            Self::mutation_pins(&mut pins, options);
+            let operation = self.operation(&mut state, pins, None)?;
+            (parents, mount, entries, ancestors, operation)
+        };
+        for (file, node) in files.iter_mut().zip(&parents) {
+            file.parent = node.backing.unwrap();
+        }
+        let cancel = crate::CancellationToken::linked(
+            [Some(&self.abort), options.operation.cancel]
+                .into_iter()
+                .flatten(),
+        );
+        let mapped = FuseMutationOptions {
+            operation: FuseOptions {
+                cancel: Some(&cancel),
+                removal: options.operation.removal.clone(),
+            },
+            entries: &entries,
+            ancestors: &ancestors,
+            observations: options.observations,
+        };
+        let core = &self.mounts[mount].core;
+        let published = operation
+            .await_backing(core.publish_batch(files, &mapped))
+            .await?;
+        if published.len() != parents.len() {
+            for entry in published {
+                self.record_cleanup(core.forget(entry.ino, 1));
+            }
+            return Err(error("EIO", "incorrect batch publication result count"));
+        }
+        let mut acquired = Vec::<FuseEntry>::with_capacity(published.len());
+        let mut published = published.into_iter();
+        for parent in parents {
+            let entry = published.next().unwrap();
+            let ino = entry.ino;
+            let result = self.acquired(&mut self.state.lock().unwrap(), &parent, entry);
+            match result {
+                Ok(entry) => acquired.push(entry),
+                Err(reason) => {
+                    self.record_cleanup(core.forget(ino, 1));
+                    for remaining in published {
+                        self.record_cleanup(core.forget(remaining.ino, 1));
+                    }
+                    for entry in acquired {
+                        self.record_cleanup(self.forget(entry.ino, 1));
+                    }
+                    return Err(reason);
+                }
+            }
+        }
+        Ok(acquired)
     }
 }

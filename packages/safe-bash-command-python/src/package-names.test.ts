@@ -213,6 +213,50 @@ with contextlib.ExitStack() as stack:
  assert not live_files,'index descriptor leaked after journal close failure'
  close_failure=None
  batch.close()
+ # A partially completed retirement can be retried without losing value cleanup.
+ batch=namespace['_SafeValues']();batch.put('retained','value')
+ cleanup_failure=PermissionError('value removal denied')
+ def refuse_value(path):
+  if path.endswith('.value'):raise cleanup_failure
+  unlink(path)
+ with patch('os.unlink',side_effect=refuse_value):
+  try:batch.close()
+  except PermissionError as error:assert error is cleanup_failure
+  else:raise AssertionError('cleanup failure swallowed')
+ batch.close();assert not files and directories=={'/owned'}
+ # Real buffered Python IO retries failed writes on seek and close. Even when
+ # the storage error persists, retirement must release the descriptor and files.
+ class IndexRaw(io.RawIOBase):
+  def __init__(self,path):
+   self.path=path;self.data=io.BytesIO();self.failure=None
+   files[path]='';children.setdefault(os.path.dirname(path),set()).add(path)
+  def readable(self):return True
+  def writable(self):return True
+  def seekable(self):return True
+  def tell(self):return self.data.tell()
+  def seek(self,*args):return self.data.seek(*args)
+  def readinto(self,buffer):
+   chunk=self.data.read(len(buffer));buffer[:len(chunk)]=chunk;return len(chunk)
+  def write(self,data):
+   if self.failure is not None:raise self.failure
+   count=self.data.write(data);files[self.path]=self.data.getvalue().decode('ascii');return count
+ for failure in (PermissionError('index writes denied'),OSError(errno.ENOSPC,'index storage full'),asyncio.CancelledError()):
+  raw=None
+  def buffered_open(path,mode='r',**kwargs):
+   global raw
+   if not path.endswith('/index'):return File(path,mode)
+   raw=IndexRaw(path)
+   return io.TextIOWrapper(io.BufferedRandom(raw),encoding='utf-8',newline='')
+  with patch('builtins.open',side_effect=buffered_open):
+   batch=namespace['_SafeNames'](['before']);raw.failure=failure
+   try:batch.add('unpublished')
+   except BaseException as error:assert error is failure
+   else:raise AssertionError('buffered write failure swallowed')
+   try:batch.close()
+   except BaseException as error:assert error is failure
+   else:raise AssertionError('buffered close failure swallowed')
+   assert batch.index.closed and raw.closed
+   assert not files and directories=={'/owned'},'buffered close failure prevented scratch cleanup'
  # A constructor has no caller to retire its writer if an entry write fails.
  # Even a secondary close failure must leave the entry error unchanged.
  for failure in (PermissionError('entry denied'),asyncio.CancelledError()):

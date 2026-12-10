@@ -95,27 +95,33 @@ class _SafeNames(_SafeMutableSet):
     except BaseException:pass
     raise
    self.output = None
-  self.index.close()
-  os.unlink(os.path.join(self.root, 'index'))
-  # Replay owned paths; do not mutate a directory under an active scandir.
-  if self.files:
-   with open(self.journal, encoding='utf-8') as source:
-    for line in source:
-     _, name = json.loads(line)
-     path = self.path(name)
-     for filename in self.files:
-      try:os.unlink(self.path(name, filename))
-      except FileNotFoundError:pass
-     parent = os.path.dirname(path)
-     while parent != self.root:
-      try:os.rmdir(parent)
-      except FileNotFoundError:pass
-      except OSError as error:
-       if error.errno in (errno.ENOTEMPTY, errno.EEXIST):break
-       raise
-      parent = os.path.dirname(parent)
-  os.unlink(self.journal)
-  os.rmdir(self.root)
+  failure = None
+  try:self.index.close()
+  except BaseException as error:failure = error
+  try:
+   try:os.unlink(os.path.join(self.root, 'index'))
+   except FileNotFoundError:pass
+   # Replay owned paths; do not mutate a directory under an active scandir.
+   if self.files:
+    with open(self.journal, encoding='utf-8') as source:
+     for line in source:
+      _, name = json.loads(line)
+      path = self.path(name)
+      for filename in self.files:
+       try:os.unlink(self.path(name, filename))
+       except FileNotFoundError:pass
+      parent = os.path.dirname(path)
+      while parent != self.root:
+       try:os.rmdir(parent)
+       except FileNotFoundError:pass
+       except OSError as error:
+        if error.errno in (errno.ENOTEMPTY, errno.EEXIST):break
+        raise
+       parent = os.path.dirname(parent)
+   os.unlink(self.journal)
+   os.rmdir(self.root)
+  finally:
+   if failure is not None:raise failure
 
  def ordered(self, key=None):
   import heapq, json, os, tempfile

@@ -1,0 +1,31 @@
+name: CI safe-bash-command-git
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash-command-git/**
+      - .github/workflows/ci-github-safe-bash-command-git.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/safe-bash-command-git/**
+      - .github/workflows/ci-github-safe-bash-command-git.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-command-git-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-command-git

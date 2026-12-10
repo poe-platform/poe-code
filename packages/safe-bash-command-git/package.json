@@ -24,14 +24,16 @@
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts",
     "lint": "eslint src --ignore-pattern wasm.generated.ts && tsc --noEmit",
-    "pretest": "npm run build",
-    "pretest:unit": "npm run build"
+    "pretest": "npm run build"
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/git-rust": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.1",
+    "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.1",
+    "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.1",
+    "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.1"
   },
   "imports": {
     "#git-wasm": {

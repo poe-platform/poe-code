@@ -5,6 +5,19 @@ import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
+for (const length of [0, 1]) {
+  test(`finite stdin uses its intrinsic extent when byteLength is shadowed with ${length}`, async context => {
+    const { shell } = setup();
+    context.after(() => shell.dispose());
+    const bytes = Uint8Array.of(65, 66, 67);
+    Object.defineProperty(bytes, "byteLength", { value: length });
+    await assert.rejects(shell.exec("pass", { stdin: bytes, limits: { maxInputBytes: 2 } }), { code: "EFBIG" });
+    const result = await shell.exec("pass", { stdin: bytes, limits: { maxInputBytes: 3 } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.stdoutBytes, Uint8Array.of(65, 66, 67));
+  });
+}
+
 test("optimized discarded output counts UTF-8 bytes without Node Buffer", async context => {
   const { shell, commands } = setup();
   for (const command of basicCommands()) commands.register(command);

@@ -13,7 +13,7 @@ import { defaultPortableTrapExtension } from "./trap.js";
 import { jobsExtension } from "./extensions/jobs/index.js";
 import { captureShellExtensions, extensionState } from "./extensions.js";
 import type { ShellExtensionSession } from "./extensions.js";
-import { ShellInput } from "./input.js";
+import { prepareBytesInput, ShellInput } from "./input.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { byteLocale } from "./locale.js";
 const verifiedBuiltInRegistries = new WeakSet<CommandRegistry>();
@@ -895,17 +895,19 @@ export class Shell implements PluginHost {
         if (!warm) {
           if (options.stdin === undefined || typeof options.stdin === "string" || options.stdin instanceof Uint8Array) {
             const value = options.stdin ?? "";
-            const needsCopy = extensions !== EMPTY_CAPTURED_EXTENSIONS || this.#hasCustomCommands || this.#middleware.length > 0;
-            const inlineBytes = typeof value === "string"
-              ? (value.length > 0 ? sharedUtf8Encoder.encode(value) : undefined)
-              : (value.byteLength > 0 ? (needsCopy ? new Uint8Array(value) : value) : undefined);
-            stdin = inlineBytes
-              ? new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, {
+            if (value instanceof Uint8Array) {
+              const prepared = prepareBytesInput(value, budget);
+              scope.registerFinalizer(prepared.close);
+              stdin = new ShellInput(prepared.source, budget, budget.signal, prepared.options);
+            } else {
+              const inlineBytes = value.length > 0 ? sharedUtf8Encoder.encode(value) : undefined;
+              stdin = inlineBytes ? new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, {
                   provenance: "stream",
                   initialChunk: inlineBytes,
                   initialChunkOwned: true,
                 })
               : new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, EMPTY_STDIN_OPTIONS);
+            }
             if (options.stdin !== undefined) scope.setActiveStdin(stdin);
           } else stdin = new ShellInput(options.stdin as ConstructorParameters<typeof ShellInput>[0], budget);
           io.stdin = stdin;

@@ -92,10 +92,15 @@ export class ZipLog {
     const { context } = this.scope;
     try {
       if (this.closing || !this.expected || this.handle === undefined) throw new Error("log is closed");
+      const revision = this.expected.attr.revision;
+      if (!revision) throw new Error("log revision unavailable");
       const current = await this.scope.stat(this.path);
-      try { if (!current || current.ino !== this.expected.ino || current.attr.revision !== this.expected.attr.revision) throw new Error("log changed before writing"); }
+      try {
+        if (!current || current.ino !== this.expected.ino) throw new Error("log changed before writing");
+        await this.scope.operation(() => context.fs.getattr(this.expected!.ino, this.handle, { signal: context.signal, expected: revision }));
+      }
       finally { if (current) await this.scope.forget(current); }
-      if (!this.append) await this.scope.operation(() => context.fs.setattr!(this.expected!.ino, { size: 0n }, this.handle, { signal: context.signal }));
+      if (!this.append) await this.scope.operation(() => context.fs.setattr!(this.expected!.ino, { size: 0n }, this.handle, { signal: context.signal, expected: revision }));
     } catch {
       context.signal.throwIfAborted();
       this.failed = true;

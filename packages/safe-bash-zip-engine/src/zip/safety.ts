@@ -4,10 +4,11 @@ import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { admitArchiveInput, archiveStorageContext, fail, type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 import type { ZipReadSource } from "./ranges.js";
 
+/** Compare inode metadata after the backend validates the original revision receipt. */
 export function unchangedZipSource(before: FuseEntry, after: FuseEntry): boolean {
   const left = before.attr, right = after.attr;
   return before.ino === after.ino && left.type === right.type && left.size === right.size && left.mode === right.mode
-    && left.mtimeNs === right.mtimeNs && left.ctimeNs === right.ctimeNs && left.nlink === right.nlink && left.revision === right.revision;
+    && left.mtimeNs === right.mtimeNs && left.ctimeNs === right.ctimeNs && left.nlink === right.nlink;
 }
 
 export async function safeZipFile(scope: ZipScope, _path: string, entry: FuseEntry, allowHardlinked = false): Promise<boolean> {
@@ -111,6 +112,8 @@ export class ZipScope {
     const signal = AbortSignal.any([this.context.signal, controller.signal]);
     const entry = expected ?? await this.stat(path, true);
     if (!entry) fail(`ZIP missing input: ${path}`);
+    const revision = expected?.attr.revision;
+    if (expected && !revision) fail("ZIP source revision unavailable");
     let fh: Awaited<ReturnType<typeof fs.open>> | undefined;
     let acquisition: Promise<void> | undefined;
     let reading: Promise<unknown> | undefined;
@@ -126,7 +129,7 @@ export class ZipScope {
       await (acquisition = this.operation(async () => {
         fh = await fs.open(entry.ino, { signal, access: "read", ...(fifo ? { special: "fifo" as const } : {}) });
       }));
-      const stat = await (reading = this.operation(() => fs.getattr(entry.ino, fh, { signal })));
+      const stat = await (reading = this.operation(() => fs.getattr(entry.ino, fh, { signal, ...(revision ? { expected: revision } : {}) })));
       if (expected && !unchangedZipSource(expected, { ino: entry.ino, attr: stat })) fail(`source changed while opening: ${path}`);
       let position = 0n;
       while (fifo || position < stat.size) {
@@ -138,9 +141,13 @@ export class ZipScope {
         yield bytes;
       }
       if (expected) {
-        const attr = await (reading = this.operation(() => fs.getattr(entry.ino, fh, { signal })));
+        const attr = await (reading = this.operation(() => fs.getattr(entry.ino, fh, { signal, ...(revision ? { expected: revision } : {}) })));
         if (!unchangedZipSource(expected, { ino: entry.ino, attr })) fail(`source changed while reading: ${path}`);
       }
+    } catch (error) {
+      signal.throwIfAborted();
+      if (isFsError(error, "EAGAIN")) fail(`source changed while reading: ${path}`);
+      throw error;
     } finally { await close(); }
   }
 }
@@ -259,6 +266,8 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
     const attr = await scope.operation(() => fs.getattr(file!.ino, file!.fh, { signal }));
     if (attr.type !== "file" || attr.size < 0n || attr.size > BigInt(Number.MAX_SAFE_INTEGER)
       || maximum !== Infinity && attr.size > BigInt(maximum)) fail("ZIP invalid retained archive");
+    const revision = attr.revision;
+    if (!revision) fail("ZIP retained archive revision unavailable");
     const stat: FuseEntry = { ino: file!.ino, attr };
     const size = Number(attr.size);
     let info;
@@ -287,17 +296,19 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
       if (closed) fail("ZIP retained archive is closed");
       const operation = scope.operation(async () => {
         if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset > size || length > size - offset) fail("ZIP invalid archive range");
-        const before = await fs.getattr(file!.ino, file!.fh, { signal });
+        const before = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
         if (!unchangedZipSource(stat, { ino: file!.ino, attr: before })) fail("ZIP archive changed while reading");
         const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize, scope.limits.maxInputMemoryBytes), { signal });
         if (!(bytes instanceof Uint8Array) || bytes.length > length) fail("ZIP invalid archive range");
         if (bytes.buffer.byteLength > scope.limits.maxInputMemoryBytes) fail("ZIP input memory budget exceeded");
-        const after = await fs.getattr(file!.ino, file!.fh, { signal });
+        const after = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
         if (!unchangedZipSource(stat, { ino: file!.ino, attr: after })) fail("ZIP archive changed while reading");
         return bytes;
       });
       pending.add(operation);
-      try { return await operation; } finally { pending.delete(operation); }
+      try { return await operation; }
+      catch (error) { signal.throwIfAborted(); if (isFsError(error, "EAGAIN")) fail("ZIP archive changed while reading"); throw error; }
+      finally { pending.delete(operation); }
     } };
     return { source, stat, close };
   } catch (error) { await close(); throw error; }
@@ -376,18 +387,20 @@ export async function spoolZipSource(scope: Pick<ZipScope, "context" | "limits" 
     await run(async () => { await fs.flush?.(file!.ino, file!.fh, { signal }); });
     const attr = await run(() => fs.getattr(file!.ino, file!.fh, { signal }));
     if (attr.type !== "file" || attr.size !== BigInt(size)) fail("ZIP invalid spool size");
+    const revision = attr.revision;
+    if (!revision) fail("ZIP spool revision unavailable");
     const ranges: ZipReadSource = { size, read(offset, length) {
       if (closing) fail("ZIP spool is closed");
       if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset > size || length > size - offset) fail("ZIP invalid spool range");
       return run(async () => {
-        const before = await fs.getattr(file!.ino, file!.fh, { signal });
+        const before = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
         if (!unchangedZipSource({ ino: file!.ino, attr }, { ino: file!.ino, attr: before })) fail("ZIP spool changed after sealing");
         const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize), { signal });
-        const after = await fs.getattr(file!.ino, file!.fh, { signal });
+        const after = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
         if (!unchangedZipSource({ ino: file!.ino, attr }, { ino: file!.ino, attr: after })) fail("ZIP spool changed after sealing");
         if (!(bytes instanceof Uint8Array) || bytes.length > length) fail("ZIP invalid spool range");
         return bytes;
-      });
+      }).catch(error => { signal.throwIfAborted(); if (isFsError(error, "EAGAIN")) fail("ZIP spool changed after sealing"); throw error; });
     } };
     return { source: ranges, stat: { ino: file!.ino, attr }, close,
       stream: (): ByteSource => (async function* () {

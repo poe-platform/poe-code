@@ -464,3 +464,16 @@ support from import-only smoke tests or substitute APIs.
   PDFKit's Node entry now reaches missing zlib; its packaged font assets still
   need qualification. ExcelJS still reaches missing constants; TypeScript and
   ProtobufJS Node-entry probes pass. No release or publication claimed.
+- createRequire is verified on remote main as 28715a0242; Package CI was pending.
+  Added synchronous zlib codecs by reusing the existing bounded WASM compression
+  engine. Native Node cross-decoding verifies raw DEFLATE/zlib/gzip, concatenated
+  gzip members, Unicode/binary views, corrupt/truncated data and bounded expansion.
+  The png-js 3.0.0 Node entry decodes an actual PNG with exact pixel verification.
+  PDFKit 0.19.0 now passes the missing zlib import but encounters a URL/asset
+  loading failure in its bundled dependency graph; unchanged Node-entry PDFKit
+  support is still not claimed. Streaming/callback compression remains absent.
+- Synchronous codec verification passes 173 unit tests, 36 integrations,
+  14 public boundary cases, scoped lint/typecheck and the maintained workspace
+  build. Local workerd runs the standalone libraries, TypeScript and compression
+  with 3,908,116 compressed bytes and the same five WASM modules. No release or
+  package publication claimed.

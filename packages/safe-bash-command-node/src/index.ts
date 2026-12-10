@@ -11,6 +11,7 @@ import { nodeInvocation } from './commands/node/options.js';
 import { nodeEnvironment } from './commands/node/environment.js';
 import { DEFAULT_NODE_VERSION } from './safejs-runtime.js';
 import { RustHash } from 'safe-bash-checksum-engine/hash';
+import { createByteCodec, ByteCodecError } from '@poe-code/compression';
 
 export const NODE_HELP_TEXT = 'Usage: node [--check | -e SOURCE | -p EXPRESSION] [FILE | -] [ARG...]\nExecute JavaScript with QuickJS-NG and virtual filesystem/shell I/O.\nSupports --input-type=module/commonjs, --require/-r, --env-file and --env-file-if-exists.\nLibraries are selected by the application; scripts use ordinary import/require names.\n';
 
@@ -41,7 +42,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   const libraries = new Map<string, NodeLibrary[string]>();
   for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
     if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
-      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
     if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
     libraries.set(name, loader);
@@ -314,6 +315,32 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               await fs.flush?.(entry.file.ino, entry.file.fh, { signal }); entry.flushed = true; break;
             }
             case 'fileClose': await closeFile(Number(values[0]), values[1] === true); break;
+            case 'zlibSync': {
+              const [direction, format, data, level, chunkSize, maxOutputLength] = values;
+              if ((direction !== 'encode' && direction !== 'decode') ||
+                (format !== 'raw' && format !== 'zlib' && format !== 'gzip' && format !== 'zlib-or-gzip') ||
+                !Array.isArray(data) || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255) ||
+                typeof level !== 'number' || !Number.isInteger(level) || level < -1 || level > 9 ||
+                typeof chunkSize !== 'number' || !Number.isSafeInteger(chunkSize) || chunkSize < 64 ||
+                (maxOutputLength !== null && (typeof maxOutputLength !== 'number' || !Number.isSafeInteger(maxOutputLength) || maxOutputLength < 1))) throw new TypeError('Invalid compression arguments');
+              bound(data.length, limits.fileBytes, 'compression');
+              const codec = createByteCodec({ direction, format, level, chunkSize });
+              const chunks: Uint8Array[] = []; let length = 0;
+              try {
+                for (const chunk of codec.push(new Uint8Array(data), true)) {
+                  check(); length += chunk.length;
+                  if (maxOutputLength !== null && maxOutputLength <= limits.fileBytes && length > maxOutputLength) throw Object.assign(new RangeError('Compression output exceeds maxOutputLength'), { code: 'ERR_BUFFER_TOO_LARGE' });
+                  bound(length, limits.fileBytes, 'compression');
+                  chunks.push(chunk);
+                }
+              } catch (error) {
+                if (error instanceof ByteCodecError) throw Object.assign(new Error(error.message), { code: error.code === 'truncated' ? 'Z_BUF_ERROR' : 'Z_DATA_ERROR' });
+                throw error;
+              } finally { codec.close(); }
+              const output = new Uint8Array(length); let offset = 0;
+              for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+              value = Array.from(output); break;
+            }
             case 'hashCreate': {
               if (typeof values[0] !== 'string') throw new TypeError('Expected a hash algorithm');
               const algorithm = values[0].toLowerCase().replaceAll('-', '');

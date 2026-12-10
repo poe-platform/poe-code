@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { gzipSync, gunzipSync, deflateSync, inflateSync, deflateRawSync, inflateRawSync } from 'node:zlib';
+import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createNodeCommand, type NodeCommandsOptions } from './index.js';
+
+async function run(source:string,options?:NodeCommandsOptions){
+  const fs=createMemoryFuseFileSystem();let stdout='',stderr='';
+  try{
+    const result=await createNodeCommand(options).execute({
+      command:'node',args:['--input-type=module','-e',source],fs,cwd:'/',env:{},signal:new AbortController().signal,
+      stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},
+      stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
+    });
+    return {...result,stdout,stderr};
+  }finally{await fs.destroy();}
+}
+
+test('zlib synchronous codecs interoperate with Node across raw, zlib and gzip formats',async()=>{
+  const input=Buffer.from('café 😀\0'.repeat(20000));
+  for(const [encode,decode,compress,decompress] of [
+    ['deflateSync','inflateSync',deflateSync,inflateSync],
+    ['deflateRawSync','inflateRawSync',deflateRawSync,inflateRawSync],
+    ['gzipSync','gunzipSync',gzipSync,gunzipSync],
+  ] as const){
+    const compressed=compress(input);
+    const result=await run(`
+      const zlib=require('node:zlib');
+      const input=Buffer.from(${JSON.stringify(compressed.toString('base64'))},'base64');
+      const decoded=zlib.${decode}(input);
+      console.log(zlib.${encode}(decoded,{level:9}).toString('base64'));
+    `);
+    assert.equal(result.exitCode,0,result.stderr);
+    assert.deepEqual(decompress(Buffer.from(result.stdout.trim(),'base64')),input);
+  }
+});
+
+test('zlib accepts strings, ArrayBuffers and byte views without including neighboring bytes',async()=>{
+  const result=await run(`
+    import {gzipSync,gunzipSync} from 'zlib';
+    const bytes=new Uint8Array([127,0,255,128,42,127]);
+    for(const value of [bytes.subarray(1,5),new DataView(bytes.buffer,1,4),bytes.buffer.slice(1,5)]){
+      console.log(gunzipSync(gzipSync(value)).toString('hex'));
+    }
+    console.log(gunzipSync(gzipSync('café 😀')).toString());
+    console.log(gunzipSync(gzipSync(Buffer.alloc(0))).length);
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'00ff802a\n00ff802a\n00ff802a\ncafé 😀\n0\n');
+});
+
+test('gunzip reads concatenated members and unzip detects gzip versus zlib',async()=>{
+  const first=gzipSync('café '),second=gzipSync('😀');
+  const combined=Buffer.concat([first,second,Buffer.alloc(3)]).toString('base64');
+  const wrapped=deflateSync('zlib').toString('base64');
+  const result=await run(`
+    const zlib=require('zlib'),combined=Buffer.from(${JSON.stringify(combined)},'base64');
+    console.log(zlib.gunzipSync(combined).toString());
+    console.log(zlib.unzipSync(combined).toString());
+    console.log(zlib.unzipSync(Buffer.from(${JSON.stringify(wrapped)},'base64')).toString());
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'café 😀\ncafé 😀\nzlib\n');
+});
+
+test('invalid compressed data and truncated streams expose zlib error codes and allow recovery',async()=>{
+  const compressed=gzipSync('complete');
+  const result=await run(`
+    const zlib=require('zlib');
+    const operations=[()=>zlib.inflateSync(Buffer.from('bad data')),()=>zlib.gunzipSync(Buffer.from(${JSON.stringify(compressed.subarray(0,-3).toString('base64'))},'base64'))];
+    for(const operation of operations){try{operation();throw new Error('invalid stream accepted');}catch(error){console.log(error.code);}}
+    console.log(zlib.gunzipSync(zlib.gzipSync('recovered')).toString());
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'Z_DATA_ERROR\nZ_BUF_ERROR\nrecovered\n');
+});
+
+test('codec output caps are catchable but invocation byte budgets stay fatal',async()=>{
+  const compressed=gzipSync(Buffer.alloc(4096));
+  const source=`
+    const zlib=require('zlib'),compressed=Buffer.from(${JSON.stringify(compressed.toString('base64'))},'base64');
+    try{zlib.gunzipSync(compressed,{maxOutputLength:100});}catch(error){console.log(error.code);}
+  `;
+  const limited=await run(source);
+  assert.equal(limited.exitCode,0,limited.stderr);
+  assert.equal(limited.stdout,'ERR_BUFFER_TOO_LARGE\n');
+  const fatal=await run(source.replace('{maxOutputLength:100}',''),{limits:{fileBytes:128}});
+  assert.equal(fatal.exitCode,1);
+  assert.match(fatal.stderr,/compression limit exceeded/);
+});
+
+test('zlib rejects unsupported options and invalid inputs rather than silently changing behavior',async()=>{
+  const result=await run(`
+    const zlib=require('zlib');
+    for(const operation of [()=>zlib.gzipSync(null),()=>zlib.gzipSync([1,2]),()=>zlib.deflateSync('x',{level:10}),
+      ()=>zlib.deflateSync('x',{dictionary:Buffer.from('x')}),()=>zlib.inflateSync(Buffer.alloc(0),{finishFlush:2}),
+      ()=>zlib.gzipSync('x',{chunkSize:0}),()=>zlib.gzipSync('x',{maxOutputLength:-1})]){
+      let failed=false;try{operation();}catch(error){failed=true;}
+      if(!failed)throw new Error('invalid codec operation accepted');
+    }
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.throws(()=>createNodeCommand({libraries:[{zlib:async()=>({source:'module.exports={};',names:[]})}]}),/Invalid library name/);
+});

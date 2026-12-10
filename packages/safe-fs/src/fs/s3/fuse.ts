@@ -567,6 +567,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined && controls.expected !== null) throw new FsError('ENOTSUP');
       if (controls.materialize && (!client.capabilities?.conditionalPut || controls.expected !== undefined)) throw new FsError('ENOTSUP');
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError('EINVAL');
+      if (new TextEncoder().encode(key + '/').length > 1024) throw new FsError('ENAMETOOLONG');
       return run(node, controls, async () => {
         let found;
         try { found = await lookup(key, controls); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }

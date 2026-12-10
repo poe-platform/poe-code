@@ -406,3 +406,21 @@ test('raw S3 namespace admits a file at the 1024-byte object-key boundary', asyn
         }
     } finally { await fs.destroy(); }
 });
+
+test('raw S3 namespace rejects a directory marker beyond the 1024-byte object-key boundary', async () => {
+    const { fs, client } = fixture({ prefix: 'mount' });
+    const directory = '/' + ['a'.repeat(255), 'b'.repeat(255), 'c'.repeat(255)].join('/');
+    const maximum = directory + '/' + 'y'.repeat(249), excessive = maximum + 'y';
+    assert.equal(bytes('mount' + maximum + '/').length, 1024);
+    try {
+        await mkdirFusePath(fs, maximum, { recursive: true });
+        assert.equal((await statFusePath(fs, maximum)).type, 'directory');
+        const before = client.requests.length;
+        await assert.rejects(mkdirFusePath(fs, excessive), { code: 'ENAMETOOLONG' });
+        assert.equal(client.requests.slice(before).some(request => request.operation === 'putObject'), false);
+        for (const { input } of client.requests) {
+            if ('Key' in input) assert.ok(bytes(input.Key).length <= 1024);
+            if ('Prefix' in input && input.Prefix !== undefined) assert.ok(bytes(input.Prefix).length <= 1024);
+        }
+    } finally { await fs.destroy(); }
+});

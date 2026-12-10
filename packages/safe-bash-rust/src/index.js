@@ -1314,7 +1314,15 @@ export class RustWasmBash extends WasmShell {
       await retire(() => this.#companion?.shell.dispose());
       await retire(() => this.#hostRoot?.destroy());
       await retire(() => this.#hostDevices?.destroy());
-      await retire(() => this.#nativeFs?.destroy());
+      await retire(async () => {
+        try { await this.#nativeFs?.destroy(); }
+        catch (error) {
+          // A raw host callback can retire the entire native session before
+          // the wrapper closes. Its filesystem resources have already drained.
+          if (!error?.[FS_ERROR_BRAND] || error.code !== "EBADF"
+            || this.exports.safe_bash_session_snapshot?.(this.sessionId, 0) !== -1) throw error;
+        }
+      });
       await retire(() => super.dispose());
       if (failures.length) throw failures[0];
     });

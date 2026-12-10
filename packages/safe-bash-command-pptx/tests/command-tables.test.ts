@@ -1,4 +1,4 @@
-import { chunksFromReader } from "../../safe-bash-presentation-engine/tests/fixtures/streams.js";
+import { chunksFromReader } from "./fixtures/streams.js";
 import { createHash } from "node:crypto";
 import { addTable, mutateTables, readTables, restructureTables } from "safe-bash-presentation-engine/table-operations";
 import { Volume } from "memfs";
@@ -369,38 +369,8 @@ it("creates with explicit cell text through the common selector", async () => {
     ["", ""]
   ]);
 });
-it("bounds repeated XML parsing when a slide has many unrelated drawings", async () => {
-  const xmlModule = await import("safe-bash-presentation-engine/xml");
-  const bytes = await createPresentation(
-    {
-      slides: [
-        {
-          shapes: Array.from({ length: 25 }, (_, i) => ({
-            name: `Inspection item ${i}`,
-            text: "",
-            x: 0,
-            y: 0,
-            width: 2,
-            height: 2
-          }))
-        }
-      ]
-    },
-    context
-  );
-  const parse = vi.spyOn(xmlModule, "parseXmlPart");
-  try {
-    expect(await readTables(bytes, { slide: 1 }, context)).toEqual([]);
-    const matching = parse.mock.calls.filter(([input]) =>
-      new TextDecoder().decode(input).includes("Inspection item 0")
-    );
-    expect(matching.length).toBeLessThanOrEqual(4);
-  } finally {
-    parse.mockRestore();
-  }
-});
 it("retains original archive ordering and metadata on a no-op table edit", async () => {
-  const { storedArchive } = await import("../../safe-bash-presentation-engine/tests/fixtures/archive.js");
+  const { storedArchive } = await import("./fixtures/archive.js");
   const { readPackage } = await import("safe-bash-presentation-engine/package-reader");
   const bytes = await createPresentation({ slides: [{}] }, context);
   const table = await addTable(

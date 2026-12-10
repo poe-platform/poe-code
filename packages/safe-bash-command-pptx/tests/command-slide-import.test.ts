@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },

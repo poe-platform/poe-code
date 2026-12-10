@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine, type PptxPublicationRequest, type PptxStreamPublicationRequest } from '../src/command-engine.js';
-import { fixture, xml, tree } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
+import { fixture, xml, tree } from "./fixtures/validation.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 function inputs() {
   const files = new Map<string, Uint8Array>();

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { fixture } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
+import { fixture } from "./fixtures/validation.js";
+import { storedArchive } from "./fixtures/archive.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 function deck() {
   return storedArchive(Object.entries(fixture({ 'slide.xml': '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Lantern"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>Streamed text 😀</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>' }).toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));

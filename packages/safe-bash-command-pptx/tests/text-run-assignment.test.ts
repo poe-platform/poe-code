@@ -3,7 +3,7 @@ import { SaxesParser } from "saxes";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createPresentation, mutateTextRuns, readPresentationText } from "../src/engine.js";
 import { createPptxCommandEngine } from "../src/command-engine.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 
 const context = {
   limits: { maxBytes: 65536, maxReads: 1000, chunkBytes: 512 },

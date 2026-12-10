@@ -1,4 +1,4 @@
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { readPackage } from "safe-bash-presentation-engine/package-reader";
 import { Volume } from "memfs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

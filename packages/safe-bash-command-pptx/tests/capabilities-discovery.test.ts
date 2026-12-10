@@ -2,9 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine } from "../src/command-engine.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { assessCapabilities } from "../src/capabilities-discovery.js";
 import * as office from "@poe-code/office-package";
+
+vi.mock("@poe-code/office-package", async importOriginal => {
+  const actual = await importOriginal<typeof office>();
+  return { ...actual };
+});
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const context = {

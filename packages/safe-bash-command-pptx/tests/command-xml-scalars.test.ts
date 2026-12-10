@@ -5,7 +5,7 @@ import { createPptxCommandEngine } from "../src/command-engine.js";
 import { readShapes } from "safe-bash-presentation-engine/shape-operations";
 import { readPackage } from "safe-bash-presentation-engine/package-reader";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },
   archiveLimits: {

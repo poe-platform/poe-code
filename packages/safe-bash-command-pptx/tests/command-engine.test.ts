@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { readSelectionIndex } from "safe-bash-presentation-engine/selectors";
 import { OfficeError } from "safe-bash-presentation-engine/errors";

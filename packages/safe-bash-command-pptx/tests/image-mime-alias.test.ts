@@ -6,9 +6,9 @@ import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { addImage } from "safe-bash-presentation-engine/image-insertion";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { opaqueContext as context } from "../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
+import { inspectZip } from "./zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
+import { opaqueContext as context } from "./fixtures/opaque-deck.js";
 
 beforeAll(() => {
   const timer = globalThis.setTimeout;

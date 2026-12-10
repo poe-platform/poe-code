@@ -6,8 +6,8 @@ import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { mutateNotes, readNotes } from "safe-bash-presentation-engine/notes";
 import { readSelectionIndex } from "safe-bash-presentation-engine/selectors";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { inspectZip } from "./zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
 const context = {
   limits: { maxBytes: 1000000, maxReads: 1000, chunkBytes: 4096 },
   archiveLimits: {

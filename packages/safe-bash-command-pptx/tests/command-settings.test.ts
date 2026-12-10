@@ -4,7 +4,7 @@ import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { mutatePresentationSettings, readPresentationSettings } from "../src/engine.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },

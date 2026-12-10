@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 import { writePackageArchive } from "safe-bash-presentation-engine/package-writer";
 
 const context = {

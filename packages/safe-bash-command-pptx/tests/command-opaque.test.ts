@@ -3,7 +3,7 @@ import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
-import { opaqueContext, opaqueDeck } from "../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
+import { opaqueContext, opaqueDeck } from "./fixtures/opaque-deck.js";
 
 const engine = createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 });
 function invocation(args: string[]) {

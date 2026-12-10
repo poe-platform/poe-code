@@ -1,11 +1,11 @@
-import { chunksFromReader, streamingFileSystem } from "../../safe-bash-presentation-engine/tests/fixtures/streams.js";
+import { chunksFromReader, streamingFileSystem } from "./fixtures/streams.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { Presentation } from "safe-bash-presentation-engine/presentation-model";
 import { Inches } from "safe-bash-presentation-engine/length";
 import { CoreProperties } from "safe-bash-presentation-engine/properties";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { inspectZip } from "./zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 
 beforeAll(() => {

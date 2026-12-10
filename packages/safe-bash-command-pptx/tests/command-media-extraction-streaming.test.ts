@@ -6,7 +6,7 @@ import type {
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPptxCommandEngine } from "../src/command-engine.js";
-import { mediaExtractionFixture } from "../../safe-bash-presentation-engine/tests/fixtures/media-extraction.js";
+import { mediaExtractionFixture } from "./fixtures/media-extraction.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 const deck = (payload?: string) =>
   mediaExtractionFixture(false, "video/mp4", false, payload ? encode(payload) : undefined);

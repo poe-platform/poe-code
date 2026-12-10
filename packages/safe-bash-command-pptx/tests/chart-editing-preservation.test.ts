@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { addChart, setCharts } from "safe-bash-presentation-engine/chart-editing";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 import { writePackageArchive } from "safe-bash-presentation-engine/package-writer";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { readCharts } from "safe-bash-presentation-engine/charts";

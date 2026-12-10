@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
-import { createDeckFixture } from "../../safe-bash-presentation-engine/tests/fixtures/decks.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { opaqueContext } from "../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
+import { createDeckFixture } from "./fixtures/decks.js";
+import { storedArchive } from "./fixtures/archive.js";
+import { opaqueContext } from "./fixtures/opaque-deck.js";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { Presentation } from "safe-bash-presentation-engine/presentation-model";
 import { readPackage } from "safe-bash-presentation-engine/package-reader";

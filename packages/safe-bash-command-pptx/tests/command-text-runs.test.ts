@@ -1,6 +1,6 @@
 import { Volume } from "memfs";
 import { SaxesParser } from "saxes";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPresentation } from "safe-bash-presentation-engine/creation";

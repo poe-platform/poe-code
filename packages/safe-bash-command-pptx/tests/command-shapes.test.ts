@@ -1,4 +1,4 @@
-import { chunksFromReader } from "../../safe-bash-presentation-engine/tests/fixtures/streams.js";
+import { chunksFromReader } from "./fixtures/streams.js";
 import { Volume } from "memfs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
@@ -7,7 +7,7 @@ import { Inches, Pt } from "safe-bash-presentation-engine/length";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { readPackage } from "safe-bash-presentation-engine/package-reader";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },

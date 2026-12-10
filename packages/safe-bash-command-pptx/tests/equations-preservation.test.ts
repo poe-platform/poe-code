@@ -14,8 +14,8 @@ import {
   type PptxPublicationRequest
 } from "../src/engine.js";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { inspectZip } from "./zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
 
 beforeAll(() => {
   const timer = globalThis.setTimeout;

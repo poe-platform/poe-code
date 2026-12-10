@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { readSelectionIndex, createPptxCommandEngine } from "../src/engine.js";
 const context = {
   limits: { maxBytes: 65536, maxReads: 100, chunkBytes: 4096 },

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { membershipFixture } from '../../safe-bash-presentation-engine/tests/fixtures/memberships.js';
+import { membershipFixture } from "./fixtures/memberships.js";
 const encode = (value: string) => new TextEncoder().encode(value);
 for (const kind of ['sections', 'shows'] as const) for (const operation of ['list', 'get']) for (const json of [false, true]) for (const mode of ['plain', 'strict', 'empty', 'absent', 'duplicate', 'bad-id', 'missing-name', 'missing-slide', 'repeated-slide', 'foreign', 'multiple', 'multiple-all', 'max-id', 'overflow-id', 'zero-id', 'missing-members', 'extension-identity', 'extension-content', 'member-attributes']) it(`streams ${kind} ${operation}, json=${json}, ${mode}`, async () => {
   const { bytes } = membershipFixture(kind, mode === 'multiple-all' ? 'multiple' : mode), fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, engine = createPptxCommandEngine();

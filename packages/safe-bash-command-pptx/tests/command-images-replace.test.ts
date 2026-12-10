@@ -6,7 +6,7 @@ import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { addImage } from "safe-bash-presentation-engine/image-insertion";
 import { readImages } from "safe-bash-presentation-engine/images";
 import { readPackage } from "safe-bash-presentation-engine/package-reader";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },

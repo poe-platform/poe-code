@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { getXmlPart } from "safe-bash-presentation-engine/xml-parts";
 const encode = (text: string) => new TextEncoder().encode(text);

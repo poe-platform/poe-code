@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { inspectZip } from "./zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
 
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },

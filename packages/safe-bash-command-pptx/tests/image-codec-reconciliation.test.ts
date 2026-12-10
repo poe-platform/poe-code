@@ -4,8 +4,8 @@ import { SaxesParser } from "saxes";
 import { addImage } from "safe-bash-presentation-engine/image-insertion";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { createPptxCommandEngine } from "../src/command-engine.js";
-import { opaqueContext as context } from "../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { opaqueContext as context } from "./fixtures/opaque-deck.js";
+import { inspectZip } from "./zip-reader.js";
 
 beforeAll(() => {
   const timer = globalThis.setTimeout;

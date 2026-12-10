@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs";
 import { createPptxCommandEngine } from "../src/command-engine.js";
-import { mediaFixture } from "../../safe-bash-presentation-engine/tests/fixtures/media.js";
+import { mediaFixture } from "./fixtures/media.js";
 const encode = (value: string) => new TextEncoder().encode(value);
 for (const operation of ["list", "get"])
   for (const json of [false, true])
@@ -284,9 +284,9 @@ for (const shape of ["Clip 2", "missing", "duplicate"])
 for (const kind of ["slide", "part", "object"] as const)
   it(`preserves media token selection: ${kind}`, async () => {
     const { readSelectionIndex } =
-      await import("../../safe-bash-presentation-engine/src/selectors.js");
+      await import("safe-bash-presentation-engine/selectors");
     const { resourceContext } =
-      await import("../../safe-bash-presentation-engine/src/resource-limits.js");
+      await import("safe-bash-presentation-engine/resource-limits");
     const bytes = mediaFixture(),
       index = await readSelectionIndex(bytes, resourceContext({}));
     const record = (

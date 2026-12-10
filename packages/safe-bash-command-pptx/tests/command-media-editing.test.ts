@@ -2,7 +2,7 @@ import { Volume } from "memfs";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createPresentation, createPptxCommandEngine, readMedia } from "../src/engine.js";
 import { compileJsonSchema } from "toolcraft-schema";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 const context = {
   limits: { maxBytes: 1000000, maxReads: 1000, chunkBytes: 4096 },
   archiveLimits: {

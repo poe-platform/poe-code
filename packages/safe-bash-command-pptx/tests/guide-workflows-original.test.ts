@@ -1,4 +1,4 @@
-import { chunksFromReader } from "../../safe-bash-presentation-engine/tests/fixtures/streams.js";
+import { chunksFromReader } from "./fixtures/streams.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import * as sdk from "../src/engine.js";

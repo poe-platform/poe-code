@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { fixture, xml, tree, rels } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
+import { fixture, xml, tree, rels } from "./fixtures/validation.js";
+import { storedArchive } from "./fixtures/archive.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 const shape = (id: number, body: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}"/><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>${body}</p:sp>`;
 function deck(mode = 'plain', text = 'Speaker 😀 &amp; text') {

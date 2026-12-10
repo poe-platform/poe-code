@@ -4,7 +4,7 @@ import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { readImages } from "safe-bash-presentation-engine/images";
-import { opaqueContext as context } from "../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
+import { opaqueContext as context } from "./fixtures/opaque-deck.js";
 
 beforeAll(() => {
   const timer = globalThis.setTimeout;

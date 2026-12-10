@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { tagFixture } from '../../safe-bash-presentation-engine/tests/fixtures/tags.js';
+import { tagFixture } from "./fixtures/tags.js";
 const encode = (value: string) => new TextEncoder().encode(value);
 for (const operation of ['list', 'get']) for (const json of [false, true]) for (const mode of ['plain', 'strict', 'empty', 'absent', 'duplicate', 'invalid-root', 'missing-value', 'presentation']) it(`streams tags ${operation}, json=${json}, ${mode}`, async () => {
   const { bytes } = tagFixture(mode), fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, engine = createPptxCommandEngine();

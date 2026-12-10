@@ -3,7 +3,7 @@ import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },
   archiveLimits: {

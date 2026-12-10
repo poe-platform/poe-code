@@ -3,7 +3,7 @@ import type { PptxPublicationRequest, PptxStreamPublicationRequest } from '../sr
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
+import { storedArchive } from "./fixtures/archive.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 function deck(payload: string) {
   return storedArchive([

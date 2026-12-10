@@ -3,8 +3,8 @@ import { Volume } from "memfs";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { addChart, setCharts, type ChartData, type CreatableChartType } from "safe-bash-presentation-engine/chart-editing";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
+import { inspectZip } from "./zip-reader.js";
 import { parseXmlPart, type XmlElement } from "safe-bash-presentation-engine/xml";
 
 const context = {

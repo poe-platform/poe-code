@@ -6,8 +6,8 @@ import { duplicateSlides } from "safe-bash-presentation-engine/slide-copy";
 import { mutateSlides } from "safe-bash-presentation-engine/slides";
 import { removeSlides } from "safe-bash-presentation-engine/slide-removal";
 import { createPptxCommandEngine } from "../src/command-engine.js";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { storedArchive } from "./fixtures/archive.js";
+import { inspectZip } from "./zip-reader.js";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 const context = {
   limits: { maxBytes: 1000000, maxReads: 1000, chunkBytes: 4096 },

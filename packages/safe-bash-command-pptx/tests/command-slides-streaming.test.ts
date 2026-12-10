@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
-import { fixture, xml, tree } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
+import { storedArchive } from "./fixtures/archive.js";
+import { fixture, xml, tree } from "./fixtures/validation.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 const deck = () => storedArchive(Object.entries(fixture({ 'slide.xml': xml('sld', tree('2')) }).toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
 for (const flags of [['--name', 'Renamed'], ['--hidden', 'true'], ['--hidden', 'false']]) it(`streams slide settings without buffered input: ${flags}`, async () => {

@@ -2,8 +2,8 @@ import { FsError, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile 
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createPptxCommandEngine, type PptxStreamPublicationRequest, type PptxPublicationRequest } from '../src/command-engine.js';
-import { fixture, xml, tree } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
+import { fixture, xml, tree } from "./fixtures/validation.js";
+import { storedArchive } from "./fixtures/archive.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 async function collect(source: AsyncIterable<Uint8Array>) { const chunks: Uint8Array[] = []; for await (const bytes of source) chunks.push(new Uint8Array(bytes)); return Buffer.concat(chunks); }
 for (const mode of ['success', 'atomic', 'partial', 'preflight', 'unsupported', 'limit', 'count'] as const) for (const json of [false, true]) it(`streams extraction publication and response: ${mode} json=${json}`, async () => {

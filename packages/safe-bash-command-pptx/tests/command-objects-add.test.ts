@@ -4,7 +4,7 @@ import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { readObjects, extractObject } from "safe-bash-presentation-engine/opaque-objects";
-import { opaqueContext as context } from "../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
+import { opaqueContext as context } from "./fixtures/opaque-deck.js";
 
 beforeAll(() => {
   const timer = globalThis.setTimeout;

@@ -4,7 +4,7 @@ import { createPptxCommandEngine } from "../src/command-engine.js";
 import { mutateComments, readComments } from "safe-bash-presentation-engine/comments";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { importSlides } from "safe-bash-presentation-engine/slide-import";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 import { writePackageArchive } from "safe-bash-presentation-engine/package-writer";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 

@@ -3,7 +3,7 @@ import { Volume } from "memfs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mutateDrawing } from "safe-bash-presentation-engine/drawing-operations";
 import { readPackage } from "safe-bash-presentation-engine/package-reader";
-import { storedArchive } from "../../safe-bash-presentation-engine/tests/fixtures/archive.js";
+import { storedArchive } from "./fixtures/archive.js";
 import { parseXmlPart } from "safe-bash-presentation-engine/xml";
 import { readSelectionIndex } from "safe-bash-presentation-engine/selectors";
 import { addShape } from "safe-bash-presentation-engine/shape-operations";

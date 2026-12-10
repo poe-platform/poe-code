@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
-import { fixture, xml, tree } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
+import { storedArchive } from "./fixtures/archive.js";
+import { fixture, xml, tree } from "./fixtures/validation.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 function deck(extra?: string) {
   const volume = fixture({ 'slide.xml': xml('sld', tree('2', '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Text"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>港 &amp; 😀</a:t></a:r></a:p></p:txBody></p:sp>')) });

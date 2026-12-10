@@ -3,7 +3,7 @@ import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPresentation, fitTextFrames, admitFontMetrics } from "../src/engine.js";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
-import { inspectZip } from "../../safe-bash-presentation-engine/tests/zip-reader.js";
+import { inspectZip } from "./zip-reader.js";
 beforeAll(() => {
   const timer = globalThis.setTimeout;
   vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: () => void, delay?: number) =>

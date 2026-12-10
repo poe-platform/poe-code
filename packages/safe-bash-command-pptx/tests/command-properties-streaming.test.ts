@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from '@poe-code/safe-fs';
 import { createPptxCommandEngine } from '../src/command-engine.js';
-import { fixture, rels } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
-import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
+import { fixture, rels } from "./fixtures/validation.js";
+import { storedArchive } from "./fixtures/archive.js";
 const encode = (value: string) => new TextEncoder().encode(value);
 function deck(mode = 'plain', text = 'Title 😀 &amp; text') {
   const root = mode === 'invalid-root' ? 'wrong' : 'coreProperties';

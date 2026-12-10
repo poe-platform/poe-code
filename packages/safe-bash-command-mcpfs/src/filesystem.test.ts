@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readFuseFile, readFuseDirectory, openFuseFile, statFusePath } from "@poe-code/safe-fs";
+import { readFuseFile, readFuseDirectory, openFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createMcpFileSystem } from "./index.js";
 
 import { fixture } from "./fixture.js";

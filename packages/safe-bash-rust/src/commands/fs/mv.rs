@@ -866,6 +866,16 @@ pub(super) fn cmd_mv(
                         {
                             return Ok(());
                         }
+                        if interactive {
+                            stderr.push_str(&format!(
+                                "mv: overwrite {}? ",
+                                shell_quoted_operand(&display)
+                            ));
+                            if !answers.yes(false)? {
+                                declined = true;
+                                return Ok(());
+                            }
+                        }
                         if backup_mode != BackupMode::Numbered
                             && destinations.iter().any(|(parent, name)| {
                                 name == &to.name
@@ -881,16 +891,6 @@ pub(super) fn cmd_mv(
                                 shell_quoted_operand(&display),
                                 shell_quoted_operand(operand)
                             ));
-                        }
-                        if interactive {
-                            stderr.push_str(&format!(
-                                "mv: overwrite {}? ",
-                                shell_quoted_operand(&display)
-                            ));
-                            if !answers.yes(false)? {
-                                declined = true;
-                                return Ok(());
-                            }
                         }
                     }
                     let backup = if previous.is_some() && backup_mode != BackupMode::None {

@@ -41,7 +41,7 @@ fn native_long_listing_reports_metadata_without_a_typescript_host() {
         &fs.fuse(),
         b"/work/note.txt",
         &FuseAttributes {
-            mode: Some(0o100640),
+            mode: Some(0o640),
             ..Default::default()
         },
         &Default::default(),

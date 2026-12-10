@@ -44,7 +44,7 @@ fn hybrid_ls_long_listings_run_natively_without_replaying_commands() {
         &vfs.fuse(),
         b"/work/sample file.txt",
         &FuseAttributes {
-            mode: Some(0o100640),
+            mode: Some(0o640),
             ..Default::default()
         },
         &Default::default(),

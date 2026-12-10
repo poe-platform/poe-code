@@ -13,7 +13,7 @@ test('ordinary removal stays separate from explicit Trash through mount and devi
   if(key==='trashRestore')return async(directory,item)=>{assert.equal(item,'one');await target.rename(directory,new TextEncoder().encode('saved'),directory,new TextEncoder().encode('folder'));stored=false;};
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
- const fs=createDeviceFuseFileSystem(createMountFuseFileSystem({root:createMemoryFuseFileSystem(),mounts:{'/org':backend}}));
+ const fs=createDeviceFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:'/org',core:backend,readOnly:false}]));
  const shell=new RustWasmBash({fs,cwd:'/org',forceNative:true});
  try{
   assert.equal((await shell.exec('rm /org/file')).exitCode,0);

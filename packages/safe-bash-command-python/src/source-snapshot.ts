@@ -28,8 +28,8 @@ export async function createPythonSourceSnapshot(source:string,directory:string,
       const chunk=await fs.read(entry.ino,fh,offset,Number(before.size-offset>65536n?65536n:before.size-offset),{signal});
       if(!chunk.length)throw new FsError('EIO');offset+=BigInt(chunk.length);yield chunk;await yieldTurn(signal);
      }
-     const after=await fs.getattr(entry.ino,fh,{signal});
-     if(before.revision!==after.revision||before.size!==after.size||before.mtimeNs!==after.mtimeNs)throw new Error('Python source changed while copying');})();
+     const after=await fs.getattr(entry.ino,fh,before.revision===undefined?{signal}:{signal,expected:before.revision}).catch(error=>{signal.throwIfAborted();if(before.revision!==undefined&&error instanceof FsError&&error.code==='EAGAIN')throw new Error('Python source changed while copying');throw error;});
+     if((before.revision===undefined)!==(after.revision===undefined)||before.size!==after.size||before.mtimeNs!==after.mtimeNs)throw new Error('Python source changed while copying');})();
      try{result=await fs.publish!(parent,name,bytes,{expected:null,mode:(before.mode??0o644)&0o7777,signal});}
      finally{try{await bytes.return(undefined);}finally{await fs.release(entry.ino,fh);}}
     }else if(before.type==='directory'){

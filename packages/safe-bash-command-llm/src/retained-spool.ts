@@ -3,11 +3,6 @@ import { waitForSource } from "./request-source.js";
 import type { LlmInputSource } from "./types.js";
 import { FsError, resolveFusePath, type FuseStat, type FuseFileSystem, type FuseCreatedEntry } from "@poe-code/safe-fs/runtime-core";
 
-function verifyRetainedFile(actual: FuseStat, expected: FuseStat): void {
- if (actual.type !== "file" || actual.size !== expected.size || expected.revision === undefined || actual.revision !== expected.revision
-  || actual.mtimeNs !== expected.mtimeNs || actual.ctimeNs !== expected.ctimeNs) throw new FsError("EBUSY", {message: "LLM spool changed"});
-}
-
 /** Anonymous retained files never enter the caller's visible namespace. */
 export async function createLlmSpool(fs: FuseFileSystem, directory: string, signal: AbortSignal, _purpose: "input" | "output" = "output") {
  if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", {message: "LLM staging requires anonymous retained files"});
@@ -29,6 +24,19 @@ export async function createLlmSpool(fs: FuseFileSystem, directory: string, sign
   signal.throwIfAborted();
  }
  let sealed: FuseStat | undefined;
+ const verifyRetainedFile = async (): Promise<void> => {
+  const expected = sealed!;
+  if (expected.revision === undefined) throw new FsError("EBUSY", {message: "LLM spool changed"});
+  let actual: FuseStat;
+  try { actual = await fs.getattr(owner.ino, owner.fh, {signal, expected: expected.revision}); }
+  catch (error) {
+   signal.throwIfAborted();
+   if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EBUSY", {message: "LLM spool changed"});
+   throw error;
+  }
+  if (actual.type !== "file" || actual.size !== expected.size || actual.mtimeNs !== expected.mtimeNs
+   || actual.ctimeNs !== expected.ctimeNs) throw new FsError("EBUSY", {message: "LLM spool changed"});
+ };
  let sealing: Promise<void> | undefined;
  let active = false;
  let writing = false;
@@ -73,16 +81,16 @@ export async function createLlmSpool(fs: FuseFileSystem, directory: string, sign
     await seal();
     signal.throwIfAborted();
     if (closing) throw new FsError("EBADF", {message:"LLM spool is closed"});
-    verifyRetainedFile(await fs.getattr(owner.ino, owner.fh, {signal}), sealed!);
+    await verifyRetainedFile();
     const read = async (position: number, maxBytes: number): Promise<Uint8Array> => {
      signal.throwIfAborted();
      if (closing) throw new FsError("EBADF", { message: "LLM spool is closed" });
      if (!Number.isSafeInteger(position) || position < 0 || position >= written || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > 16384) throw new FsError("EINVAL", { message: "Invalid LLM spool range" });
      const count = Math.min(maxBytes, written - position);
-     verifyRetainedFile(await fs.getattr(owner.ino, owner.fh, {signal}), sealed!);
+     await verifyRetainedFile();
      const bytes = await fs.read(owner.ino, owner.fh, BigInt(position), count, {signal});
      if (!bytes.byteLength || bytes.byteLength > count) throw new FsError("EIO", { message: "Invalid LLM spool read" });
-     verifyRetainedFile(await fs.getattr(owner.ino, owner.fh, {signal}), sealed!);
+     await verifyRetainedFile();
      return bytes;
     };
     const range = await select?.({ size: written, read });

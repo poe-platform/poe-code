@@ -716,6 +716,27 @@ mod tests {
     }
 
     #[test]
+    fn rename_checks_the_source_before_a_protected_destination() {
+        let root = MemoryVfs::new();
+        seed_file(&root, "/file", b"keep").unwrap();
+        let mounted = MemoryVfs::new();
+        let fs = shell_mount(&root, &mounted);
+        for (source, expected) in [(b"missing".as_slice(), "ENOENT"), (b"file", "EBUSY")] {
+            let err = run_fuse_future(fs.rename(
+                fs.root(),
+                source,
+                fs.root(),
+                b"m",
+                &Default::default(),
+            ))
+            .unwrap_err();
+            assert_eq!(err.split(':').next().unwrap(), expected);
+        }
+        assert_eq!(contents(&root, "/file").unwrap(), b"keep");
+        assert!(stat_fuse_path(&root.fuse(), b"/m", &Default::default()).is_err());
+    }
+
+    #[test]
     fn rename_checks_mounted_operands_before_rejecting_protected_entries() {
         let root = Arc::new(MemoryVfs::new());
         seed_file(&root, "/w/file", b"keep").unwrap();

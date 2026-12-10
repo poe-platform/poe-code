@@ -7629,6 +7629,7 @@ fn cmd_patch(
 struct PatchTarget<'a> {
     target: crate::vfs::fuse_runtime::FusePublicationTarget<'a>,
     missing: Vec<Vec<u8>>,
+    ordinary_write: bool,
 }
 
 fn observe_patch_target<'a>(
@@ -7649,7 +7650,11 @@ fn observe_patch_target<'a>(
             Ok(target) => {
                 target.expected_revision()?;
                 missing.reverse();
-                return Ok(PatchTarget { target, missing });
+                return Ok(PatchTarget {
+                    target,
+                    missing,
+                    ordinary_write: false,
+                });
             }
             Err(error) if error.starts_with("ENOENT:") && candidate != "/" => {
                 let (parent, name) = candidate.rsplit_once('/').unwrap_or(("/", &candidate));
@@ -7724,9 +7729,10 @@ impl<'a> PatchPublications<'a> {
                 let entries = self
                     .targets
                     .values()
+                    .filter(|value| !value.ordinary_write)
                     .map(|value| value.target.entry_binding())
                     .collect::<Result<Vec<_>, _>>()?;
-                let ancestors: Vec<_> = self
+                let mut ancestors: Vec<_> = self
                     .targets
                     .values()
                     .flat_map(|value| value.target.ancestors.iter().cloned())
@@ -7783,22 +7789,153 @@ impl<'a> PatchPublications<'a> {
                 let expected = value.target.expected_revision()?;
                 budget.tick_fs_op()?;
                 let published = if let Some(bytes) = bytes {
-                    let max_bytes = u64::try_from(bytes.len())
-                        .map_err(|_| "EFBIG: patch output size exceeds u64")?;
-                    let published = run_fuse_future(self.fs.publish(
-                        parent,
-                        &name,
-                        Box::new(super::FuseBytesSource::new(bytes)),
-                        &FusePublicationOptions {
-                            mutation,
-                            expected,
-                            preserve_identity: value.target.entry.is_some(),
-                            max_bytes: Some(max_bytes),
-                            ..Default::default()
-                        },
-                    ))?;
-                    self.acquired.push(published.entry.ino);
-                    Some(published.entry)
+                    let atomic = self
+                        .fs
+                        .getattr(parent, None, &operation)?
+                        .atomic_publication
+                        && value
+                            .target
+                            .entry
+                            .as_ref()
+                            .is_none_or(|entry| entry.stat.preserve_identity_publication);
+                    if atomic {
+                        let max_bytes = u64::try_from(bytes.len())
+                            .map_err(|_| "EFBIG: patch output size exceeds u64")?;
+                        let published = run_fuse_future(self.fs.publish(
+                            parent,
+                            &name,
+                            Box::new(super::FuseBytesSource::new(bytes)),
+                            &FusePublicationOptions {
+                                mutation,
+                                expected,
+                                preserve_identity: value.target.entry.is_some(),
+                                max_bytes: Some(max_bytes),
+                                ..Default::default()
+                            },
+                        ))?;
+                        self.acquired.push(published.entry.ino);
+                        Some(published.entry)
+                    } else {
+                        use crate::vfs::fuse::{
+                            FuseAccess, FuseAttributes, FuseCreateOptions, FuseOpenOptions,
+                            FuseReleaseOptions, FuseSetattrOptions, FuseWriteOperation,
+                        };
+                        budget.tick_fs_op()?;
+                        let (mut entry, fh) = if let Some(entry) = &value.target.entry {
+                            let fh = run_fuse_future(self.fs.open(
+                                entry.ino,
+                                &FuseOpenOptions {
+                                    access: FuseAccess::Write,
+                                    synchronization: None,
+                                    write_operation: Some(FuseWriteOperation::Write),
+                                    special: None,
+                                },
+                                &mutation,
+                            ))?;
+                            (entry.clone(), fh)
+                        } else {
+                            let created = run_fuse_future(self.fs.create(
+                                parent,
+                                &name,
+                                &FuseCreateOptions {
+                                    flag: FuseCreateFlag::WriteExclusive,
+                                    expected: FuseExpected::Absent,
+                                    write_operation: Some(FuseWriteOperation::Write),
+                                    mutation,
+                                    ..Default::default()
+                                },
+                            ))?;
+                            self.acquired.push(created.entry.ino);
+                            (created.entry, created.fh)
+                        };
+                        let ino = entry.ino;
+                        let result = (|| {
+                            if previous.is_some() {
+                                budget.tick_fs_op()?;
+                                entry.stat = run_fuse_future(self.fs.setattr(
+                                    ino,
+                                    &FuseAttributes {
+                                        size: Some(0),
+                                        ..Default::default()
+                                    },
+                                    Some(fh),
+                                    &FuseSetattrOptions {
+                                        mutation: FuseMutationOptions {
+                                            operation: operation.clone(),
+                                            entries: &entries,
+                                            ancestors: &ancestors,
+                                            ..Default::default()
+                                        },
+                                        expected,
+                                    },
+                                ))?;
+                            }
+                            // Admission checked every original receipt. Ordinary writes
+                            // keep this inode binding and may leave a prefix on failure;
+                            // they cannot return a new content revision to adopt.
+                            let entries: Vec<_> = entries
+                                .into_iter()
+                                .filter(|binding| binding.parent != parent || binding.name != name)
+                                .collect();
+                            if previous.is_none() {
+                                ancestors.push(FuseAncestorBinding {
+                                    parent,
+                                    name: name.clone(),
+                                    ino,
+                                });
+                            }
+                            let mutation = FuseMutationOptions {
+                                operation: operation.clone(),
+                                entries: &entries,
+                                ancestors: &ancestors,
+                                ..Default::default()
+                            };
+                            let mut offset = 0;
+                            while offset < bytes.len() {
+                                budget.tick_fs_op()?;
+                                let chunk =
+                                    &bytes[offset..bytes.len().min(offset.saturating_add(65_536))];
+                                let count =
+                                    self.fs.write(ino, fh, offset as u64, chunk, &mutation)?;
+                                if count == 0 || count > chunk.len() {
+                                    return Err("EIO: invalid patch output write count".into());
+                                }
+                                offset += count;
+                            }
+                            budget.tick_fs_op()?;
+                            self.fs.check_entries(&mutation)?;
+                            budget.tick_fs_op()?;
+                            self.fs.flush(ino, fh, &operation)?;
+                            Ok(entry)
+                        })();
+                        let cleanup = self.fs.release(
+                            ino,
+                            fh,
+                            &FuseReleaseOptions {
+                                discard: result.is_err(),
+                            },
+                        );
+                        let entry = match (result, cleanup) {
+                            (Err(error), Err(cleanup)) => {
+                                return Err(format!("{error}; file cleanup failed: {cleanup}"));
+                            }
+                            (Err(error), _) | (_, Err(error)) => return Err(error),
+                            (Ok(entry), Ok(())) => entry,
+                        };
+                        for value in self.targets.values_mut() {
+                            if value.target.parent == parent && value.target.name == name {
+                                value.ordinary_write = true;
+                                if previous.is_none() {
+                                    value.target.ancestors.push(FuseAncestorBinding {
+                                        parent,
+                                        name: name.clone(),
+                                        ino,
+                                    });
+                                }
+                            }
+                        }
+                        Some(entry)
+                    }
                 } else {
                     if expected.is_none() {
                         return Err(format!("ENOENT: missing target: {path}"));
@@ -7814,8 +7951,8 @@ impl<'a> PatchPublications<'a> {
                     ))?;
                     None
                 };
-                // Replace only receipts changed by this operation. Other observed
-                // files and ancestor bindings still guard every subsequent commit.
+                // Atomic writes return their own receipts. Completed ordinary writes
+                // retain only inode bindings; untouched content receipts stay unchanged.
                 for value in self.targets.values_mut() {
                     if value.target.parent == parent && value.target.name == name {
                         value.target.entry = published.clone();

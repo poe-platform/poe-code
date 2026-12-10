@@ -16,7 +16,7 @@ const deviceNames = ["null", "zero", "random", "urandom"] as const;
 export interface FuseDescriptorSource {
   readonly identity: object;
   getattr(options?: FsOptions): Promise<FuseStat>;
-  access(mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
+  access(mask: number, options?: Parameters<FuseFileSystem["access"]>[2]): Promise<void>;
   /** Honor synchronization admission before acquiring the descriptor. */
   open(options?: FuseOpenOptions): Promise<{
     fileInfo?(options?: FsOptions): Promise<FuseFileInfo>;

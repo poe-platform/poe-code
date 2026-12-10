@@ -7,6 +7,27 @@ import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { FsError } from "../src/contracts/errors.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { accessFusePath, openFuseFile, readFuseFile, readFuseFileStream, readlinkFusePath, realpathFusePath, resolveFusePath, statFusePath } from "../src/fs/fuse-runtime.js";
+test("empty known appends declare zero and unsized streams keep their written prefix", async () => {
+    const memory = createMemoryFuseFileSystem({ maxFileBytes: 1 });
+    const sizes: bigint[] = [];
+    const fs = { ...memory, async access(...args: Parameters<typeof memory.access>) {
+        const bytes = args[2]?.appendBytes;
+        if (bytes !== undefined) sizes.push(bytes);
+        await memory.access(...args);
+    } };
+    try {
+        await writeFuseFile(fs, "/file", new Uint8Array(), { flag: "ax" });
+        await assert.rejects(writeFuseFile(fs, "/file", Uint8Array.of(1, 2), { flag: "a" }), { code: "EFBIG" });
+        assert.deepEqual(await readFuseFile(fs, "/file"), new Uint8Array());
+        await assert.rejects(writeFuseFile(fs, "/file", (async function* () {
+            yield Uint8Array.of(1);
+            yield Uint8Array.of(2);
+        })(), { flag: "a" }), { code: "EFBIG" });
+        assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(1));
+        assert.deepEqual(sizes, [0n, 2n]);
+    } finally { await memory.destroy(); }
+});
+
 test("canonical paths preserve symlink traversal and release lookup ownership", async () => {
     const fs = createMemoryFuseFileSystem();
     await mkdirFusePath(fs, "/dir");

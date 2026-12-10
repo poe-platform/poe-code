@@ -460,6 +460,8 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     }),
     access: (ino, mask, settings) => invoke(settings, controls => {
       assertInode(ino);
+      const bytes = settings?.appendBytes;
+      if (bytes !== undefined && (!(mask & 2) || typeof bytes !== "bigint" || bytes < 0n || bytes > 0xffffffffffffffffn)) throw new FsError("EINVAL");
       if (settings?.synchronization !== undefined) {
         if (settings.synchronization !== "data" && settings.synchronization !== "all") throw new FsError("EINVAL");
         if (!fuse.fsync) throw new FsError("ENOTSUP");

@@ -414,6 +414,10 @@ class WebDavTransport {
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) error("EINVAL");
         const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options));
         if (mask & 1 && node.stat!.type !== "directory") error("EACCES");
+        if (options.appendBytes !== undefined) {
+          const size = options.appendBytes + BigInt(node.stat!.type === "file" ? node.stat!.size : 0);
+          if (size > BigInt(Number.MAX_SAFE_INTEGER) || host.maxResponseBytes !== Infinity && size > BigInt(host.maxResponseBytes)) error("EFBIG");
+        }
       },
       async getpath(ino) { const node = inode(ino); if (node !== root && node.stat?.type !== "directory") error("ENOTDIR"); if (!node.linked) error("ENOENT"); return new BytePath(encoder.encode(node.path)); },
       open(ino, options = {}) {

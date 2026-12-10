@@ -344,6 +344,17 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); } });
     },
     async lookup(parent, name, controls = {}) { check(controls); return retain(await owned.lookup(parent, name, controls)); },
+    async access(ino, mask, controls = {}) {
+      check(controls);
+      await owned.access(ino, mask, controls);
+      const { appendBytes: bytes, writeOperation, synchronization, ...operation } = controls;
+      if (bytes === undefined || limits.maxBytes === Infinity && limits.maxFileBytes === Infinity) return;
+      await wrap(operation, async () => {
+        const stat = await owned.getattr(ino, undefined, operation);
+        if (stat.type === 'directory') await creation(ino, bytes, operation);
+        if (stat.type === 'file') await resize(ino, stat.size + bytes, operation);
+      });
+    },
     async forget(ino, count) {
       check();
       const current = references.get(ino) ?? 0;

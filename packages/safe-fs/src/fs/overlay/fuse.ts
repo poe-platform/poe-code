@@ -202,15 +202,22 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const side = selected(entry);
     return qualify(entry, side, await side.core.getattr(side.ino, undefined, options));
   };
-  const access = async (entry: Node, mask: number, options: FsOptions): Promise<void> => {
+  const access = async (entry: Node, mask: number, options: NonNullable<Parameters<FuseFileSystem["access"]>[2]>): Promise<void> => {
     if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
     const side = selected(entry);
-    const { synchronization: ignoredSynchronization, ...controls } = options as FuseOpenOptions;
+    const { synchronization: ignoredSynchronization, ...controls } = options;
     if (entry.upper || !(mask & 2)) return side.core.access(side.ino, mask, controls);
-    await side.core.access(side.ino, mask & ~2, controls);
-    const stat = await side.core.getattr(side.ino, undefined, options);
+    const { appendBytes, writeOperation, ...lowerControls } = controls;
+    await side.core.access(side.ino, mask & ~2, lowerControls);
+    const stat = await side.core.getattr(side.ino, undefined, lowerControls);
     if (stat.permissions && ((stat.mode! >> 6) & mask) !== mask) fail("EACCES");
-    if (entry.parent) await access(entry.parent, 3, controls);
+    let growth = appendBytes;
+    if (growth !== undefined && stat.type === "file") {
+      if (maxBufferBytes !== Infinity && stat.size > BigInt(maxBufferBytes)) fail("EFBIG");
+      growth += stat.size;
+      if (growth > 0xffffffffffffffffn) fail("EFBIG");
+    }
+    if (entry.parent) await access(entry.parent, 3, { ...lowerControls, ...(writeOperation === undefined ? {} : { writeOperation }), ...(growth === undefined ? {} : { appendBytes: growth }) });
   };
   const describe = (entry: Node, stat: FuseStat): FuseEntry => ({ ino: entry.ino, attr: stat,
     ...(entry.boundary ? { boundary: entry.boundary.ino } : {}) });
@@ -573,7 +580,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     forget(ino, count) { return forget(node(ino), count); },
     async access(ino, mask, options = {}) {
       const entry = node(ino);
-      await admitSynchronization(entry, (mask & 2) !== 0, options);
+      const { appendBytes, ...capability } = options;
+      await admitSynchronization(entry, (mask & 2) !== 0, capability);
       await access(entry, mask, options);
     },
     async getattr(ino, fh, options = {}) {

@@ -1,3 +1,4 @@
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { mkdirFusePath, renameFusePath, linkFusePath, setattrFusePath, symlinkFusePath } from '../src/fs/fuse-path-mutations.js';
 import { writeFuseFile, resolveFusePath } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
@@ -36,6 +37,30 @@ test.each([true, false])("overlay rejects cyclic directory cookies when lower en
         }, { code: "EIO" });
         assert.ok(calls <= 16);
     } finally { await fs.releasedir(fs.root, dh); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test.each(["memory", "quota"] as const)("known append checks the %s upper quota before copy-up", async provider => {
+    const lower = createMemoryFuseFileSystem(), empty = createMemoryFuseFileSystem();
+    const upper = provider === "memory" ? createMemoryFuseFileSystem({ maxBytes: 4 })
+        : createQuotaFuseFileSystem(createMemoryFuseFileSystem(), { maxBytes: 4 });
+    await mkdirFusePath(lower, "/dir");
+    await writeFuseFile(lower, "/dir/file", bytes("old"));
+    await setattrFusePath(lower, "/dir/file", { atimeNs: 100000000n });
+    const read = vi.spyOn(lower, "read");
+    const destination = provider === "memory" ? createOverlayFuseFileSystem({ upper, lower: empty }) : upper;
+    const fs = createOverlayFuseFileSystem({ upper: destination, lower });
+    try {
+        await assert.rejects(writeFuseFile(fs, "/dir/file", bytes("!!"), { flag: "a" }), { code: "ENOSPC" });
+        assert.equal(read.mock.calls.length, 0);
+        assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+        assert.equal((await statFusePath(lower, "/dir/file")).atimeNs, 100000000n);
+        await writeFuseFile(fs, "/dir/file", bytes("!"), { flag: "a" });
+        await assert.rejects(writeFuseFile(fs, "/dir/file", bytes("?"), { flag: "a" }), { code: "ENOSPC" });
+        assert.equal((await statFusePath(upper, "/dir/file")).atimeNs, 100000000n);
+        assert.equal(text(await readFuseFile(upper, "/dir/file")), "old!");
+        await assert.rejects(writeFuseFile(fs, "/missing", bytes("!"), { flag: "ax" }), { code: "ENOSPC" });
+        await assert.rejects(statFusePath(upper, "/missing"), { code: "ENOENT" });
+    } finally { await fs.destroy(); if (destination !== upper) await destination.destroy(); await upper.destroy(); await empty.destroy(); await lower.destroy(); }
 });
 
 test("overlay refuses lower hardlink copy-up before creating upper ancestors", async () => {

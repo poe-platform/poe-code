@@ -1,4 +1,4 @@
-import { accessFusePath, statFusePath } from '@poe-code/safe-fs/core';
+import { accessFusePath, statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { MockDav } from "./migration/fs/webdav/mock.js";
@@ -6,6 +6,19 @@ import { MockDav } from "./migration/fs/webdav/mock.js";
 afterEach(() => { vi.useRealTimers(); });
 
 describe("WebDAV native access admission", () => {
+  it("rejects known appends above the write limit before any payload request", async () => {
+    const mock = new MockDav();
+    mock.files.set("/file", new Uint8Array(3));
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: mock.fetch, maxResponseBytes: 4 });
+    try {
+      await expect(writeFuseFile(remote, "/file", new Uint8Array(2), { flag: "a" })).rejects.toMatchObject({ code: "EFBIG" });
+      await expect(writeFuseFile(remote, "/missing", new Uint8Array(5), { flag: "ax" })).rejects.toMatchObject({ code: "EFBIG" });
+      expect(mock.requests.every(request => request.init.method === "PROPFIND")).toBe(true);
+      expect(mock.files.get("/file")).toHaveLength(3);
+      expect(mock.files.has("/missing")).toBe(false);
+    } finally { await remote.destroy(); }
+  });
+
   it.each([1, 5])("preserves mode %s cancellation after native lookup fulfillment", async mode => {
     const mock = new MockDav();
     mock.files.set("/directory", null);

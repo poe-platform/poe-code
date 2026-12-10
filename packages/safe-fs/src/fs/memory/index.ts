@@ -1266,6 +1266,18 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         options.signal?.throwIfAborted();
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) return fail("EINVAL", "access");
         this.permission(node, mask, "access", "");
+        const bytes = options.appendBytes;
+        if (bytes !== undefined) {
+          if (!(mask & 2) || typeof bytes !== "bigint" || bytes < 0n || bytes > 0xffffffffffffffffn) return fail("EINVAL", "access");
+          if (node.type === "file" || node.type === "directory") {
+            const file = node.type === "file" ? node : undefined;
+            const size = bytes + BigInt(file?.byteLength ?? 0);
+            if (size > BigInt(Number.MAX_SAFE_INTEGER)) return fail("EFBIG", "access");
+            const length = Number(size);
+            this.admitSize(file, length, "access", "");
+            this.ledger.check(length > (file?.allocation.data.byteLength ?? 0) ? length : 0, file ? 0 : 2, "access", "");
+          }
+        }
       },
       getattr: async (ino, fh, options = {}) => {
         const node = fh === undefined ? inode(ino, "getattr").node : handle(ino, fh, "getattr").node;

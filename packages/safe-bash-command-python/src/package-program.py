@@ -789,9 +789,8 @@ def _safe_removal_listing(_safe_dist):
    with closing(_safe_walk_files(folder)) as discovered:
     for path in discovered:
      if not path.endswith('.pyc') and os.path.isfile(path) and path not in files:skipped.add(path)
-  listing = names(files)
-  for folder in folders:listing.add(os.path.join(folder, '*'))
-  for paths in (listing, skipped):
+  for folder in folders:files.add(os.path.join(folder, '*'))
+  for paths in (files, skipped):
    with closing(compact(paths).ordered()) as ordered:yield ordered
 _safe_uninstall = _safe_json.loads(_safe_package_uninstall_json)
 from collections.abc import Mapping as _SafeMapping

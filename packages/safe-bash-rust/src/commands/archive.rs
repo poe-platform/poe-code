@@ -6888,8 +6888,8 @@ pub(super) fn cmd_gzip(
             if f.is_empty() {
                 return Err("ENOENT: no such file or directory ''".into());
             }
-            let inspect = |path: &str| (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?; entry.forget()?; Ok((crate::vfs::bytes_to_stream_string(&entry.canonical_path), entry.entry.stat.metadata)) })();
-            let (real, stat) = match inspect(&operand) {
+            let inspect = |path: &str| (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options) })();
+            let mut inspected = match inspect(&operand) {
                 Err(e) if e.starts_with("ENOENT:") => {
                     let (reason, cleanup) = e.split_once("; ").unwrap_or((&e, ""));
                     let missing = if reason == "ENOENT: missing entry" || reason.starts_with("ENOENT: no such file or directory, stat ") {
@@ -6913,6 +6913,8 @@ pub(super) fn cmd_gzip(
                 }
                 other => other?,
             };
+            let real = crate::vfs::bytes_to_stream_string(&inspected.canonical_path);
+            let stat = inspected.entry.stat.metadata.clone();
             if recursive && stat.kind == VfsEntryKind::Directory {
                 let entries = (|| -> Result<Vec<String>, String> { let options = FuseReadDirectoryOptions { resolution: budget.fuse_path_options(&real)?, ..Default::default() }; read_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(&real), &options).map(|entries| entries.into_iter().map(|entry| crate::vfs::bytes_to_stream_string(&entry.name)).collect()) })()?;
                 files.extend(
@@ -6977,6 +6979,7 @@ pub(super) fn cmd_gzip(
                 || !stat.same_snapshot(&input.path.entry.stat.metadata) {
                 return Err(format!("EBUSY: input identity or metadata changed; input retained '{operand}'"));
             }
+            inspected.forget()?;
             plans.push(Some(Source {
                 name: f.clone(),
                 operand,
@@ -8035,24 +8038,29 @@ pub(super) fn cmd_zip(
         })();
         match target { Ok(target) => Some(target), Err(e) => return err_out(&format!("zip: {e}\n"), 2) }
     } else { None };
-    let inspect = |path: &str| match operand_stat(fs, budget, path, false).map(|st| st.metadata) {
-        Ok(st) => Ok(Some(st)),
+    let inspect = |path: &str| match (|| -> Result<_, String> {
+        let mut options = budget.fuse_path_options(path)?;
+        options.follow_final = false;
+        resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)
+    })() {
+        Ok(path) => Ok(Some(path)),
         Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => Ok(None),
         Err(e) => Err(err_out(&format!("zip: {e}\n"), 2)),
     };
-    let input = if stdout_archive {
+    let input_path = if stdout_archive {
         None
     } else {
         match inspect(&arch_full) {
-            Ok(st) => st,
+            Ok(path) => path,
             Err(error) => return error,
         }
     };
+    let input = input_path.as_ref().map(|path| path.entry.stat.metadata.clone());
     let dest = if stdout_archive || dest_full == arch_full {
         input.clone()
     } else {
         match inspect(&dest_full) {
-            Ok(st) => st,
+            Ok(path) => path.map(|path| path.entry.stat.metadata.clone()),
             Err(error) => return error,
         }
     };
@@ -8363,9 +8371,13 @@ pub(super) fn cmd_zip(
                         return Ok(false);
                     }
                     let receipt = if move_mode {
+                        let mut options = budget.fuse_path_options(&path)?;
+                        options.follow_final = false;
+                        let retained = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&path), &options)?;
                         Some((
                             operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&path), false).map(|st| st.metadata)?,
                             named.clone(),
+                            retained,
                         ))
                     } else {
                         None
@@ -8380,7 +8392,10 @@ pub(super) fn cmd_zip(
                             format!("{}{name}", &t[..t.len() - t.trim_start_matches('/').len()])
                         }
                     };
-                    raw_entries.push((Some((path, stat.clone())), source, receipt, entry));
+                    let mut options = budget.fuse_path_options(&path)?;
+                    options.follow_final = !store_symlinks;
+                    let retained = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&path), &options)?;
+                    raw_entries.push((Some((path, stat.clone(), retained)), source, receipt, entry));
                     Ok(true)
                 },
             )
@@ -8465,8 +8480,8 @@ pub(super) fn cmd_zip(
             if freshen_mode && prior.is_none() {
                 continue;
             }
-            if let Some((path, _)) = &file
-                && let Some((parent, expected)) = receipt
+            if let Some((path, _, _)) = &file
+                && let Some((parent, expected, _retained)) = receipt
                 && moving_paths.insert(path.clone())
             {
                 let directory = expected.kind == crate::vfs::VfsEntryKind::Directory;
@@ -8507,13 +8522,13 @@ pub(super) fn cmd_zip(
             }
             *selected = Some(source);
             retained.remove(&e.name);
-            if let Some((_, stat)) = &file
+            if let Some((_, stat, _)) = &file
                 && let Some(owner) = stat.uid.zip(stat.gid)
             {
                 owners.insert(e.name.clone(), owner);
             }
             if e.typeflag == b'0' {
-                e.content = if let Some((path, stat)) = &file {
+                e.content = if let Some((path, stat, _)) = &file {
                     match zip_read_file(fs, budget, path, stat) {
                         Ok(bytes) => bytes,
                         Err(e) => return err_out(&format!("zip: {e}\n"), 2),
@@ -8573,7 +8588,7 @@ pub(super) fn cmd_zip(
                 e.typeflag = crate::commands::codecs::ZIP_STDIN_TYPE;
             }
             if split_size != 0
-                && let Some((path, stat)) = file
+                && let Some((path, stat, _retained)) = file
             {
                 sources.push((path, stat.identity));
             }
@@ -8954,16 +8969,19 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                 }
             }
         }
-        let Ok(stat) = operand_stat(fs, budget, &full, true).map(|st| st.metadata) else {
+        let Ok(resolved) = (|| -> Result<_, String> {
+            let options = budget.fuse_path_options(&full)?;
+            resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &options)
+        })() else {
             return err_out(
                 &format!("unzip:  cannot find or open {arch}, {arch}.zip or {arch}.ZIP.\n"),
                 9,
             );
         };
-        Some((full, stat))
+        Some((full, resolved))
     };
-    let archive_input = if let Some((path, stat)) = &file {
-        match ZipInput::open(fs, budget, path, stat) {
+    let archive_input = if let Some((path, resolved)) = &file {
+        match ZipInput::open(fs, budget, path, &resolved.entry.stat.metadata) {
             Ok(input) => input,
             Err(e) => return err_out(&format!("unzip: {}\n", tar_format::display(&e)), 2),
         }
@@ -9390,7 +9408,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                     if file.as_ref().is_some_and(|(path, input)| {
                         dest == *path
                             || existing.as_ref().is_some_and(|s| {
-                                s.identity.is_some() && s.identity == input.identity
+                                s.identity.is_some() && s.identity == input.entry.stat.metadata.identity
                             })
                     }) {
                         return Err("entry would overwrite input archive".into());
@@ -9407,7 +9425,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                             ));
                         }
                         if file.as_ref().is_some_and(|(_, input)| {
-                            st.identity.is_none() || input.identity.is_none()
+                            st.identity.is_none() || input.entry.stat.metadata.identity.is_none()
                         }) {
                             return Err(
                                 "cannot overwrite file with unknown input-archive backing identity"

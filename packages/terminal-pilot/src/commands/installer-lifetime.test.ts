@@ -38,10 +38,11 @@ for (const command of [install, uninstall]) {
     const fs = createMemoryFuseFileSystem();
     const primary = new Error("filesystem denied");
     const destroy = fs.destroy.bind(fs);
-    vi.spyOn(fs, "getattr").mockRejectedValue(primary);
+    const lookup = vi.spyOn(fs, "lookup").mockRejectedValue(primary);
     vi.spyOn(fs, "destroy").mockImplementation(async () => { await destroy(); throw new Error("cleanup failed"); });
     vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
     await expect(command.handler(context())).rejects.toBe(primary);
+    expect(lookup).toHaveBeenCalled();
     expect(fs.destroy).toHaveBeenCalledOnce();
   });
   it(`${command.name} reports owned cleanup failure after success`, async () => {

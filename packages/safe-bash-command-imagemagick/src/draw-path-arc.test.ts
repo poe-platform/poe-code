@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -24,9 +25,11 @@ it.each([
 ])(`${mode}: matches the native raster for %s`, async (path, hash) => {
     const args = ["-size", "9x9", "xc:white", "-fill", "black", "-stroke", "none", "-draw", `path '${path}'`, "-depth", "8", "gray:-"];
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = mode === "map" ? await runConvertCli(args, new Map()) : await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        cwd: "/", env: {}, fs: (fixtureFs1),
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(bytes); } },
         stderr: { write: async bytes => { stderr.push(bytes); } },

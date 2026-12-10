@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const header = new TextEncoder().encode("P6\n32 16\n255\n");
@@ -22,17 +23,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         ["98%", high + high],
     ])(`evaluates deskew threshold %s with the full list and current index (${mode})`, async (threshold, expected) => {
         const files = new Map([["/in.ppm", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "+clone", "-deskew", threshold, "-format", "%wx%h|%[deskew:angle]\n", "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect("stdout" in result ? result.stdout : stdout).toBe(expected);

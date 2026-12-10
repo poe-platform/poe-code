@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { compareImageSteps } from "./compare-kernel.js";
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -33,9 +34,10 @@ for (const [name, a, b, expected, status] of cases) {
             expect(result.exitCode).toBe(reference.status);
         }
         expect(runCompareCliSync(args, files)).toEqual(result);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
+        expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
     });
 }
 

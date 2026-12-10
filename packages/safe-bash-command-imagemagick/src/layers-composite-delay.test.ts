@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -14,7 +15,8 @@ for (const mode of ["buffered", "retained", "command"]) {
     { destinations: [7, 8], sources: [14], expected: [7, 8] },
     { destinations: [7, 8], sources: [14, 15], expected: [7, 8] }
   ])(`preserves Composite timing and destination metadata (${mode}): %j`, async ({ destinations, sources, expected }) => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const args = ["-label", "destination", "-dispose", "None",
       ...destinations.flatMap(delay => ["-delay", String(delay), "xc:red"]), "null:",
       "-label", "source", "-dispose", "Previous",
@@ -23,13 +25,13 @@ for (const mode of ["buffered", "retained", "command"]) {
     let stdout = "";
     if (mode === "command") {
       const result = await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async data => { stdout += typeof data === "string" ? data : new TextDecoder().decode(data); } },
         stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(0);
     } else {
-      const result = await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map<string, Uint8Array>());
+      const result = await runConvertCli(args, retained ? { filesystem:filesystem, cwd: "/" } : new Map<string, Uint8Array>());
       expect(result.exitCode).toBe(0);
       stdout = result.stdout;
     }
@@ -40,11 +42,13 @@ for (const mode of ["buffered", "retained", "command"]) {
 for (const retained of [false, true]) {
   it(`copies decoded source frame delays into the output animation (retained=${retained})`, async () => {
     const input = new Uint8Array(Buffer.from("R0lGODlhCQAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEDAAAh+QQABwAAACwCAAMAAwACAAACAoRfACH5BAAXAAAALAUABAACAAIAgAAA/wAAAAIChFEAOw==", "base64"));
-    const filesystem = new MemoryFileSystem(), files = new Map([["in.gif", input]]);
-    await filesystem.writeFile("/in.gif", input);
-    const result = await runConvertCli(["-size", "9x8", "xc:white", "null:", "in.gif", "-layers", "Composite", "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const files = new Map([["in.gif", input]]);
+    await writeFuseFile(filesystem, "/in.gif", input);
+    const result = await runConvertCli(["-size", "9x8", "xc:white", "null:", "in.gif", "-layers", "Composite", "out.gif"], retained ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     expect(decodeImage(output, { animated: true }).delay).toEqual([70, 230]);
   });
 }

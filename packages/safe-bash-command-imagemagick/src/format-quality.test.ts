@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,17 +24,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     { args: ["xc:red", "-set", "quality", "70"], format: "%[quality]|%Q|%[fx:quality];", expected: "70|92|0;" },
     { args: ["xc:red", "-quality", "70"], format: "%[quality]|%Q|%[fx:quality];", expected: "70|70|70;" }
   ])(`formats explicit quality (${mode}): $args $format`, async ({ args, format, expected }) => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const argv = [...args, "-format", format ?? "%[quality];", "info:-"];
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
     expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
   });

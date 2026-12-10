@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,14 +22,15 @@ const cases = [
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it.each(cases)(`writes BMP ICC profiles ($name, ${mode})`, async ({ args, depth, dib, profile }) => {
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.png", input);
     const argv = ["/input.png", ...args, "-write", "/copy.bmp", "/output.bmp"];
     const result = mode === "sync" ? runConvertCliSync(argv, files)
-      : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     for (const path of ["/copy.bmp", "/output.bmp"]) {
-      const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+      const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       expect(view.getUint32(2, true)).toBe(bytes.length);
       expect(view.getUint32(14, true)).toBe(dib);

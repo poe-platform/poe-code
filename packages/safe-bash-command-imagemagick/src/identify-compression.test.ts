@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand } from "./index.js";
 
@@ -24,13 +25,14 @@ it.each([
   expect(native.stderr.toString()).toBe("");
   expect(native.stdout.toString()).toBe(`${compression}|${compression}`);
 
-  const fs = new MemoryFileSystem();
-  await fs.writeFile(`/tile.${format}`, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, `/tile.${format}`, bytes);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
     command: "identify",
     args: createCommandArguments(["-format", "%C|%[compression]", `tile.${format}`]).args,
-    cwd: "/", env: {}, fs:fs.fuse!,
+    cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -25,18 +26,19 @@ for (const mode of ["buffered", "retained", "command"]) {
   ] as const)(`preserves GIF frames with %s (${mode})`, async (name, offset, extra) => {
     const input = new Uint8Array([...control.subarray(0, offset), ...extra, ...control.subarray(offset)]);
     if (name === "image payload markers") input[57] = 5;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.gif", input);
-    await fs.writeFile("/out.gif", new TextEncoder().encode("keep"));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.gif", input);
+    await writeFuseFile(fs, "/out.gif", new TextEncoder().encode("keep"));
     const files = new Map([["/in.gif", input], ["/out.gif", new TextEncoder().encode("keep")]]);
     const args = ["/in.gif", "/out.gif"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
-    const output = mode === "buffered" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
+    const output = mode === "buffered" ? files.get("/out.gif")! : await readFuseFile(fs, "/out.gif");
     expect(await sharp(output, { animated: true }).metadata()).toMatchObject({ pages: 2, delay: [70, 230], loop: 3 });
     expect(await sharp(output, { animated: true }).raw().toBuffer()).toEqual(pixels);
     // Exercise the animated decoder independently of command frame selection.

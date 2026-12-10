@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const jpeg = new Uint8Array(readFileSync(new URL("../../image-ast/src/fixtures/jpeg-xmp-cmyk.jpg", import.meta.url)));
@@ -16,10 +17,11 @@ const progressiveInput = new Uint8Array(Buffer.concat([progressive.subarray(0, 2
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const [inputName, input, extension] of [["JPEG", jpeg, "png"], ["PNG", png, "jpg"], ["progressive JPEG", progressiveInput, "png"], ["JPEG rewrite", progressiveInput, "jpg"]] as const) {
     it(`preserves real XMP and EXIF in ${inputName} conversion (${mode})`, async () => {
-      const files = new Map<string, Uint8Array>([["/input", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input", input);
+      const files = new Map<string, Uint8Array>([["/input", input]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input", input);
       const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-        : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       for (const ping of [[], ["-ping"]]) {
         const identified = await run(["identify", ...ping, "-format", "%[profiles]", "/input"]);
         expect(identified.exitCode, identified.stderr).toBe(0);
@@ -30,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const outputPath = `/output.${extension}`;
         expect(await run(["/input", "-colorspace", "sRGB", ...options, outputPath]))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" ? await fs.readFile(outputPath) : files.get(outputPath)!;
+        const output = mode === "retained" ? await readFuseFile(fs, outputPath) : files.get(outputPath)!;
         const metadata = readImageMetadata(output);
         expect(metadata.xmp).toEqual(options.length === 0 || options[1] === "exif" ? xmp : undefined);
         if (options.length === 0 || options[1] === "xmp") expect(metadata.exif).toBeDefined();

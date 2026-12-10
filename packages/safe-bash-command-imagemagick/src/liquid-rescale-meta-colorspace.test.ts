@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,17 +18,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ...(geometry ? ["-liquid-rescale", geometry] : []),
             ...(separate ? ["-channel", "Meta0", "-separate", "+channel"] : []),
             ...(raw ? ["-depth", "8", "gray:-"] : ["-format", "%wx%h|%[colorspace]|%[channels]", "info:"])];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
         const output = "stdout" in result && typeof result.stdout === "string"
             ? Buffer.concat([Buffer.from(result.stdout), Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : [])])

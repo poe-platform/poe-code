@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli } from "./index.js";
 
 const expected =
@@ -16,9 +17,10 @@ for (const retained of [false, true]) {
                 0, 255, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0
             ]);
             const source = Buffer.concat([Buffer.from("P6\n4 2\n255\n"), pixels]);
-            const files = new Map<string, Uint8Array>([["in.ppm", source]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", source);
-            const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+            const files = new Map<string, Uint8Array>([["in.ppm", source]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.ppm", source);
+            const input = retained ? { filesystem:filesystem, cwd: "/" } : files;
             const args = ["in.ppm", ...(existingComment ? ["-set", "comment", "original"] : [])];
             expect(await runConvertCli([...args, "-format", "%c", "histogram:info:"], input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
             expect(await runConvertCli([...args, `histogram:out.${format}`], input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });

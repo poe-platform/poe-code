@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: xc:#345ca980 -fill FILL OPERATION 60 -depth 8 rgba:-.
@@ -18,17 +19,18 @@ const cases = [
 for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const format of ["rgba", "PNG32"]) {
         it.each(cases)(`${mode} ${format}: $operation with $fill`, async ({ fill, operation, expected }) => {
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const args = ["xc:#345ca980", "-fill", fill, operation, "60", "-depth", "8", `${format}:-`];
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const bytes = mode === "command" ? Buffer.concat(chunks)

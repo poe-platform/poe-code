@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync, runConvertCli } from "./index.js";
 
 for (const [blue, expected, status] of [[255, "0 (0) @ 1,1 [0]", 0], [240, "0.117647 (0.0196078) @ 1,1 [0.0196078]", 1]] as const) {
@@ -9,17 +10,18 @@ for (const [blue, expected, status] of [[255, "0 (0) @ 1,1 [0]", 0], [240, "0.11
         const a = await sharp(Buffer.from([255,0,0, 0,255,0, 255,0,0, 0,255,0, 0,0,255, 255,0,0]), { raw: { width: 3, height: 2, channels: 3 } }).png().toBuffer();
         const b = await sharp(Buffer.from([0,0,blue]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
         const files = new Map([["a.png", a], ["b.png", b]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const args = ["-metric", "AE", "-subimage-search", "a.png", "b.png", "diff.png"];
         const result = { exitCode: status, stdout: "", stderr: expected };
         expect(runCompareCliSync(args, files)).toMatchObject(result);
         expect(await runCompareCli(args, files)).toMatchObject(result);
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject(result);
+        expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toMatchObject(result);
         const diff = await sharp(files.get("diff-0.png")!).ensureAlpha().raw().toBuffer();
         expect([...diff.subarray(0, 4)]).toEqual([255, 204, 204, 255]);
         expect([...diff.subarray(16, 20)]).toEqual(blue === 255 ? [204, 204, 255, 255] : [193, 0, 75, 255]);
-        expect(await sharp(await filesystem.readFile('/diff-0.png')).raw().toBuffer()).toEqual(await sharp(files.get('diff-0.png')!).raw().toBuffer());
+        expect(await sharp(await readFuseFile(filesystem, '/diff-0.png')).raw().toBuffer()).toEqual(await sharp(files.get('diff-0.png')!).raw().toBuffer());
     });
 }
 
@@ -74,12 +76,13 @@ for (const mode of ["sync", "async", "filesystem"] as const) {
         const b = await sharp(Buffer.from("8090a0ff", "hex"), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         for (const output of ["o.png", "o-%02d.png", "o.miff", "o.tiff", "o.gif"]) {
             const files = new Map([["a.png", a], ["b.png", b]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", "RMSE", "-subimage-search", "a.png", "b.png", output];
-            const result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "filesystem" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "0 (0) @ 1,0 [0]" });
-            const read = async (name: string) => mode === "filesystem" ? filesystem.readFile(`/${name}`) : files.get(name)!;
+            const read = async (name: string) => mode === "filesystem" ? readFuseFile(filesystem, `/${name}`) : files.get(name)!;
             if (output.endsWith("png")) {
                 const prefix = output.includes("%") ? "o-0" : "o-";
                 expect([...await sharp(await read(`${prefix}0.png`)).ensureAlpha().raw().toBuffer()]).toEqual([...Buffer.from("cfd2d6ffe6e9ecff", "hex")]);
@@ -137,11 +140,12 @@ it("keeps ordinary output singular and writes both search images to stdout", asy
     const a = await sharp({ create: { width: 1, height: 1, channels: 4, background: "red" } }).png().toBuffer();
     for (const retained of [false, true]) {
         const files = new Map([["a.png", a]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/a.png", a);
-        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/a.png", a);
+        const input = retained ? { filesystem:filesystem, cwd: "/" } : files;
         expect(await runCompareCli(["a.png", "a.png", "o.png"], input)).toMatchObject({ exitCode: 0 });
-        expect(retained ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()]).toEqual(["a.png", "o.png"]);
+        expect(retained ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()]).toEqual(["a.png", "o.png"]);
         const result = await runCompareCli(["-metric", "RMSE", "-subimage-search", "a.png", "a.png", "rgba:-"], input);
         expect([...result.stdoutBytes!]).toEqual([255,204,204,255,255,255,255,255]);
     }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,19 +24,20 @@ for (const { inputs, expected } of cases) {
       ["side.raw", new TextEncoder().encode("KEEP")],
     ]);
     const args = ["composite", "-compose", "CopyRed", ...inputs, "rgb:out.raw"];
-    const fs = createMemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
     let stdout = "", stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : route === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
-    expect(Buffer.from(route === "command" ? await fs.readFile("/side.raw") : files.get("side.raw")!).toString()).toBe("KEEP");
+    expect(Buffer.from(route === "command" ? await readFuseFile(fs, "/side.raw") : files.get("side.raw")!).toString()).toBe("KEEP");
     expect(result.exitCode).toBe(0);
     expect("stdout" in result ? result.stdout : stdout).toBe("");
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    expect(Buffer.from(route === "command" ? await fs.readFile("/out.raw") : files.get("out.raw")!).toString("hex")).toBe(expected);
+    expect(Buffer.from(route === "command" ? await readFuseFile(fs, "/out.raw") : files.get("out.raw")!).toString("hex")).toBe(expected);
   });
 }

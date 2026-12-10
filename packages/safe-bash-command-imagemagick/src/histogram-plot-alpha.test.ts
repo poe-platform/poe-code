@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,15 +12,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { format: "rgba", pixel: [128, 64, 32, 255], expected: "srgba 4.0|16383.8|1", hasAlpha: true },
         { format: "rgb", pixel: [128, 64, 32], expected: "srgb  3.0|0|0", hasAlpha: false }
     ])(`preserves histogram plot channels for $pixel (${mode})`, async ({ format, pixel, expected, hasAlpha }) => {
-        const bytes = new Uint8Array(pixel), files = new Map([["/in.bin", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.bin", bytes);
+        const bytes = new Uint8Array(pixel), files = new Map([["/in.bin", bytes]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.bin", bytes);
         const run = async (args: string[]) => {
             if (mode !== "command") return mode === "sync" ? runConvertCliSync(args, files)
-                : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
             const argumentValues = createCommandArguments(args);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr.push(chunk.slice()); } }
@@ -32,7 +34,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             .toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
         expect(await run([...source, "histogram:/plot.miff"]))
             .toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
-        const plot = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/plot.miff")! : await filesystem.readFile("/plot.miff"));
+        const plot = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/plot.miff")! : await readFuseFile(filesystem, "/plot.miff"));
         expect([plot.width, plot.height, plot.hasAlpha, plot.channels]).toEqual([8, 4, hasAlpha, hasAlpha ? 4 : 3]);
         expect([...plot.data]).toEqual(Array.from({ length: 32 }, () => [0, 0, 0, 255]).flat());
         expect(await run(["/plot.miff", ...properties, "info:"]))

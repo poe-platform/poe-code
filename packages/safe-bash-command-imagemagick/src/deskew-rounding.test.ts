@@ -1,20 +1,22 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native PNG24: three black polygons on a 96x48 white canvas, rising 4px over 72px.
 const input = readFileSync(new URL("./fixtures/deskew-rounding.png", import.meta.url));
 for (const background of ["red", "none", "white"]) {
     it.each(["buffered", "retained", "sync"])(`matches native deskew edge samples on ${background} (%s)`, async mode => {
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const options = ["-background", background, "-deskew", "40%"];
         const args = ["/input.png", ...options, "png:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const actual = decodeImage(result.stdoutBytes!);
         expect([actual.width, actual.height]).toEqual([101, 56]);

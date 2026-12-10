@@ -1,7 +1,8 @@
-import {expect, it} from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import {encodeImage, decodeImage} from "@poe-code/image-ast/portable";
 import type {RgbaImage} from "@poe-code/image-ast/portable";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 import {runConvertCli, runConvertCliSync} from "./index.js";
 
 // Packed rows recorded with native ImageMagick; width 3 exercises row padding.
@@ -15,13 +16,14 @@ const pixels=[255,0,0,255,0,255,0,128,0,0,255,0,123,45,67,127,128,129,130,128,7,
 for(const vector of vectors) for(const mode of ["sync","buffered","retained"] as const) {
  it(`packs ${vector.subtype} masks and pixels through ${mode} writes`,async()=>{
   const image:RgbaImage={width:3,height:2,data:Uint8Array.from(pixels.map((v,i)=>!vector.alpha&&i%4===3?255:v)),format:"png",space:"srgb",channels:vector.alpha?4:3,depth:"uchar",density:72,hasAlpha:vector.alpha};
-  const input=encodeImage(image,{format:"png"}).data,files=new Map([["/in.png",input]]),filesystem=new MemoryFileSystem();
-  await filesystem.writeFile("/in.png",input);
+  const input=encodeImage(image,{format:"png"}).data,files=new Map([["/in.png",input]]),filesystem=createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/in.png", input);
   const args=["/in.png","-define",`bmp:subtype=${vector.subtype.toLowerCase()}`,"-write","/copy.bmp","/out.bmp"];
-  const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem:filesystem.fuse!,cwd:"/"}:files);
+  const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem:filesystem,cwd:"/"}:files);
   expect(result).toMatchObject({exitCode:0,stderr:""});
   for(const path of ["/copy.bmp","/out.bmp"]) {
-   const output=mode==="retained"?await filesystem.readFile(path):files.get(path)!;
+   const output=mode==="retained"?await readFuseFile(filesystem, path):files.get(path)!;
    const view=new DataView(output.buffer,output.byteOffset,output.byteLength);
    expect(view.getUint16(28,true)).toBe(16);
    expect(view.getUint32(30,true)).toBe(3);
@@ -35,12 +37,13 @@ for(const vector of vectors) for(const mode of ["sync","buffered","retained"] as
  });
 }
 for(const mode of ["sync","retained"] as const) it(`clears bmp:subtype after -write (${mode})`,async()=>{
- const files=new Map<string,Uint8Array>(),filesystem=new MemoryFileSystem();
+ const files=new Map<string,Uint8Array>(),filesystem=createMemoryFuseFileSystem();
+ onTestFinished(() => filesystem.destroy());
  const args=["xc:red","-define","bmp:subtype=RGB565","-write","/copy.bmp","+define","bmp:subtype","/out.bmp"];
- const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,{filesystem:filesystem.fuse!,cwd:"/"});
+ const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,{filesystem:filesystem,cwd:"/"});
  expect(result.exitCode).toBe(0);
  for(const [path,bpp] of [["/copy.bmp",16],["/out.bmp",24]] as const) {
-  const bytes=mode==="sync"?files.get(path)!:await filesystem.readFile(path);
+  const bytes=mode==="sync"?files.get(path)!:await readFuseFile(filesystem, path);
   expect(new DataView(bytes.buffer,bytes.byteOffset).getUint16(28,true)).toBe(bpp);
  }
 });

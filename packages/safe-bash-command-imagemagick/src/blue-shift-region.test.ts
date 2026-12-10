@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, describe, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -28,19 +29,20 @@ const cases = [
 describe.each(["command", "retained", "buffered", "sync"] as const)("blue-shift region (%s)", mode => {
     it.each(cases)("matches native pixels for $options", async ({ options, expected, size = "4x1", data = input, depth = "8" }) => {
         const argv = ["-size", size, "-depth", "8", "rgba:/input.raw", ...options, "-depth", depth, "-endian", "MSB", "rgba:-"];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.raw", data);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.raw", data);
         const files = new Map([["/input.raw", data]]);
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const error = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
         expect(result.exitCode, error).toBe(0);
         expect(error).toBe("");

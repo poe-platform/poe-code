@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -30,20 +31,21 @@ function jpegIptc(bytes: Uint8Array): Uint8Array | undefined {
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it(`preserves TIFF IPTC records in JPEG and removes them explicitly (${mode})`, async () => {
     expect(createHash("sha256").update(iptc).digest("hex")).toBe("5dedf9127f564c0cc28bc1d4c0f3b92d22723c604486d8b53bfa9639b0a974b1");
-    const files = new Map([["/input.tif", input as Uint8Array]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", input);
+    const files = new Map([["/input.tif", input as Uint8Array]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.tif", input);
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       return { ...result, stdout, stderr };
     };
-    const read = async (name: string) => mode === "retained" || mode === "command" ? filesystem.readFile(name) : files.get(name)!;
+    const read = async (name: string) => mode === "retained" || mode === "command" ? readFuseFile(filesystem, name) : files.get(name)!;
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[profiles]", "/input.tif"]))
         .toMatchObject({ exitCode: 0, stdout: "icc,iptc", stderr: "" });

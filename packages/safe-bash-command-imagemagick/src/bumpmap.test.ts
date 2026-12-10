@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompositeCli, runCompositeCliSync, runConvertCli, runConvertCliSync } from "./index.js";
 
 const cases = [
@@ -17,21 +18,22 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const composite of [false, true]) {
     it.each(cases)(`Bumpmap ${mode} composite=${composite} source=$source alpha=$alpha`, async ({ source, alpha, expected }) => {
       const files = new Map<string, Uint8Array>();
-      const filesystem = new MemoryFileSystem();
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
       for (const [path, pixels] of [["/overlay.png", source], ["/base.png", [100, 150, 200, alpha]]] as const) {
         const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         files.set(path, bytes);
-        await filesystem.writeFile(path, bytes);
+        await writeFuseFile(filesystem, path, bytes);
       }
       const args = composite
         ? ["-compose", "Bumpmap", "/overlay.png", "/base.png", "/out.png"]
         : ["/base.png", "/overlay.png", "-compose", "Bumpmap", "-composite", "/out.png"];
-      const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+      const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
       const result = mode === "sync"
         ? (composite ? runCompositeCliSync : runConvertCliSync)(args, files)
         : await (composite ? runCompositeCli : runConvertCli)(args, input);
       expect(result.exitCode).toBe(0);
-      expect([...decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data]).toEqual(expected);
+      expect([...decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!).data]).toEqual(expected);
     });
   }
 }

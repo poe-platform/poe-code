@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -17,16 +18,17 @@ it.each([
   { mode: ["Frame"], tile: "2x1", extra: ["-bordercolor", "lime"], width: 80, height: 42 },
 ])(`renders montage modes via ${execution}: $mode $tile $extra`, async ({ mode, tile, extra, width, height }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   for (const [name, w, h, background] of [["red.png", 2, 2, "red"], ["blue.png", 4, 1, "blue"]] as const) {
     const bytes = await sharp({ create: { width: w, height: h, channels: 3, background } }).png().toBuffer();
     files.set(name, bytes);
-    await fs.writeFile("/" + name, bytes);
+    await writeFuseFile(fs, "/" + name, bytes);
   }
   const options = ["-tile", tile, ...extra, "-geometry", "4x4+2+2", ...mode.flatMap(value => ["-mode", value])];
   const args = [...options, ...files.keys(), "png:-"];
   const result = execution === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -56,15 +58,16 @@ it.each([
   { options: ["-frame", "3", "-tile", "2x1", "-shadow"], width: 254, height: 134 },
 ])(`packs mixed-size framed tiles via ${execution}: $options`, async ({ options, width, height }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   for (const [name, w, h, background] of [["red.png", 70, 46, "red"], ["blue.png", 160, 120, "blue"]] as const) {
     const bytes = await sharp({ create: { width: w, height: h, channels: 3, background } }).png().toBuffer();
     files.set(name, bytes);
-    await fs.writeFile("/" + name, bytes);
+    await writeFuseFile(fs, "/" + name, bytes);
   }
   const args = [...options, "-geometry", "+2+2", ...files.keys(), "png:-"];
   const result = execution === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);

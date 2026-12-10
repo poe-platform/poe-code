@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli } from "./index.js";
 
 for (const mode of ["buffered", "retained", "command"] as const) {
@@ -17,15 +18,16 @@ for (const mode of ["buffered", "retained", "command"] as const) {
     ])(`denoises %s %s working channels at %s (${mode})`, async (space, format, threshold, expected) => {
         const alpha = format.endsWith("a");
         const input = Buffer.concat([Buffer.from(alpha ? "P7\nWIDTH 7\nHEIGHT 5\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n" : "P6\n7 5\n255\n"), Buffer.from(Array.from({ length: alpha ? 140 : 105 }, (_, i) => (i * 41 + 51) % 256))]);
-        const files = new Map([["/in.ppm", input]]), fs = createMemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "-colorspace", space, "-wavelet-denoise", threshold, "-depth", "8", `${format}:/out`];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
-        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "buffered" ? files.get("/out")! : await readFuseFile(fs, "/out");
         // Native ImageMagick 7.1.2 (31/35) Q16-HDRI, depth-8 raw output.
         expect(createHash("sha256").update(output).digest("hex")).toBe(expected);
     });

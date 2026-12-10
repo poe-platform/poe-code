@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -18,19 +19,20 @@ for (const mode of ["command", "map"] as const) {
     ])(`${mode}: $name`, async ({ input, expected }) => {
         const bytes = new Uint8Array([...new TextEncoder().encode("P7\nWIDTH 3\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
             ...Array.from({ length: 24 }, (_, i) => (i * 41 + 7) % 256)]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/im.pam", bytes);
-        await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/im.pam", bytes);
+        await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
         const files = new Map([["im.pam", bytes], ["out", new TextEncoder().encode("KEEP")]]);
         const args = createCommandArguments([...input, "-border", "1", "-depth", "8", "rgba:out"]);
         let stderr = "";
         const result = mode === "map" ? await runMagickCli(args.args, files).then(result => { stderr = result.stderr; return result; })
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-        expect(Buffer.from(mode === "map" ? files.get("out")! : await fs.readFile("/out")).toString("hex")).toBe(expected);
+        expect(Buffer.from(mode === "map" ? files.get("out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(expected);
     });
 }

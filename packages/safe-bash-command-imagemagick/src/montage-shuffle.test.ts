@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -19,7 +20,9 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     { inputs: ["xc:red", "xc:lime", "-shuffle", "Ascending", "xc:blue", "xc:yellow", "xc:cyan"], order: "GRBYC." },
     { inputs: ["xc:RED", "xc:lime", "xc:Blue", "xc:yellow", "xc:cyan", "-shuffle", "Ascending"], order: "BCGRY." },
   ])(`${mode}: orders montage tiles for $inputs`, async ({ inputs, order }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     const args = [...inputs, "-background", "black", "-tile", "3x2", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
     let bytes: Uint8Array | undefined, stderr = "", exitCode: number;
     if (mode === "magick" || mode === "montage") {
@@ -27,7 +30,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [];
       const context: CommandContext = {
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
@@ -36,7 +39,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       bytes = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       ({ exitCode, stderr, stdoutBytes: bytes } = result);
     }
     expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });

@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -18,12 +19,14 @@ for (const size of [1, 8, 19]) for (const retained of [false, true]) {
         const native = magick(["png:-", "-sampling-factor", "1x1", "-quality", "90", "jpeg:-"], png);
         const expected = magick(["jpeg:-", "-depth", "8", "RGBA:-"], native);
         if (size === 1) expect([...expected]).toEqual([39, 100, 180, 255]);
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["in.png", png]]);
-        await fs.writeFile("/in.png", png);
-        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "-write", "copy.jpg", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>([["in.png", png]]);
+        await writeFuseFile(fs, "/in.png", png);
+        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "-write", "copy.jpg", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         for (const path of ["copy.jpg", "out.jpg"]) {
-            const output = retained ? await fs.readFile(`/${path}`) : files.get(path)!;
+            const output = retained ? await readFuseFile(fs, `/${path}`) : files.get(path)!;
             expect(magick(["identify", "-format", "%Q %[jpeg:sampling-factor]", "jpeg:-"], output).toString()).toBe("90 1x1,1x1,1x1");
             expect(magick(["jpeg:-", "-depth", "8", "RGBA:-"], output)).toEqual(expected);
         }
@@ -46,11 +49,12 @@ const nativeFixtures = [
 for (const fixture of nativeFixtures) for (const retained of [false, true]) {
     it(`matches frozen native JPEG pixels at ${fixture.size}x${fixture.size}, retained=${retained}`, async () => {
         const png = Buffer.from(fixture.png, "base64");
-        const files = new Map<string, Uint8Array>([["in.png", png]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", png);
-        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const files = new Map<string, Uint8Array>([["in.png", png]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", png);
+        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")!;
+        const output = retained ? await readFuseFile(fs, "/out.jpg") : files.get("out.jpg")!;
         expect(decodeImage(output).data).toEqual(decodeImage(Buffer.from(fixture.jpeg, "base64")).data);
     });
 }

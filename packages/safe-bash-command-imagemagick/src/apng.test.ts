@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { crc32 } from "node:zlib";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,16 +17,17 @@ it.each(["sync", "buffered", "retained"] as const)("writes one APNG with ordered
     for (const destination of ["out.apng", "APNG:out.png", "APNG:-"]) {
         for (const intermediate of [false, true]) {
             const files = new Map<string, Uint8Array>();
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const source = runConvertCliSync(["-size", "2x2", "-delay", "20", "xc:red", "-delay", "40", "xc:lime", "-delay", "20", "xc:blue", "-loop", "3", "input.gif"], files);
             expect(source.exitCode).toBe(0);
-            await fs.writeFile("/input.gif", files.get("input.gif")!);
+            await writeFuseFile(fs, "/input.gif", files.get("input.gif")!);
             const args = ["input.gif", ...(intermediate ? ["-write", destination, "null:"] : [destination])];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.apng" ? "out.apng" : "out.png";
-            const bytes = destination.endsWith(":-") ? result.stdoutBytes : mode === "retained" ? await fs.readFile(`/${path}`) : files.get(path);
+            const bytes = destination.endsWith(":-") ? result.stdoutBytes : mode === "retained" ? await readFuseFile(fs, `/${path}`) : files.get(path);
             expect(bytes).toBeDefined();
             const chunks: { type: string; data: Uint8Array }[] = [];
             for (let offset = 8; offset < bytes!.length;) {
@@ -58,19 +60,20 @@ it.each(["sync", "buffered", "retained"] as const)("writes one APNG with ordered
                 return [...decodeImage(Uint8Array.from(parts.flatMap(part => [...part]))).data.slice(0, 4)];
             })).toEqual([[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]]);
             expect([...files.keys()].some(name => name.includes("out-"))).toBe(false);
-            expect((await fs.readdir("/")).some(entry => entry.name.includes("out-"))).toBe(false);
+            expect((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name).includes("out-"))).toBe(false);
         }
     }
 });
 
 it.each(["sync", "retained"] as const)("keeps explicit scene splitting for APNG (%s)", async mode => {
     for (const output of [["+adjoin", "out.apng"], ["out-%d.apng"]]) {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const args = ["-size", "1x1", "xc:red", "xc:blue", ...output];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         for (let frame = 0; frame < 2; frame++) {
-            const bytes = mode === "sync" ? files.get(`out-${frame}.apng`)! : await fs.readFile(`/out-${frame}.apng`);
+            const bytes = mode === "sync" ? files.get(`out-${frame}.apng`)! : await readFuseFile(fs, `/out-${frame}.apng`);
             expect([...decodeImage(bytes).data]).toEqual(frame === 0 ? [255, 0, 0, 255] : [0, 0, 255, 255]);
             expect(new DataView(bytes.buffer, bytes.byteOffset + 41, 4).getUint32(0)).toBe(1);
         }

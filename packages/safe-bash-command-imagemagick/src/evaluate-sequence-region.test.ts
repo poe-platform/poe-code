@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,17 +21,18 @@ it.each(cases)(`${mode}: $name`, async ({ inputs, operator, after, hex }) => {
         ["/c.ppm", new TextEncoder().encode("P3\n2 1\n255\n52 73 91 114 137 180\n")],
         ["/out", new TextEncoder().encode("KEEP")]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = [...inputs, "-evaluate-sequence", operator, ...after, "-depth", "8", "rgb:/out"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString("hex")).toBe(hex);
 });

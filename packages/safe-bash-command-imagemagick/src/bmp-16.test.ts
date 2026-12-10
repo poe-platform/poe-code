@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const fixtures = [
@@ -17,12 +18,13 @@ for (const fixture of fixtures) for (const topDown of [false, true]) for (const 
             bytes.set(rows.subarray(0, 8), offset + 8);
         }
         const files = new Map<string, Uint8Array>([["/in.bmp", bytes]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.bmp", bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.bmp", bytes);
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual([
             255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
             255, 255, 255, 255, 0, 0, 0, 255, ...fixture.gray, 255

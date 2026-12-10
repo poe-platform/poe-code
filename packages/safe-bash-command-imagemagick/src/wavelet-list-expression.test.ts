@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,18 +23,19 @@ it.each([
     { threshold: "%[fx:250*u[1].w]", hash: twoThousand },
     { threshold: "%[fx:250*w]", hash: twoThousand },
 ])(`evaluates wavelet threshold $threshold against the full list (${mode})`, async ({ threshold, hash }) => {
-    const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     const argv = ["/in.ppm", "-duplicate", "1", "-wavelet-denoise", threshold, "-depth", "8", "rgb:-"];
     const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -25,16 +26,17 @@ it.each([
     { options: ["-define", "kmeans:seed-colors=red;lime;blue;white", "-verbose", "-kmeans", "4", "+verbose"], stderr: "#FF0000 1\n#00FF00 1\n#0000FF 1\n#000000 0\n", pixels: "ff0000ff00ff00ff0000ffff" },
 ])(`reports kmeans centroids on stderr without changing binary stdout (${mode}: $options)`, async ({ colors = ["red", "lime", "blue"], options, stderr: expectedStderr, pixels = "555555ff555555ff555555ff" }) => {
     const argv = ["-seed", "42", ...colors.map(color => `xc:${color}`), "+append", ...options, "-depth", "8", "-endian", "MSB", "rgba:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     let stderr = "";
     const chunks: Uint8Array[] = [];
     const args = createCommandArguments(argv);
     const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-    }) : await runMagickCli(argv, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+    }) : await runMagickCli(argv, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
     if ("stderr" in result) stderr = result.stderr as string;
     if ("stdoutBytes" in result && result.stdoutBytes) chunks.push(result.stdoutBytes as Uint8Array);
     expect(result.exitCode, stderr).toBe(0);

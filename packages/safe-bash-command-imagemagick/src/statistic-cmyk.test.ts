@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,8 +19,10 @@ it.each([
         "-depth", "16", "-endian", "MSB", separate ? "gray:-" : "rgba:-"];
     const argumentValues = createCommandArguments(argv), output: Uint8Array[] = [];
     let stderr = "";
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: (fixtureFs1), cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -43,8 +46,10 @@ it(`applies ${statistic} independently to CMYK ${channel}`, async () => {
     ]) {
         const argumentValues = createCommandArguments([...order, "-depth", "16", "-endian", "MSB", "gray:-"]);
         const output: Uint8Array[] = [];
+        const fixtureFs2 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs2.destroy());
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: (fixtureFs2), cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} }
         });
@@ -65,8 +70,10 @@ it.each([
         "-channel", separate, "-separate", "+channel", "-depth", "16", "-endian", "MSB", "gray:-"
     ]);
     const output: Uint8Array[] = [];
+    const fixtureFs3 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs3.destroy());
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: (fixtureFs3), cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} }
     });

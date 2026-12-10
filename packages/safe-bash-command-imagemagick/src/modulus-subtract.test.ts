@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { onTestFinished, describe, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompositeCli, runMagickCli } from "./index.js";
 
 const native = spawnSync("magick", ["-version"]);
@@ -22,14 +23,15 @@ describe.each(["ModulusSubtract", "Subtract"])("%s", mode => {
         { sourceAlpha: 255, destinationAlpha: 255, source: [255, 0, 255], destination: [0, 255, 255], expected: [0, 0, 0, 0] },
       ])(`retained=${retained} composite=${composite} alpha=$sourceAlpha/$destinationAlpha matches native`, async ({ sourceAlpha, destinationAlpha, source = [200, 20, 50], destination = [30, 100, 220], expected }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         for (const [path, pixels] of [
           ["/overlay.png", [...source, sourceAlpha]],
           ["/base.png", [...destination, destinationAlpha]],
         ] as const) {
           const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
           files.set(path, bytes);
-          await fs.writeFile(path, bytes);
+          await writeFuseFile(fs, path, bytes);
         }
         if (!native.error && !retained && composite) {
           const reference = spawnSync("magick", ["composite", "-compose", mode,
@@ -37,12 +39,12 @@ describe.each(["ModulusSubtract", "Subtract"])("%s", mode => {
           expect(reference.status).toBe(0);
           expect(Array.from(decodeImage(reference.stdout).data)).toEqual(expected);
         }
-        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs, cwd: "/" } : files;
         const result = composite
           ? await runCompositeCli(["-compose", mode, "/overlay.png", "/base.png", "/out.png"], input)
           : await runMagickCli(["/base.png", "/overlay.png", "-compose", mode, "-composite", "/out.png"], input);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         expect(Array.from(output.data)).toEqual(expected);
       });
     }

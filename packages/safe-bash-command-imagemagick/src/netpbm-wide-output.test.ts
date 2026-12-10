@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {createCommandArguments} from "safe-bash-contracts/command";
 import {createMagickCommand, runConvertCli, runMagickCliSync} from "./index.js";
 
@@ -14,8 +15,9 @@ for (const format of ["pgm", "ppm", "pam"] as const) {
     [32, 4294967295, "00000000000100017fff7fffffffffff"]
   ] as const) {
     it.each(["command", "buffered", "retained", "sync"] as const)(`writes ${format} depth ${depth ?? "default"} as exact big-endian bytes through %s`, async execution => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.pnm", input);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/in.pnm", input);
       const files = new Map<string, Uint8Array>([["in.pnm", input]]);
       const args = ["in.pnm", ...(depth === undefined ? [] : ["-depth", String(depth)]), `${format}:-`];
       let output: Uint8Array;
@@ -23,13 +25,13 @@ for (const format of ["pgm", "ppm", "pam"] as const) {
         const values = createCommandArguments(args);
         const chunks: Uint8Array[] = [];
         let stderr = "";
-        const result = await createMagickCommand().execute({command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {chunks.push(bytes.slice());}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+        const result = await createMagickCommand().execute({command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {chunks.push(bytes.slice());}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
         output = Buffer.concat(chunks);
       } else {
         const result = execution === "sync" ? runMagickCliSync(args, files)
-          : await runConvertCli(args, execution === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
+          : await runConvertCli(args, execution === "retained" ? {filesystem: fs, cwd: "/"} : files);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         output = result.stdoutBytes!;
@@ -44,16 +46,17 @@ for (const format of ["pgm", "ppm", "pam"] as const) {
 }
 
 it.each(["buffered", "retained", "sync"] as const)("retains wide depth for intermediate writes and resets it with +depth through %s", async execution => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.pnm", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.pnm", input);
   const files = new Map<string, Uint8Array>([["in.pnm", input]]);
   const args = ["in.pnm", "-depth", "24", "-write", "first.pgm", "+depth", "last.pgm"];
   const result = execution === "sync" ? runMagickCliSync(args, files)
-    : await runConvertCli(args, execution === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
+    : await runConvertCli(args, execution === "retained" ? {filesystem: fs, cwd: "/"} : files);
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
-  const first = execution === "retained" ? await fs.readFile("/first.pgm") : files.get("first.pgm")!;
-  const last = execution === "retained" ? await fs.readFile("/last.pgm") : files.get("last.pgm")!;
+  const first = execution === "retained" ? await readFuseFile(fs, "/first.pgm") : files.get("first.pgm")!;
+  const last = execution === "retained" ? await readFuseFile(fs, "/last.pgm") : files.get("last.pgm")!;
   expect(Buffer.from(first)).toEqual(Buffer.concat([Buffer.from("P5\n4 1\n16777215\n"), Buffer.from("0000000000000100007fff7f00ffffff", "hex")]));
   expect(Buffer.from(last)).toEqual(input);
 });

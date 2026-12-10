@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -27,12 +28,13 @@ it.each([
 ])(`lays out $count montage tiles via ${mode} with ${geometry}: $tile`, async ({ count, columns, rows, tile }) => {
   const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", bytes);
   const options = [...geometry, ...tile];
   const args = [...options, ...Array<string>(count).fill("input.png"), "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   const cellWidth = geometry.length ? 2 : 128, cellHeight = geometry.length ? 2 : 126;

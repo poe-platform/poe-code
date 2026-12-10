@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {createCommandArguments} from "safe-bash-contracts/command";
 import {createMagickCommand, runConvertCli, runMagickCliSync} from "./index.js";
 
@@ -15,12 +16,13 @@ it.each([
     expect(await run(argv, files)).toEqual({exitCode: 0, stdout: "", stderr: ""});
     expect(Buffer.from(files.get(`/out.${format}`)!).toString()).toBe(expected);
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.pnm", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.pnm", input);
   const args = createCommandArguments(argv);
   let stderr = "";
-  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect(stderr).toBe("");
   expect(result.exitCode).toBe(0);
-  expect(Buffer.from(await fs.readFile(`/out.${format}`)).toString()).toBe(expected);
+  expect(Buffer.from(await readFuseFile(fs, `/out.${format}`)).toString()).toBe(expected);
 });

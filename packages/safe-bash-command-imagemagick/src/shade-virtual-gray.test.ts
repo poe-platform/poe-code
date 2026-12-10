@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -9,8 +10,9 @@ it.each([
     ["background", ["-background", "gray(50%)"], "bbbbbbff8b8b8bff"],
     ["edge", [], "4d4d4dff4d4d4dff"]
 ] as const)("matches native shade with %s border pixels", async (method, options, expected) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", Uint8Array.from([
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", Uint8Array.from([
         ...new TextEncoder().encode("P6\n2 1\n255\n"), 10, 20, 30, 90, 110, 130
     ]));
     const argumentValues = createCommandArguments([
@@ -19,7 +21,7 @@ it.each([
     const stdout: number[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

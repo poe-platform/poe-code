@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,14 +12,15 @@ const jpeg = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/4gAXSUNDX1BST0ZJTEUAAQFwcm
 for (const route of ["command", "async", "sync"] as const) {
   it(`inspects and recovers pixels despite duplicate JPEG ICC segments (${route})`, async () => {
     const files = new Map<string, Uint8Array>([["/in.jpg", new Uint8Array(jpeg)]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.jpg", jpeg);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.jpg", jpeg);
     async function run(args: string[]) {
       if (route === "async") return runMagickCli(args, files);
       if (route === "sync") return runMagickCliSync(args, files);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
@@ -33,21 +35,21 @@ for (const route of ["command", "async", "sync"] as const) {
     for (const operations of [[], ["-strip"], ["-strip", "-resize", "40x30!", "-rotate", "90"]]) {
       const result = await run(["/in.jpg", ...operations, "/out.png"]);
       expect(result.exitCode, result.stderr).toBe(0);
-      const output = route === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+      const output = route === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
       const image = decodeImage(output);
       const width = operations.length > 1 ? 30 : 10, height = operations.length > 1 ? 40 : 10;
       expect([image.width, image.height]).toEqual([width, height]);
       expect(image.data).toEqual(Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : 0));
       expect(image.icc).toBeUndefined();
     }
-    expect(route === "command" ? await fs.readFile("/in.jpg") : files.get("/in.jpg")).toEqual(new Uint8Array(jpeg));
+    expect(route === "command" ? await readFuseFile(fs, "/in.jpg") : files.get("/in.jpg")).toEqual(new Uint8Array(jpeg));
     // Corrupt image data must still fail without replacing an existing destination.
     const broken = new Uint8Array(jpeg);
     broken[49] = 1; // Frame references table 0, but only table 1 exists.
     files.set("/broken.jpg", broken);
-    await fs.writeFile("/broken.jpg", broken);
-    const previous = route === "command" ? await fs.readFile("/out.png") : files.get("/out.png");
+    await writeFuseFile(fs, "/broken.jpg", broken);
+    const previous = route === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png");
     expect((await run(["/broken.jpg", "-strip", "/out.png"])).exitCode).toBe(1);
-    expect(route === "command" ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(previous);
+    expect(route === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")).toEqual(previous);
   });
 }

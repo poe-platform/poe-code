@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -23,8 +24,9 @@ for (const route of ["sync", "map", "filesystem", "stream", "identify", "magick"
       ["a.ppm", new TextEncoder().encode("P3\n1 1\n255\n255 0 0\n")],
       ["b.ppm", new TextEncoder().encode("P3\n2 1\n255\n0 0 255 0 255 0\n")]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
     const args = ["-format", "%f:%wx%h:A%[no-such-prop]B;", ...operands];
     let stdout = "", stderr = "";
     const sinks = {
@@ -34,16 +36,16 @@ for (const route of ["sync", "map", "filesystem", "stream", "identify", "magick"
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
     else if (route === "map") result = await runIdentifyCli(args, files);
-    else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" });
+    else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs, cwd: "/" });
     else if (route === "stream") {
-      result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/", ...sinks });
+      result = await runIdentifyCli(args, { filesystem: fs, cwd: "/", ...sinks });
       expect(result).toMatchObject({ stdout: "", stderr: "" });
       result = { ...result, stdout, stderr };
     } else {
       const command = route === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
       result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(), ...sinks
       });
       result = { ...result, stdout, stderr };

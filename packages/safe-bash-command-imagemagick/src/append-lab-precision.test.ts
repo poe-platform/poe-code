@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,18 +13,20 @@ it.each([
     { name: "relabeled control", inputs: ["-set", "colorspace", "sRGB", "xc:red"], output: ["-format", "%[pixel:p{0,0}]", "info:/out"], expected: "srgba(21.0427%,50.4151%,40.547%,0.501961)", text: true },
     { name: "Lab control", inputs: ["+clone"], output: ["-format", "%[pixel:p{0,0}]", "info:/out"], expected: "cielaba(21.0427,1.05838,-24.1051,0.501961)", text: true },
 ])(`${mode} ${direction}: $name`, async ({ inputs, output, expected, text }) => {
-    const fs = createMemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     const argv = ["xc:#12345680", "-colorspace", "Lab", ...inputs, direction, ...output];
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const bytes = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(text ? new TextDecoder().decode(bytes) : Buffer.from(bytes).toString("hex")).toBe(expected);
 });

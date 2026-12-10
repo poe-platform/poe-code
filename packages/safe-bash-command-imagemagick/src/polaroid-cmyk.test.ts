@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,17 +18,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: renders $space $format (polaroid=$polaroid, angle=$angle, depth=$depth, options=$options)`, async ({ space, polaroid, format, length, pixel, hash, options = [], angle = "0", depth = "8" }) => {
         const argv = ["-seed", "7", "-size", "8x6", "xc:red", "-colorspace", space,
             ...options, ...(polaroid ? ["-polaroid", angle] : []), "-depth", depth, `${format}:/out`];
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(output.length).toBe(length);
         expect(Buffer.from(output.subarray(0, pixel.length / 2)).toString("hex")).toBe(pixel);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);

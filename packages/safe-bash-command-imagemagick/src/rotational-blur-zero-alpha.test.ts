@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -9,19 +10,20 @@ const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAYAAADam2dgAAAAIGNIU
 for (const mode of ["buffered", "retained", "command"])
 for (const operation of ["encode", "blur", "reveal", "red"])
 it(`matches native hidden RGB after zero-degree rotational blur (${mode}, ${operation})`, async () => {
-    const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", input);
     const args = ["in.png", ...(operation === "red" ? ["-channel", "R"] : []),
         ...(operation === "encode" ? [] : ["-rotational-blur", "0"]),
         ...(operation === "reveal" ? ["-alpha", "off"] : []), "PNG32:out.png"];
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
     } else {
-        const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
     }
     // ImageMagick 7.1.2-35 Q16-HDRI clears hidden RGB at all 14 transparent pixels.
@@ -36,7 +38,7 @@ it(`matches native hidden RGB after zero-degree rotational blur (${mode}, ${oper
         if (operation === "reveal") expected[i + 3] = 255;
     }
     expect(transparent).toBe(14);
-    const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
     expect([output.width, output.height]).toEqual([9, 7]);
     expect(output.data).toEqual(expected);
 });

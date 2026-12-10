@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2 Q16-HDRI: only editable pixels acquire zero alpha.
@@ -16,18 +17,19 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ["/mask.pgm", Buffer.from("UDUKNCAxCjI1NQoA/wD/", "base64")],
             ["/out", Buffer.from("KEEP")],
         ]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["/a.ppm", ...options, "-depth", "8", `${coder}:/out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        expect(Buffer.from(mode === "command" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(expected);
+        expect(Buffer.from(mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(expected);
     });
 }

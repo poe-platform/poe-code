@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,22 +19,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "expanded option", setting: ["-set", "option:loop", "%[fx:n+3]"], loop: 5 },
     ])(`${mode}: $name controls GIF repeats`, async ({ setting, loop, before }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const inputs = ["xc:red", "xc:blue"];
         const args = [...(before ? [...setting, ...inputs] : [...inputs, ...setting]), "-write", "copy.gif", "gif:-"];
         const argumentValues = createCommandArguments(args);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const copy = mode === "command" || mode === "retained" ? await fs.readFile("/copy.gif") : files.get("copy.gif")!;
+        const copy = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/copy.gif") : files.get("copy.gif")!;
         const stdout = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
         for (const bytes of [copy, stdout]) {
             const extension = Buffer.from(bytes).indexOf("NETSCAPE2.0");

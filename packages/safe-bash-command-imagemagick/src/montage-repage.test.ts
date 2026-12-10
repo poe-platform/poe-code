@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -13,7 +14,9 @@ for (const test of [
     { operations: ["-crop", "1x1+0+0"], pixel: "ff0000" }
 ]) {
     it(`${mode}: applies montage page operations in order: ${test.operations.join(" ")}`, async () => {
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const files = new Map<string, Uint8Array>();
         const args = ["-size", "3x2", "xc:red", ...test.operations, "-tile", "1x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
         let stderr = "", bytes: Uint8Array | undefined, exitCode: number;
         const sink = { async write(chunk: Uint8Array) { stderr += new TextDecoder().decode(chunk); } };
@@ -22,7 +25,7 @@ for (const test of [
             const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
             const chunks: Uint8Array[] = [];
             exitCode = (await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } }, stderr: sink
             })).exitCode;
@@ -30,7 +33,7 @@ for (const test of [
         } else {
             const result = mode === "sync" ? runMontageCliSync(args, files)
                 : await runMontageCli(args, mode === "buffered" ? files : {
-                    filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {})
+                    filesystem:filesystem, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {})
                 });
             ({ exitCode, stdoutBytes: bytes } = result);
             stderr += result.stderr;

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,19 +12,20 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const keep = new TextEncoder().encode("KEEP");
         const mask = new Uint8Array([...new TextEncoder().encode("P5\n4 2\n255\n"), 0, 255, 0, 255, 255, 0, 255, 0]);
         const files = new Map([["/out", keep], ["/mask.pgm", mask]]);
-        const fs = createMemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["-size", "4x2", "xc:#80402060", ...(withMask ? ["-write-mask", "/mask.pgm"] : []),
           "-channel", channel, "-separate", "+channel", "-depth", "8", "gray:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         const diagnostic = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
         if (channel === "bogus") {
           expect(result.exitCode).toBe(1);
           expect(diagnostic).toContain("unrecognized channel type 'bogus'");

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -34,17 +35,18 @@ for (const mode of ["file", "stream", "sync"] as const) {
             stderr = sync.stderr;
             output = files.get("out")!;
         } else {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.raw", bytes);
-            await fs.writeFile("/out", original);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.raw", bytes);
+            await writeFuseFile(fs, "/out", original);
             const args = createCommandArguments(argv);
             result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
-            output = await fs.readFile("/out");
+            output = await readFuseFile(fs, "/out");
         }
         expect(result.exitCode).toBe(truncated ? 1 : 0);
         if (truncated) expect(stderr).toContain("unexpected end-of-file");

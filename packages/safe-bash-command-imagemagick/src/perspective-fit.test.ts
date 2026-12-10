@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -19,20 +20,21 @@ for (const mode of ["public", "sync"] as const) {
         ["expanded five-point fit", "+distort", ["0,0 0,0 9,0 9,0 0,7 0,7 9,7 9,7 4,4 7,4"], decodeImage(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAMAAABhq6zVAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAF3UExURQ0sS0RjgoKhfsXkCEhnTWGAn7vaWm2MXI6tzM8qSVJxkD9efX2chsLhDk1sS19+nbrZW2uKXZGwz8UvTmeGpVd2lUdmhWOCgbTTJFJxSF18m7nYXGqJXpSz0rw1VJKx0Jm412yLqiJBYFx7mqHAOWOCTnmYhpq5UnKRr7RIZ1ltjF1piFhsi3OSsZ693C1Ma1V0e5OyRmKBU4alhZi3Q5V2lc9Tct0fPtwfPrU8W159nIinxkhnhkxrdJSzQ09uWJKxl36dXktqibR/nrGEo7RxkMsrSoBmhX2cu1RzkkNie6vKKjZVX6bFYcLhQmaFpGB/nmt4l6WDosRGZZZMa32bupOyUDJRcG6NVX+eS4uqTGB/g4KEo8FefaZBYIeBoGSDoitKaarJ6MDf/sXkObjXUKfGZ6LBRXeWWLxnhpRCYZe21Rs6WbLR8Huaub/eQ4GgSLpripVBYJi31h8+XbnY97nYTYmoQ1l4l7dvjpZBYJq52CNCYSmnSisAAAAHdElNRQfqCwkFOgK8v5FhAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTA5VDA1OjU4OjAyKzAwOjAw+aPHPgAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0wOVQwNTo1ODowMiswMDowMIj+f4IAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMDlUMDU6NTg6MDIrMDA6MDDf615dAAAAEGNhTnYAAAAMAAAADP/////////+HNldoAAAAKBJREFUCNdjYGBgZGJmYWVj5+DkYmBg4Obh5eMXEBQS5mIQERUTl5CUkpaRleNikFdQVFJWUVVT19DUYtDW0dXTNzA0MjYxNWMwt7C0sraxtbN3cHRicHZxdXP38PTy9vH1Y/APCAwKDgn1FAsTDWeIiIyKjomNi09ITEpmSElNS89gzczKzslNZsjLy8svkCosKi4pBXPKyisqq6prkpMBEvYioMvtamkAAAAASUVORK5CYII=", "base64"))]
     ] as const)(`matches native Perspective pixels for %s (${mode})`, async (_, operator, points, reference) => {
         const keep = new TextEncoder().encode("KEEP");
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
-        await fs.writeFile("/out.png", keep);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
+        await writeFuseFile(fs, "/out.png", keep);
         const files = new Map([["/input.png", input], ["/out.png", keep]]);
         const args = ["/input.png", "-filter", "point", operator, "Perspective", points.join(" "), "/out.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-            signal: new AbortController().signal, fs:fs.fuse!,
+            signal: new AbortController().signal, fs:fs,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-        } as unknown as CommandContext;
+        } satisfies CommandContext;
         const result = mode === "public" ? await createMagickCommand().execute(context) : runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([reference.width, reference.height]);
         expect(output.data).toEqual(reference.data);
     });

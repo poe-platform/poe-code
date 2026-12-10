@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) for (const write of [false, true]) {
@@ -8,13 +9,14 @@ for (const retained of [false, true]) for (const write of [false, true]) {
     const data = Uint8Array.from(Array.from({ length: 32 * 16 }, (_, i) => [i % 256, i * 7 % 256, i * 13 % 256, i % 256]).flat());
     const input = encodeImage({ format: "png", width: 32, height: 16, data, channels: 4, depth: "uchar", space: "srgb", hasAlpha: true, density: 72 }, { format: "png" }).data;
     const files = new Map([["/in.png", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", input);
     const outputs: Uint8Array[] = [];
     for (const args of [[], ["-define", "webp:alpha-quality=20"], ["-define", "webp:alpha-quality=100"], ["-define", "webp:alpha-quality=20", "+define", "webp:alpha-quality"]]) {
-      const result = await runConvertCli(["/in.png", "-quality", "80", ...args, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const result = await runConvertCli(["/in.png", "-quality", "80", ...args, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      outputs.push(retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!);
+      outputs.push(retained ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!);
     }
     const alpha = (bytes: Uint8Array) => decodeImage(bytes).data.filter((_, i) => i % 4 === 3);
     expect(alpha(outputs[0]!)).toEqual(data.filter((_, i) => i % 4 === 3));

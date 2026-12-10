@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,17 +13,18 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
     ] as const)(`${mode}: shadow %s matches native status and output`, async (_placement, operation, valid) => {
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["out", original]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", original);
         const args = [...operation, "-format", "%wx%h %g %[channels];", "info:out"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("out") : await fs.readFile("/out");
+        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const output = mode === "buffered" || mode === "sync" ? files.get("out") : await readFuseFile(fs, "/out");
         expect.soft(result.exitCode).toBe(valid ? 0 : 1);
         expect.soft(result.stdout).toBe("");
         expect.soft(result.stderr).toBe(valid ? "" : "magick: no images found for operation '-shadow'\n");

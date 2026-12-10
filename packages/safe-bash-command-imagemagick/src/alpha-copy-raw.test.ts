@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -17,14 +18,15 @@ const cases = [
 for (const mode of ["memory", "retained", "command"] as const) {
     it.each(cases)(`${mode}: $name`, async ({ options, target, hex }) => {
         const files = new Map([["/out", Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", Buffer.from("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
         const args = ["xc:#80502080", ...options, target];
         if (mode === "command") {
             const errors: Uint8Array[] = [], output: Uint8Array[] = [];
             const result = await createMagickCommand().execute({
                 command: "magick", args: createCommandArguments(args).args,
-                cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { output.push(bytes.slice()); } },
                 stderr: { async write(bytes) { errors.push(bytes.slice()); } },
             });
@@ -32,12 +34,12 @@ for (const mode of ["memory", "retained", "command"] as const) {
             expect(Buffer.concat(errors).toString()).toBe("");
             expect(Buffer.concat(output).toString()).toBe("");
         } else {
-            expect(await runConvertCli(args, mode === "memory" ? files : { filesystem: fs.fuse!, cwd: "/" }))
+            expect(await runConvertCli(args, mode === "memory" ? files : { filesystem: fs, cwd: "/" }))
                 .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
-        expect(Buffer.from(mode === "memory" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(hex);
+        expect(Buffer.from(mode === "memory" ? files.get("/out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(hex);
         if (options.includes("-write")) {
-            expect(Buffer.from(mode === "memory" ? files.get("/opaque")! : await fs.readFile("/opaque")).toString("hex")).toBe(options.includes("16") ? "808050502020ffff" : "805020ff");
+            expect(Buffer.from(mode === "memory" ? files.get("/opaque")! : await readFuseFile(fs, "/opaque")).toString("hex")).toBe(options.includes("16") ? "808050502020ffff" : "805020ff");
         }
     });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,7 +19,8 @@ const cases = [
 for (const mode of ["sync", "buffered", "retained", "command"] as const)
 it.each(cases)(`expands gravity: $name (${mode})`, async ({ options, output, hex, text, error }) => {
     const argv = ["xc:red", "xc:blue", "+append", "-background", "black", ...options, ...output];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     let exitCode: number;
     let stderr = "";
     let stdout: Uint8Array;
@@ -27,7 +29,7 @@ it.each(cases)(`expands gravity: $name (${mode})`, async ({ options, output, hex
         const chunks: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
             command: "magick", args: argumentValues.args, argumentValues,
-            fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+            fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -36,7 +38,7 @@ it.each(cases)(`expands gravity: $name (${mode})`, async ({ options, output, hex
         stdout = Buffer.concat(chunks);
     } else {
         const result = mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
         exitCode = result.exitCode;
         stderr = result.stderr;
         stdout = result.stdoutBytes ?? new TextEncoder().encode(result.stdout);

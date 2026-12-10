@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,15 +18,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     { method: "optimize-frame", input: ["xc:red"], output: "0:1x1:1x1+0+0;" },
   ])(`${mode} accepts native $method spelling`, async ({ method, input, output }) => {
     const args = [...input, "-layers", method, "-format", "%s:%wx%h:%g;", "info:-"];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     let stdout = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
       stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, new Map())
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect("stdout" in result ? result.stdout : stdout).toBe(output);
   });

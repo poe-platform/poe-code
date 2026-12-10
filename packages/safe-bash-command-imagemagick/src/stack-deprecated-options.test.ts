@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,18 +25,19 @@ const cases = [
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const grouped of [false, true]) {
         it.each(cases)(`${mode}: matches native $options status and pixels (grouped=${grouped})`, async ({ options, hex }) => {
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const files = new Map<string, Uint8Array>();
             const argv = [...(grouped ? ["("] : []), "xc:red", "xc:blue", ...options,
                 ...(grouped ? [")"] : []), "-depth", "8", "rgb:-"];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect.soft(result.exitCode).toBe(hex ? 0 : 1);
             expect.soft("stderr" in result ? result.stderr : stderr).toBe(hex ? ""
                 : `magick: option deprecated, unable to execute '${options[0]}' at CLI arg ${grouped ? 4 : 3}\n`);

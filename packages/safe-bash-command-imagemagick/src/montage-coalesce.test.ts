@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMagickCliSync, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -24,8 +25,9 @@ it.each([
   if (source === "miff") expect(runMagickCliSync([...frames, "frames.miff"], files).exitCode).toBe(0);
   const args = [...(source === "miff" ? ["-background", "white", "frames.miff"] : frames),
     ...operator, "-tile", "1x", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-  const fs = new MemoryFileSystem();
-  for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
@@ -33,7 +35,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -42,7 +44,7 @@ it.each([
     output = Buffer.concat(stdout);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

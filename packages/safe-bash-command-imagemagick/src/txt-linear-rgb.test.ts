@@ -1,18 +1,20 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "sync", "command"] as const) {
     it.each([false, true])(`labels linear RGB TXT samples through ${mode}, alpha=%s`, async hasAlpha => {
         const { data } = encodeImage({ width: 2, height: 1, data: Uint8Array.of(18, 52, 86, hasAlpha ? 128 : 255, 171, 205, 239, hasAlpha ? 64 : 255), format: "png", space: "srgb", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72, hasAlpha }, { format: "png" });
-        const files = new Map([["/in.png", data]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", data);
+        const files = new Map([["/in.png", data]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", data);
         const args = ["/in.png", "-colorspace", "RGB", "txt:-"];
         let stdout = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
             stderr: { write: async () => {} },

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runMagickCliSync } from "./index.js";
 
 // libwebp: an 8x6 red canvas, then a 2x2 update at +6+4 with blue diagonal pixels.
@@ -42,13 +43,14 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         { name: "smaller generated frame", args: ["-size", "8x6", "-delay", "7", "xc:red", "-size", "4x4", "-delay", "19", "xc:blue", "-loop", "3"], blue: (x: number, y: number) => x < 4 && y < 4, delay: [70, 190] }
       ])(`preserves the displayed $name (${mode}, write=${write}, coalesce=${coalesce})`, async ({ args, blue, delay }) => {
         const files = new Map([["/in.webp", partial]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.webp", partial);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.webp", partial);
         const argv = [...args, ...(coalesce ? ["-coalesce"] : []), "-define", "webp:lossless=true", ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-          : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+          : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
-        const bytes = mode === "retained" ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
+        const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!;
         expect(readImageMetadata(bytes)).toMatchObject({ width: 8, height: 6, pages: 2, delay, loop: 3 });
         const frames = displayedFrames(bytes);
         for (const page of [0, 1]) {
@@ -64,14 +66,15 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const write of [false, true]) {
     it.each(["Background", "Previous"])(`applies %s disposal before the next WebP update (${mode}, write=${write})`, async disposal => {
       const files = new Map<string, Uint8Array>();
-      const filesystem = new MemoryFileSystem();
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
       const args = ["-size", "8x6", "xc:red", "(", "-size", "2x2", "-page", "8x6+6+4", "-dispose", disposal, "xc:blue", ")",
         "(", "-size", "2x2", "-page", "8x6+0+0", "xc:lime", ")", "-define", "webp:lossless=true",
         ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])];
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
-      const bytes = mode === "retained" ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
+      const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!;
       const frames = displayedFrames(bytes);
       expect(frames).toHaveLength(3);
       for (const page of [0, 1, 2]) {

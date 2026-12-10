@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,13 +30,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const [variant, input, expected] of [["original", original, xmp], ["edited", edited, edited.slice(xmpOffset + 8, xmpOffset + 8 + 3467)], ["removed", removed, undefined], ["png", png, xmp]] as const) {
     it(`preserves ${variant} XMP and explicit removal (${mode})`, async () => {
       const before = input.slice();
-      const files = new Map([["/input", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input", input);
+      const files = new Map([["/input", input]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input", input);
       const run = async (args: string[]) => {
         if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files)
-          : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         let stdout = "", stderr = "";
-        const result = await createMagickCommand().execute({ command: "magick", cwd: "/", env: {}, fs:fs.fuse!,
+        const result = await createMagickCommand().execute({ command: "magick", cwd: "/", env: {}, fs:fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
@@ -48,7 +50,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       for (const [extension, options] of [["webp", []], ["webp", ["-define", "webp:lossless=true"]], ["png", []], ["jpg", []], ["webp", ["-strip", "-define", "webp:lossless=true"]], ["webp", ["+profile", "xmp", "-define", "webp:lossless=true"]]] as const) {
         const path = `/output.${extension}`;
         expect(await run(["/input", ...options, path])).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" || mode === "command" ? await fs.readFile(path) : files.get(path)!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
         if (mode !== "sync" && extension === "webp") {
           const reference = new Map([["/input", input]]);
           expect(runMagickCliSync(["/input", ...options, path], reference)).toEqual({ exitCode: 0, stdout: "", stderr: "" });

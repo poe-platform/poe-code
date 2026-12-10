@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -9,24 +10,25 @@ const trapezoid = "0,0 0,0 2,0 2,0 0,1 0,1 2,1 3,1";
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     async function run(method: string, points: string, operator = "-distort") {
         const sentinel = new TextEncoder().encode("keep destination");
-        const files = new Map([["/in.ppm", input], ["/out.rgb", sentinel]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        await filesystem.writeFile("/out.rgb", sentinel);
+        const files = new Map([["/in.ppm", input], ["/out.rgb", sentinel]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        await writeFuseFile(filesystem, "/out.rgb", sentinel);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", "point", operator, method, points,
             "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out.rgb"];
         let result;
         if (mode === "command") {
             let stdout = "", stderr = "";
             const execution = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });
             result = { exitCode: execution.exitCode, stdout, stderr };
         } else result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.rgb") : files.get("/out.rgb")!;
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.rgb") : files.get("/out.rgb")!;
         return { ...result, output };
     }
 

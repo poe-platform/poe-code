@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,22 +16,23 @@ for (const [operation, geometry, hex] of [
     it(`${mode}: ${operation} ${geometry} retains fractional samples from an 8-bit source`, async () => {
         const source = Buffer.concat([Buffer.from("P6\n4 3\n255\n"), Buffer.from(Array.from({ length: 36 }, (_, i) => i * 7))]);
         const files = new Map<string, Uint8Array>([["in.ppm", source], ["out", Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", source);
-        await fs.writeFile("/out", Buffer.from("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", source);
+        await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
         const argv = ["in.ppm", `-${operation}`, geometry, "PNG64:out"];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
-        const image = decodeImage(mode === "command" ? await fs.readFile("/out") : files.get("out")!);
+        const image = decodeImage(mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")!);
         expect([image.width, image.height]).toEqual(geometry === "4x3!" ? [4, 3] : [2, 2]);
         const reference = Buffer.from(hex, "hex");
         expect(Array.from(image.data16 ?? [])).toEqual(Array.from({ length: reference.length / 2 }, (_, i) => reference.readUInt16BE(i * 2)));

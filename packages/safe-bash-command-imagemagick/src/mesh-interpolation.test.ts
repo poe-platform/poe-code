@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,19 +22,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "bilinear FX control", input: grid, options: ["-interpolate", "bilinear", "-fx", "p{0.25,0.6}", "-depth", "8", "rgba:/out.rgba"], expected: "1a7326ff".repeat(4) },
         { name: "bilinear resize control", input: alpha, options: ["-interpolate", "bilinear", "-interpolative-resize", "3x1!", "-depth", "8", "rgba:/out.rgba"], expected: "ff000080aa0055600000ff40" },
     ])(`${mode}: mesh $name`, async ({ input, options, expected }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const files = new Map<string, Uint8Array>();
         const args = [...input, "-interpolate", "mesh", ...options];
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
         if (options.at(-1) === "info:") expect("stdout" in result ? result.stdout : stdout).toBe(expected);
-        else expect(Buffer.from(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.rgba") : files.get("/out.rgba")!).toString("hex")).toBe(expected);
+        else expect(Buffer.from(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.rgba") : files.get("/out.rgba")!).toString("hex")).toBe(expected);
     });
 }

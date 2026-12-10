@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./identify-png-ping-gray-fixtures.json" with { type: "json" };
@@ -19,26 +20,27 @@ for (const { options, ping } of [
 ])
 it.each(fixtures)(`${mode} grayscale PNG depth ${options}, ${format}: $name`, async ({ base64, full, ping: metadata }) => {
     const bytes = new Uint8Array(Buffer.from(base64, "base64")), original = bytes.slice();
-    const path = "/input.png", files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile(path, bytes);
+    const path = "/input.png", files = new Map([[path, bytes]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, path, bytes);
     const args = ["identify", ...options, "-format", format, path];
     let result;
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     const expected = ping ? metadata : full, properties = expected.split("|");
     const stdout = format === "%[bit-depth]" ? properties[7]
         : format === "%[bit-depth]|%z" ? `${properties[7]}|${properties[6]}` : expected;
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout });
     expect(files.get(path)).toEqual(original);
-    expect(await filesystem.readFile(path)).toEqual(original);
+    expect(await readFuseFile(filesystem, path)).toEqual(original);
 });

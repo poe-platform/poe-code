@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -19,15 +20,16 @@ for (const mode of ["command", "sync"] as const) {
   ])(`${mode} formats virtual-pixel with $input`, async ({ input, expected }) => {
     const args = [...input, "-format", "a:%[virtual-pixel]:b", "info:/out"];
     const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", files.get("/out")!);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out", files.get("/out")!);
     let result;
     if (mode === "sync") result = runMagickCliSync(args, files);
     else {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -35,6 +37,6 @@ for (const mode of ["command", "sync"] as const) {
       result = { ...status, stdout, stderr };
     }
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: expected ? "" : "magick: unknown image property '%[virtual-pixel]'\n" });
-    expect(new TextDecoder().decode(mode === "sync" ? files.get("/out") : await fs.readFile("/out"))).toBe(`a:${expected}:b`);
+    expect(new TextDecoder().decode(mode === "sync" ? files.get("/out") : await readFuseFile(fs, "/out"))).toBe(`a:${expected}:b`);
   });
 }

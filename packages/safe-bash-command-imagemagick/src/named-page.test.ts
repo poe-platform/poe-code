@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -20,18 +21,19 @@ for (const mode of ["command", "sync"] as const) {
       const input = await sharp(pixels, { raw: { width: 3, height: 2, channels: 3 } }).png().toBuffer();
       const keep = new TextEncoder().encode("KEEP");
       const files = new Map([["/input.png", input], ["/out.png", keep]]);
-      const fs = createMemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const options = [option, ...(option === "-set" ? ["page"] : []), geometry];
       const args = [...(option === "-page" ? [...options, "/input.png"] : ["/input.png", ...options]), "-write", "PNG32:/out.png", "-format", "%wx%h|%g", "info:"];
       let stdout = "";
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async data => { stdout += typeof data === "string" ? data : new TextDecoder().decode(data); } }, stderr: { write: async () => {} } });
       const rejects = option === "-repage" && geometry !== "595x842-1+2";
       expect(result.exitCode).toBe(rejects ? 1 : 0);
-      const output = mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
+      const output = mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
       if (rejects) { expect(output).toEqual(keep); return; }
       expect(mode === "sync" && "stdout" in result ? result.stdout : stdout).toBe(`3x2|${width}x${height}${x < 0 ? x : `+${x}`}${y < 0 ? y : `+${y}`}`);
       const decoded = decodeImage(output);

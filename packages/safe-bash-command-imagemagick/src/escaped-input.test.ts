@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,8 +15,9 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 const outputName = operation === "literal-output" ? "-strip" : "result.png";
                 const files = new Map([[name, input], [outputName, sentinel]]);
 
-                const filesystem = new MemoryFileSystem();
-                for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
                 const fails = operation === "missing-output" || operation === "prior-effects";
                 const args = [...(operation === "leading-operator" ? ["-resize", "50%"] : []), ...(operation === "missing-output" && name === "input.png" ? [] : ["--"]), name,
                     ...(operation === "prior-effects" ? ["-write", "copy.png", "-print", "prior output"] : []),
@@ -25,13 +27,13 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 let stdout = "", stderr = "";
                 const result = mode === "magick" || mode === "convert"
                     ? await (mode === "convert" ? createConvertCommand() : createMagickCommand()).execute({
-                        command: mode === "convert" ? "convert" : "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                        command: mode === "convert" ? "convert" : "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                     }) : mode === "sync" ? runMagickCliSync(args, files)
-                        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-                const read = async (path: string) => mode === "buffered" || mode === "sync" ? files.get(path) : filesystem.readFile(`/${path}`);
+                        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+                const read = async (path: string) => mode === "buffered" || mode === "sync" ? files.get(path) : readFuseFile(filesystem, `/${path}`);
                 expect(result.exitCode).toBe(fails ? 11 : 0);
                 expect("stdout" in result ? result.stdout : stdout).toBe(operation === "prior-effects" ? "prior output" : "");
                 if (fails) {

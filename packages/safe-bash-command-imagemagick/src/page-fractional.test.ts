@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,26 +24,27 @@ for (const mode of ["sync", "command", "buffered", "retained"] as const) {
             it.each(cases)(`${mode} ${output}, flatten=${flatten}: $args`, async ({ args, width, height, x, y }) => {
                 const input = await sharp(pixels, { raw: { width: 3, height: 2, channels: 3 } }).png().toBuffer();
                 const files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", Buffer.from("KEEP")]]);
-                const fs = new MemoryFileSystem();
-                for (const [path, data] of files) await fs.writeFile(path, data);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                for (const [path, data] of files) await writeFuseFile(fs, path, data);
                 const argv = [...args, "-background", "black", ...(flatten ? ["-flatten"] : []),
                     ...(output === "info" ? ["-format", "%wx%h|%g", "info:"] : ["PNG32:/out.png"])];
                 let stdout = "", stderr = "";
                 const argumentValues = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
                 if (output === "info") {
                     const offset = flatten ? "+0+0" : `${x >= 0 ? "+" : ""}${x}+${y}`;
                     expect("stdout" in result ? result.stdout : stdout).toBe(`${flatten ? `${width}x${height}` : "3x2"}|${width}x${height}${offset}`);
                     return;
                 }
-                const decoded = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+                const decoded = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
                 expect([decoded.width, decoded.height]).toEqual(flatten ? [width, height] : [3, 2]);
                 expect(decoded.virtualCanvas ?? { width: decoded.width, height: decoded.height, x: 0, y: 0 }).toEqual({ width, height, x: flatten ? 0 : x, y: flatten ? 0 : y });
                 const original = decodeImage(input).data;

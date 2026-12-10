@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { createCommandArguments } from "safe-bash-contracts";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const red = [255, 0, 0, 255], green = [0, 255, 0, 255], blue = [0, 0, 255, 255];
@@ -20,19 +21,20 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { position: "1", order: "RWGB" },
         { position: "+1", order: "RWGB" }
     ])(`inserts four frames at position $position in ${mode}`, async ({ position, order }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const original = new TextEncoder().encode("KEEP");
         files.set("out", original);
-        await filesystem.writeFile("/out", original);
+        await writeFuseFile(filesystem, "/out", original);
         const args = ["xc:red", "xc:lime", "xc:blue", "xc:white", "-insert", position, "+append", "-depth", "8", "rgb:out"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs: filesystem.fuse!, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs: filesystem, cwd: "/", env: {},
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(order === null ? 1 : 0);
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         const colors = { R: [255, 0, 0], G: [0, 255, 0], B: [0, 0, 255], W: [255, 255, 255] };
         expect([...output]).toEqual(order === null ? [...original] : [...order].flatMap(color => colors[color as keyof typeof colors]));
     });
@@ -58,23 +60,24 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         { args: ["r.png", "g.png", "b.png", "r.png", "-insert", "-2"], pixels: [red, red, green, blue] }
     ])(`inserts the last image into the remaining list in ${mode}: $args`, async ({ args, pixels }) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         for (const [index, name] of ["r.png", "g.png", "b.png"].entries()) {
             const bytes = await sharp(new Uint8Array([red, green, blue][index]!), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
             files.set(name, bytes);
-            await filesystem.writeFile(`/${name}`, bytes);
+            await writeFuseFile(filesystem, `/${name}`, bytes);
         }
         const command = [...args, "+append", "out.png"];
         const result = mode === "sync" ? runMagickCliSync(command, files)
-            : await runMagickCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(command, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         if (pixels === null) {
             expect(result.exitCode).not.toBe(0);
-            if (mode === "retained") await expect(filesystem.readFile("/out.png")).rejects.toThrow();
+            if (mode === "retained") await expect(readFuseFile(filesystem, "/out.png")).rejects.toThrow();
             else expect(files.has("out.png")).toBe(false);
             return;
         }
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([pixels.length, 1]);
         expect([...output.data]).toEqual(pixels.flat());
     });

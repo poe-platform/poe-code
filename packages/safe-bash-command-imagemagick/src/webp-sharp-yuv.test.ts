@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 for (const animated of [false, true]) {
@@ -13,14 +14,15 @@ for (const animated of [false, true]) {
         }).flat());
         const input = encodeImage({ format: "png", width: 64, height: 48, data, channels: 4, depth: "uchar", space: "srgb", hasAlpha: true, density: 72 }, { format: "png" }).data;
         const files = new Map([["/in.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const payloads: Uint8Array[] = [];
         const decoded: Uint8Array[] = [];
         for (const defines of [["-define", "webp:use-sharp-yuv=false"], ["-define", "webp:use-sharp-yuv=true"], [], ["-define", "webp:use-sharp-yuv=false", "+define", "webp:use-sharp-yuv"]]) {
-          const result = await runConvertCli(["/in.png", ...(animated ? ["(", "-delay", "20", "/in.png", "-channel", "RGB", "-negate", "+channel", ")", "-loop", "3"] : []), ...defines, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          const result = await runConvertCli(["/in.png", ...(animated ? ["(", "-delay", "20", "/in.png", "-channel", "RGB", "-negate", "+channel", ")", "-loop", "3"] : []), ...defines, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem, cwd: "/" } : files);
           expect(result).toMatchObject({ exitCode: 0 });
-          const output = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
+          const output = retained ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!;
           payloads.push(output);
           const image = decodeImage(output);
           if (animated) {

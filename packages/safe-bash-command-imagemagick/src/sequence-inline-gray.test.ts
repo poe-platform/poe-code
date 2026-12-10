@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,18 +14,20 @@ it.each([
     { space: "sRGB", operation: "Multiply", expected: "6a4028" },
     { space: "sRGB", operation: "Mean", expected: "aa8068" },
 ])(`${mode}, ${output}: $operation with an opaque inline $space operand`, async ({ space, operation, expected }) => {
-    const fs = new MemoryFileSystem(), stdout: Uint8Array[] = [];
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const stdout: Uint8Array[] = [];
     let stderr = "";
     const argv = ["xc:#d48050", "(", "xc:#808080", "-colorspace", space, ")",
         "-evaluate-sequence", operation, "-depth", "8", output];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-        : await runMagickCli(argv, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = mode === "command" ? Buffer.concat(stdout)

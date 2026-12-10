@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference raster hashes.
@@ -20,8 +21,9 @@ it.each([
     }).flat()
   )]);
   const args = ["/in.ppm", ...inputs, "-tile", "1x1", "-geometry", "+0+0", "-depth", "8", "rgb:-"];
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", source);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.ppm", source);
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
@@ -29,7 +31,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -39,7 +41,7 @@ it.each([
   } else {
     const files = new Map([["/in.ppm", source]]);
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

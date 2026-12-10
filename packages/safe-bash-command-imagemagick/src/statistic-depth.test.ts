@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,21 +30,22 @@ it(`${mode}: preserves Q16 statistic samples: ${fixture.name}`, async () => {
         ...fixture.samples.flatMap(value => [value >> 8, value & 255]),
     ]);
     const keep = new TextEncoder().encode("KEEP");
-    const files = new Map([["/in.ppm", input], ["/out.png", keep]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
-    await fs.writeFile("/out.png", keep);
+    const files = new Map([["/in.ppm", input], ["/out.png", keep]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
+    await writeFuseFile(fs, "/out.png", keep);
     const args = ["/in.ppm", ...fixture.args, "PNG64:/out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect([output.width, output.height]).toEqual([5, 1]);
     expect(output.data16).toBeDefined();
     expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(fixture.expected);
@@ -59,18 +61,19 @@ it(`${mode}: preserves selected and untouched Q16 channels across chunks (${chan
     }).flat());
     const input = encodeImage({ width, height, data16: samples, data: Uint8Array.from(samples, value => Math.round(value / 257)),
         format: "png", space: "srgb", channels: 4, hasAlpha: true, depth: "ushort", density: 72 }, { format: "png" }).data;
-    const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", input);
     const args = ["/in.png", "-channel", channel, "-statistic", "Maximum", "3x1", "+channel", "PNG64:/out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     const selected = channel === "R" ? 0 : 3;
     const expected = Uint16Array.from(samples, (value, index) => index % 4 === selected ? Math.min(value + 1, (channel === "R" ? 10000 : 30000) + width - 1) : value);
     expect(output.data16).toEqual(expected);

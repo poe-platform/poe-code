@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -41,8 +42,9 @@ function resolutionTags(bytes: Uint8Array): Record<number, number> {
 for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const) {
     it.each(cases)(`${mode} preserves first-operand TIFF resolution: $first vs $second`, async ({ first, second, tags, equal, density }) => {
         const files = new Map([...inputs].map(([name, bytes]) => [name, bytes.slice()]));
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const argv = ["-metric", "RMSE", ...(density ? ["-density", density] : []), first, second, "diff.tif"];
         let result;
         if (mode === "compare" || mode === "magick") {
@@ -50,15 +52,15 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
             const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
             let stdout = "", stderr = "";
             result = { ...await command.execute({ command: command.name, args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr };
         } else result = mode === "sync" ? runCompareCliSync(argv, files)
-            : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result).toEqual({ exitCode: equal ? 0 : 1, stdout: "", stderr: equal ? "0 (0)" : "5879.96 (0.0897224)" });
-        const read = (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : filesystem.readFile(`/${name}`);
+        const read = (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : readFuseFile(filesystem, `/${name}`);
         const bytes = await read("diff.tif");
         expect(resolutionTags(bytes)).toEqual(tags);
         const image = decodeImage(bytes);

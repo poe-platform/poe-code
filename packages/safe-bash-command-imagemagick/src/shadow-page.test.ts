@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Saved PNG geometry verified with ImageMagick 7.1.2-31 Q16-HDRI.
@@ -17,13 +18,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             data[(row * 5 + col) * 4 + 3] = 255;
         }
         const input = encodeImage({ width: 5, height: 4, data, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const backend = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
         const args = ["/input.png", "-background", "blue", "-shadow", `60x0${offset}`, "/shadow.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, backend);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/shadow.png") : files.get("/shadow.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/shadow.png") : files.get("/shadow.png")!);
         expect([output.width, output.height, output.data.length]).toEqual([5, 4, 80]);
         expect(output.virtualCanvas).toEqual({ width, height, x, y });
         for (let pixel = 0; pixel < 20; pixel++) {

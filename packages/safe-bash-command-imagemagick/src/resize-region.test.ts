@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,19 +23,20 @@ const cases = [
 for (const operation of ["-thumbnail", "-resize"]) for (const mode of ["sync", "map", "retained", "command"]) {
     it.each(cases)(`honors an active region during ${operation} (${mode}): %j`, async ({ input, region, geometry, post, hex }) => {
         const args = [...input, "-region", region, operation, geometry, ...(post ?? ["+region"]), "-depth", "8", "rgba:-"];
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         let stdout = "", stderr = "", exitCode: number;
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             exitCode = result.exitCode;
         } else {
             const files = new Map<string, Uint8Array>();
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
             exitCode = result.exitCode;
             stderr = result.stderr;
             stdout = Buffer.from(result.stdoutBytes ?? []).toString("hex");

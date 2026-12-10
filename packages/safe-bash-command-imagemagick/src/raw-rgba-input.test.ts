@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -23,18 +24,19 @@ for (const mode of ["file", "stream", "sync"] as const) {
             const result = runMagickCliSync(argv, files);
             return { ...result, output: Buffer.from(files.get("/out")!).toString("hex") };
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/raw.bin", bytes);
-        await fs.writeFile("/out", keep);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/raw.bin", bytes);
+        await writeFuseFile(fs, "/out", keep);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
-        return { ...result, stderr, output: Buffer.from(await fs.readFile("/out")).toString("hex") };
+        return { ...result, stderr, output: Buffer.from(await readFuseFile(fs, "/out")).toString("hex") };
     }
 
     it.each(cases)(`${mode} decodes $coder at depth $depth`, async ({ coder, depth, input, output }) => {

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI: Gray uses one intensity plane plus optional alpha.
@@ -13,9 +14,10 @@ for (const [count, alpha, info, rgba] of [
 ] as const)
 for (const output of ["info", "rgba", "alpha"] as const)
 it(`${mode}: combines ${count} Gray planes with alpha ${alpha} into ${output}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const files = new Map([["/out", Buffer.from("KEEP")]]);
-    await fs.writeFile("/out", Buffer.from("KEEP"));
+    await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
     const args = [...["xc:#204080", "xc:#905030", "xc:#123456"].slice(0, count),
         "-colorspace", "Gray", "-alpha", alpha, "-combine",
         ...(output === "info" ? ["-format", "%[colorspace]|%[channels]", "info:/out"]
@@ -23,14 +25,14 @@ it(`${mode}: combines ${count} Gray planes with alpha ${alpha} into ${output}`, 
                 : ["-colorspace", "sRGB", "-depth", "8", "rgba:/out"])];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex"))
         .toBe(output === "info" ? info : output === "alpha" ? alpha === "off" ? "00" : rgba.slice(6) : rgba);
 });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runConvertCliSync } from "./index.js";
 
@@ -20,8 +21,9 @@ for (const [format, operands, expected] of [
         if (format === "tiff") {
             expect(runConvertCliSync(["-size", "2x3", "xc:blue", "xc:green", "movie.tiff"], files).exitCode).toBe(0);
         }
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile(`/movie.${format}`, files.get(`movie.${format}`)!);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, `/movie.${format}`, files.get(`movie.${format}`)!);
         const args = ["-format", "%[scene]/%[scenes]|%s/%n;", ...operands];
         let result;
         if (route === "command" || route === "identify") {
@@ -29,12 +31,12 @@ for (const [format, operands, expected] of [
             const argumentValues = createCommandArguments(route === "command" ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
         } else result = route === "sync" ? runIdentifyCliSync(args, files)
-            : await runIdentifyCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runIdentifyCli(args, route === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
     });
 }

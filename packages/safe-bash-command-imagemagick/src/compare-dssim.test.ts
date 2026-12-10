@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const native = spawnSync("magick", ["-version"]);
@@ -19,14 +20,15 @@ for (const [name, a, b, channels, expected, status] of [
     it(`matches native DSSIM for ${name} across compare runners`, async () => {
         const images = await Promise.all([a, b].map(pixels => sharp(Uint8Array.from(pixels), { raw: { width: 3, height: 2, channels } }).png().toBuffer()));
         const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const args = ["-metric", "DSSIM", "a.png", "b.png", "null:"];
         const result = await runCompareCli(args, files);
         expect(result.exitCode).toBe(status);
         expect(result.stderr).toBe(expected);
         expect(runCompareCliSync(args, files)).toEqual(result);
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
         if (!native.error) {
             const reference = spawnSync("magick", ["compare", "-metric", "DSSIM", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             expect(result.stderr.trim()).toBe(reference.stderr);

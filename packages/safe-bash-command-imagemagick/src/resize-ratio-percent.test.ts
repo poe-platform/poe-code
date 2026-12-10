@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,20 +19,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ])(`${mode}: ${option} $geometry on $size`, async ({ size, geometry, expected }) => {
             const original = new TextEncoder().encode("KEEP");
             const files = new Map([["/out", original]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/out", original);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/out", original);
             const args = ["-size", size, "xc:#ff0000", option, geometry, "-format", "%wx%h", "info:/out"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             const diagnostic = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
             expect(result.exitCode, diagnostic).toBe(expected === undefined ? 1 : 0);
             const output = mode === "command" || mode === "retained"
-                ? await filesystem.readFile("/out") : files.get("/out")!;
+                ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             expect(new TextDecoder().decode(output)).toBe(expected ?? "KEEP");
             if (expected === undefined) expect(diagnostic).toContain("negative or zero image size");
         });

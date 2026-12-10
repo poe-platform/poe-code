@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,21 +18,22 @@ const cases = [
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each(cases)(`retains native $space pixels after vignette=$vignette (${mode})`, async ({ space, vignette, hash }) => {
         const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", files.get("/out")!);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", files.get("/out")!);
         const args = ["-size", "6x4", "xc:#3876b4", "-colorspace", space, "-background", "#d29153",
             ...(vignette ? ["-vignette", "0x0+1+1"] : []), "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(output).toHaveLength(6 * 4 * 4);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });
@@ -46,21 +48,22 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["sRGB", "Multiply", "24f6ff"],
     ])(`matches native out-of-range %s %s vignette (${mode})`, async (space, operation, rgb) => {
         for (const clamp of [false, true]) for (const format of ["rgba", "PNG32"]) {
-            const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const args = ["-size", "3x3", "xc:#127bd380", "-colorspace", space!, "-evaluate", operation!, "2",
                 ...(clamp ? ["-clamp"] : []), "-background", "none", "-vignette", "0x1+1+1",
                 "-colorspace", "sRGB", "-depth", "8", `${format}:/out`];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             const pixels = format === "PNG32" ? decodeImage(output).data : output;
             expect(Buffer.from(pixels).toString("hex")).toBe(
                 ["18", "36", "49", "36", "7a", "a5", "49", "a5", "de"].map(alpha => rgb + alpha).join(""));

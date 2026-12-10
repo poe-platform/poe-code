@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const native = spawnSync("magick", ["-version"]);
@@ -23,10 +24,11 @@ for (const retained of [false, true]) {
             const images = await Promise.all([rowsA, rowsB].map(rows =>
                 sharp(Uint8Array.from(rows.flatMap(row => Array.from({ length: 8 }, () => row).flat())), { raw: { width: 8, height: rows.length, channels: rows[0]!.length as 3 | 4 } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             for (const [name, bytes] of files)
-                await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", "DPC", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                await writeFuseFile(filesystem, `/${name}`, bytes);
+            const result = await runCompareCli(["-metric", "DPC", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem, cwd: "/" } : files);
             expect(runCompareCliSync(["-metric", "dpc", "a.png", "b.png", "null:"], files)).toEqual(result);
             expect(result.exitCode).toBe(exitCode);
             expect(result.stderr).toBe(expected);

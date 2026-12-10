@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,20 +19,22 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     ])(`${mode}: expands Hough geometry $geometry ($options)`, async ({ options, geometry }) => {
         const outputs: Uint8Array[] = [];
         for (const spec of ["3x3+6", geometry]) {
-            const fs = new MemoryFileSystem(), files = new Map([["/line.ppm", input]]);
-            await fs.writeFile("/line.ppm", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const files = new Map([["/line.ppm", input]]);
+            await writeFuseFile(fs, "/line.ppm", input);
             const args = ["/line.ppm", ...options, "-background", "black", "-stroke", "white",
                 "-hough-lines", spec, "-depth", "8", "rgb:/out"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
-            outputs.push(mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!);
+            outputs.push(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
         }
         expect(outputs[0]!.length).toBeGreaterThan(0);
         expect(outputs[1]).toEqual(outputs[0]);

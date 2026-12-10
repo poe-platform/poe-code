@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,20 +27,21 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   for (const count of [1, 2]) {
     for (const channel of ["R", "A", "default", "reset"]) {
       it.each(operations)(`${mode}: $operation with ${channel} over ${count} inputs`, async ({ operation, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const args = [
           ...["xc:#20406080", "xc:#608020a0"].slice(0, count),
           ...(channel === "default" ? [] : channel === "reset" ? ["-channel", "R", "+channel"] : ["-channel", channel]),
           "-evaluate-sequence", operation, "+channel", "-depth", "8", "rgba:/out",
         ];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const bytes = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         const pixel = count === 2 ? expected : operation === "RMS" ? [0, 0, 1, 1] : [32, 64, 96, 128];
         expect([...bytes]).toEqual(pixel.map((value, index) => channel === "R" ? index === 0 ? value : 0 : channel === "A" ? index === 3 ? value : 0 : value));
       });

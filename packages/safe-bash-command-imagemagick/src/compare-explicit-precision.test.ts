@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
 for (const mode of ["sync", "memory", "retained", "magick"] as const) {
@@ -9,16 +10,17 @@ for (const mode of ["sync", "memory", "retained", "magick"] as const) {
         const a = await sharp(new Uint8Array([16, 32, 48, 255, 128, 144, 160, 255]), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
         const b = await sharp(new Uint8Array([16, 32, 48, 255, 128, 144, 240, 255]), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["a.png", a], ["b.png", b]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const run = (args: string[]) => mode === "sync" ? runCompareCliSync(args, files)
             : mode === "magick" ? runMagickCli(["compare", ...args], files)
-            : runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : runCompareCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         const control = await run(["-format", "%[distortion]", "a.png", "b.png", "control.png"]);
         for (const [precision, metric] of [["1", "7e+03 (0.1)"], ["3", "7.27e+03 (0.111)"], ["6", "7269.06 (0.110919)"], ["8", "7269.0577 (0.11091871)"]] as const) {
             expect(await run(["-precision", precision, "-format", "%[distortion]", "a.png", "b.png", "diff.png"]))
                 .toEqual({ ...control, stderr: metric });
-            const read = (name: string) => mode === "retained" ? filesystem.readFile(`/${name}`) : files.get(name)!;
+            const read = (name: string) => mode === "retained" ? readFuseFile(filesystem, `/${name}`) : files.get(name)!;
             expect(decodeImage(await read("diff.png"))).toEqual(decodeImage(await read("control.png")));
         }
         expect(await run(["-precision", "3", "a.png", "a.png", "null:"])).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });

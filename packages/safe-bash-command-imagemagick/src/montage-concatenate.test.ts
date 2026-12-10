@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -17,16 +18,17 @@ it.each([
   { tile: "2x1", extra: ["-thumbnail", "100%"], count: 2, width: 6, height: 2, blueY: 0 },
 ])(`concatenates unequal tiles via ${execution}: $tile $extra`, async ({ tile, extra, count, width, height, blueY }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   for (const [name, w, h, background] of [["red.png", 2, 2, "red"], ["blue.png", 4, 1, "blue"], ["green.png", 1, 3, "lime"]].slice(0, count) as [string, number, number, string][]) {
     const bytes = await sharp({ create: { width: w, height: h, channels: 3, background } }).png().toBuffer();
     files.set(name, bytes);
-    await fs.writeFile("/" + name, bytes);
+    await writeFuseFile(fs, "/" + name, bytes);
   }
   const options = ["-tile", tile, "-geometry", "4x4+2+2", "-mode", "Concatenate", ...extra];
   const args = [...options, ...files.keys(), "png:-"];
   const result = execution === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -72,16 +74,17 @@ it.each([
   { border: ["-mode", "Concatenate", "-border", "0"], width: 6, height: 2, inset: 0 },
 ])(`places Concatenate borders via ${execution}: $border`, async ({ border, width, height, inset }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   for (const [name, w, h, background] of [["red.png", 2, 2, "red"], ["blue.png", 4, 1, "blue"]] as const) {
     const bytes = await sharp({ create: { width: w, height: h, channels: 3, background } }).png().toBuffer();
     files.set(name, bytes);
-    await fs.writeFile("/" + name, bytes);
+    await writeFuseFile(fs, "/" + name, bytes);
   }
   const options = ["-tile", "2x1", ...border, "-bordercolor", "yellow"];
   const args = [...options, ...files.keys(), "png:-"];
   const result = execution === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);

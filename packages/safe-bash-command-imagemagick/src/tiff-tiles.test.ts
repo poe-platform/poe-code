@@ -1,21 +1,23 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => i % 4 === 3 ? 255 : (7 * (Math.floor(i / 4) % 48) + 11 * Math.floor(i / 192)) % 256);
 const input = sharp(pixels, { raw: { width: 48, height: 40, channels: 4 } }).greyscale().removeAlpha().png().toBufferSync();
 for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([16, 32, 64])(`writes tiled TIFF including edge pixels in ${mode} conversion (%s wide)`, async width => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const height = width === 64 ? 64 : 16;
         const args = ["/in.png", "-define", `tiff:tile-geometry=${width}x${height}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), ifd = view.getUint32(4, true);
             const tags = new Map<number, number[]>();
             for (let n = 0; n < view.getUint16(ifd, true); n++) {
@@ -42,11 +44,12 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
 
 for (const mode of ["sync", "retained"] as const) for (const method of ["LZW", "Zip", "RLE", "JPEG"]) {
     it(`writes independently compressed ${method} tiles in ${mode} output`, async () => {
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const args=["/in.png", "-define", "tiff:tile-geometry=32x16", "-compress", method, "/out.tif"],files=new Map([["/in.png",input]]);
-        expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args, {filesystem:filesystem.fuse!, cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
-        const decoded = decodeImage(mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif"));
+        expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args, {filesystem:filesystem, cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
+        const decoded = decodeImage(mode === "sync" ? files.get("/out.tif")! : await readFuseFile(filesystem, "/out.tif"));
         expect([decoded.width,decoded.height]).toEqual([48,40]);
         if(method !== "JPEG") expect(decoded.data).toEqual(pixels);
     });
@@ -59,18 +62,20 @@ it("resets tiling for later outputs", () => {
     expect(tags).toContain(273);expect(tags).not.toContain(322);
 });
 it.each(["0x16", "17x16", "16x-16", "16x16x16"])("rejects invalid tile geometry %s without replacing output", async geometry => {
-    const filesystem=new MemoryFileSystem();await filesystem.writeFile("/in.png",input);await filesystem.writeFile("/out.tif",Uint8Array.of(42));
-    expect((await runConvertCli(["/in.png","-define",`tiff:tile-geometry=${geometry}`,"/out.tif"],{filesystem:filesystem.fuse!,cwd:"/"})).exitCode).toBe(1);
-    expect(await filesystem.readFile("/out.tif")).toEqual(Uint8Array.of(42));
+    const filesystem=createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());await writeFuseFile(filesystem, "/in.png", input);await writeFuseFile(filesystem, "/out.tif", Uint8Array.of(42));
+    expect((await runConvertCli(["/in.png","-define",`tiff:tile-geometry=${geometry}`,"/out.tif"],{filesystem:filesystem,cwd:"/"})).exitCode).toBe(1);
+    expect(await readFuseFile(filesystem, "/out.tif")).toEqual(Uint8Array.of(42));
 });
 
 it.each(["sync", "retained"])("preserves RGB alpha, comments, and page links in tiled %s output", async mode => {
     const data=Uint8Array.from({length:19*17*4},(_,i)=>(i*37)%256);
     const input=sharp(data,{raw:{width:19,height:17,channels:4}}).png().toBufferSync();
-    const files=new Map([["/in.png",input]]),filesystem=new MemoryFileSystem();await filesystem.writeFile("/in.png",input);
+    const files=new Map([["/in.png",input]]),filesystem=createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());await writeFuseFile(filesystem, "/in.png", input);
     const args=["/in.png","/in.png","-set","comment","tiled pages","-define","tiff:tile-geometry=16x16","/out.tif"];
-    expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args,{filesystem:filesystem.fuse!,cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
-    const bytes=mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif"),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args,{filesystem:filesystem,cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
+    const bytes=mode === "sync" ? files.get("/out.tif")! : await readFuseFile(filesystem, "/out.tif"),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     let offset=view.getUint32(4,true);
     for(let page=0;page<2;page++) {
         expect(offset).toBeGreaterThan(0);

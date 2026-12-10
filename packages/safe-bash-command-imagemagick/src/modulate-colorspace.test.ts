@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -90,16 +91,17 @@ const samples: [string, string, string, number[]][] = [
 for (const mode of ["buffered", "command", "sync"] as const) {
     it.each(samples)(`modulates %s %s %s via ${mode}`, async (space, color, value, expected) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["-size", "1x1", `xc:${color}`, "-define", `modulate:colorspace=${space}`, "-modulate", value, "-depth", "8", "rgba:out.rgba"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "command" ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!;
+        const output = mode === "command" ? await readFuseFile(filesystem, "/out.rgba") : files.get("out.rgba")!;
         expect([...output]).toEqual(expected);
     });
 }

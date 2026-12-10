@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -18,17 +19,18 @@ for (const mode of ["buffered", "retained", "command"]) {
         bytes.set(fixture.stdout.subarray(0, offset));
         bytes.set(extension, offset);
         bytes.set(fixture.stdout.subarray(offset), offset + extension.length);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.gif", bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.gif", bytes);
         const files = new Map([["in.gif", bytes]]);
         const args = ["in.gif", ...edit, "out.gif"];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
-        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "buffered" ? files.get("out.gif")! : await fs.readFile("/out.gif");
+        const output = mode === "buffered" ? files.get("out.gif")! : await readFuseFile(fs, "/out.gif");
         const actual = spawnSync(magick, ["identify", "-format", "%c;", "-"], { input: output });
         expect(actual.status, actual.stderr.toString()).toBe(0);
         const expected = edit[0] === "-strip" ? Buffer.from(";;") : edit.length ? Buffer.from("changed;changed;") : Buffer.concat([comment, Buffer.from(";;")]);

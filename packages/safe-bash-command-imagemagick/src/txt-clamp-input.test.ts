@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,8 +12,9 @@ for (const mode of ["buffered", "sync", "command"] as const) {
       const files = new Map([["/in.txt", bytes]]);
       const args = output === "raw" ? ["/in.txt", "-depth", "8", "rgb:/out.rgb"]
         : ["/in.txt", "-format", "%[fx:p.r],%[fx:p.g],%[fx:p.b]", "info:"];
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.txt", bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/in.txt", bytes);
       let result;
       if (mode === "sync") result = runConvertCliSync(args, files);
       else if (mode === "buffered") result = await runConvertCli(args, files);
@@ -20,7 +22,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -29,7 +31,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
       }
       expect(result).toEqual({ exitCode: 0, stderr: "", stdout: output === "fx" ? "1,0.00784314,0.0117647" : "" });
       if (output === "raw") {
-        const raw = mode === "command" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
+        const raw = mode === "command" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
         expect(Buffer.from(raw).toString("hex")).toBe("ff0203");
       }
     });

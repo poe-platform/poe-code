@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,21 +17,22 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         for (const output of ["info", "rgb"] as const) {
             const args = ["/in.ppm", "-crop", geometry,
                 ...(output === "info" ? ["-format", "%wx%h:%g;", "info:"] : ["-depth", "8", "rgb:/out.rgb"])];
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.ppm", input);
             const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             if (output === "info") expect("stdout" in result ? result.stdout : stdout).toBe(metadata);
-            else expect(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.rgb") : files.get("/out.rgb"))
+            else expect(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.rgb") : files.get("/out.rgb"))
                 .toEqual(Uint8Array.from(indices.flatMap(index => [10 + index * 3, 11 + index * 3, 12 + index * 3])));
         }
     });

@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { onTestFinished, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,18 +15,19 @@ it.each([
         ? ["xc:#11223344", "(", "xc:#210b1b4b", "-colorspace", "HSL", ")"]
         : ["xc:#210b1b4b", "-colorspace", "HSL"];
     const argv = [...inputs, ...operation, "+channel", "-depth", "8", "rgba:-"];
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const args = createCommandArguments(argv);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout.push(chunk); } },
             stderr: { async write(chunk) { stderr.push(chunk); } },
         })
         : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(mode === "command" ? Buffer.concat(stderr).toString() : "stderr" in result ? result.stderr : "").toBe("");
     const output = mode === "command" ? Buffer.concat(stdout) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);

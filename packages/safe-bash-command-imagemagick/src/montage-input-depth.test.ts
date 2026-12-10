@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 // The first three cases reproduce complete P6 output from ImageMagick 7.1.2-35 Q16-HDRI.
@@ -18,8 +19,9 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
   ])(`${mode}: preserves input depth independently of output depth: $inputs`, async ({ inputs, width, maxval, hex }) => {
     const bytes = Buffer.from("123456789abc", "hex");
     const args = ["-geometry", "+0+0", "-tile", "x1", "-size", "1x1", ...inputs, "ppm:-"];
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/one", bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/one", bytes);
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
@@ -27,7 +29,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const chunks: Uint8Array[] = [];
       let stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -38,7 +40,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map([["one", bytes]]);
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }

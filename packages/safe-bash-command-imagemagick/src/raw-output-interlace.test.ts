@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -36,21 +37,22 @@ for (const mode of ["sync", "buffered", "command"] as const) {
             for (const [path] of outputs) files.set(path, keep);
             if (frames === 2) files.set("/next.pam", next);
             const filenames = [...files.keys()].map(path => path.slice(1)).sort();
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const suffix = frames === 2 ? "-%d" : "";
             const args = ["/in.pam", ...(frames === 2 ? ["/next.pam"] : []), "-interlace", interlace, "-depth", "8", "-write", `${coder}:/copy${suffix}`, `${coder}:/out${suffix}`];
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args, fs:fs, cwd: "/", env: {},
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             expect(result.exitCode, stderr).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
-            expect((mode === "command" ? (await fs.readdir("/")).map(entry => entry.name) : [...files.keys()].map(path => path.slice(1))).sort()).toEqual(filenames);
+            expect((mode === "command" ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].map(path => path.slice(1))).sort()).toEqual(filenames);
             for (const [path, expected] of outputs) {
-                const bytes = mode === "command" ? await fs.readFile(path) : files.get(path)!;
+                const bytes = mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
                 expect(Buffer.from(bytes).toString("hex")).toBe(expected);
             }
         });
@@ -61,20 +63,21 @@ for (const mode of ["sync", "buffered", "command"] as const) {
     it.each(["Plane", "Line", "None", "default", "reset"] as const)(`writes native RGB layouts (${mode}, %s)`, async interlace => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.png", input], ["/out.rgb", keep], ["/copy.bin", keep]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const options = interlace === "default" ? [] : interlace === "reset" ? ["-interlace", "Plane", "+interlace"] : ["-interlace", interlace];
         const args = ["/in.png", "-depth", "8", ...options, "-write", "RGB:/copy.bin", "/out.rgb"];
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(result.exitCode, stderr).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         for (const path of ["/copy.bin", "/out.rgb"]) {
-            const bytes = mode === "command" ? await fs.readFile(path) : files.get(path)!;
+            const bytes = mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
             expect(Buffer.from(bytes).toString("hex")).toBe(layouts[interlace === "default" || interlace === "reset" ? "None" : interlace]);
         }
     });
@@ -82,13 +85,14 @@ for (const mode of ["sync", "buffered", "command"] as const) {
 
 for (const mode of ["sync", "retained"] as const) {
     it(`captures interlace at each intermediate write (${mode})`, async () => {
-        const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["/in.png", "-depth", "8", "-interlace", "pLaNe", "-write", "/plane-%d.rgb", "-interlace", "lInE", "-write", "/line-%d.rgb", "-interlace", "None", "-write", "/none.rgb", "-interlace", "Line", "+interlace", "rgb:-"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const [path, layout] of [["/plane-0.rgb", "Plane"], ["/line-0.rgb", "Line"], ["/none.rgb", "None"]] as const) {
-            const bytes = mode === "sync" ? files.get(path)! : await fs.readFile(path);
+            const bytes = mode === "sync" ? files.get(path)! : await readFuseFile(fs, path);
             expect(Buffer.from(bytes).toString("hex")).toBe(layouts[layout]);
         }
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(layouts.None);
@@ -99,10 +103,11 @@ for (const mode of ["sync", "retained"] as const) {
             const width = 4103, height = 2, sampleBytes = depth / 8;
             const pixels = Uint8Array.from({ length: width * height * 3 * sampleBytes }, (_, i) => (i * 43 + 19) % 256);
             const ppm = Buffer.concat([Buffer.from(`P6\n${width} ${height}\n${depth === 8 ? 255 : 65535}\n`), pixels]);
-            const files = new Map([["/in.ppm", ppm as Uint8Array]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", ppm);
+            const files = new Map([["/in.ppm", ppm as Uint8Array]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.ppm", ppm);
             const args = ["/in.ppm", "-depth", String(depth), "-interlace", interlace, "-endian", "MSB", "-write", "/msb.rgb", "-endian", "LSB", "/lsb.rgb"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const expected: number[] = [];
             const rows = interlace === "Line" ? height : 1, rowPixels = width * height / rows;
@@ -112,8 +117,8 @@ for (const mode of ["sync", "retained"] as const) {
                     expected.push(...pixels.subarray(offset, offset + sampleBytes));
                 }
             }
-            const msb = mode === "sync" ? files.get("/msb.rgb")! : await fs.readFile("/msb.rgb");
-            const lsb = mode === "sync" ? files.get("/lsb.rgb")! : await fs.readFile("/lsb.rgb");
+            const msb = mode === "sync" ? files.get("/msb.rgb")! : await readFuseFile(fs, "/msb.rgb");
+            const lsb = mode === "sync" ? files.get("/lsb.rgb")! : await readFuseFile(fs, "/lsb.rgb");
             expect(msb).toEqual(Uint8Array.from(expected));
             expect(lsb).toEqual(new Uint8Array(depth === 16 ? Buffer.from(expected).swap16() : expected));
         });
@@ -129,10 +134,11 @@ for (const mode of ["sync", "retained"] as const) {
         ["gray", "2fc8"]
     ])(`preserves packed raw channel selection (${mode}, %s)`, async (coder, hex) => {
         const png = sharp(Buffer.from("12345680abcdef40", "hex"), { raw: { width: 2, height: 1, channels: 4 } }).png().toBufferSync();
-        const files = new Map([["/in.png", png]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", png);
+        const files = new Map([["/in.png", png]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", png);
         const args = ["/in.png", `${coder}:-`];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(hex);
     });

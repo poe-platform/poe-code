@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,7 +12,8 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       for (const pixels of [false, true]) {
         if (!pixels && options.length === 0) continue;
         it(`${mode}: transient ${disposal}, ${options.join(" ")}, pixels=${pixels}, trailing=${trailing}`, async () => {
-          const filesystem = new MemoryFileSystem();
+          const filesystem = createMemoryFuseFileSystem();
+          onTestFinished(() => filesystem.destroy());
           const args = ["-size", "1x1", "-delay", "7",
             "(", "xc:red", "-repage", "3x1+0+0", "-set", "dispose", "None", ")",
             "(", "xc:lime", "-repage", "3x1+1+0", "-set", "dispose", disposal, ")",
@@ -22,12 +24,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
               : ["-format", "%wx%h:%g:%D:%T;", "info:"])];
           let stdout = "", stderr = "";
           const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += pixels ? Buffer.from(bytes).toString("hex") : new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
           expect(result.exitCode).toBe(0);
           expect("stderr" in result ? result.stderr : stderr).toBe("");
           if ("stdout" in result && typeof result.stdout === "string") stdout = pixels ? Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()).toString("hex") : result.stdout;

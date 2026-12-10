@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 const native = readFileSync(new URL("../../image-ast/src/fixtures/miff/exif-xmp.miff", import.meta.url));
@@ -14,19 +15,20 @@ const stripped = Buffer.concat(["me", "us"].map(name => Buffer.concat([
 for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const [profiles, bytes] of [["exif,xmp", profiled], ["", stripped]] as const) {
         it.each(["format", "summary", "verbose", "[0]", "[1]", "[1,0]"])(`${mode}: identifies MIFF frames with profiles '${profiles}' (%s)`, async output => {
-            const files = new Map([["/input.miff", bytes]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.miff", bytes);
+            const files = new Map([["/input.miff", bytes]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.miff", bytes);
             const original = bytes.slice();
             const selection = output.startsWith("[") ? output : "";
             const args = [...(output === "summary" ? [] : output === "verbose" ? ["-verbose"] : ["-format", "%s|%n|%[profiles]|%[exif:Artist]\n"]), `/input.miff${selection}`];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createIdentifyCommand().execute({
-                command: "identify", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "identify", args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runIdentifyCliSync(args, files)
-                : await runIdentifyCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runIdentifyCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             if ("stdout" in result) { stdout = result.stdout; stderr = result.stderr; }
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");
@@ -43,7 +45,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 expect(stdout).toBe(scenes.map(scene => `${scene}|${scenes.length}|${profiles}|${scene === 0 ? "me" : "us"}\n`).join(""));
             }
             expect(files.get("/input.miff")).toEqual(original);
-            expect(await filesystem.readFile("/input.miff")).toEqual(new Uint8Array(original));
+            expect(await readFuseFile(filesystem, "/input.miff")).toEqual(new Uint8Array(original));
         });
     }
 }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli } from "./index.js";
 
 // ImageMagick 7.1.2: 5x5 xc:red -background blue -vignette GEOMETRY, RGBA8.
@@ -12,10 +13,11 @@ it.each([
     ["7x5", "2x1+1+0", [31,98,181,233,233,186,120, 54,137,210,245,245,220,186, 70,165,231,252,252,245,233, 73,170,235,254,254,249,242, 69,163,231,253,253,244,230]]
 ] as const)("matches native vignette %s %s in both backends", async (size, geometry, red) => {
     for (const retained of [false, true]) {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", size, "xc:red", "-background", "blue", "-vignette", geometry, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const result = await runMagickCli(["-size", size, "xc:red", "-background", "blue", "-vignette", geometry, "/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([image.width, image.height]).toEqual(size.split("x").map(Number));
         for (let i = 0; i < red.length; i++) {
             // Allow one 8-bit level for native polygon/quantum rounding.
@@ -29,10 +31,11 @@ it.each([
 
 it("fades into a transparent background in both backends", async () => {
     for (const retained of [false, true]) {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", "5x5", "xc:red", "-background", "none", "-vignette", "0x0", "-depth", "8", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const result = await runMagickCli(["-size", "5x5", "xc:red", "-background", "none", "-vignette", "0x0", "-depth", "8", "/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect(Array.from(image.data.slice(0, 4))).toEqual([255, 0, 0, 12]);
         expect(Array.from(image.data.slice(48, 52))).toEqual([255, 0, 0, 255]);
     }
@@ -50,11 +53,12 @@ it.each([
         i % 4 === 3 ? 255 : (Math.floor(i / 4) * [37, 91, 53][i % 4]! + 17) % 256);
     const input = encodeImage({ width, height, data, format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
     for (const retained of [false, true]) {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        const result = await runMagickCli(["/in.png", "-vignette", geometry, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
+        const result = await runMagickCli(["/in.png", "-vignette", geometry, "/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([image.width, image.height]).toEqual([width, height]);
         expect(Array.from(image.data)).toEqual(expected);
     }

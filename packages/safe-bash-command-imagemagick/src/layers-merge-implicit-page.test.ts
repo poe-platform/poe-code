@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,18 +12,19 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             it(`${mode} preserves the implicit page with ${offset} layers (flatten: ${flatten})`, async () => {
                 const input = Uint8Array.from([...new TextEncoder().encode("P6\n5 3\n255\n"), ...Array.from({ length: 45 }, (_, i) => i)]);
                 const files = new Map([["/in.ppm", input]]);
-                const fs = createMemoryFileSystem();
-                await fs.writeFile("/in.ppm", input);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, "/in.ppm", input);
                 const args = ["/in.ppm", "(", "+clone", "-repage", offset, ")", "-layers", "Merge",
                     ...(flatten ? ["-flatten"] : []), "PNG32:/out.png"];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write() {} },
                 }) : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
-                const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+                const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
                 const width = flatten ? 5 : 5 + Math.abs(dx), height = flatten ? 3 : 3 + Math.abs(dy);
                 const left = flatten ? 0 : Math.min(0, dx), top = flatten ? 0 : Math.min(0, dy);
                 expect([output.width, output.height]).toEqual([width, height]);

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,17 +13,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     for (const operation of [["-flatten"], ["-layers", "flatten"]]) {
         it.each([false, true])(`${mode} ${operation.join(" ")} clips the second page after placement (reset both: %s)`, async resetBoth => {
             const files = new Map<string, Uint8Array>([["a.png", first], ["b.png", second]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["a.png", "+repage", "b.png", ...(resetBoth ? ["+repage"] : []), "-background", "none", ...operation, "PNG32:out.png"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            const bytes = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
             const output = decodeImage(bytes), base = decodeImage(first), overlay = decodeImage(second);
             expect(base.virtualCanvas).toEqual({ width: 12, height: 10, x: 3, y: 4 });
             expect(overlay.virtualCanvas).toEqual({ width: 12, height: 10, x: 7, y: 2 });

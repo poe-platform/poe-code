@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -9,21 +10,22 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             // ImageMagick 7.1.2-35 reports the same dimensions and canvas for every case.
             for (const format of ["info", "rgba"]) {
                 const sentinel = new TextEncoder().encode("KEEP");
-                const files = new Map([["/out", sentinel]]), filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/out", sentinel);
+                const files = new Map([["/out", sentinel]]), filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/out", sentinel);
                 const argv = ["-size", "4x3", "xc:#4080c080", "-extent", geometry,
                     "-format", "%wx%h %W,%H,%X,%Y", "-depth", "8", `${format}:/out`];
                 let stderr = "";
                 const argumentValues = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
-                const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+                const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
                 if (format === "info") {
                     expect(new TextDecoder().decode(output)).toBe("6x5 6,5,+0,+0");
                 } else {

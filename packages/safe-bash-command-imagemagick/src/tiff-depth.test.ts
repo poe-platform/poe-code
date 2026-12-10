@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 function tiff(values: number[], signed: boolean, little: boolean): Uint8Array {
@@ -26,12 +27,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         it.each([false, true])(`preserves 16-bit TIFF samples (${mode}, little=${little}, signed=%s)`, async signed => {
             const values = signed ? [-32768, -16384, 0, 16383, 32767] : [0, 16384, 32768, 49151, 65535];
             const input = tiff(values, signed, little), files = new Map([["/in.tif", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.tif", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.tif", input);
             const args = ["/in.tif", "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect(output[24]).toBe(16);
             expect(Array.from(decodeImage(output).data16!)).toEqual(values.flatMap(value => [value & 65535, value & 65535, value & 65535, 65535]));
         });

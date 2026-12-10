@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,19 +17,20 @@ for (const mode of ["command", "buffered", "sync"] as const) it.each([
     { options: ["-bordercolor", "blue", "-set", "option:bordercolor", "orange", "+set", "option:bordercolor"], hash: "f34353c6025236b2e97be509986b00c800e7547453e3738f5bf2347faba3f235" },
 ])(`${mode}: matches native polaroid border settings $options`, async ({ options, hash }) => {
     const input = Buffer.concat([Buffer.from("P6\n12 8\n255\n"), Buffer.from(Array.from({ length: 288 }, (_, i) => (i * 13 + 7) % 256))]);
-    const files = new Map([["in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     const argv = ["in.ppm", ...options, "-polaroid", "0", "-depth", "8", "rgba:out"];
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "sync" ? runMagickCliSync(argv, files) : mode === "buffered" ? await runMagickCli(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
     });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "command" ? await fs.readFile("/out") : files.get("out")!;
+    const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")!;
     expect(output.byteLength).toBe(5760);
     expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
 });

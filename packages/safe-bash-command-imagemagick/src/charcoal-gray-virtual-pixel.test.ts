@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete RGBA8 output for the inline fixtures.
@@ -14,8 +15,10 @@ for (const mode of ["command", "sync"] as const) {
             "-charcoal", "1x1", "-depth", "8", "rgba:-"];
         const chunks: Uint8Array[] = [];
         let stderr = "";
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = mode === "sync" ? runMagickCliSync(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs: (fixtureFs1),
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

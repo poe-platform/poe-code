@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -9,24 +10,25 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const input = Uint8Array.from([80, 53, 10, 55, 32, 53, 10, 50, 53, 53, 10, 22, 82, 156, 5, 107, 223, 114, 19, 177, 110, 57, 18, 232, 221, 224, 2, 33, 78, 137, 210, 58, 159, 35, 164, 68, 225, 157, 103, 63, 37, 25, 27, 43, 73, 117]);
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.pgm", input], ["/out.pgm", original]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pgm", input);
-        await fs.writeFile("/out.pgm", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.pgm", input);
+        await writeFuseFile(fs, "/out.pgm", original);
         const argv = ["/in.pgm", "-statistic", statistic, "3x3", "/out.pgm"];
         let exitCode: number, stdout = "", stderr = "";
         if (mode === "command") {
             const args = createCommandArguments(argv);
             ({ exitCode } = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }));
         } else {
             ({ exitCode, stdout, stderr } = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files));
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files));
         }
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.pgm") : files.get("/out.pgm")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.pgm") : files.get("/out.pgm")!;
         expect(stdout).toBe("");
         if (statistic.toLowerCase() !== "maximum") {
             expect(exitCode).toBe(1);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli } from "./index.js";
 
@@ -8,11 +9,12 @@ const fixture = "R0lGODlhAwABAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEDAAAh+QQACAAAACw
 for (const retained of [false, true]) {
   it.each([0, 1, 2, 3])(`renders native post-disposal canvases for disposal %i (retained=${retained})`, async disposal => {
     const files = new Map([["in.gif", new Uint8Array(Buffer.from(fixture, "base64"))]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", files.get("in.gif")!);
-    const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.gif", files.get("in.gif")!);
+    const context = retained ? { filesystem:filesystem, cwd: "/" } : files;
     expect(await runConvertCli(["in.gif", "-set", "dispose", String(disposal), "-layers", "dIsPoSe", "out.gif"], context)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     expect(decodeImage(output, { animated: true })).toMatchObject({ pages: 2, delay: [80, 80], loop: 4 });
     for (const page of [0, 1]) {
       const frame = decodeImage(output, { page, coalesce: false });

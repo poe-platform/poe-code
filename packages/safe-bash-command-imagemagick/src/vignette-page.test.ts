@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -13,13 +14,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const input = encodeImage({ width: 20, height: 16, data: Uint8Array.from(data16, value => Math.round(value / 257)), data16,
             format: "png", space: "srgb", channels: 4, depth: "ushort", density: 72, hasAlpha: true,
             virtualCanvas: { width: 40, height: 36, x: 5, y: 3 } }, { format: "png" }).data;
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-background", background, "-vignette", "0x1+3+2", "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
         expect([output.width, output.height]).toEqual([40, 36]);
         expect(output.data16).toBeDefined();
         // Native ImageMagick 7.1.2 Q16-HDRI samples, including canvas, feather and opaque center.
@@ -35,10 +37,11 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ["0x0-5-3", false, 20, 16, -5, -3],
         ["40x36+5+3", true, 20, 16, 0, 0],
     ] as const)(`renders vignette pixels onto page %s, reset=%s (${mode})`, async (page, reset, width, height, offsetX, offsetY) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-        const read = async (name: string) => decodeImage(mode === "retained" ? await filesystem.readFile(name) : files.get(name)!);
+            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const read = async (name: string) => decodeImage(mode === "retained" ? await readFuseFile(filesystem, name) : files.get(name)!);
         expect((await run(["-size", "20x16", "xc:#3061a080", "-repage", page, "/input.png"])).exitCode).toBe(0);
         const result = await run(["/input.png", ...(reset ? ["+repage"] : []), "-vignette", "0x1+3+2", "/output.png"]);
         expect(result.exitCode, result.stderr).toBe(0);

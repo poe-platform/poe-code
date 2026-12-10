@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,14 +14,15 @@ it.each([
     { inputs: ["xc:red", "xc:red", "xc:blue"], layers: ["-layers", "OptimizePlus"], output: ["-format", "%[pixel:p{0,0}];", "info:"], expected: "srgb(255,0,0);srgba(0,0,0,0);srgb(0,0,255);" },
 ])(`${mode} emits OptimizePlus pause before encoding: %j`, async ({ inputs, layers, output, expected }) => {
     const args = [...inputs, ...layers, ...output];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const chunks: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes); } }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-        : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const info = output.at(-1) === "info:";
     const actual = info && "stdout" in result ? result.stdout

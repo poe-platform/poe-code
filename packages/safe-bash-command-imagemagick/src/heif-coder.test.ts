@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,8 +13,9 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
     for (const coder of ["", "avif:", "heic:", "heif:", "png:"]) {
       it(`identifies HEIF coder aliases (${command}, ${mode}, compact=${compact}, ${coder})`, async () => {
         const bytes = compact ? avif : classic;
-        const files = new Map([["/input.avif", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.avif", bytes);
+        const files = new Map([["/input.avif", bytes]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.avif", bytes);
         const args = [...(command === "magick" ? ["identify"] : []), "-ping", "-format",
           "%m %wx%h %[profiles]", `${coder}/input.avif`];
         const sync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
@@ -21,11 +23,11 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await (command === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-          command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+          command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         if (coder === "png:") {
           expect(result.exitCode).toBe(1);
           expect(result.stdout).toBe("");

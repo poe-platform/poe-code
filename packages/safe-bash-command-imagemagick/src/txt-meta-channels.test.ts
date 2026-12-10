@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,8 +22,10 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     }
     const args = createCommandArguments(argv);
     let stdout = "", stderr = "";
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (fixtureFs1),
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -33,13 +36,14 @@ for (const mode of ["command", "buffered", "sync"] as const) {
 }
 
 it("streams meta samples across chunk boundaries to TXT files and stdout", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
   const result = await runConvertCli([
     "-size", "4097x1", "gradient:#234567-#abcdef", "-channel-fx", "red=>meta0,green=>meta1",
     "-depth", "8", "-write", "txt:/copy.txt", "txt:-"
-  ], { filesystem:filesystem.fuse!, cwd: "/" });
+  ], { filesystem:filesystem, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(new TextDecoder().decode(await filesystem.readFile("/copy.txt"))).toBe(result.stdout);
+  expect(new TextDecoder().decode(await readFuseFile(filesystem, "/copy.txt"))).toBe(result.stdout);
   const lines = result.stdout.trimEnd().split("\n");
   expect(lines).toHaveLength(4098);
   expect(lines[0]).toBe("# ImageMagick pixel enumeration: 4097,1,2,255,srgb");

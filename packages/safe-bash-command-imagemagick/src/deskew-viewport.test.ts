@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,8 +12,10 @@ const input = Buffer.concat([Buffer.from("P6\n32 16\n255\n"), Buffer.from(Array.
 
 for (const mode of ["public", "buffered", "sync"] as const) {
     async function run(options: string[], output: string[]) {
-        const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map([["/in.ppm", input]]);
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", ...options, "-deskew", "40%", ...output];
         if (mode !== "public") return mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, files);
         const chunks: Uint8Array[] = [];
@@ -20,10 +23,10 @@ for (const mode of ["public", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-            signal: new AbortController().signal, fs:fs.fuse!,
+            signal: new AbortController().signal, fs:fs,
             stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }, registerCleanup() {}
-        } as unknown as CommandContext;
+        } satisfies CommandContext;
         const result = await createMagickCommand().execute(context);
         const stdoutBytes = Buffer.concat(chunks);
         return { ...result, stderr, stdout: stdoutBytes.toString(), stdoutBytes };

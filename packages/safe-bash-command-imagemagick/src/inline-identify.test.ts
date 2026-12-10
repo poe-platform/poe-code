@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,21 +14,22 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     { name: "default identification lines", args: ["xc:red", "xc:blue", "-identify", "-depth", "8", "rgb:end.raw"], pixels: [255, 0, 0, 0, 0, 255] }
   ])(`${mode} inline -identify preserves $name`, async ({ args, stdout: expected, pixels }) => {
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const retained = mode === "retained" || mode === "command";
     let result;
     if (mode === "command") {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     if (expected !== undefined) expect(result.stdout).toBe(expected);
     else {
@@ -37,7 +39,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         expect(lines[index]).toContain(`${color} XC 1x1 1x1+0+0 16-bit sRGB`);
       }
     }
-    if (pixels) expect(retained ? await fs.readFile("/end.raw") : files.get("end.raw")).toEqual(new Uint8Array(pixels));
-    expect(retained ? (await fs.readdir("/")).map(entry => entry.name) : [...files.keys()]).toEqual(pixels ? ["end.raw"] : []);
+    if (pixels) expect(retained ? await readFuseFile(fs, "/end.raw") : files.get("end.raw")).toEqual(new Uint8Array(pixels));
+    expect(retained ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()]).toEqual(pixels ? ["end.raw"] : []);
   });
 }

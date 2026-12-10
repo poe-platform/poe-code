@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,21 +17,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["", miter],
         ["push graphic-context stroke-linejoin bevel stroke-miterlimit 1 pop graphic-context", miter],
     ])(`${mode}: native stroke raster for %s`, async (directives, expected) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         const stdout: Uint8Array[] = [];
         const argv = ["-size", "15x10", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", "4",
             "-draw", `${directives} polyline 2,7 6,2 10,7`, "-depth", "8", mode === "command" ? "gray:-" : "gray:out.gray"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, JSON.stringify(result) + stderr).toBe(0);
         const output = mode === "command" ? Buffer.concat(stdout)
-            : mode === "retained" ? await fs.readFile("/out.gray") : files.get("out.gray")!;
+            : mode === "retained" ? await readFuseFile(fs, "/out.gray") : files.get("out.gray")!;
         expect(stderr).toBe("");
         expect(createHash("sha256").update(output).digest("hex")).toBe(expected);
     });

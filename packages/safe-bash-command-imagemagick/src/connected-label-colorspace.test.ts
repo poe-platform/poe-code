@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,18 +19,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
    const args = ["xc:#173e59", "xc:#b56829", "+append", "-colorspace", space,
     ...(meanColor ? ["-define", "connected-components:mean-color=true"] : []),
     "-connected-components", "4", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgb:out.raw"];
-   const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+   const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+   onTestFinished(() => fs.destroy());
    let stderr = "";
    const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
    }) : mode === "sync" ? runConvertCliSync(args, files)
-    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
    expect(result.exitCode).toBe(0);
    expect("stderr" in result ? result.stderr : stderr).toBe("");
-   const bytes = mode === "retained" || mode === "command" ? await fs.readFile("/out.raw") : files.get("out.raw")!;
+   const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.raw") : files.get("out.raw")!;
    expect(Buffer.from(bytes).toString("hex")).toBe(meanColor ? means : labels);
   });
  }

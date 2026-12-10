@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, Gray shading followed by conversion to sRGB.
@@ -15,22 +16,23 @@ for (const [channel, single, nonuniform] of [
     ["", "a4a4a4a4", "b2e9b2e9b2e9b2e973c273c273c273c262b462b462b462b4"]
 ] as const)
 it(`shades Gray ${channel || "implicit channels"} at depth ${depth} through ${mode}`, async () => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const args = ["xc:#345caa80", ...(depth === 16 ? ["xc:#d0206033", "xc:#10a0e0cc", "+append"] : []),
         "-colorspace", "Gray", ...(channel ? ["-channel", channel] : []), "-shade", "30x40", "+channel",
         "-format", "%[colorspace] %[channels]", "-write", "info:/space", "-colorspace", "sRGB",
         "-endian", "MSB", "-depth", String(depth), "rgba:/out"];
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
-    const colorspace = mode === "buffered" || mode === "sync" ? files.get("/space")! : await fs.readFile("/space");
+    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+    const colorspace = mode === "buffered" || mode === "sync" ? files.get("/space")! : await readFuseFile(fs, "/space");
     expect(new TextDecoder().decode(colorspace)).toBe("Gray graya 2.0");
     expect(Buffer.from(output).toString("hex")).toBe(depth === 8 ? single : nonuniform);
 });

@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
 
@@ -14,22 +15,23 @@ for (const format of ["tiff", "png"]) {
       const operations = ["-filter", "Point", "-resample", density];
       const native = spawnSync(magick, ["-", ...operations, `${format}:-`], { input: fixture.stdout });
       expect(native.status, native.stderr.toString()).toBe(0);
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
       const input = `/input.${format}`, output = mode === "mogrify" ? input : `/output.${format}`;
-      await fs.writeFile(input, fixture.stdout);
+      await writeFuseFile(fs, input, fixture.stdout);
       const files = new Map([[input, new Uint8Array(fixture.stdout)]]);
       const args = [input, ...operations, output];
       if (mode === "command") {
         expect(await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })).toMatchObject({ exitCode: 0 });
       } else {
         const result = mode === "mogrify"
-          ? await runMogrifyCli([...operations, input], { filesystem: fs.fuse!, cwd: "/" })
-          : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          ? await runMogrifyCli([...operations, input], { filesystem: fs, cwd: "/" })
+          : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
-      const bytes = mode === "buffered" ? files.get(output)! : await fs.readFile(output);
+      const bytes = mode === "buffered" ? files.get(output)! : await readFuseFile(fs, output);
       const inspect = (input: Uint8Array) => spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%x,%y,%U", "-"], { input, encoding: "utf8" });
       expect(inspect(bytes).stdout).toBe(inspect(native.stdout).stdout);
       const pixels = (input: Uint8Array) => spawnSync(magick, ["-", "-depth", "8", "rgb:-"], { input }).stdout;

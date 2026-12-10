@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Independent full-resolution uncompressed YCbCr TIFF, matching Pillow output.
@@ -25,12 +26,13 @@ function tiff(little: boolean, pixels: Uint8Array = Uint8Array.of(128, 128, 128,
 for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([true, false])(`converts YCbCr TIFF pixels to sRGB (${mode}, little=%s)`, async little => {
         const input = tiff(little), files = new Map([["/in.tif", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tif", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.tif", input);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         // ImageMagick 7.1.2 TIFF -> PNG reference: neutral and both chromatic pixels.
         expect(Array.from(decodeImage(output).data)).toEqual([128, 128, 128, 255, 254, 0, 0, 255, 0, 255, 1, 255]);
     });
@@ -45,12 +47,13 @@ for (const compression of [6, 7]) {
         const input = tiff(true, jpeg, compression);
         const expected = decodeImage(jpeg).data;
         for (const mode of ["sync", "buffered", "retained"] as const) {
-            const files = new Map([["/in.tif", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.tif", input);
+            const files = new Map([["/in.tif", input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.tif", input);
             const args = ["/in.tif", "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect(decodeImage(output).data).toEqual(expected);
         }
     });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,30 +17,31 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
                     if (seeded) files.set(target, sentinel);
                     const originalFiles = new Map(files);
 
-                    const filesystem = new MemoryFileSystem();
-                    await filesystem.mkdir("/out", { recursive: true });
-                    for (const [path, bytes] of files) await filesystem.writeFile(path.startsWith("/") ? path : `/${path}`, bytes);
+                    const filesystem = createMemoryFuseFileSystem();
+                    onTestFinished(() => filesystem.destroy());
+                    await mkdirFusePath(filesystem, "/out", { recursive: true });
+                    for (const [path, bytes] of files) await writeFuseFile(filesystem, path.startsWith("/") ? path : `/${path}`, bytes);
                     const args = ["/input.png", ...tail];
                     const argumentValues = createCommandArguments(args);
                     let stderr = "", stdout = "";
                     const result = (mode === "command") ? await (command === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                     }) : mode === "sync" ? (command === "magick" ? runMagickCliSync : runConvertCliSync)(args, files)
-                        : await (command === "magick" ? runMagickCli : runConvertCli)(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                        : await (command === "magick" ? runMagickCli : runConvertCli)(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                     const read = async (path: string) => mode === "retained" || mode === "command"
-                        ? filesystem.readFile(path.startsWith("/") ? path : `/${path}`) : files.get(path);
+                        ? readFuseFile(filesystem, path.startsWith("/") ? path : `/${path}`) : files.get(path);
                     const valid = ["/out/-strip", "null:", "info:", "/resized.png", "/cropped.png"].includes(target) || seeded && tail.length === 1;
                     expect(result.exitCode === 0, JSON.stringify({ tail, seeded })).toBe(valid);
                     if (!valid) {
                         if (tail.length > 1) expect(result.exitCode).toBe(11);
                         if (mode === "buffered" || mode === "sync") expect(files).toEqual(originalFiles);
                         else {
-                            expect((await filesystem.readdir("/")).map(entry => entry.name).sort())
+                            expect((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort())
                                 .toEqual([...originalFiles.keys()].map(path => path.startsWith("/") ? path.slice(1) : path).concat("out").sort());
-                            expect(await filesystem.readdir("/out")).toEqual([]);
+                            expect(await readFuseDirectory(filesystem, "/out")).toEqual([]);
                         }
                         expect("stderr" in result ? result.stderr : stderr).toContain("missing");
                         if (seeded) expect(await read(target)).toEqual(sentinel);

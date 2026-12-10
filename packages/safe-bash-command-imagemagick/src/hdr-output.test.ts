@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -38,13 +39,14 @@ const native = Buffer.from("Iz9SQURJQU5DRQpHQU1NQT0xClBSSU1BUklFUz0wIDAgMCAwIDAg
 const input = Buffer.from("89504e470d0a1a0a0000000d4948445200000008000000020802000000eaf60aba0000001b4944415408d76364e0d21094d7c7442c1d3f2a047fe82321281700f30f0d9a8f67c0c40000000049454e44ae426082", "hex");
 for (const mode of ["sync", "buffered", "retained"]) for (const destination of ["out.hdr", "HDR:out.bin", "hdr:-"]) for (const write of [false, true]) {
     it(`writes native RGBE values (${mode}, ${destination}, write=${write})`, async () => {
-        const files = new Map<string, Uint8Array>([["input", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input", input);
+        const files = new Map<string, Uint8Array>([["input", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input", input);
         const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = destination === "out.hdr" ? "out.hdr" : "out.bin";
-        const output = destination === "hdr:-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile("/" + path) : files.get(path)!;
+        const output = destination === "hdr:-" ? result.stdoutBytes! : mode === "retained" ? await readFuseFile(filesystem, "/" + path) : files.get(path)!;
         expect(readRgbe(output)).toEqual(readRgbe(native));
     });
 }
@@ -56,7 +58,8 @@ for (const mode of ["sync", "buffered", "retained", "command"]) for (const write
         [16, 2, ["black", "white"], [[0, 0, 0], [1, 1, 1]]]
     ] as const) for (const split of ["default", "+adjoin", "pattern"]) {
         it(`writes the requested HDR frames (${mode}, write=${write}, ${width}x${height}, ${split})`, async () => {
-            const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             const destination = split === "pattern" ? "HDR:out-%d.bin" : "out.hdr";
             const argv = ["-size", `${width}x${height}`, ...colors.map(color => `xc:${color}`), "-depth", "8",
                 ...(split === "+adjoin" ? ["+adjoin"] : []),
@@ -64,20 +67,20 @@ for (const mode of ["sync", "buffered", "retained", "command"]) for (const write
             const args = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, ...(mode === "command" ? {} : { stdout: "", stderr: "" }) });
             expect(stdout).toBe("");
             expect(stderr).toBe("");
             const paths = split === "default" ? ["out.hdr"] : split === "pattern" ? ["out-0.bin", "out-1.bin"] : ["out-0.hdr", "out-1.hdr"];
-            const names = mode === "command" || mode === "retained" ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()];
+            const names = mode === "command" || mode === "retained" ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()];
             expect(names.sort()).toEqual(paths);
             for (const [index, path] of paths.entries()) {
-                const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/" + path) : files.get(path)!;
+                const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/" + path) : files.get(path)!;
                 expect(readRgbe(bytes)).toEqual({ width, height, pixels: Array.from({ length: width * height }, () => pixels[index]!).flat() });
             }
         });

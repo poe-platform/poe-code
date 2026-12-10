@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -22,22 +23,23 @@ const cases = [
 for (const mode of ["buffered", "retained", "sync", "command", "mogrify"] as const) {
     it.each(cases)(`mirrors pixels and the active region in ${mode}: $operations`, async ({ operations, rgba }) => {
         const files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["/input.png", ...operations, "/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...operations, "/input.png"], { filesystem:filesystem.fuse!, cwd: "/" })
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : mode === "mogrify" ? await runMogrifyCli([...operations, "/input.png"], { filesystem:filesystem, cwd: "/" })
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         if (mode === "command") expect(stderr).toBe("");
         else expect(result).toMatchObject({ stderr: "" });
         const bytes = mode === "buffered" || mode === "sync" ? files.get("/out.png")!
-            : await filesystem.readFile(mode === "mogrify" ? "/input.png" : "/out.png");
+            : await readFuseFile(filesystem, mode === "mogrify" ? "/input.png" : "/out.png");
         const output = decodeImage(bytes);
         expect(output).toMatchObject({ width: 4, height: 3 });
         expect(Buffer.from(output.data).toString("hex")).toBe(rgba);

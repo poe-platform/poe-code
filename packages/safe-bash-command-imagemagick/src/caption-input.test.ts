@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,20 +27,21 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const argv = ["-font", "font.ttf", "-pointsize", "12", "-size", size, ...(gravity ? ["-gravity", gravity] : []), `caption:${text}`,
             ...(rgb ? ["-depth", "8", "rgb:out"] : ["-format", "%wx%h", "info:out"])];
         const files = new Map([["font.ttf", font]]);
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/work");
-        await fs.writeFile("/work/font.ttf", font);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await mkdirFusePath(fs, "/work");
+        await writeFuseFile(fs, "/work/font.ttf", font);
         let stderr = "";
         const args = createCommandArguments(argv);
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/work", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/work", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode, stderr || ("stderr" in result ? String(result.stderr) : "")).toBe(0);
-        const output = mode === "command" ? await fs.readFile("/work/out") : files.get("out")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/work/out") : files.get("out")!;
         if (rgb) expect(output.length).toBe(6720);
         if (Array.isArray(expected)) {
             const rows = Array.from({ length: 64 }, (_, y) => y)

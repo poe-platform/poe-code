@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,21 +18,22 @@ const cases = [
 for (const mode of ["public", "buffered", "sync"] as const) {
     for (const { name, options, expected } of cases) {
         it(`${mode}: magnify preserves native ${name}`, async () => {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/im.ppm", input);
-            await fs.writeFile("/out", Buffer.from("KEEP"));
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/im.ppm", input);
+            await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
             const files = new Map<string, Uint8Array>([["/im.ppm", input], ["/out", Buffer.from("KEEP")]]);
             const args = ["/im.ppm", ...options, ...(expected === undefined ? ["rgb:/out"] : ["-format", "%wx%h,%Wx%H%X%Y,%r", "info:/out"])];
             const argumentValues = createCommandArguments(args);
             const context = {
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-            } as unknown as CommandContext;
+            } satisfies CommandContext;
             const result = mode === "public" ? await createMagickCommand().execute(context)
                 : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
             expect(result.exitCode).toBe(0);
-            const output = mode === "public" ? await fs.readFile("/out") : files.get("/out")!;
+            const output = mode === "public" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             if (expected === undefined) {
                 expect(output.length).toBe(108);
                 expect(createHash("sha256").update(output).digest("hex")).toBe("4080a94abf579579217bb84591caac4f9a93b1c0108d908944a174b6024a088a");

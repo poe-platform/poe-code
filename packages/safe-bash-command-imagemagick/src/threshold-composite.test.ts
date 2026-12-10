@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { onTestFinished, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,8 +24,10 @@ for (const { label, inputs, expected } of cases) {
     const args = [...inputs, "-compose", "Threshold", ...(label === "merged layers" ? ["-layers", "merge"] : ["-composite"]),
       "-depth", "16", "-endian", "MSB", "rgba:-"];
     let stdout = "";
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fixtureFs1,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
       stderr: { async write() {} },

@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573,
@@ -38,15 +39,16 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const input = Buffer.concat([source.subarray(0, 33), physical, source.subarray(33)]);
         const original = Buffer.from(input);
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["/input.png", ...options, "-write", "/single.png", "-write", "/frame-%d.png", destination];
         let stdout: Uint8Array;
         if (mode === "command") {
             const parts: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({ command: "magick", args,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { parts.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -55,12 +57,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             stdout = new Uint8Array(Buffer.concat(parts));
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             stdout = result.stdoutBytes!;
         }
         for (const path of ["/single.png", "/frame-0.png", destination.replace("%d", "0")]) {
-            const output = path === "png:-" ? stdout : mode === "command" || mode === "retained" ? await fs.readFile(path) : files.get(path)!;
+            const output = path === "png:-" ? stdout : mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
             const metadata = chunks(output);
             expect(metadata.get("gAMA"), path).toEqual(gamma ? Uint8Array.of(0, 1, 134, 160) : undefined);
             expect(metadata.get("pHYs"), path).toEqual(resolution ? Uint8Array.of(0, 0, 22, 37, 0, 0, 11, 19, 1) : undefined);
@@ -68,7 +70,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             expect(decodeImage(output)).toMatchObject({ width: 32, height: 32, data: decodeImage(source).data });
         }
         expect(input).toEqual(original);
-        expect(await fs.readFile("/input.png")).toEqual(new Uint8Array(original));
+        expect(await readFuseFile(fs, "/input.png")).toEqual(new Uint8Array(original));
         expect(files.get("/input.png")).toEqual(original);
     });
 }
@@ -77,16 +79,17 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`captures exclusions at each intermediate write (${mode})`, async () => {
         const input = Buffer.concat([source.subarray(0, 33), physical, source.subarray(33)]);
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["/input.png", "-define", "png:exclude-chunk=gAMA", "-write", "/gamma.png",
             "-define", "png:exclude-chunk=pHYs", "-write", "/resolution-%d.png",
             "+define", "png:exclude-chunk", "/preserved.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const [path, gamma, resolution] of [["/gamma.png", false, true], ["/resolution-0.png", true, false], ["/preserved.png", true, true]] as const) {
-            const output = mode === "retained" ? await fs.readFile(path) : files.get(path)!;
+            const output = mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
             expect(chunks(output).has("gAMA"), path).toBe(gamma);
             expect(chunks(output).has("pHYs"), path).toBe(resolution);
         }

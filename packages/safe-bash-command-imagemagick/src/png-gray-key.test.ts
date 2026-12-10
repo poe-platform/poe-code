@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { decodePngImage, encodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -15,23 +16,25 @@ it(`${mode}: grayscale transparency ${coder} depth=${depth} gray=${gray} alphaOf
   const data = Uint8Array.of(255, 255, 255, 0, mid, mid, mid, 128, dark, dark, dark, 255);
   const input = encodePngImage({ width: 3, height: 1, data, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true });
   const original = input.slice();
-  const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-  await fs.writeFile("/input.png", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const files = new Map([["/input.png", input]]);
+  await writeFuseFile(fs, "/input.png", input);
   const argv = ["/input.png", ...(gray ? ["-colorspace", "Gray"] : []), ...(alphaOff ? ["-alpha", "off"] : []), "-define", "png:color-type=0", "-define", `png:bit-depth=${depth}`, `${coder}/out.png`];
   const argumentValues = createCommandArguments(argv);
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   expect("stderr" in result ? result.stderr : stderr).toBe("");
-  const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+  const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
   expect(Array.from(bytes.slice(24, 26))).toEqual([depth, 0]);
   const decoded = decodePngImage(bytes);
   expect(Array.from(decoded.data)).toEqual([255, 255, 255, alphaOff ? 255 : 0, mid, mid, mid, 255, dark, dark, dark, 255]);
   expect(input).toEqual(original);
-  expect(await fs.readFile("/input.png")).toEqual(original);
+  expect(await readFuseFile(fs, "/input.png")).toEqual(original);
 });

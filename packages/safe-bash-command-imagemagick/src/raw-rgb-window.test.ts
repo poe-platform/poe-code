@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -29,11 +30,12 @@ for (const mode of ["file", "stream", "sync"] as const) {
             if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout = Buffer.from(result.stdoutBytes).toString("hex");
             exitCode = result.exitCode;
         } else {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/raw.bin", bytes);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/raw.bin", bytes);
             const args = createCommandArguments(argv);
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },

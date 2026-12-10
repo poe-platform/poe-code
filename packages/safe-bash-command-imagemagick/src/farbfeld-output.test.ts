@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const payload = "1234abcd8001000080011235cdef8000";
@@ -11,12 +12,13 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             it(`${mode} ${write ? "-write" : "output"} ${target} preserves RGBA16 bytes`, async () => {
                 const files = new Map<string, Uint8Array>([["/in.raw", Buffer.from(payload, "hex")]]);
                 const args = ["-size", "2x1", "-depth", "16", "-endian", "MSB", "rgba:/in.raw", ...(write ? ["-write", target, "null:"] : [target])];
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in.raw", files.get("/in.raw")!);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                await writeFuseFile(fs, "/in.raw", files.get("/in.raw")!);
                 const stdout: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -25,7 +27,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
                 const path = target.slice(target.indexOf(":") + 1);
                 const bytes = path === "-" ? mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined
-                    : mode === "command" ? await fs.readFile(path) : files.get(path);
+                    : mode === "command" ? await readFuseFile(fs, path) : files.get(path);
                 expect(bytes).toBeDefined();
                 expect(Buffer.from(bytes!).toString("hex")).toBe(expected);
                 if (target.includes(":")) expect(files.has(target)).toBe(false);

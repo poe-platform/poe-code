@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 // Native ImageMagick: three 60x60 white frames adding red, blue, then green circles.
@@ -12,13 +13,14 @@ for (const retained of [false, true]) for (const coalesce of [["-coalesce"], ["-
     { edit: ["-resize", "50%"], size: 30 },
     { edit: ["-rotate", "90"], size: 60 },
   ])(`writes full GIF frames after optimize and ${coalesce.join(" ")} $edit (retained=${retained})`, async ({ edit, size }) => {
-    const files = new Map([["movie.gif", new Uint8Array(movie)]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/movie.gif", movie);
-    const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map([["movie.gif", new Uint8Array(movie)]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/movie.gif", movie);
+    const context = retained ? { filesystem:filesystem, cwd: "/" } : files;
     expect(await runConvertCli(["movie.gif", "-layers", "Optimize", ...coalesce, ...edit,
       "-write", "full.gif", "out.gif"], context)).toMatchObject({ exitCode: 0, stderr: "" });
     for (const name of ["full.gif", "out.gif"]) {
-      const output = retained ? await filesystem.readFile(`/${name}`) : files.get(name)!;
+      const output = retained ? await readFuseFile(filesystem, `/${name}`) : files.get(name)!;
       expect(decodeImage(output, { animated: true })).toMatchObject({ pages: 3, delay: [100, 100, 100], loop: 0 });
       for (const page of [0, 1, 2]) {
         expect(decodeImage(output, { page, coalesce: false })).toMatchObject({
@@ -27,18 +29,19 @@ for (const retained of [false, true]) for (const coalesce of [["-coalesce"], ["-
       }
     }
     expect(await runConvertCli(["movie.gif", ...coalesce, ...edit, "control.gif"], context)).toMatchObject({ exitCode: 0 });
-    const control = retained ? await filesystem.readFile("/control.gif") : files.get("control.gif")!;
-    const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const control = retained ? await readFuseFile(filesystem, "/control.gif") : files.get("control.gif")!;
+    const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     expect(decodeImage(output, { animated: true }).data).toEqual(decodeImage(control, { animated: true }).data);
   });
 }
 
 it.each([false, true])("can optimize again after coalescing (retained=%s)", async retained => {
-  const files = new Map([["movie.gif", new Uint8Array(movie)]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/movie.gif", movie);
+  const files = new Map([["movie.gif", new Uint8Array(movie)]]), filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/movie.gif", movie);
   expect(await runConvertCli(["movie.gif", "-layers", "Optimize", "-coalesce", "-layers", "Optimize", "out.gif"],
-    retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
-  const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    retained ? { filesystem:filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+  const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
   expect(decodeImage(output, { page: 1, coalesce: false })).toMatchObject({
     width: 15, height: 15, virtualCanvas: { width: 60, height: 60, x: 23, y: 23 }
   });

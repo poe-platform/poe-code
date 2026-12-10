@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,9 +22,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 raw: { width: 4, height: rows, channels: 3 }
             }).png().toBuffer();
             const files = new Map<string, Uint8Array>([["input.png", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/input.png", input);
-            const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/input.png", input);
+            const filesystem = new Proxy(fs, { get(target, key) {
                 if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file white balance forbidden"); };
                 const value = Reflect.get(target, key, target);
                 return typeof value === "function" ? value.bind(target) : value;
@@ -38,7 +40,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             }) : mode === "sync" ? runConvertCliSync(args, files)
                 : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-            const output = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/output.png") : files.get("output.png")!);
+            const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/output.png") : files.get("output.png")!);
             const expected = Buffer.from(rgba.repeat(rows), "hex");
             expect([output.width, output.height]).toEqual([4, rows]);
             expect(output.data16).toEqual(Uint16Array.from({ length: expected.length / 2 }, (_, index) => expected.readUInt16LE(index * 2)));

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -23,8 +24,9 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     { options: ["-quality", "95", "-sampling-factor", "2x2"], sampling: 0x22 },
     { options: ["-quality", "85", "-sampling-factor", "4:4:4", "+sampling-factor"], sampling: 0x22 }
   ])(`${mode} writes JPEG montage sampling with $options`, async ({ options, sampling }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     const files = new Map([["/in.ppm", input]]);
     const args = ["/in.ppm", "-tile", "1x", "-geometry", "+0+0", ...options, "jpeg:-"];
     const chunks: Uint8Array[] = [];
@@ -32,12 +34,12 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const result = mode === "magick" || mode === "montage" ? await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 
 // Pretagged MIFF matching the ImageMagick 7.1.2-35 Q16-HDRI reproduction:
@@ -20,18 +21,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         it(`preserves custom MIFF chromaticities through ${mode}, flop=${flop}`, async () => {
             const input = fixture(coordinates);
             const files = new Map([["in.miff", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.miff", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.miff", input);
             const args = ["in.miff", ...(flop ? ["-flop"] : []), "out.miff"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
+            const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.miff") : files.get("out.miff")!;
             const end = output.indexOf(26);
             const header = new TextDecoder().decode(output.subarray(0, end));
             for (const field of coordinates) expect(header).toContain(field);
@@ -44,10 +46,11 @@ for (const retained of [false, true]) {
     it(`retains independent chromaticities for each MIFF frame, retained=${retained}`, async () => {
         const frames = [coordinates, ["red-primary=0.7,0.3", "white-point=0.333,0.333"], []];
         const input = new Uint8Array(frames.flatMap(fields => [...fixture(fields)]));
-        const files = new Map([["in.miff", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.miff", input);
-        expect(await runConvertCli(["in.miff", "out.miff"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = retained ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
+        const files = new Map([["in.miff", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.miff", input);
+        expect(await runConvertCli(["in.miff", "out.miff"], retained ? { filesystem:filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = retained ? await readFuseFile(filesystem, "/out.miff") : files.get("out.miff")!;
         let offset = 0;
         for (const fields of frames) {
             const end = output.indexOf(26, offset);

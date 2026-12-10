@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -24,17 +25,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "active alpha", ops: ["-alpha", "on", ...attach, "-sample", "8x1!", "+write-mask"], expected: "00000000".repeat(8) },
         { name: "later edit", ops: [...attach, "-sample", "8x1!", "-negate", "+write-mask"], expected: "ffffffff".repeat(8) },
     ])(`${mode}: masked sample matches native for $name`, async ({ ops, expected }) => {
-        const files = new Map([["/input.png", input], ["/mask.png", mask]]), filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const files = new Map([["/input.png", input], ["/mask.png", mask]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["/input.png", ...ops, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([expected.length / 8, 1]);
         expect(Buffer.from(output.data).toString("hex")).toBe(expected);
     });
@@ -44,11 +46,12 @@ for (const retained of [false, true]) {
     it(`preserves masked sample depth across pixel chunks (retained=${retained})`, async () => {
         const source = decodeImage(input);
         const bytes = encodeImage({ ...source, data16: Uint16Array.from(source.data, value => value * 257) }, { format: "png" }).data;
-        const files = new Map([["/input.png", bytes], ["/mask.png", mask]]), filesystem = new MemoryFileSystem();
-        for (const [path, data] of files) await filesystem.writeFile(path, data);
-        const result = await runConvertCli(["/input.png", ...attach, "-sample", "2051x2!", "+write-mask", "-depth", "16", "PNG48:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map([["/input.png", bytes], ["/mask.png", mask]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
+        const result = await runConvertCli(["/input.png", ...attach, "-sample", "2051x2!", "+write-mask", "-depth", "16", "PNG48:/out.png"], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([2051, 2]);
         expect(output.data16).toEqual(Uint16Array.from({ length: 2051 * 2 * 4 }, (_, i) => i % 4 === 3 ? 65535 : 0));
     });

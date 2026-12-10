@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { deflateSync } from "node:zlib";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -36,17 +37,18 @@ for (const mode of ["buffered", "command"] as const) {
   it.each(["valid", "duplicate header", "late header", "missing header", "missing end", "truncated end"])(`validates PNG structure before replacing the destination (${mode}, %s)`, async problem => {
     const input = png(problem), keep = new TextEncoder().encode("keep");
     const files = new Map([["/in.png", input], ["/out.png", keep]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
-    await fs.writeFile("/out.png", keep);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", input);
+    await writeFuseFile(fs, "/out.png", keep);
     const args = ["/in.png", "/out.png"];
     let stderr = "";
     const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
     });
-    const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");
+    const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
     if (problem !== "valid") {
       expect(result.exitCode).toBe(1);
       expect("stderr" in result ? result.stderr : stderr).toContain("PNG");

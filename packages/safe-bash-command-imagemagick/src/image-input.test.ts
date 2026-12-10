@@ -1,9 +1,12 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { FsError, type FuseFileHandle, type FuseInode } from "@poe-code/safe-fs/contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { withImageInputs } from "./image-input.js";
 it("serves cross-page reads from caller-backed stdin without recharging repeated operands", async () => {
-    const filesystem = new MemoryFileSystem(), size = 2 * 1024 * 1024 + 19;
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const size = 2 * 1024 * 1024 + 19;
     let charged = 0;
     const stdin = (async function* () {
         const reused = new Uint8Array(4096);
@@ -14,12 +17,12 @@ it("serves cross-page reads from caller-backed stdin without recharging repeated
             yield reused.subarray(0, length);
         }
     })();
-    await withImageInputs({ filesystem:filesystem.fuse!, cwd: "/", stdin, inputBudget: { check(total) { charged = total; } } }, undefined, new AbortController().signal, async (read) => {
+    await withImageInputs({ filesystem:filesystem, cwd: "/", stdin, inputBudget: { check(total) { charged = total; } } }, undefined, new AbortController().signal, async (read) => {
         for (let repeat = 0; repeat < 2; repeat++)
             await read("-", async (source) => { expect(source.size).toBe(size); const bytes = await source.read(16380, 65536); expect(bytes).toEqual(Uint8Array.from({ length: 65536 }, (_, i) => (16380 + i) % 251)); });
     });
     expect(charged).toBe(size);
-    expect(await filesystem.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(filesystem, "/")).toEqual([]);
 });
 async function sequentialInput(options: {
     size: number;
@@ -27,9 +30,10 @@ async function sequentialInput(options: {
     beforeRead?: (offset: number) => void;
     releaseError?: Error;
 }) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(1));
-    const native = fs.fuse!, inputInodes = new Set<FuseInode>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", Uint8Array.of(1));
+    const native = fs, inputInodes = new Set<FuseInode>();
     let opened = 0, closed = 0, cursor = 0, handle: FuseFileHandle | undefined;
     const filesystem = new Proxy(native, { get(target, key) {
         if (key === "lookup") return async (...args: Parameters<typeof native.lookup>) => {
@@ -83,7 +87,7 @@ it.each([undefined, "unavailable", "refused"] as const)("spools native sequentia
     });
     expect(charged).toBe(size);
     expect(counts()).toEqual({ opened: 1, closed: 1 });
-    expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input"]);
 });
 it.each(["budget", "abort", "source", "consumer"] as const)("cleans streamed input backing after %s failure", async mode => {
     const controller = new AbortController(), reason = new Error(mode);
@@ -100,14 +104,14 @@ it.each(["budget", "abort", "source", "consumer"] as const)("cleans streamed inp
         throw new Error("consumer must not run");
     }))).rejects.toBe(reason);
     expect(counts()).toEqual({ opened: 1, closed: 1 });
-    expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input"]);
 });
 for (const route of ["retained", "stream"] as const) {
     it.each(["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM"] as const)(`preserves consumer %s errors after ${route} input acquisition`, async code => {
         const { fs, filesystem } = await sequentialInput({ size: 1 });
         const reason = new FsError(code);
-        await expect(withImageInputs({ filesystem: route === "retained" ? fs.fuse! : filesystem, cwd: "/" }, undefined, new AbortController().signal, read => read("input", async () => { throw reason; }))).rejects.toBe(reason);
-        expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+        await expect(withImageInputs({ filesystem: route === "retained" ? fs : filesystem, cwd: "/" }, undefined, new AbortController().signal, read => read("input", async () => { throw reason; }))).rejects.toBe(reason);
+        expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input"]);
     });
 }
 it("preserves missing-style errors after a stream has emitted input", async () => {
@@ -115,13 +119,13 @@ it("preserves missing-style errors after a stream has emitted input", async () =
     const { fs, filesystem, counts } = await sequentialInput({ size: 8192, beforeRead(offset) { if (offset) throw reason; } });
     await expect(withImageInputs({ filesystem, cwd: "/" }, undefined, new AbortController().signal, read => read("input", async () => 1))).rejects.toBe(reason);
     expect(counts()).toEqual({ opened: 1, closed: 1 });
-    expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input"]);
 });
 it.each(["retained", "stream"] as const)("preserves missing-style %s cleanup failures", async route => {
     const reason = new FsError("ENOENT");
     const { fs, filesystem } = await sequentialInput({ size: 1, releaseError: reason });
     const native = route === "stream" ? filesystem : new Proxy(filesystem, { get(target, key) {
-        if (key === "fileInfo") return fs.fuse!.fileInfo!.bind(fs.fuse!);
+        if (key === "fileInfo") return fs.fileInfo!.bind(fs);
         return Reflect.get(target, key);
     } });
     await expect(withImageInputs({ filesystem: native, cwd: "/" }, undefined, new AbortController().signal, read => read("input", async () => 1))).rejects.toBe(reason);
@@ -133,7 +137,7 @@ it("retires streamed input backing before the consumer publishes output", async 
         await read("input", async source => {
             expect(await source.read(1048575, 2)).toEqual(Uint8Array.of(1048575 % 251, 1048576 % 251));
             await read.close();
-            expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+            expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input"]);
         });
     });
     expect(counts()).toEqual({ opened: 1, closed: 1 });

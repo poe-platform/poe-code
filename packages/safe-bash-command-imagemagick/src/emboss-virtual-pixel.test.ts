@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,18 +20,19 @@ const native = {
 
 for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
     it.each([...Object.keys(native), "reset"])(`matches the full native emboss raster with %s virtual pixels (${mode})`, async method => {
-        const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["input.png", "-background", "#193b7580", "-virtual-pixel", method === "reset" ? "tile" : method,
             ...(method === "reset" ? ["+virtual-pixel"] : []), "-emboss", "2x1", "-virtual-pixel", "white", "PNG32:out.png"];
         let stderr = "";
         const result = mode === "magick" || mode === "convert" ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, stderr).toBe(0);
-        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png"));
+        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
         expect([output.width, output.height]).toEqual([11, 9]);
         expect(Buffer.from(output.data).toString("base64")).toBe(native[method === "reset" ? "edge" : method as keyof typeof native]);
     });

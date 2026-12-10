@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -20,8 +21,10 @@ it.each([
     ]);
     const chunks: Uint8Array[] = [];
     let stderr = "";
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (fixtureFs1),
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -44,8 +47,10 @@ it.each([
     const args = createCommandArguments(["xc:#10203080", "-color-matrix", `Square:${radius}`, "-depth", "8", "rgba:-"]);
     const chunks: Uint8Array[] = [];
     let stderr = "";
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (fixtureFs2),
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -66,16 +71,17 @@ it.each([
     { kernel: "Square:1", expected: [255, 255, 255, 128, 165, 165, 165, 255, 0, 0, 0, 200] },
     { kernel: "1 0 0 0 1 0 0 0 1", expected: pixels }
 ])("magick applies the $kernel color matrix through the command API", async ({ kernel, expected }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", await sharp(Uint8Array.from(pixels), {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", await sharp(Uint8Array.from(pixels), {
         raw: { width: 3, height: 1, channels: 4 }
     }).png().toBuffer());
     const args = createCommandArguments(["in.png", "-color-matrix", kernel, "PNG32:out.png"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);
-    expect([...decodeImage(await fs.readFile("/out.png")).data]).toEqual(expected);
+    expect([...decodeImage(await readFuseFile(fs, "/out.png")).data]).toEqual(expected);
 });

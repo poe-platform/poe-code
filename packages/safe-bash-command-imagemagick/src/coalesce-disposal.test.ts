@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli } from "./index.js";
 
@@ -15,10 +16,11 @@ for (const retained of [false, true]) for (const options of [["-coalesce"], ["-l
   ])(`matches native coalesced $name disposal (retained=${retained}, options=${options.join(" ")})`, async ({ fixture, inputName, disposal, delay, loop }) => {
     const input = Buffer.from(fixture, "base64");
     const files = new Map([["in.gif", new Uint8Array(input)]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.gif", input);
-    expect(await runConvertCli([inputName, ...options, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.gif", input);
+    expect(await runConvertCli([inputName, ...options, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const output = retained ? await readFuseFile(fs, "/out.gif") : files.get("out.gif")!;
     expect(disposal.map((_, page) => decodeImage(output, { page, coalesce: false }).disposal)).toEqual(disposal);
     const decoded = decodeImage(output, { animated: true });
     expect(decoded).toMatchObject({ delay, loop });

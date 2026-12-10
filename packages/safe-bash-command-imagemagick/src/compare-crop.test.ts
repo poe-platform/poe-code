@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
@@ -30,14 +31,15 @@ for (const mode of ["sync", "async", "magick", "retained"] as const) {
             [["-gravity", "East", "-crop", "2x2+0+0", "a.pgm", "b.pgm"], "20560 (0.313725)", 2]
         ] as const) {
             const files = new Map(fixtures);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, data] of files) await writeFuseFile(filesystem, `/${name}`, data);
             const argv = ["-metric", "RMSE", ...args, "diff.png"];
             const result = mode === "sync" ? runCompareCliSync(argv, files)
                 : mode === "magick" ? await runMagickCli(["compare", ...argv], files)
-                : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }, args.join(" ")).toEqual({ exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric });
-            const output = mode === "retained" ? await filesystem.readFile("/diff.png") : files.get("diff.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/diff.png") : files.get("diff.png")!;
             expect(await sharp(output).metadata()).toMatchObject({ width, height: 2 });
             if (metric === "0 (0)") expect(Array.from(await sharp(output).removeAlpha().raw().toBuffer()))
                 .toEqual([206, 208, 214, 216].flatMap(value => [value, value, value]));
@@ -53,24 +55,26 @@ for (const options of [["-crop"], ["-crop", "bogus"], ["-gravity"], ["-gravity",
         const args = ["a.pgm", "b.pgm", "diff.png", ...options];
         expect(runCompareCliSync(args, files).exitCode).toBe(2);
         expect(files.get("diff.png")).toEqual(keep);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
-        expect((await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(2);
-        expect(await filesystem.readFile("/diff.png")).toEqual(keep);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, data] of files) await writeFuseFile(filesystem, `/${name}`, data);
+        expect((await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).exitCode).toBe(2);
+        expect(await readFuseFile(filesystem, "/diff.png")).toEqual(keep);
     });
 }
 
 it("applies gravity crops through the public magick command", async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/a.pgm", new Uint8Array([...header, 0, 0, 0, 0, 0, 0, 0, 0]));
-    await fs.writeFile("/b.pgm", new Uint8Array([...header, 0, 0, 0, 255, 0, 0, 0, 0]));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/a.pgm", new Uint8Array([...header, 0, 0, 0, 0, 0, 0, 0, 0]));
+    await writeFuseFile(fs, "/b.pgm", new Uint8Array([...header, 0, 0, 0, 255, 0, 0, 0, 0]));
     for (const gravity of ["West", "East"]) {
         const args = createCommandArguments(["compare", "-metric", "RMSE", "-gravity", gravity, "-crop", "2x2+0+0", "a.pgm", "b.pgm", "diff.png"]);
         let stderr = "";
-        const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         expect(result).toEqual({ exitCode: gravity === "West" ? 0 : 1 });
         expect(stderr).toBe(gravity === "West" ? "0 (0)" : "32767.5 (0.5)");
-        expect(await sharp(await fs.readFile("/diff.png")).metadata()).toMatchObject({ width: 2, height: 2 });
+        expect(await sharp(await readFuseFile(fs, "/diff.png")).metadata()).toMatchObject({ width: 2, height: 2 });
     }
 });

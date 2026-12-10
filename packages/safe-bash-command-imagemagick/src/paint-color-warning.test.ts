@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage, decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,18 +19,19 @@ it(`${mode}: ${operator} warns and paints using black for an unknown target (${i
     const source = encodeImage({ ...metadata, width: 2, data: Buffer.from(input, "hex") }, { format: "png" }).data;
     const destination = encodeImage({ ...metadata, width: 1, data: Buffer.from("ff0000ff", "hex") }, { format: "png" }).data;
     const files = new Map<string, Uint8Array>([["/in.png", source], ["/out.png", destination]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/in.png", "-fill", "#aabbcc44", operator, "notacolor", "PNG32:/out.png"];
     let stderr = "";
     const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
     });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toContain("unrecognized color `notacolor'");
-    expect(Buffer.from(decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!).data).toString("hex")).toBe(pixels);
+    expect(Buffer.from(decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!).data).toString("hex")).toBe(pixels);
 });
 
 it("keeps invalid fill colors fatal", () => {

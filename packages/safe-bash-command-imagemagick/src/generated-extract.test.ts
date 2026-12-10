@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,23 +17,24 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { input: "xc:red", size: "2x1", geometry: "2x1", hex: "3636" },
     ])(`${mode} generates $input with extraction $extract`, async ({ input, size, extract, geometry, hex }) => {
         const files = new Map<string, Uint8Array>([["/out.raw", Buffer.from("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out.raw", files.get("/out.raw")!);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/out.raw", files.get("/out.raw")!);
         const argv = ["-size", size, ...(extract ? ["-extract", extract] : []), input,
             "-format", "%wx%h|%g", "-write", "info:", "-depth", "8", "gray:/out.raw"];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect("stdout" in result ? result.stdout : stdout).toBe(`${geometry}|${geometry}+0+0`);
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
 }

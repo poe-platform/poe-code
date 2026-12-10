@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 // More than 256 colors keeps automatic output in truecolor instead of a palette.
@@ -25,12 +26,13 @@ for (const retained of [false, true]) {
     { name: "explicit RGB override", args: ["-alpha", "set", "-define", "png:color-type=2"], output: "/output.png", alpha: false },
   ])(`preserves opaque alpha activation for $name, retained=${retained}`, async ({ args, output, alpha }) => {
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
-    expect(await runConvertCli(["/input.png", ...args, output], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", source);
+    expect(await runConvertCli(["/input.png", ...args, output], retained ? { filesystem: fs, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const path = output.slice(output.indexOf("/"));
-    const bytes = retained ? await fs.readFile(path) : files.get(path)!;
+    const bytes = retained ? await readFuseFile(fs, path) : files.get(path)!;
     if (path.endsWith(".png")) expect(bytes[25]).toBe(alpha ? 6 : 2);
     const image = decodeImage(bytes);
     expect(image.hasAlpha).toBe(alpha);
@@ -56,11 +58,12 @@ for (const retained of [false, true]) {
     const data = data16 ? Uint8Array.from(data16, value => Math.round(value / 257)) : pixels.slice(0, colors * 4);
     const input = encodeImage({ width: colors, height: 1, data, ...(data16 ? { data16 } : {}), format: "png", space: gray ? "b-w" : "srgb", channels: gray ? 1 : 3, hasAlpha: false, depth: data16 ? "ushort" : "uchar", density: 72 }, { format: "png" }).data;
     const files = new Map([["/input.png", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect(await runConvertCli(["/input.png", "-alpha", "set", "-write", "/output.png", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
+    expect(await runConvertCli(["/input.png", "-alpha", "set", "-write", "/output.png", "null:"], retained ? { filesystem: fs, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
+    const bytes = retained ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
     expect(Array.from(bytes.slice(24, 26))).toEqual([depth, type]);
     const image = decodeImage(bytes);
     expect(image.hasAlpha).toBe(colors > 256);

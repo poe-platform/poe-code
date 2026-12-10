@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,7 +16,9 @@ for (const [alpha, activate, expected] of [
     ["opaque", false, "4a93ddffffff70ff"]
 ] as const)
 it(`${mode} sketches ${alpha} alpha (reactivate=${activate})`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     const argv = [
         "-seed", "42", alpha === "opaque" ? "xc:#204060" : "xc:#20406080",
         alpha === "opaque" ? "xc:#b06020" : "xc:#b0602040", "+append",
@@ -27,7 +30,7 @@ it(`${mode} sketches ${alpha} alpha (reactivate=${activate})`, async () => {
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

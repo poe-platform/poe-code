@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const first = [10001, 23002, 30003, 40100];
@@ -38,7 +39,8 @@ it.each([
     { operation: "Multiply", expected: first, single: true },
     { operation: "Set", expected: first, single: true },
 ])(`${mode}: preserves 16-bit operands for $operation (single=$single)`, async ({ operation, expected, single, pixels = single ? [first] : [first, second], mixed = false, width = 1 }) => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     for (const [index, pixel] of pixels.entries()) {
         const samples = Array.from({ length: width }, () => pixel).flat();
         const highDepth = !mixed || index !== 0;
@@ -46,16 +48,16 @@ it.each([
             depth: highDepth ? "ushort" : "uchar", data: Uint8Array.from(samples, value => Math.round(value / 257)),
             ...(highDepth ? { data16: Uint16Array.from(samples) } : {}) }, { format: "png" }).data;
         files.set(`/in${index}.png`, bytes);
-        await fs.writeFile(`/in${index}.png`, bytes);
+        await writeFuseFile(fs, `/in${index}.png`, bytes);
     }
     const args = [...files.keys(), "-evaluate-sequence", operation, "PNG64:/out.png"];
     const commandArgs = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: commandArgs.args, argumentValues: commandArgs,
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
         : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([width, 1]);
     expect(Array.from(output.data16 ?? [])).toEqual(Array.from({ length: width }, () => expected).flat());
 });

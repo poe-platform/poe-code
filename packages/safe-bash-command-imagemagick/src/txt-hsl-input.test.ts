@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Independent ImageMagick 7.1.2-35 Q16-HDRI enumerations from the PPM pixels
@@ -34,13 +35,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   for (const prefix of ["", "txt:"]) {
     it.each(fixtures)(`decodes native $space TXT depth=$depth through ${mode} (${prefix || "signature"})`, async fixture => {
       const bytes = new TextEncoder().encode(fixture.text);
-      const files = new Map([["/native.dat", bytes]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/native.dat", bytes);
-      const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+      const files = new Map([["/native.dat", bytes]]), filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      await writeFuseFile(filesystem, "/native.dat", bytes);
+      const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
       const args = [prefix + "/native.dat", "-colorspace", "sRGB", "-depth", String(fixture.depth), "-endian", "MSB", `${fixture.format}:/out`];
       const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+      const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
       expect(Buffer.from(output).toString("hex")).toBe(fixture.hex);
       const identify = [prefix + "/native.dat", "-format", "%[colorspace]", "info:"];
       const metadata = mode === "sync" ? runConvertCliSync(identify, files) : await runConvertCli(identify, input);

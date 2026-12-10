@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createIccConversion } from "./icc-conversion.js";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runCompareCli } from "./index.js";
@@ -12,18 +13,19 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     it(`converts ICC pixels and embeds ${target}, ${mode}`, async () => {
       const files = new Map(Object.entries(fixtures).map(([name, bytes]) => [name, new Uint8Array(Buffer.from(bytes, "base64"))]));
       files.set("in.ppm", new Uint8Array(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex")));
-      const filesystem = new MemoryFileSystem();
-      for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
       const args = ["in.ppm", "-profile", "srgb.icc", "-profile", target!, "out.png"];
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
       expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-      const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+      const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
       // Normalize Q16 samples as ImageMagick does when exporting at depth 8.
       const rgb = image.data16 ? Uint8Array.from(image.data16, value => Math.round(value / 257)) : image.data;
       expect(Buffer.from(rgb.filter((_, index) => index % 4 !== 3)).toString("hex")).toBe(expected);
@@ -62,12 +64,13 @@ for (const mode of ["buffered", "retained"]) {
   it(`converts profiles in compare's image stack, ${mode}`, async () => {
     const files = new Map(Object.entries(fixtures).map(([name, bytes]) => [name, new Uint8Array(Buffer.from(bytes, "base64"))]));
     files.set("in.ppm", new Uint8Array(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex")));
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-    const result = await runCompareCli(["-metric", "AE", "in.ppm", "in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "diff.png"], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+    const result = await runCompareCli(["-metric", "AE", "in.ppm", "in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "diff.png"], mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr.trim()).toBe("0 (0)");
-    const output = decodeImage(mode === "buffered" ? files.get("diff.png")! : await filesystem.readFile("/diff.png"));
+    const output = decodeImage(mode === "buffered" ? files.get("diff.png")! : await readFuseFile(filesystem, "/diff.png"));
     expect(output.icc).toEqual(files.get("a98.icc"));
   });
 
@@ -76,10 +79,11 @@ for (const mode of ["buffered", "retained"]) {
     files.set("in.ppm", new Uint8Array(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex")));
     files.set("out.png", Uint8Array.of(42));
     new DataView(files.get("a98.icc")!.buffer).setUint32(136, 0xffffffff);
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-    const result = await runConvertCli(["in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "out.png"], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+    const result = await runConvertCli(["in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "out.png"], mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
-    expect(mode === "buffered" ? files.get("out.png") : await filesystem.readFile("/out.png")).toEqual(Uint8Array.of(42));
+    expect(mode === "buffered" ? files.get("out.png") : await readFuseFile(filesystem, "/out.png")).toEqual(Uint8Array.of(42));
   });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { compareLayerBounds } from "./compare-layers.js";
 import { runConvertCli } from "./index.js";
@@ -27,10 +28,11 @@ function rectangles(bytes: Uint8Array) {
 const fullFrames = Buffer.from("R0lGODlhAwADAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwADAAACA4R/BQAh+QQAFAAAACwAAAAAAwADAID/AAAAAP8CBIQRBwUAOw==", "base64");
 for (const retained of [false, true]) {
   it.each([[[]], [["-deconstruct"]], [["-layers", "CompareAny"]]])("compares changed regions with %j (retained=" + retained + ")", async options => {
-    const files = new Map([["in.gif", new Uint8Array(fullFrames)]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", fullFrames);
-    expect(await runConvertCli(["in.gif", ...options, "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const files = new Map([["in.gif", new Uint8Array(fullFrames)]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.gif", fullFrames);
+    expect(await runConvertCli(["in.gif", ...options, "out.gif"], retained ? { filesystem:filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     expect(rectangles(output)).toEqual([[3, 3, 0, 0], options.length ? [1, 1, 1, 1] : [3, 3, 0, 0]]);
     expect(decodeImage(output, { animated: true }).delay).toEqual([100, 200]);
     expect(decodeImage(output, { animated: true }).data).toEqual(decodeImage(fullFrames, { animated: true }).data);
@@ -39,11 +41,12 @@ for (const retained of [false, true]) {
 
 for (const retained of [false, true]) for (const operation of [["-deconstruct"], ["-layers", "CompareAny"]]) {
   it(`compares original frames and drops unchanged frames (${operation}, retained=${retained})`, async () => {
-    const files = new Map([["in.gif", new Uint8Array(fullFrames)]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", fullFrames);
-    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map([["in.gif", new Uint8Array(fullFrames)]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.gif", fullFrames);
+    const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
     expect(await runConvertCli(["in.gif", "in.gif[0]", "in.gif[0]", ...operation, "out.gif"], backend)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     expect(rectangles(output)).toEqual([[3, 3, 0, 0], [1, 1, 1, 1], [1, 1, 1, 1]]);
     expect(decodeImage(output, { animated: true }).delay).toEqual([100, 200, 100]);
     const playback = decodeImage(output, { animated: true }).data;
@@ -59,10 +62,11 @@ const comparisons = [
 for (const retained of [false, true]) for (const fixture of comparisons) for (const method of ["CompareOverlay", "CompareClear"]) {
   it(`${method} selects ${fixture.name} transitions (retained=${retained})`, async () => {
     const bytes = new Uint8Array(Buffer.from(fixture.bytes, "base64"));
-    const files = new Map([["in.gif", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", bytes);
-    expect(await runConvertCli(["in.gif", "-layers", method, "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const files = new Map([["in.gif", bytes]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.gif", bytes);
+    expect(await runConvertCli(["in.gif", "-layers", method, "out.gif"], retained ? { filesystem:filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     const tiles = method === "CompareOverlay" ? fixture.overlay : fixture.clear;
     expect(rectangles(output)).toEqual([[3, 1, 0, 0], ...tiles]);
     expect(decodeImage(output, { animated: true }).loop).toBe(tiles.length ? decodeImage(bytes, { animated: true }).loop : undefined);

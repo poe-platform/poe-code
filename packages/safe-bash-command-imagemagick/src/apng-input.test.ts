@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { deflateSync } from "node:zlib";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 
@@ -56,10 +57,11 @@ async function animation(partial = false, defaultImage = false, disposal = 2, hi
 
 for (const retained of [false, true]) {
   it(`decodes explicit APNG frames and delays (retained=${retained})`, async () => {
-    const bytes = await animation(), files = new Map([["input.apng", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.apng", bytes);
-    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
-    const read = (name: string) => retained ? fs.readFile("/" + name) : files.get(name)!;
+    const bytes = await animation(), files = new Map([["input.apng", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.apng", bytes);
+    const input = retained ? { filesystem: fs, cwd: "/" } : files;
+    const read = (name: string) => retained ? readFuseFile(fs, "/" + name) : files.get(name)!;
     expect(await runIdentifyCli(["-format", "%n %T %[fx:p{0,0}.r],%[fx:p{0,0}.g],%[fx:p{0,0}.b];", "APNG:input.apng"], input)).toEqual({ exitCode: 0, stdout: "3 20 1,0,0;3 40 0,1,0;3 20 0,0,1;", stderr: "" });
     expect(await runConvertCli(["APNG:input.apng", "out.gif"], input)).toMatchObject({ exitCode: 0, stderr: "" });
     const gif = await read("out.gif");
@@ -78,11 +80,12 @@ for (const retained of [false, true]) {
 
 for (const highDepth of [false, true]) for (const retained of [false, true]) for (const disposal of [1, 2]) for (const coalesce of [false, true]) {
   it(`composes partial frames, restores previous canvas and skips the default image (retained=${retained}, disposal=${disposal}, coalesce=${coalesce}, highDepth=${highDepth})`, async () => {
-    const bytes = await animation(true, true, disposal, highDepth), files = new Map<string, Uint8Array>([["input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), ...(highDepth ? ["-depth", "16", "PNG64:out.png"] : ["out.png"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const bytes = await animation(true, true, disposal, highDepth), files = new Map<string, Uint8Array>([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), ...(highDepth ? ["-depth", "16", "PNG64:out.png"] : ["out.png"])], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const image = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(image).toMatchObject({ width: 16, height: 16 });
     const pixels = highDepth ? image.data16! : image.data, maximum = highDepth ? 65535 : 255, alpha = highDepth ? 32768 : 255;
     expect([...pixels.slice(0, 4)]).toEqual(disposal === 2 ? [maximum, 0, 0, alpha] : [0, 0, 0, 0]);
@@ -102,19 +105,20 @@ const rgba16Animation = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAYAAAD5YUI
 
 it.each(["sync", "buffered", "retained", "command"] as const)("preserves 16-bit SOURCE and OVER samples (%s)", async mode => {
   const files = new Map<string, Uint8Array>([["input.png", rgba16Animation]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", rgba16Animation);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", rgba16Animation);
   for (const page of [0, 1]) {
     const args = [`APNG:input.png[${page}]`, "-depth", "16", "PNG64:out.png"];
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }), stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    }), stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const image = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const image = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(image.data16).toBeDefined();
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const offset = (y * 4 + x) * 4;

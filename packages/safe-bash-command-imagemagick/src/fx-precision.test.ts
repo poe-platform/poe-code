@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,20 +17,21 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         ])(`${mode}, width=${width}: -fx $expression $output`, async ({ expression, output, expected }) => {
             const args = ["-size", `${width}x1`, "xc:white", "-fx", expression, ...output];
             const files = new Map<string, Uint8Array>();
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             const info = output.at(-1) === "info:";
             expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: info ? expected : "", stderr: "" });
             if (!info) {
-                const bytes = mode === "sync" || mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
+                const bytes = mode === "sync" || mode === "buffered" ? files.get("/out")! : await readFuseFile(fs, "/out");
                 expect(Buffer.from(bytes).toString("hex")).toBe(expected.repeat(width));
             }
         });

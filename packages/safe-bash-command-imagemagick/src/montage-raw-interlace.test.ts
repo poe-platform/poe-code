@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -15,8 +16,9 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     { options: ["-interlace", "Plane", "-interlace", "None"], expected: samples },
     { options: ["-interlace", "Line", "+interlace"], expected: samples }
   ])(`${mode} decodes raw RGB with $options`, async ({ options, expected }) => {
-    const bytes = Buffer.from(samples, "hex"), fs = new MemoryFileSystem();
-    await fs.writeFile("/colors", bytes);
+    const bytes = Buffer.from(samples, "hex"), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/colors", bytes);
     const files = new Map([["/colors", bytes]]);
     const args = ["-geometry", "+0+0", "-tile", "x1", "-size", "2x2", "-depth", "8",
       ...options, "rgb:/colors", "ppm:-"];
@@ -25,12 +27,12 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const result = mode === "magick" || mode === "montage" ? await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
@@ -44,12 +46,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     { options: ["-interlace", "invalid", "/sheet.ppm"], error: "unsupported interlace type 'invalid'" }
   ])(`${mode} rejects invalid interlace without replacing output: $options`, async ({ options, error }) => {
     const original = new TextEncoder().encode("original"), files = new Map([["/sheet.ppm", original]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/sheet.ppm", original);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/sheet.ppm", original);
     const args = ["xc:black", ...options];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
-    expect(mode === "retained" ? await filesystem.readFile("/sheet.ppm") : files.get("/sheet.ppm")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(filesystem, "/sheet.ppm") : files.get("/sheet.ppm")).toEqual(original);
   });
 }

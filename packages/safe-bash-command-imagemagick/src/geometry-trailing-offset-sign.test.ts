@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -15,8 +16,9 @@ it.each([
     { operation: "-splice", geometry: "2x1+1-", expected: "6x4 6x4+0+0 +0 +0;" },
     { operation: "-splice", geometry: "2x1+1+0", expected: "6x4 6x4+0+0 +0 +0;" },
 ])("preserves dimensions and offsets for $operation $geometry", async ({ operation, geometry, expected }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", Buffer.concat([
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", Buffer.concat([
         Buffer.from("P6\n4 3\n255\n"),
         Buffer.from(Array.from({ length: 36 }, (_, i) => (29 * i + 10) % 256)),
     ]));
@@ -25,12 +27,12 @@ it.each([
         ...(roll ? ["-depth", "8", "rgb:out"] : ["-format", "%wx%h %g %X %Y;", "info:out"])]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     expect(result.exitCode).toBe(0);
     expect(stderr).toBe("");
-    expect(Buffer.from(await fs.readFile("/out")).toString(roll ? "hex" : "utf8")).toBe(expected);
+    expect(Buffer.from(await readFuseFile(fs, "/out")).toString(roll ? "hex" : "utf8")).toBe(expected);
 });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,18 +20,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const expected = option === "-gamma" ? minus : plus;
             const sentinel = new TextEncoder().encode("KEEP");
             const files = new Map([["/pixels", sentinel], ["/gamma", sentinel]]);
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const argv = ["xc:#345caa80", option, value, "-depth", "8", "-write", "rgba:/pixels", "-format", "%[gamma]", "info:/gamma"];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} },
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-            const pixels = mode === "command" || mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;
-            const metadata = mode === "command" || mode === "retained" ? await fs.readFile("/gamma") : files.get("/gamma")!;
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            const pixels = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/pixels") : files.get("/pixels")!;
+            const metadata = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/gamma") : files.get("/gamma")!;
             expect(result.exitCode).toBe(expected ? 0 : 1);
             expect(Buffer.from(pixels).toString("hex")).toBe(expected || "4b454550");
             expect(new TextDecoder().decode(metadata)).toBe(gamma || "KEEP");

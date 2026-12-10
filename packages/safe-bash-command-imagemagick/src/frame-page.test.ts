@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,8 +16,9 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
     ] as const)(`expands the frame canvas and preserves its origin (${mode}): %s x %s, %s, %s`, async (width, height, page, frame, expected) => {
         const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : Math.floor(i / 4) + 1);
         const input = encodeImage({ width, height, data, format: "png", depth: "uchar", density: 72, channels: 4, space: "srgb", hasAlpha: false }, { format: "png" }).data;
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", "-mattecolor", "red", "-repage", page, "-frame", frame, "/out.png"];
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
@@ -25,15 +27,15 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                 command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem.fuse!,
-            } as unknown as CommandContext;
+                registerCleanup() {}, fs: filesystem,
+            } satisfies CommandContext;
             expect((await createMagickCommand().execute(context)).exitCode, stderr).toBe(0);
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        const output = mode === "retained" || mode === "public" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         const actual = decodeImage(output), canvas = actual.virtualCanvas!;
         const offset = (value: number) => value < 0 ? String(value) : `+${value}`;
         expect(`${actual.width}x${actual.height} ${canvas.width}x${canvas.height}${offset(canvas.x)}${offset(canvas.y)}`).toBe(expected);

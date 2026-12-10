@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -11,24 +12,25 @@ const methods = [
 for (const route of ["sync", "buffered", "retained", "command"] as const) {
     it.each(["lsb", "msb"] as const)(`reports each TIFF's compression through both property spellings (${route}, %s)`, async endian => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const image = decodeImage(sharp({ create: { width: 3, height: 2, channels: 3, background: "red" } }).png().toBufferSync());
         for (const [compression] of methods) {
             const bytes = encodeImage(image, { format: "tiff", tiffCompression: compression, tiffEndian: endian }).data;
             const path = `/${compression}.tif`;
             files.set(path, bytes);
-            await fs.writeFile(path, bytes);
+            await writeFuseFile(fs, path, bytes);
         }
         const args = ["-format", "%f: %C %[compression]\n", ...files.keys()];
         let result;
         if (route === "sync") result = runIdentifyCliSync(args, files);
         else if (route === "buffered" || route === "retained") {
-            result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
         } else {
             let stdout = "", stderr = "";
             const status = await createIdentifyCommand().execute({
                 command: "identify", args: createCommandArguments(args).args,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

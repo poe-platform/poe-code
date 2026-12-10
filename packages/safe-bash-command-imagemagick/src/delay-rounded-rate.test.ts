@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -19,23 +20,24 @@ for (const format of ["gif", "webp"] as const) {
       { value: "17", milliseconds: 170 },
       { value: "13x0", milliseconds: 13000 },
     ])(`rounds tick rates before converting ${format} ${option} $value`, async ({ value, milliseconds }) => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/a.gif", first);
-      await fs.writeFile("/b.gif", second);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/a.gif", first);
+      await writeFuseFile(fs, "/b.gif", second);
       const path = `/out.${format}`;
-      await fs.writeFile(path, new TextEncoder().encode("KEEP"));
+      await writeFuseFile(fs, path, new TextEncoder().encode("KEEP"));
       const args = option === "-delay" ? ["-delay", value, "/a.gif", "/b.gif", path]
         : ["/a.gif", "/b.gif", "-set", "delay", value, path];
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
       expect(result.exitCode).toBe(0);
       expect(stderr).toBe("");
-      const output = await fs.readFile(path);
+      const output = await readFuseFile(fs, path);
       expect(readImageMetadata(output)).toMatchObject({ pages: 2, delay: [milliseconds, milliseconds] });
       for (const page of [0, 1]) {
         const frame = decodeImage(output, { page, coalesce: false });

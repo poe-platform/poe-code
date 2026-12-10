@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,23 +17,24 @@ it.each([
     ["1", "ffff", "ff", "1"],
 ])(`${mode}: ${prefix} preserves alpha %s in ${output} output`, async (alpha, word, byte, text) => {
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const args = [`${prefix}:rgba(10,30,70,${alpha})`, ...(output === "text"
         ? ["-format", "%[pixel:u]", "info:"]
         : ["-depth", output, "-endian", "MSB", "rgba:raw"])];
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     if (output === "text") expect("stdout" in result ? result.stdout : stdout).toBe(`srgba(10,30,70,${text})`);
     else {
-        const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/raw") : files.get("raw")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/raw") : files.get("raw")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(output === "16" ? `0a0a1e1e4646${word}` : `0a1e46${byte}`);
     }
 });

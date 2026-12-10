@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: in.pfm OPTION 3x50% out.pfm.
@@ -11,13 +12,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         { option: "+sigmoidal-contrast", expected: [-0.740321875, 0.15448837, 9.941396713, 0.12653932, 0.500084698, 0.999858022] }
     ])(`${mode}: preserves out-of-range $option samples in PFM`, async ({ option, expected }) => {
         const files = new Map<string, Uint8Array>([["/in.pfm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.pfm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.pfm", input);
         const args = ["/in.pfm", option, "3x50%", "/out.pfm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = Buffer.from(mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!);
+        const output = Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!);
         const header = "Pf\n3 2\n1.0\n";
         expect(output.subarray(0, header.length).toString()).toBe(header);
         expect(output.length).toBe(header.length + expected.length * 4);

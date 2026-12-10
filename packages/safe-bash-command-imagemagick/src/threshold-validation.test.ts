@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,9 +11,10 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const input = encodeImage({ width: 1, height: 1, data: Uint8Array.from([100, 150, 200, 160]), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
             const destination = new TextEncoder().encode("keep");
             const files = new Map([["input.png", input], ["out.png", destination]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
-            await filesystem.writeFile("/out.png", destination);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.png", input);
+            await writeFuseFile(filesystem, "/out.png", destination);
             const argv = ["input.png", "-channel", "RGB", operator, threshold, "out.png"];
             const args = createCommandArguments(argv);
             let stderr = "";
@@ -21,11 +23,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                     command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} },
                     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                    registerCleanup() {}, fs: filesystem.fuse!,
-                } as unknown as CommandContext)
+                    registerCleanup() {}, fs: filesystem,
+                } satisfies CommandContext)
                 : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-            const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png");
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png");
             if (threshold === "50%") {
                 expect(result.exitCode).toBe(0);
                 expect(output).not.toEqual(destination);

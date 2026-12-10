@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["command", "buffered", "sync", "retained"] as const)
@@ -10,21 +11,22 @@ it.each([
     { property: "option:name", value: "Gray", colorspace: "Gray" },
     { property: "option:name", value: "not-a-colorspace", colorspace: "%[option:name]" },
 ])(`${mode}: +combine expands $colorspace ($property=$value)`, async ({ property, value, colorspace }) => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["/out", keep]]);
-    await fs.writeFile("/out", keep);
+    await writeFuseFile(fs, "/out", keep);
     const args = ["xc:#124578", "-set", property, value, "+combine", colorspace,
         "-set", property, "RGB", "-depth", "8", "rgba:/out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     if (value === "not-a-colorspace") {
         expect(result.exitCode).toBe(1);
         expect(stderr).toContain("unrecognized colorspace '+combine' 'not-a-colorspace' at CLI arg 5");

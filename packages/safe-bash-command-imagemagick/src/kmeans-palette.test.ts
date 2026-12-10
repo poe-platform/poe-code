@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -16,12 +17,13 @@ it.each([
 ])(`matches native palette grouping with seed %i and %s (retained=${retained})`, async (seed, geometry, colors, expected) => {
     const argv = ["-seed", String(seed), ...colors.map(color => `xc:${color}`), "+append", "-kmeans", geometry, "-depth", "8", "rgba:out"];
     const files = new Map([["out", new TextEncoder().encode("KEEP")]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", files.get("out")!);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out", files.get("out")!);
     if (retained) {
         const args = createCommandArguments(argv);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
@@ -30,5 +32,5 @@ it.each([
         const result = await runMagickCli(argv, files);
         expect(result.exitCode, result.stderr).toBe(0);
     }
-    expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("out")!).toString("hex")).toBe(expected);
+    expect(Buffer.from(retained ? await readFuseFile(fs, "/out") : files.get("out")!).toString("hex")).toBe(expected);
 });

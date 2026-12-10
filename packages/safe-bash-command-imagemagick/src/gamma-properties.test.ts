@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,18 +20,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const outputs: Uint16Array[] = [];
         for (const value of [expression, literal]) {
             const files = new Map([["/in.png", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.png", input);
             const args = ["/in.png", "-set", "gain", "2", "-set", "option:gain", "2", option, value, "PNG64:/out.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-            const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
             outputs.push(decodeImage(output).data16!);
         }
         expect(outputs[0]).toEqual(outputs[1]);
@@ -41,12 +43,13 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`${mode}: evaluates gamma against each full image`, async () => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const args = ["-size", "1x1", "xc:#404040", "-size", "600x2", "xc:#404040", "-gamma", "%[fx:w == 1 ? 1 : 2]", "+append", "PNG32:/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
         const decoded = decodeImage(output);
         expect([...decoded.data.slice(0, 4)]).toEqual([64, 64, 64, 255]);
         expect([...decoded.data.slice(4, 2404)]).toEqual(Array.from({ length: 600 }, () => [128, 128, 128, 255]).flat());
@@ -55,13 +58,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`${mode}: rejects invalid expanded gamma without replacing output`, async () => {
         const original = new TextEncoder().encode("keep");
         const files = new Map([["/out.png", original]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out.png", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out.png", original);
         const args = ["-size", "1x1", "xc:red", "-set", "gain", "bogus", "-gamma", "%[gain]", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("Invalid gamma: bogus");
-        expect(mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(original);
+        expect(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")).toEqual(original);
     });
 }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, describe, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,17 +18,18 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("unchanged-s
         { filter: "Point", resizedExpected: "595e6266696d7073767b82858a9194989ea5", expected: "595e6266696d7073767b82858a9194989ea5" },
         { filter: "", resizedExpected: "585e62686c6f75797c848b8e979ea2a9b1b8", expected: "595e6266696d7073767b82858a9194989ea5" },
     ])(`applies $filter before blending (second resized=${resized})`, async ({ filter, expected, resizedExpected }) => {
-        const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", input);
         const argv = ["/in.ppm", "(", "/in.ppm", ...(resized ? ["-sample", "4x3!"] : []), "-negate", ")", ...(filter ? ["-filter", filter] : []), "-morph", "2", "-delete", "0,2,3", "-depth", "8", "rgb:-"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.from(result.stdoutBytes).toString("hex") : stdout).toBe(resized ? resizedExpected : expected);

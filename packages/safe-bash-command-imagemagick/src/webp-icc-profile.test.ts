@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli } from "./index.js";
 
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
@@ -14,15 +15,16 @@ for (const retained of [false, true]) for (const lossless of [false, true]) for 
   it(`preserves exact ICC bytes in WebP (retained=${retained}, lossless=${lossless}, animated=${animated}, density=${density})`, async () => {
     expect(profile.length).toBeGreaterThan(128);
     const files = new Map<string, Uint8Array>([["/in.png", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", input);
     const result = await runConvertCli([
       "/in.png", ...(animated ? ["/in.png"] : []), "-define", `webp:lossless=${lossless}`,
       "-density", String(density), "-write", "/copy.webp", "/out.webp"
-    ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    ], retained ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     for (const path of ["/copy.webp", "/out.webp"]) {
-      const output = retained ? await filesystem.readFile(path) : files.get(path)!;
+      const output = retained ? await readFuseFile(filesystem, path) : files.get(path)!;
       expect(Buffer.from(output).includes(profile)).toBe(true);
       // ImageMagick does not expose container profiles on decoded animation frames.
       if (animated) {
@@ -39,8 +41,8 @@ for (const retained of [false, true]) for (const lossless of [false, true]) for 
       }
     }
     expect(await runConvertCli(["/in.png", "-strip", "-define", `webp:lossless=${lossless}`, "/stripped.webp"],
-      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const stripped = retained ? await filesystem.readFile("/stripped.webp") : files.get("/stripped.webp")!;
+      retained ? { filesystem:filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const stripped = retained ? await readFuseFile(filesystem, "/stripped.webp") : files.get("/stripped.webp")!;
     const metadata = spawnSync(magick, ["identify", "-format", "%[profiles]", "webp:-"], { input: stripped });
     expect(metadata.status).toBe(0);
     expect(metadata.stdout.toString()).not.toContain("icc");

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,19 +21,20 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
             const pixels = Array.from({ length: 12 }, (_, i) => [i * 20, 255 - i * 15, i * 7, 255]);
             const input = await sharp(Uint8Array.from(pixels.flat()), { raw: { width: 4, height: 3, channels: 4 } }).png().toBuffer();
             const original = new TextEncoder().encode("KEEP");
-            const files = new Map([["in.png", input], ["out.png", original]]), fs = new MemoryFileSystem();
-            for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+            const files = new Map([["in.png", input], ["out.png", original]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
             const args = placement === "after input" ? ["in.png", ...operation, "out.png"]
                 : [...(placement === "after delete" ? ["in.png", "+delete"] : []), ...operation, "in.png", "out.png"];
             let stdout = "", stderr = "";
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-            const output = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png");
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            const output = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png");
             expect.soft(result.stdout).toBe("");
             if (placement === "after input") {
                 expect(result.exitCode, result.stderr).toBe(0);

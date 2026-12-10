@@ -1,6 +1,7 @@
-import {expect, it} from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import {createCommandArguments} from "safe-bash-contracts/command";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 import {decodeImage} from "@poe-code/image-ast";
 import {createMagickCommand} from "./index.js";
 
@@ -21,18 +22,19 @@ for (const fixture of fixtures) {
         it(`${fixture.name} with ${length} bytes preserves or replaces the actual destination`, async () => {
             const bytes = Buffer.concat([Buffer.from(fixture.header), fixture.raster.subarray(0, length)]);
             const complete = length === fixture.raster.length;
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.pnm", bytes);
-            await fs.writeFile("/out.miff", Buffer.from("keep"));
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.pnm", bytes);
+            await writeFuseFile(fs, "/out.miff", Buffer.from("keep"));
             const args = createCommandArguments(["in.pnm", "out.miff"]);
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: {async write() {}}, stderr: {async write() {}}
             });
             expect(result.exitCode).toBe(complete ? 0 : 1);
             if (!complete) expect(() => decodeImage(bytes)).toThrow("Truncated");
-            const output = await fs.readFile("/out.miff");
+            const output = await readFuseFile(fs, "/out.miff");
             if (complete) expect(Array.from(decodeImage(output).data)).toEqual(fixture.gray.flatMap(g => [g, g, g, 255]));
             else expect(new TextDecoder().decode(output)).toBe("keep");
         });

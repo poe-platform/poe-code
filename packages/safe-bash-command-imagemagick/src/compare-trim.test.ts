@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -29,8 +30,9 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
     ] as const) {
         it(`trims comparison operands before measuring distortion: ${inputs.join(" ")} (${mode})`, async () => {
             const files = new Map(fixtures);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const argv = ["-metric", "RMSE", ...inputs, "diff.pgm"];
             let result;
             if (mode === "compare" || mode === "magick") {
@@ -38,20 +40,20 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(argv, files)
-                : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric });
-            const output = mode === "sync" || mode === "memory" ? files.get("diff.pgm")! : await filesystem.readFile("/diff.pgm");
+            const output = mode === "sync" || mode === "memory" ? files.get("diff.pgm")! : await readFuseFile(filesystem, "/diff.pgm");
             const diff = decodeImage(output);
             expect([diff.width, diff.height]).toEqual([width, height]);
             if (metric === "0 (0)") expect([...diff.data]).toEqual([208, 224, 246, 216, 236, 250].flatMap(gray => [gray, gray, gray, 255]));
             expect(files.get("framed.pgm")).toEqual(fixtures.get("framed.pgm"));
-            expect(await filesystem.readFile("/framed.pgm")).toEqual(fixtures.get("framed.pgm"));
+            expect(await readFuseFile(filesystem, "/framed.pgm")).toEqual(fixtures.get("framed.pgm"));
         });
     }
 }
@@ -60,13 +62,14 @@ for (const inputs of [["(", "framed.pgm", "-trim", "body.pgm"], ["framed.pgm", "
     it(`preserves the destination for unbalanced parentheses: ${inputs.join(" ")}`, async () => {
         const files = new Map(fixtures), keep = new TextEncoder().encode("KEEP");
         files.set("diff.pgm", keep);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const args = [...inputs, "diff.pgm"];
         expect(runCompareCliSync(args, files).exitCode).toBe(2);
         expect(files.get("diff.pgm")).toEqual(keep);
-        expect((await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(2);
-        expect(await filesystem.readFile("/diff.pgm")).toEqual(keep);
+        expect((await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).exitCode).toBe(2);
+        expect(await readFuseFile(filesystem, "/diff.pgm")).toEqual(keep);
     });
 }
 
@@ -84,11 +87,12 @@ for (const retained of [false, true]) {
         ]));
         const direct = runCompareCliSync(["body.pgm", "other.pgm", "direct.pgm"], files);
         expect(direct.exitCode).toBe(1);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const args = ["(", "framed.pgm", "-trim", ")", "other.pgm", "diff.pgm"];
-        const result = retained ? await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" }) : runCompareCliSync(args, files);
+        const result = retained ? await runCompareCli(args, { filesystem:filesystem, cwd: "/" }) : runCompareCliSync(args, files);
         expect(result).toEqual(direct);
-        expect(retained ? await filesystem.readFile("/diff.pgm") : files.get("diff.pgm")).toEqual(files.get("direct.pgm"));
+        expect(retained ? await readFuseFile(filesystem, "/diff.pgm") : files.get("diff.pgm")).toEqual(files.get("direct.pgm"));
     });
 }

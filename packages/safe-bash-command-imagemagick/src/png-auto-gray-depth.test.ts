@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { decodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -31,26 +32,28 @@ const cases: { name: string; args: string[]; depth: number; color: number; refer
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
   it.each(cases)(`${mode}: $name`, async ({ args, depth, color, reference, source = input, write, frames }) => {
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", source.slice()]]);
-    await fs.writeFile("/input.png", source);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/input.png", source.slice()]]);
+    await writeFuseFile(fs, "/input.png", source);
     const argv = ["/input.png", ...(frames ? ["/input.png"] : []), ...args, ...(write ? ["-write", "/write.png"] : []), "/out.png"];
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     for (const path of frames ? ["/out-0.png", "/out-1.png"] : write ? ["/write.png", "/out.png"] : ["/out.png"]) {
-      const output = mode === "command" || mode === "retained" ? await fs.readFile(path) : files.get(path)!;
+      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
       expect([output[24], output[25]]).toEqual([depth, color]);
       const actual = decodePngImage(output), expected = decodePngImage(reference);
       expect(Buffer.from((actual.data16 ?? Uint16Array.from(actual.data, value => value * 257)).buffer))
         .toEqual(Buffer.from((expected.data16 ?? Uint16Array.from(expected.data, value => value * 257)).buffer));
     }
-    expect(mode === "command" || mode === "retained" ? await fs.readFile("/input.png") : files.get("/input.png")).toEqual(source);
+    expect(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/input.png") : files.get("/input.png")).toEqual(source);
   });
 }

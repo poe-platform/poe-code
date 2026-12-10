@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast";
 import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
@@ -25,9 +26,10 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             }
           }
           const bytes = Uint8Array.from([...header, ...payload]);
-          const files = new Map([["/input.tga", bytes]]), filesystem = new MemoryFileSystem();
-          await filesystem.writeFile("/input.tga", bytes);
-          const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+          const files = new Map([["/input.tga", bytes]]), filesystem = createMemoryFuseFileSystem();
+          onTestFinished(() => filesystem.destroy());
+          await writeFuseFile(filesystem, "/input.tga", bytes);
+          const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
           const args = ["/input.tga", "-format", "%[orientation]", "info:"];
           const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
           expect(result).toEqual({ exitCode: 0, stdout: "TopLeft", stderr: "" });
@@ -36,7 +38,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
           const convert = ["/input.tga", "-auto-orient", "/output.png"];
           expect(mode === "sync" ? runConvertCliSync(convert, files) : await runConvertCli(convert, input))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-          const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+          const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
           expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, orientation: 1, data: expected });
         });
       }

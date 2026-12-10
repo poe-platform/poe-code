@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -63,14 +64,16 @@ const fixtures = [
 
 for (const mode of ["command", "buffered", "sync"] as const)
 it.each(fixtures)(`matches native $args (${mode})`, async ({ args: operation, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map([["/image.ppm", input]]);
-    await fs.writeFile("/image.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/image.ppm", input]]);
+    await writeFuseFile(fs, "/image.ppm", input);
     const args = ["/image.ppm", ...operation, "-depth", "8", "rgb:-"];
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     let output: Uint8Array;
     if (mode === "command") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
             stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }
@@ -101,8 +104,10 @@ it.each([
     const args = [alpha ? "xc:#50505080" : "xc:#505050", alpha ? "xc:#909090c0" : "xc:#909090", "+append", "-colorspace", "CMYK", ...operation, "-depth", "8", alpha ? "cmyka:-" : "cmyk:-"];
     if (mode === "command") {
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
             stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }
@@ -112,8 +117,10 @@ it.each([
         expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected, "hex"));
         return;
     }
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
     const result = mode === "sync" ? runMagickCliSync(args, new Map())
-        : await runMagickCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+        : await runMagickCli(args, mode === "retained" ? { filesystem: (fixtureFs2), cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(Buffer.from(result.stdoutBytes ?? [])).toEqual(Buffer.from(expected, "hex"));
@@ -121,19 +128,23 @@ it.each([
 
 for (const retained of [false, true])
 it(`applies selective blur through mogrify (retained=${retained})`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["/image.ppm", input]]);
-    await fs.writeFile("/image.ppm", input);
-    const result = await runMogrifyCli(["-selective-blur", "2x1+10%", "-depth", "8", "/image.ppm"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/image.ppm", input]]);
+    await writeFuseFile(fs, "/image.ppm", input);
+    const result = await runMogrifyCli(["-selective-blur", "2x1+10%", "-depth", "8", "/image.ppm"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = retained ? await fs.readFile("/image.ppm") : files.get("/image.ppm")!;
+    const output = retained ? await readFuseFile(fs, "/image.ppm") : files.get("/image.ppm")!;
     expect(Buffer.from(output).subarray(-243)).toEqual(Buffer.from(fixtures[0]!.expected, "hex"));
 });
 
 for (const retained of [false, true])
 it.each(["garbage", "501x1+10%", "0x10000+10%"])(`rejects invalid or unbounded geometry %s (retained=${retained})`, async geometry => {
-    const fs = new MemoryFileSystem(), files = new Map([["/image.ppm", input]]);
-    await fs.writeFile("/image.ppm", input);
-    const result = await runMagickCli(["/image.ppm", "-selective-blur", geometry, "rgb:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/image.ppm", input]]);
+    await writeFuseFile(fs, "/image.ppm", input);
+    const result = await runMagickCli(["/image.ppm", "-selective-blur", geometry, "rgb:-"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain(geometry === "garbage" ? "Invalid selective-blur geometry" : "Selective blur radius exceeds 500");
     expect(result.stdoutBytes?.length ?? 0).toBe(0);
@@ -141,9 +152,11 @@ it.each(["garbage", "501x1+10%", "0x10000+10%"])(`rejects invalid or unbounded g
 
 it("keeps filesystem reads bounded across raster blocks", async () => {
     const pixels = Buffer.concat([Buffer.from("P6\n1031 3\n255\n"), Buffer.from(Array.from({ length: 1031 * 3 * 3 }, (_, i) => (i * 71 + 13) % 256))]);
-    const fs = new MemoryFileSystem(), files = new Map([["/image.ppm", pixels]]);
-    await fs.writeFile("/image.ppm", pixels);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["/image.ppm", pixels]]);
+    await writeFuseFile(fs, "/image.ppm", pixels);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file selective blur I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -162,8 +175,10 @@ it.each(["2x3+100%", "%[option:radius]x3+100%", "%[fx:w]x3+100%"])(`expands sele
     let output: Uint8Array;
     if (mode === "command") {
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
+        const fixtureFs3 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs3.destroy());
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs3),
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
             stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }

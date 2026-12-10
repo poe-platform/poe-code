@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -14,19 +15,20 @@ it.each([
         ...(region === "none" ? [] : ["-region", region === "cleared" ? "1x1" : region]),
         ...(region === "cleared" ? ["+region"] : []), "-colorspace", space, "+region",
         "-depth", "16", "-endian", "MSB", `${coder}:/out`];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const files = new Map<string, Uint8Array>();
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "sync" ? runMagickCliSync(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const bytes = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(bytes).toString("hex")).toBe(region === "1x1+0+0" ? converted + protectedPixel
         : region === "1x1+1+0" ? protectedPixel + converted : converted.repeat(2));
 });

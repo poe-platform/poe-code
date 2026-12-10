@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,21 +16,22 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         `handles WebP delay %s (${mode}, quality=${quality}, write=${write})`, async delay => {
           const keep = new TextEncoder().encode("KEEP");
           const files = new Map<string, Uint8Array>([["/a.gif", first], ["/b.gif", second], ["/out.webp", keep]]);
-          const fs = new MemoryFileSystem();
-          for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+          const fs = createMemoryFuseFileSystem();
+          onTestFinished(() => fs.destroy());
+          for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
           const args = ["/a.gif", "/b.gif", "-quality", String(quality),
             ...(delay === undefined ? [] : ["-set", "delay", delay]),
             ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])];
           let stderr = "";
           const argumentValues = createCommandArguments(args);
           const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-          const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.webp") : files.get("/out.webp")!;
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.webp") : files.get("/out.webp")!;
           const diagnostic = "stderr" in result ? result.stderr : stderr;
           if (delay === "1677722" || delay === "-1" || delay === "-2") {
             expect(result.exitCode).toBe(1);
@@ -51,7 +53,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
               }
             }
           }
-          expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["a.gif", "b.gif", "out.webp"]);
+          expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["a.gif", "b.gif", "out.webp"]);
         }
       );
     }

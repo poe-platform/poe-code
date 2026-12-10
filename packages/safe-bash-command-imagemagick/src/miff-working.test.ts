@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 import fixtures from "./miff-working-fixtures.json" with { type: "json" };
 
@@ -17,19 +18,20 @@ for (const fixture of fixtures) for (const mode of ["command", "sync"] as const)
             Buffer.from(fixture.raster, "hex")
         ]);
         const files = new Map<string, Uint8Array>([["/in.miff", input], ["/out", Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["/in.miff", ...(coder === "info" ? ["-format", "%[colorspace]|%[channels]", "info:"]
             : ["-colorspace", "sRGB", ...(coder === "rgba" ? ["-depth", "8"] : []), `${coder}:/out`])];
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
         if (coder === "info") {
             expect("stdout" in result ? result.stdout : stdout).toBe(fixture.info);
             expect(Buffer.from(output).toString()).toBe("KEEP");

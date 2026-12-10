@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runMagickCli } from "./index.js";
 
 for (const retained of [false, true]) for (const depth of [8, 16]) {
@@ -18,13 +19,14 @@ for (const retained of [false, true]) for (const depth of [8, 16]) {
             ...(depth === 16 ? { data16: Uint16Array.from(pixels, value => value * 257) } : {}),
             format: "png", space: "srgb", channels: 3, depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: false,
         }, { format: "png" }).data;
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
         const result = await runConvertCli(["input.png", ...args, "-trim", "out.png"], backend);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         const width = cropped ? 5 : 9, height = cropped ? 3 : 7, offset = cropped ? 2 : 0;
         expect([output.width, output.height]).toEqual([width, height]);
         const expected = new Uint8Array(width * height * 4);

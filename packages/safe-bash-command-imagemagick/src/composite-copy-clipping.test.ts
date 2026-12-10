@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -27,21 +28,22 @@ it.each([
             Buffer.from(Array.from({ length: width * height }, () => color).flat())
         ])]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const base = ["(", "/base.ppm", ...(alpha ? ["-alpha", "set"] : []), ")"];
     const settings = ["-geometry", geometry, "-compose", compose];
     const argv = [...(subcommand ? ["composite", "/overlay.pam", ...base, ...settings]
         : [...base, "/overlay.pam", ...settings, "-composite"]), "-depth", "8", "/out.png"];
     const argumentValues = createCommandArguments(argv);
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = route === "command" || route === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+    const bytes = route === "command" || route === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
     const output = decodeImage(bytes);
     expect(Buffer.from(output.data).toString("hex")).toBe(alpha ? hex : hex.slice(0, 6) + "ff");
 });

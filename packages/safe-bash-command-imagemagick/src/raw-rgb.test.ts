@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { inflateSync } from "node:zlib";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
@@ -42,19 +43,20 @@ for (const mode of ["file", "stream", "sync"] as const) {
             expect(pixels(files.get("out.png")!)).toBe(expected);
             return;
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.dat", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.dat", input);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        expect(pixels(await fs.readFile("/out.png"))).toBe(expected);
+        expect(pixels(await readFuseFile(fs, "/out.png"))).toBe(expected);
     });
 }
 
@@ -73,16 +75,17 @@ it.each([
 
 it.each([16, 32])("preserves RGB%d samples across bounded file reads", async (depth) => {
     const width = 3001, input = Uint8Array.from({ length: width * 6 }, (_, i) => i * 43 & 255);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.dat", depth === 32 ? Uint8Array.from(Array.from({ length: input.length / 2 }, (_, i) => [input[2 * i]!, input[2 * i + 1]!, input[2 * i]!, input[2 * i + 1]!]).flat()) : input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.dat", depth === 32 ? Uint8Array.from(Array.from({ length: input.length / 2 }, (_, i) => [input[2 * i]!, input[2 * i + 1]!, input[2 * i]!, input[2 * i + 1]!]).flat()) : input);
     const args = createCommandArguments(["-size", `${width}x1`, "-depth", String(depth), "rgb:in.dat", "out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    expect(pixels(await fs.readFile("/out.png"), width)).toBe(Buffer.from(input).swap16().toString("hex"));
+    expect(pixels(await readFuseFile(fs, "/out.png"), width)).toBe(Buffer.from(input).swap16().toString("hex"));
 });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,24 +22,25 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             ["/mixed.pgm", Buffer.concat([Buffer.from("P5\n4 2\n255\n"), Buffer.from([0, 255, 255, 0, 255, 0, 0, 255])])],
             ["/out", Buffer.from("KEEP")],
         ]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["/in.ppm", "-write-mask", mask, "-negate", "+write-mask", "PNG32:/out"];
         if (mode === "command") {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             expect(await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             })).toMatchObject({ exitCode: 0 });
             expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
         } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         }
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         const decoded = decodeImage(output);
         expect([decoded.width, decoded.height]).toEqual([4, 2]);
         expect(Buffer.from(decoded.data).toString("hex")).toBe(expected);
@@ -46,10 +48,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
 }
 
 it("leaves uncovered pixel chunks and rows editable", async () => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const args = ["-size", "4097x2", "xc:red", "-size", "1x1", "-write-mask", "xc:white", "-negate", "+write-mask", "-depth", "8", "rgba:/out"];
-    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const expected = Buffer.alloc(4097 * 2 * 4, Buffer.from([0, 255, 255, 255]));
     expected.set([255, 0, 0, 255]);
-    expect(Buffer.from(await filesystem.readFile("/out"))).toEqual(expected);
+    expect(Buffer.from(await readFuseFile(filesystem, "/out"))).toEqual(expected);
 });

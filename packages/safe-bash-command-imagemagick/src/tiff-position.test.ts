@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
@@ -36,14 +37,15 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     }
     entries.sort((a, b) => new DataView(a.buffer).getUint16(0, true) - new DataView(b.buffer).getUint16(0, true));
     entries.forEach((entry, i) => data.set(entry, ifd + 2 + i * 12));
-    const files = new Map([["/input.tif", data]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", data);
-    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map([["/input.tif", data]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.tif", data);
+    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
     const args = ["/input.tif", ...(scenario.autoOrient ? ["-auto-orient"] : []), "/output.png"];
     expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const [x, y] = scenario.expected;
     expect(await runIdentifyCli(["-format", "%g", "/output.png"], input)).toEqual({ exitCode: 0, stdout: `2x2${x < 0 ? "" : "+"}${x}${y < 0 ? "" : "+"}${y}`, stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
     expect(decodeImage(output).data).toEqual(scenario.autoOrient ? Uint8Array.from([2, 0, 3, 1].flatMap(i => Array.from(pixels.subarray(i * 4, i * 4 + 4)))) : pixels);
   });
 }

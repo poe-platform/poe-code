@@ -1,5 +1,5 @@
-import { expect, test, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { onTestFinished, expect, test, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand } from "./index.js";
 
@@ -12,9 +12,11 @@ test("imagemagick yields and cancels under a frozen workerd clock", async () => 
   const timer = setTimeout(() => controller.abort(new Error("timer cancellation")), 0);
   try {
     let chunks = 0;
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     await expect(createMagickCommand().execute({
       command: "imagemagick", args: createCommandArguments(["in", "out"]).args, cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: controller.signal,
+      fs: fixtureFs1, signal: controller.signal,
       stdin: (async function* () { for (let i = 0; i < 10000; i++) { chunks++; yield new Uint8Array(); } })(),
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     })).rejects.toThrow("timer cancellation");

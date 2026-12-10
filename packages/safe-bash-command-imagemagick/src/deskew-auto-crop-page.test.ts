@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, MIFF output decoded to RGB8.
@@ -23,13 +24,14 @@ for (const mode of ["buffered", "retained", "sync"]) {
             return 3 <= x && x < 29 && (y - (x >> 3) + 24) % 8 < 2 ? 20 : 235;
         });
         const input = new Uint8Array([...new TextEncoder().encode("P5\n32 24\n255\n"), ...pixels]);
-        const files = new Map([["/tilt.pgm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/tilt.pgm", input);
+        const files = new Map([["/tilt.pgm", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/tilt.pgm", input);
         const args = ["/tilt.pgm", ...options, "-deskew", "40%", "/out.miff"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.miff") : files.get("/out.miff")!;
         const actual = decodeImage(output);
         expect([actual.width, actual.height, actual.virtualCanvas]).toEqual([width, height, page]);
         const rgb = actual.data.filter((_, i) => i % 4 !== 3);

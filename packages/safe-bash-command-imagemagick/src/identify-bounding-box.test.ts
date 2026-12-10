@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -29,18 +30,19 @@ it.each(["striped", "transparent", "offset", "16-bit"] as const)("reports boundi
         }, { format: "png" }).data;
         expected = "1,2 5,5";
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/image", bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/image", bytes);
     const files = new Map([["/image", bytes]]);
     const args = ["-format", "%[bounding-box]|%[BOUNDING-BOX]|%%[bounding-box]", "/image"];
     const output = `${expected}|${expected}|%[bounding-box]`;
     const warning = fixture === "transparent" ? "magick: geometry does not contain image\n" : "";
-    const results = [runIdentifyCliSync(args, files), await runIdentifyCli(args, files), await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" })];
+    const results = [runIdentifyCliSync(args, files), await runIdentifyCli(args, files), await runIdentifyCli(args, { filesystem: fs, cwd: "/" })];
     for (const command of [createIdentifyCommand(), createMagickCommand()]) {
         const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const result = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -48,5 +50,5 @@ it.each(["striped", "transparent", "offset", "16-bit"] as const)("reports boundi
         results.push({ ...result, stdout, stderr });
     }
     for (const result of results) expect(result).toMatchObject({ exitCode: 0, stdout: output, stderr: warning });
-    expect(await fs.readFile("/image")).toEqual(bytes);
+    expect(await readFuseFile(fs, "/image")).toEqual(bytes);
 });

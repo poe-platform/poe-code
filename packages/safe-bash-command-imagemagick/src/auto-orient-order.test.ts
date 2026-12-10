@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -11,17 +12,18 @@ for (const mode of ["buffered", "retained", "command"]) {
   it.each([true, false])(`requires an image for auto-orient, beforeInput=%s (${mode})`, async beforeInput => {
     const sentinel = Uint8Array.of(1, 2, 3, 4);
     const files = new Map([["/input.png", input], ["/output.png", sentinel]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = [...(beforeInput ? ["-auto-orient", "/input.png"] : ["/input.png", "-auto-orient"]), "/output.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
-    }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(beforeInput ? 1 : 0);
-    const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+    const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
     if (beforeInput) {
       expect("stderr" in result ? result.stderr : stderr).toContain("no images found for operation '-auto-orient'");
       expect(output).toEqual(sentinel);

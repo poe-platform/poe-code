@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -11,14 +12,15 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
                 Buffer.from("0a1e46000a2846806e5082ff", "hex"),
             ]);
             const files = new Map([["/in.pam", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.pam", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.pam", input);
             const argv = ["/in.pam", "-colorspace", "CMYK", "-depth", "8", "-compress", compression,
                 ...(intermediate ? ["-write", "/out.miff", "null:"] : ["/out.miff"])];
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.miff") : files.get("/out.miff")!;
             const decoded = decodeImage(output);
             expect(decoded).toMatchObject({ space: "cmyk", channels: 5, hasAlpha: true });
             // ImageMagick 7.1.2-35 Q16-HDRI reference: inspect inks, since RGBA hides black loss.

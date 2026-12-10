@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli } from "./index.js";
 
 const native = spawnSync("magick", ["-version"]).error === undefined;
@@ -27,15 +28,16 @@ for (const retained of [false, true]) {
             for (let y = 3; y < 7; y++) for (let x = 4; x < 8; x++) pixels.set([233, 15, 110], (y * 12 + x) * 3);
             const b = await sharp(pixels, { raw: { width: 12, height: 10, channels: 3 } }).png().toBuffer();
             const files = new Map([["a.png", a], ["b.png", b]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", metric, ...defines.flatMap(value => ["-define", value]), "a.png", "b.png", "null:"];
             const reference = native ? spawnSync("magick", ["compare", ...args.slice(0, -3),
                 ...[a, b].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" }) : undefined;
             if (reference) expect(reference.status).toBe(1);
             const stderr = expected === "native" ? reference!.stderr.trim() : expected;
             if (reference) expect(reference.stderr.trim()).toBe(stderr);
-            expect(await runCompareCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+            expect(await runCompareCli(args, retained ? { filesystem:filesystem, cwd: "/" } : files))
                 .toEqual({ exitCode: 1, stdout: "", stderr });
         });
     }

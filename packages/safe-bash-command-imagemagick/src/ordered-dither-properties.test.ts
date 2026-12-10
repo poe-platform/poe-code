@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,18 +17,19 @@ const cases: [string[], string][] = [
 
 for (const mode of ["public", "memory", "sync"] as const) {
     it.each(cases)(`${mode}: expands ordered-dither properties in %j`, async (operation, expected) => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
         const args = ["/input.png", ...operation, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
         expect(createHash("sha256").update(decodeImage(output).data).digest("hex")).toBe(expected);
     });
 }

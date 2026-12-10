@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,20 +17,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ] as const) for (const srgb of [false, true]) {
         it.each(["raw", "count"])(`${mode}: remapped CMYK %s (${dither.join(" ")}, sRGB=${srgb})`, async output => {
             const files = new Map<string, Uint8Array>([["in.ppm", input], ["pal.ppm", palette]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const argv = ["in.ppm", "-colorspace", "CMYK", ...dither, "-remap", "pal.ppm",
                 ...(srgb ? ["-colorspace", "sRGB"] : []),
                 ...(output === "raw" ? ["-depth", "8", "rgba:/out"] : ["-format", "%[colorspace]|%k", "info:/out"])];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+            const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             if (output === "count") expect(Buffer.from(bytes).toString()).toBe(`${srgb ? "sRGB" : "CMYK"}|4`);
             else {
                 expect(bytes.length).toBe(128);
@@ -48,7 +50,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ] as const) {
         it.each(["none", "FloydSteinberg", "Riemersma"])(`${mode}: remaps CMYK palette ${palette} with %s dithering`, async dither => {
             const files = new Map<string, Uint8Array>();
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             const argv = ["(", `xc:${palette}`, "-colorspace", "CMYK", "-write", "mpr:p",
                 "-depth", "8", "-write", "cmyka:/palette", "+delete", ")",
                 "xc:#34a05c", "-colorspace", "CMYK", "-depth", "8", "-write", "cmyka:/source",
@@ -57,14 +60,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 "-colorspace", "sRGB", "rgba:/out"];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             for (const [path, expected] of [["/palette", original], ["/source", "ac006c5fff"], ["/space", "CMYK"], ["/inks", remapped], ["/out", rgb]] as const) {
-                const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+                const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
                 expect(Buffer.from(bytes).toString(path === "/space" ? "utf8" : "hex"), path).toBe(expected);
             }
         });

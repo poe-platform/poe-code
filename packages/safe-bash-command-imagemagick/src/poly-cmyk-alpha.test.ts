@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { onTestFinished, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,19 +16,21 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         ["CMYK", "CMYK", "0.5,1 0.5,1", "7a4ba460"],
     ])(`${mode}: blends translucent %s/%s with %s`, async (first, second, terms, expected) => {
         for (const alphaOnly of [false, true]) {
-            const fs = createMemoryFileSystem(), stdout: Uint8Array[] = [];
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const stdout: Uint8Array[] = [];
             let stderr = "";
             const args = ["(", "xc:#345caa80", "-colorspace", first, ")",
                 "(", "xc:#cc359a40", "-colorspace", second, ")", "-poly", terms,
                 ...(alphaOnly ? ["-channel", "A", "-separate", "-depth", "8", "gray:-"]
                     : ["-colorspace", "sRGB", "-depth", "8", "rgba:-"])];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const bytes = mode === "command" ? Buffer.concat(stdout)

@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as const)
@@ -10,7 +11,8 @@ it.each([
   { inputs: ["xc:red", "xc:blue"], tile: "2x1", pages: 1 },
   { inputs: ["xc:red", "xc:blue"], tile: "1x1", pages: 2 }
 ].filter(test => coder === "gif" || test.pages === 1))(`writes default GIF control metadata via ${mode} with ${coder}: $inputs $tile`, async ({ inputs, tile, pages }) => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const args = [...inputs, "-tile", tile, "-geometry", "+0+0", `${coder}:-`];
   let bytes: Uint8Array;
   if (mode === "magick" || mode === "montage") {
@@ -18,7 +20,7 @@ it.each([
     let stderr = "";
     const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
       command: mode, args: mode === "magick" ? ["montage", ...args] : args,
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -28,7 +30,7 @@ it.each([
   } else {
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     bytes = result.stdoutBytes!;
   }

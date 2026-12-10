@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // One red pixel, a red/blue global palette, and optional transparency.
@@ -20,13 +21,14 @@ for (const mode of ["map", "sync", "filesystem"] as const) {
             { name: "unused transparent index", transparentIndex: 1, expected: "PseudoClass sRGB Alpha|srgba 5.0|Blend|True" }
         ])(`${mode} ${command} reports GIF class and alpha for $name`, async ({ transparentIndex, expected }) => {
             const bytes = gif(transparentIndex), files = new Map([["/input.gif", bytes]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.gif", bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.gif", bytes);
             const format = "%r|%[channels]|%A|%[opaque]";
             const args = command === "identify" ? ["identify", "-format", format, "/input.gif"]
                 : ["/input.gif", "-format", format, "info:"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result).toEqual({ exitCode: 0, stderr: "", stdout: expected });
         });
     }
@@ -41,8 +43,9 @@ for (const mode of ["map", "sync", "filesystem"] as const) {
                 ...gif(0).subarray(0, -1), ...gif().subarray(19, -1),
                 ...gif(1).subarray(19, -1), ...disabled.subarray(19)
             ]);
-            const files = new Map([["/frames.gif", bytes]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/frames.gif", bytes);
+            const files = new Map([["/frames.gif", bytes]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/frames.gif", bytes);
             const expected = [
                 "PseudoClass sRGB Alpha|srgba 5.0|Blend|False",
                 "PseudoClass sRGB |srgb  4.0|Undefined|True",
@@ -54,7 +57,7 @@ for (const mode of ["map", "sync", "filesystem"] as const) {
                 const args = command === "identify" ? ["identify", "-format", format, path]
                     : [path, "-format", format, "info:"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                    : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
                 expect(result).toEqual({ exitCode: 0, stderr: "", stdout });
             }
         });

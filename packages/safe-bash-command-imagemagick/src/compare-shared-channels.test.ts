@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -15,7 +16,8 @@ it(`${mode}: ${metric} uses shared ${space} channels (alpha=${alphaA}/${alphaB})
     const argv = ["-metric", metric,
         ...(alphaA ? ["(", first, "-alpha", "set", ")"] : [first]),
         ...(alphaB ? ["(", second, "-alpha", "set", ")"] : [second]), "null:"];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     let result;
     if (mode === "compare" || mode === "magick") {
         const command = mode === "compare" ? createCompareCommand() : createMagickCommand();
@@ -23,13 +25,13 @@ it(`${mode}: ${metric} uses shared ${space} channels (alpha=${alphaA}/${alphaB})
         let stdout = "", stderr = "";
         result = { ...await command.execute({
             command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr };
     } else result = mode === "sync" ? runCompareCliSync(argv, new Map())
-        : await runCompareCli(argv, mode === "buffered" ? new Map() : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runCompareCli(argv, mode === "buffered" ? new Map() : { filesystem:filesystem, cwd: "/" });
     const expected = metric === "RMSE" ? (alphaA && alphaB ? rgbaRmse : rgbRmse)
         : (alphaA && alphaB ? rgbaAe : rgbAe);
     expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 1, stdout: "", stderr: expected });

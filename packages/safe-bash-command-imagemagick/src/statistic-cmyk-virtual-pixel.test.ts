@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,16 +18,18 @@ it.each([
     const argv = ["xc:#a06030c0", "-colorspace", "CMYK", "-virtual-pixel", virtualPixel,
         "-statistic", statistic, "3x3", "-channel", channel, "-separate", "+channel",
         "-depth", depth, "-endian", "MSB", "gray:-"];
-    const fs = new MemoryFileSystem(), output: Uint8Array[] = [];
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const output: Uint8Array[] = [];
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(argv, new Map())
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");

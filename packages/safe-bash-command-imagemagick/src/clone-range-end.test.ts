@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,7 +20,8 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { operation: "-clone", spec: "2-bad", pixels: null },
         { operation: "-duplicate", spec: "1,2-bad", pixels: null }
     ])(`${mode}: $operation '$spec' matches native scene selection`, async ({ operation, spec, pixels }) => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["xc:red", "xc:lime", "xc:blue", "xc:white", operation, spec, "+append", "-depth", "8", "rgb:-"];
         let exitCode: number;
         let output: number[];
@@ -27,13 +29,13 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             output = [];
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write(bytes) { output.push(...bytes); } }, stderr: { async write() {} } });
             exitCode = result.exitCode;
         } else {
             const files = new Map<string, Uint8Array>();
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             exitCode = result.exitCode;
             output = [...(result.stdoutBytes ?? [])];
         }

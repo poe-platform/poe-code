@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,15 +25,16 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { options: ["-clip-mask", "/mask.png", "+clip-mask"], channels: 4 }
   ])(`counts attached mask planes without changing color count (${mode}): $options`, async ({ options, channels }) => {
     const files = new Map([["/colors.png", colors], ["/mask.png", mask]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const args = ["/colors.png", ...options, "-format", "%[channels]|%k", "info:"];
     let result;
     if (mode === "command") {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -40,7 +42,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       result = { ...status, stdout, stderr };
     } else {
       result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     }
     expect(result).toEqual({ exitCode: 0, stdout: `srgba ${channels}.0|5`, stderr: "" });
   });

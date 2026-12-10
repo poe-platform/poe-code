@@ -207,3 +207,73 @@ fn native_fuse_replies_preserve_provider_diagnostic_bytes() {
         assert_eq!(bytes, message.as_bytes());
     }
 }
+
+#[test]
+fn constructor_seeds_backing_device_files_before_protecting_virtual_entries() {
+    for provided in [false, true] {
+        let id = session();
+        if provided {
+            safe_bash_use_provided_devices(id);
+        }
+        let mut frame = Output::default();
+        frame.u32(1);
+        frame.bytes(b"/dev/nested").unwrap();
+        frame.u32(2);
+        for (path, contents) in [(b"/dev/zero".as_slice(), b"ordinary".as_slice()), (b"/dev/null", b"backing")] {
+            frame.bytes(path).unwrap();
+            frame.bytes(contents).unwrap();
+            frame.u32(0o640);
+            frame.optional(None, Output::i128);
+        }
+        frame.u32(1);
+        frame.bytes(b"/dev/link").unwrap();
+        frame.bytes(b"zero").unwrap();
+        frame.bytes(b"/").unwrap();
+        let mut response = std::ptr::null_mut();
+        let status = unsafe { safe_bash_seed(id, frame.0.as_ptr(), frame.0.len(), &mut response) };
+        if status < 0 {
+            let len = status.unsigned_abs() as usize;
+            let error = unsafe { Vec::from_raw_parts(response, len, len) };
+            panic!("{}", String::from_utf8_lossy(&error));
+        }
+        assert_eq!(status, 0);
+        assert!(response.is_null());
+        assert_eq!(exec(id, b"ls -1 /dev"), (0, b"link\nnested\nnull\nzero\n".to_vec()));
+        assert_eq!(exec(id, b"stat -c %a /dev/zero"), (0, b"640\n".to_vec()));
+        assert_eq!(exec(id, b"test -d /dev/nested").0, 0);
+        assert_eq!(exec(id, b"cat /dev/zero /dev/link"), (0, b"ordinaryordinary".to_vec()));
+        assert_eq!(exec(id, b"cat /dev/null"), (0, if provided { b"backing".to_vec() } else { vec![] }));
+        if !provided {
+            assert_eq!(exec(id, b"mv /dev /renamed").0, 1);
+            assert_eq!(exec(id, b"test -e /renamed").0, 1);
+            assert_eq!(exec(id, b"rm /dev/null").0, 1);
+            assert_eq!(exec(id, b"test -c /dev/null").0, 0);
+        }
+        safe_bash_destroy_session(id);
+    }
+}
+
+#[test]
+fn failed_constructor_seed_restores_default_device_protection() {
+    let id = session();
+    let mut frame = Output::default();
+    frame.u32(0);
+    frame.u32(2);
+    for path in [b"/dev/zero".as_slice(), b"relative"] {
+        frame.bytes(path).unwrap();
+        frame.bytes(b"partial").unwrap();
+        frame.u32(0o640);
+        frame.optional(None, Output::i128);
+    }
+    frame.u32(0);
+    frame.bytes(b"/").unwrap();
+    let mut response = std::ptr::null_mut();
+    let status = unsafe { safe_bash_seed(id, frame.0.as_ptr(), frame.0.len(), &mut response) };
+    assert!(status < 0);
+    let len = status.unsigned_abs() as usize;
+    drop(unsafe { Vec::from_raw_parts(response, len, len) });
+    assert_eq!(exec(id, b"cat /dev/zero"), (0, b"partial".to_vec()));
+    assert_eq!(exec(id, b"test -c /dev/null").0, 0);
+    assert_eq!(exec(id, b"rm /dev/null").0, 1);
+    safe_bash_destroy_session(id);
+}

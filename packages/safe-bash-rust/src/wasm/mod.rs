@@ -594,17 +594,27 @@ pub unsafe extern "C" fn safe_bash_seed(
         if !valid_span(input as usize, len) {
             return Err("EINVAL: malformed seed".into());
         }
-        let fs = {
+        let (memory, provided_devices) = {
             let mut map = sessions().lock().unwrap();
             let slot = map.slots.get_mut(&id).ok_or("EBADF: unknown session")?;
             if slot.current().closing() || !std::mem::take(&mut slot.seedable) {
                 return Err("EBUSY: session already initialized".into());
             }
-            slot.shell.as_ref().ok_or("EBUSY: shell session is running")?.memory_vfs.fuse()
+            let session = slot.shell.as_ref().ok_or("EBUSY: shell session is running")?;
+            (session.memory_vfs.clone(), session.shell.backend.provided_devices)
         };
-        run_fuse_future(seed::initialize(&fs, unsafe {
+        // Constructor files populate the backing namespace before virtual devices
+        // hide protected entries. Runtime mutations still use the device view.
+        if !provided_devices {
+            memory.set_devices(crate::vfs::memory::Devices::None);
+        }
+        let result = run_fuse_future(seed::initialize(&memory.fuse(), unsafe {
             slice_from_raw(input, len)
-        }))
+        }));
+        if !provided_devices {
+            memory.set_devices(crate::vfs::memory::Devices::Null);
+        }
+        result
     })();
     unsafe { write_reply(response, result) }
 }

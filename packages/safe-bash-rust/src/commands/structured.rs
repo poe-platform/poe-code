@@ -37692,7 +37692,7 @@ fn publish_mmdc_output(
             ..Default::default()
         },
         expected: target.expected_revision()?,
-        max_bytes: Some(budget.limits.max_output_bytes),
+        max_bytes: Some(budget.limits.max_output_bytes as u64),
         mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
         ..Default::default()
     };

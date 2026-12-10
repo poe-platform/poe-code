@@ -42,6 +42,8 @@ async function canonicalMissing(
       context.signal.throwIfAborted();
       if (mode === "realpath" && codeOf(error) === "ELOOP") return canonicalizeReadlinkMissing(context, originalPath);
       if (codeOf(error) !== "ENOENT" && !(mode === "realpath" && codeOf(error) === "ENOTDIR") || path === "/") throw error;
+      // A repeated separator can leave dirname pointing at a dangling symlink with a trailing slash.
+      if (mode === "realpath" && originalPath.includes("//")) return canonicalizeReadlinkMissing(context, originalPath);
       const link = await maybeStat(context, path, false, mode === "realpath");
       if (link?.type === "symlink") {
         if (mode === "realpath") return canonicalizeReadlinkMissing(context, originalPath);

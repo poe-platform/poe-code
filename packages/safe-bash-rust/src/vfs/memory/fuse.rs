@@ -450,6 +450,35 @@ impl MemoryFuse {
         Ok((path, current))
     }
 
+    // A constructor already owns the complete payload. It can install it under
+    // the retained parent without allocating a user-visible file handle.
+    #[cfg(feature = "shell-wasm")]
+    pub(crate) fn seed_regular_file(
+        &self,
+        target: &crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
+        bytes: &[u8],
+        mode: u32,
+    ) -> Result<(), String> {
+        if mode > 0o7777 {
+            return Err("EINVAL: invalid creation mode".into());
+        }
+        let mutation = FuseMutationOptions { ancestors: &target.ancestors, ..Default::default() };
+        let session = self.admit()?;
+        let mut storage = self.storage.mutation_storage(&mutation.operation, std::iter::empty())?;
+        let (path, current) = self.mutation_location(&session, &storage, target.parent, &target.name, &mutation, true)?;
+        let expected = target.expected_revision()?.map_or(FuseExpected::Absent, FuseExpected::Revision);
+        self.check_expected(current.as_ref(), &expected)?;
+        if let Some(stat) = current {
+            if stat.kind != VfsEntryKind::File {
+                return Err("EINVAL: expected a regular seed file".into());
+            }
+            if stat.mode & 0o200 == 0 {
+                return Err("EACCES: file access denied".into());
+            }
+        }
+        MemoryVfs::store_file(&mut storage, path, bytes, 0o100000 | mode)
+    }
+
     fn remove_entry(
         &self,
         parent: FuseInode,

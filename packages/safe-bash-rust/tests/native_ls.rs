@@ -1,15 +1,62 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse::FuseAttributes;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn native_long_listing_reports_metadata_without_a_typescript_host() {
     let fs = MemoryVfs::new();
-    fs.mkdir_all("/work").unwrap();
-    fs.write_file("/work/note.txt", b"shared notes").unwrap();
-    fs.chmod("/work/note.txt", 0o100640).unwrap();
-    fs.symlink("note.txt", "/work/link").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/work",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/note.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"shared notes",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/work/note.txt",
+        &FuseAttributes {
+            mode: Some(0o100640),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"note.txt",
+        b"/work/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/work".into()),
             mode: BackendMode::NativeOnly,
@@ -36,7 +83,15 @@ fn native_long_listing_reports_metadata_without_a_typescript_host() {
         .unwrap();
     assert!(link.ends_with("link -> note.txt"), "{link}");
     assert!(result.stdout.ends_with("\nafter"));
-    assert_eq!(fs.read_file("/work/calls").unwrap(), b"once");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/calls",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"once"
+    );
     let directory = shell.exec("ls -lad .").unwrap();
     assert_eq!(directory.exit_code, 0, "{}", directory.stderr);
     assert!(directory.stdout.starts_with('d'));

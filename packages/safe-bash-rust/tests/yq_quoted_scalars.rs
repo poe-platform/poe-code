@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_single_quoted_scalars_keep_string_types_and_decode_apostrophes() {
@@ -20,7 +21,13 @@ fn yq_single_quoted_scalars_keep_string_types_and_decode_apostrophes() {
         ("12", "12"),
     ] {
         for document in [format!("key: {scalar}\n"), format!("{{key: {scalar}}}\n")] {
-            fs.write_file("/doc.yaml", document.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/doc.yaml",
+                document.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec("yq -ojson '.key' /doc.yaml").unwrap();
             assert_eq!(result.exit_code, 0, "{document}: {result:?}");
             assert_eq!(result.stdout, format!("{expected}\n"), "{document}");

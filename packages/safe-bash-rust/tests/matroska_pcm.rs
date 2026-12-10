@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn elements(mut bytes: &[u8]) -> Vec<(u64, &[u8])> {
@@ -74,9 +75,15 @@ fn wav_stream_copy_to_matroska_preserves_pcm_description_and_samples() {
         ]
         .concat();
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/a.wav", &wav).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/a.wav",
+            &wav,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -91,7 +98,12 @@ fn wav_stream_copy_to_matroska_preserves_pcm_description_and_samples() {
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert!(!result.used_typescript_bridge);
-            let output = fs.read_file(&format!("/{destination}")).unwrap();
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (&format!("/{destination}")).as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let segment = child(&output, 0x18538067);
             let track = child(child(segment, 0x1654ae6b), 0xae);
             assert_eq!(

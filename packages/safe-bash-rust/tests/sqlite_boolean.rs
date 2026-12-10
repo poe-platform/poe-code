@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_boolean_settings_match_native() {
@@ -25,7 +26,13 @@ fn sqlite_boolean_settings_match_native() {
             };
             let input = format!("{command} on\n{command} {}\n{query}", get("argument"));
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/input.sql", input.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.sql",
+                input.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
             assert_eq!(
                 result.exit_code,

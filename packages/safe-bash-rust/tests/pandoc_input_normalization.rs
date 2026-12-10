@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn text(value: &Value) -> String {
@@ -19,7 +20,7 @@ fn markdown_line_endings_nul_and_bom_match_javascript() {
         panic!("fixtures")
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -56,9 +57,15 @@ fn markdown_line_endings_nul_and_bom_match_javascript() {
 #[test]
 fn nul_expansion_is_bounded_and_preserves_existing_output() {
     let fs = MemoryVfs::new();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -85,14 +92,17 @@ fn nul_expansion_is_bounded_and_preserves_existing_output() {
         "{}",
         output.stderr
     );
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
 fn typed_json_strings_are_not_markdown_normalized() {
     let source = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a\rb\u0000c\ufeffd"}]}]}"#;
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

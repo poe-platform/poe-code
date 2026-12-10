@@ -22,7 +22,7 @@ fn rtf_preserves_script_nodes_and_restores_baseline() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),

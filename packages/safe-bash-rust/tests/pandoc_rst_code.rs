@@ -1,16 +1,19 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn rst_preserves_fenced_code_in_saved_output() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/source.md",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
         b"Use `a < b && x` exactly.\n\n```python\nprint('Total: 42')\n  # indented block\n```\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -24,7 +27,7 @@ fn rst_preserves_fenced_code_in_saved_output() {
     assert_eq!(result.stdout, "");
     assert_eq!(result.stderr, "");
     assert_eq!(
-        fs.read_file("/result.rst").unwrap(),
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/result.rst", &Default::default())).unwrap(),
         b"Use ``a < b && x`` exactly.\n\n.. code:: python\n\n   print('Total: 42')\n     # indented block\n"
     );
 }
@@ -32,13 +35,15 @@ fn rst_preserves_fenced_code_in_saved_output() {
 #[test]
 fn rst_preserves_unlabelled_code_and_literal_whitespace() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/source.md",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
         b"```\n<raw> & *literal* \\\n\n  indented  \n\twith tab\n```\n\nAfter.\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

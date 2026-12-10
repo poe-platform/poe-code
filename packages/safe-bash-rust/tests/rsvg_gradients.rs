@@ -1,13 +1,20 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 fn convert(source: &str, format: &str) -> Vec<u8> {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec(&format!("rsvg-convert -f {format} /in.svg -o /out"))
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    fs.read_file("/out").unwrap()
+    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap()
 }
 
 fn fixtures() -> Vec<(&'static str, &'static str, &'static [u8])> {
@@ -128,13 +135,22 @@ fn invalid_or_excessive_gradient_references_preserve_output() {
         r##"<linearGradient id="g" x2="NaN"><stop/><stop offset="1"/></linearGradient>"##,
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/in.svg",format!(r##"<svg width="10" height="10">{definition}<rect width="10" height="10" fill="url(#g)"/></svg>"##).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"existing").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r##"<svg width="10" height="10">{definition}<rect width="10" height="10" fill="url(#g)"/></svg>"##).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
             .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"existing"
+        );
     }
 }
 

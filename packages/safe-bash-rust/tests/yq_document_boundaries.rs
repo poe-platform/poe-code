@@ -1,12 +1,15 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_inplace_array_append_preserves_each_invoice() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/report.yaml",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/report.yaml",
         b"invoice: A\nitems: [1]\n---\ninvoice: B\nitems: [2]\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
 
     let result = shell.exec("yq -i '.items += [3]' /report.yaml").unwrap();
@@ -15,7 +18,15 @@ fn yq_inplace_array_append_preserves_each_invoice() {
     assert_eq!(result.stderr, "");
     assert!(!result.used_typescript_bridge);
     assert_eq!(
-        String::from_utf8(fs.read_file("/report.yaml").unwrap()).unwrap(),
+        String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/report.yaml",
+                &Default::default()
+            ))
+            .unwrap()
+        )
+        .unwrap(),
         "invoice: A\nitems: [1, 3]\n---\ninvoice: B\nitems: [2, 3]\n"
     );
 }

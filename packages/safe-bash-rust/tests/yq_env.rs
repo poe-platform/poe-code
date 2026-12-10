@@ -16,7 +16,7 @@ fn yq_env_requires_nonempty_exported_values() {
         ] {
             for function in ["env", "strenv"] {
                 let mut shell = Shell::new(
-                    Arc::new(MemoryVfs::new()),
+                    Arc::new(MemoryVfs::new().fuse()),
                     ShellOptions {
                         mode: BackendMode::NativeOnly,
                         ..Default::default()

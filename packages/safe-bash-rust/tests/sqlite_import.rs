@@ -14,7 +14,7 @@ fn sqlite_import_preserves_rows_equal_to_column_names() {
         ("", ".import --csv data.csv t", "1\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,

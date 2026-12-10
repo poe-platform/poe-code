@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_split_context_matches_native() {
@@ -52,13 +53,21 @@ fn yq_split_context_matches_native() {
             for (path, expected) in files.iter() {
                 let path = String::from_utf16(path).unwrap();
                 assert_eq!(
-                    fs.read_file(&format!("/{path}")).unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        (&format!("/{path}")).as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     string(expected).as_bytes(),
                     "{command}"
                 );
             }
             if files.is_empty() {
-                assert!(fs.read_file("/a.yml").is_err());
+                assert!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/a.yml", &Default::default()))
+                        .is_err()
+                );
             }
         }
         assert!(!result.used_typescript_bridge);
@@ -69,7 +78,13 @@ fn yq_split_context_matches_native() {
 #[test]
 fn yq_bounds_retained_split_candidates_before_writing_files() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/saved.json", b"keep\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved.json",
+        b"keep\n",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_memory_bytes: 24576,
         ..Default::default()
@@ -85,5 +100,13 @@ fn yq_bounds_retained_split_candidates_before_writing_files() {
         .unwrap();
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.contains("maxMemoryBytes"), "{result:?}");
-    assert_eq!(fs.read_file("/saved.json").unwrap(), b"keep\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/saved.json",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"keep\n"
+    );
 }

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -21,13 +22,15 @@ fn audio_default_dispositions_follow_output_mapping() {
         ),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file(
-            "/two.mka",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/two.mka",
             include_bytes!("fixtures/two-audio-defaults.mka"),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -40,7 +43,12 @@ fn audio_default_dispositions_follow_output_mapping() {
             .unwrap();
         assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
         assert!(!result.used_typescript_bridge);
-        let bytes = fs.read_file("/result.mka").unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.mka",
+            &Default::default(),
+        ))
+        .unwrap();
         // Inspect persisted EBML FlagDefault elements rather than probe metadata.
         let flags: Vec<_> = bytes
             .windows(3)

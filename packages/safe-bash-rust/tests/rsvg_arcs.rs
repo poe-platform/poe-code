@@ -1,11 +1,18 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn render(source: &str) -> terminal_png_rust::image::DecodedImage {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -15,7 +22,11 @@ fn render(source: &str) -> terminal_png_rust::image::DecodedImage {
         .exec("rsvg-convert -f png /in.svg -o /out.png")
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024).unwrap()
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap()
 }
 fn shape(data: &str) -> String {
     format!(
@@ -128,13 +139,28 @@ fn malformed_paths_and_excessive_geometry_preserve_the_destination() {
         "M1 0A1e100 1e100 0 1 1 0 1",
         "m1e308 0c1e308 0 -1e308 0 -1e308 0",
     ] {
-        fs.write_file("/in.svg", shape(data).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
+            shape(data).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
             .unwrap();
         assert_ne!(result.exit_code, 0, "{data}");
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"original"
+        );
     }
 }
 
@@ -156,12 +182,19 @@ fn independent_pdfium_matches_original_resvg_arc_fixtures() {
             1,
         );
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/in.svg", source.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
             .unwrap();
         assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-        let pdf = fs.read_file("/out.pdf").unwrap();
+        let pdf =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
         let mut child = Command::new("python3").args(["-c", r#"
 import io,sys,pypdfium2 as pdfium
 from PIL import Image

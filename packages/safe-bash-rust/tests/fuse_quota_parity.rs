@@ -1,6 +1,6 @@
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits};
 use std::task::{Context, Poll};
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
@@ -252,7 +252,7 @@ fn replacement_backup_keeps_retained_versions_charged() {
 }
 
 #[test]
-fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
+fn preserve_identity_updates_unread_chunks_and_keeps_already_read_bytes_immutable() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 4,
         ..Default::default()
@@ -260,7 +260,11 @@ fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
     .unwrap();
     let fs = storage.fuse();
     fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old!", &Default::default())).unwrap();
-    let mut stream = storage.open_chunks("/file").unwrap();
+    let mut stream =
+        run_fuse_future(read_fuse_file_stream(&fs, b"/file", &Default::default())).unwrap();
+    let mut unread =
+        run_fuse_future(read_fuse_file_stream(&fs, b"/file", &Default::default())).unwrap();
+    let chunk = stream.next().unwrap().unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let published = fuse_async::block_on(fs.publish(
         fs.root(),
@@ -278,9 +282,9 @@ fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
         fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"new!"
     );
-    let mut chunk = Vec::new();
-    stream(&mut chunk).unwrap();
     assert_eq!(chunk, b"old!");
+    assert_eq!(unread.next().unwrap().unwrap(), b"new!");
+    drop(unread);
     drop(stream);
     fs.forget(original.ino, 2).unwrap();
     fuse_async::block_on(remove_fuse_path(&fs, b"/file", &Default::default())).unwrap();

@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn replace_unique_business_key_through_shell() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -83,7 +83,7 @@ fn replace_resolves_unique_constraints_and_preserves_other_rows() {
         ] {
             for persisted in [false, true] {
                 let mut shell = Shell::new(
-                    Arc::new(MemoryVfs::new()),
+                    Arc::new(MemoryVfs::new().fuse()),
                     ShellOptions {
                         mode: BackendMode::NativeOnly,
                         cwd: Some("/".into()),
@@ -114,7 +114,7 @@ fn replace_resolves_unique_constraints_and_preserves_other_rows() {
 #[test]
 fn replace_unique_index_runs_insert_triggers_and_returning() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -132,7 +132,7 @@ fn replace_unique_index_runs_insert_triggers_and_returning() {
 #[test]
 fn replace_in_trigger_and_common_table_expression() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -151,7 +151,7 @@ fn replace_in_trigger_and_common_table_expression() {
 fn unique_conflicts_still_reject_plain_insert_and_allow_ignore() {
     for (verb, exit_code, expected) in [("INSERT", 1, ""), ("INSERT OR IGNORE", 0, "1\n")] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -177,7 +177,7 @@ fn unique_conflicts_still_reject_plain_insert_and_allow_ignore() {
 #[test]
 fn rejected_replacement_preserves_the_existing_row() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -204,7 +204,7 @@ fn replace_delete_triggers_respect_recursive_setting_and_persist_audit() {
     for verb in ["REPLACE", "INSERT OR REPLACE"] {
         for setting in ["ON", "OFF"] {
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     cwd: Some("/".into()),
@@ -241,7 +241,7 @@ fn replace_delete_triggers_respect_recursive_setting_and_persist_audit() {
 #[test]
 fn replace_delete_trigger_failure_rolls_back_rows_and_audit() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -264,7 +264,7 @@ fn replace_delete_trigger_failure_rolls_back_rows_and_audit() {
 #[test]
 fn replace_audits_each_conflicting_row_once() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),

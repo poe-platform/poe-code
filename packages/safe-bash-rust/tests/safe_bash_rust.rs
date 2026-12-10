@@ -1,18 +1,58 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse::FuseAttributes;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
     AgentRunCommandRequest, BackendMode, CommandResult, MemoryVfs, PoeAgentShellHost,
-    PoeAgentShellOptions, SafeBashFs, Shell, ShellMode, ShellOptions,
+    PoeAgentShellOptions, Shell, ShellMode, ShellOptions,
 };
 use std::sync::Arc;
 
 #[test]
 fn hybrid_ls_long_listings_run_natively_without_replaying_commands() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/work").unwrap();
-    vfs.write_file("/work/sample file.txt", b"twelve bytes")
-        .unwrap();
-    vfs.chmod("/work/sample file.txt", 0o100640).unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/work",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/work/sample file.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"twelve bytes",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &vfs.fuse(),
+        b"/work/sample file.txt",
+        &FuseAttributes {
+            mode: Some(0o100640),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/work".into()),
             mode: BackendMode::Hybrid,
@@ -29,7 +69,15 @@ fn hybrid_ls_long_listings_run_natively_without_replaying_commands() {
     assert_eq!(listing.split_whitespace().nth(4), Some("12"));
     assert!(listing.ends_with("sample file.txt"), "{listing}");
     assert!(result.stdout.ends_with("\nafter"));
-    assert_eq!(vfs.read_file("/work/visits").unwrap(), b"once");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/work/visits",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"once"
+    );
     let directory = shell.exec("ls -ld .").unwrap();
     assert_eq!(directory.exit_code, 0, "{}", directory.stderr);
     assert!(directory.stdout.starts_with('d'), "{}", directory.stdout);
@@ -42,10 +90,18 @@ fn hybrid_ls_long_listings_run_natively_without_replaying_commands() {
 #[test]
 fn native_rust_fast_path_executes_builtins_and_updates_vfs_state() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
 
     let mut shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/workspace".into()),
             mode: BackendMode::Hybrid,
@@ -57,7 +113,15 @@ fn native_rust_fast_path_executes_builtins_and_updates_vfs_state() {
     assert_eq!(out.exit_code, 0);
     assert!(!out.used_typescript_bridge);
 
-    let content = String::from_utf8(vfs.read_file("/workspace/greeting.txt").unwrap()).unwrap();
+    let content = String::from_utf8(
+        run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/workspace/greeting.txt",
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     assert_eq!(content, "hello rust\n");
 
     let cat_out = shell.exec("cat greeting.txt").unwrap();
@@ -77,7 +141,10 @@ fn default_shell_does_not_replay_a_script_on_an_unknown_command() {
     let result = shell.exec("echo once >> /log; missing-command").unwrap();
     assert_eq!(result.exit_code, 127);
     assert!(!result.used_typescript_bridge);
-    assert_eq!(vfs.read_file("/log").unwrap(), b"once\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&vfs.fuse(), b"/log", &Default::default())).unwrap(),
+        b"once\n"
+    );
 }
 
 #[test]
@@ -92,7 +159,12 @@ fn custom_rust_commands_execute_with_shared_vfs() {
                 ctx.stdin.to_string()
             };
             let upper = format!("{}\n", input.trim().to_uppercase());
-            ctx.fs.write_file("/upper.txt", upper.as_bytes())?;
+            run_fuse_future(write_fuse_file(
+                ctx.fs.as_ref(),
+                b"/upper.txt",
+                upper.as_bytes(),
+                &Default::default(),
+            ))?;
             Ok(CommandResult {
                 stdout: upper,
                 stderr: String::new(),
@@ -108,7 +180,15 @@ fn custom_rust_commands_execute_with_shared_vfs() {
     assert_eq!(res.stdout, "SAFE BASH IN RUST\n");
     assert!(!res.used_typescript_bridge);
     assert_eq!(
-        String::from_utf8(vfs.read_file("/upper.txt").unwrap()).unwrap(),
+        String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &vfs.fuse(),
+                b"/upper.txt",
+                &Default::default()
+            ))
+            .unwrap()
+        )
+        .unwrap(),
         "SAFE BASH IN RUST\n"
     );
 }
@@ -117,7 +197,15 @@ fn custom_rust_commands_execute_with_shared_vfs() {
 fn plugins_invoke_literal_children_in_the_current_execution() {
     use safe_bash_rust::{InvokeOptions, ShellLimits};
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.mkdir_all("/nested").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/nested",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     shell.register_command(
         "inspect",
         Arc::new(|ctx| {
@@ -177,7 +265,7 @@ fn plugins_invoke_literal_children_in_the_current_execution() {
             "child input"
         )
     );
-    assert!(!fs.exists("/injected"));
+    assert!(!stat_fuse_path(&fs.fuse(), b"/injected", &Default::default()).is_ok());
     assert_eq!(
         shell.exec("echo $X:$HOME").unwrap().stdout,
         "parent:/parent\n"
@@ -239,12 +327,39 @@ fn invoked_builtins_and_recursive_plugins_cannot_escape_resource_limits() {
 #[test]
 fn hybrid_backend_delegates_complex_bash_to_typescript_safe_bash_and_syncs_vfs() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace").unwrap();
-    vfs.write_file("/workspace/numbers.txt", b"3\n1\n2\n")
-        .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/workspace/numbers.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"3\n1\n2\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
 
     let mut shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/workspace".into()),
             mode: BackendMode::Hybrid,
@@ -269,7 +384,15 @@ fn hybrid_backend_delegates_complex_bash_to_typescript_safe_bash_and_syncs_vfs()
     assert_eq!(out.stdout.trim(), "sum=60");
 
     // Verify VFS file created inside TypeScript safe-bash was synced back to Rust MemoryVfs
-    let sorted = String::from_utf8(vfs.read_file("/workspace/sorted.txt").unwrap()).unwrap();
+    let sorted = String::from_utf8(
+        run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/workspace/sorted.txt",
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     assert_eq!(sorted, "item:1\nitem:2\nitem:3\n");
     assert_eq!(
         shell.env().get("COMPUTED_TOTAL").map(String::as_str),
@@ -280,12 +403,39 @@ fn hybrid_backend_delegates_complex_bash_to_typescript_safe_bash_and_syncs_vfs()
 #[test]
 fn poe_agent_rust_host_enforces_policies_retains_output_and_manages_background_jobs() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace").unwrap();
-    vfs.write_file("/workspace/readme.md", b"# Hello Poe Agent\n")
-        .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/workspace/readme.md";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"# Hello Poe Agent\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
 
     let mut host = PoeAgentShellHost::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         PoeAgentShellOptions {
             cwd: Some("/workspace".into()),
             allowed_paths: vec!["/workspace".into()],
@@ -346,7 +496,15 @@ fn poe_agent_rust_host_enforces_policies_retains_output_and_manages_background_j
     assert_eq!(status.exit_code, Some(0));
     assert!(status.formatted.contains("finished bg"));
     assert_eq!(
-        String::from_utf8(vfs.read_file("/workspace/bg.txt").unwrap()).unwrap(),
+        String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &vfs.fuse(),
+                b"/workspace/bg.txt",
+                &Default::default()
+            ))
+            .unwrap()
+        )
+        .unwrap(),
         "background done\n"
     );
 
@@ -357,20 +515,41 @@ fn poe_agent_rust_host_enforces_policies_retains_output_and_manages_background_j
 #[test]
 fn zero_dep_native_commands_rg_find_sed_awk_jq_sqlite_tar_gzip_pipeline() {
     let vfs = MemoryVfs::new();
-    vfs.mkdir_all("/workspace/src").unwrap();
-    vfs.write_file(
-        "/workspace/src/data.json",
-        br#"[{"name":"alice","score":95},{"name":"bob","score":82},{"name":"carol","score":99}]"#,
-    )
+    run_fuse_future(mkdir_fuse_path(
+        &vfs.fuse(),
+        b"/workspace/src",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
     .unwrap();
-    vfs.write_file(
-        "/workspace/src/metrics.csv",
-        b"service,latency,errors\napi,12,0\nworker,45,3\nauth,8,1\n",
-    )
+    run_fuse_future(async { let fixture_fs = vfs.fuse(); let fixture_path = "/workspace/src/data.json"; mkdir_fuse_path(&fixture_fs, dirname_posix_path(fixture_path).as_bytes(), &FuseMkdirPathOptions { recursive: true, ..Default::default() }).await?; write_fuse_file(&fixture_fs, fixture_path.as_bytes(), br#"[{"name":"alice","score":95},{"name":"bob","score":82},{"name":"carol","score":99}]"#, &Default::default()).await })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = vfs.fuse();
+        let fixture_path = "/workspace/src/metrics.csv";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"service,latency,errors\napi,12,0\nworker,45,3\nauth,8,1\n",
+            &Default::default(),
+        )
+        .await
+    })
     .unwrap();
 
     let mut shell = Shell::new(
-        Arc::new(vfs.clone()),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             cwd: Some("/workspace".into()),
             mode: BackendMode::NativeOnly,
@@ -401,7 +580,15 @@ fn zero_dep_native_commands_rg_find_sed_awk_jq_sqlite_tar_gzip_pipeline() {
     let patch_out = shell.exec(patch_script).unwrap();
     assert_eq!(patch_out.exit_code, 0);
     assert_eq!(
-        String::from_utf8(vfs.read_file("/workspace/src/hello.txt").unwrap()).unwrap(),
+        String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &vfs.fuse(),
+                b"/workspace/src/hello.txt",
+                &Default::default()
+            ))
+            .unwrap()
+        )
+        .unwrap(),
         "alpha\nbeta\n"
     );
 
@@ -420,16 +607,51 @@ fn zero_dep_native_commands_rg_find_sed_awk_jq_sqlite_tar_gzip_pipeline() {
 
 #[test]
 fn overlay_and_mount_vfs_isolate_writes_and_support_virtual_devices() {
-    use safe_bash_rust::{MountVfs, OverlayVfs};
+    use safe_bash_rust::vfs::{
+        mount::{FuseMount, MountFuse},
+        overlay::OverlayFuse,
+    };
 
     let lower = MemoryVfs::new();
-    lower.mkdir_all("/workspace").unwrap();
-    lower
-        .write_file("/workspace/base.txt", b"immutable lower\n")
-        .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &lower.fuse(),
+        b"/workspace",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = lower.fuse();
+        let fixture_path = "/workspace/base.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"immutable lower\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
 
-    let overlay = OverlayVfs::new(Arc::new(lower.clone()), Arc::new(MemoryVfs::new()));
-    let mount_fs = MountVfs::new(Arc::new(overlay));
+    let overlay =
+        OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
+    let mount_fs = MountFuse::new(vec![FuseMount {
+        path: "/".into(),
+        core: Arc::new(overlay),
+        read_only: false,
+    }])
+    .unwrap();
 
     let mut shell = Shell::new(
         Arc::new(mount_fs),
@@ -447,7 +669,15 @@ fn overlay_and_mount_vfs_isolate_writes_and_support_virtual_devices() {
     assert_eq!(out.stdout, "upper override\n");
 
     assert_eq!(
-        String::from_utf8(lower.read_file("/workspace/base.txt").unwrap()).unwrap(),
+        String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &lower.fuse(),
+                b"/workspace/base.txt",
+                &Default::default()
+            ))
+            .unwrap()
+        )
+        .unwrap(),
         "immutable lower\n"
     );
 }

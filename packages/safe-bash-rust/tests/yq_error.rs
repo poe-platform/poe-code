@@ -24,7 +24,7 @@ fn yq_error_candidate_messages() {
             ("error((\"first\",\"second\"))", None, "first"),
         ] {
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()
@@ -54,7 +54,7 @@ fn yq_error_candidate_messages() {
 #[test]
 fn yq_error_preserves_short_circuiting_and_jq_behavior() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn rtf_body_preserves_literal_markdown_punctuation() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),

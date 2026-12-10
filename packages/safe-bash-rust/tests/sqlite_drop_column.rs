@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -122,7 +123,9 @@ assert db.execute('SELECT amount FROM t').fetchall() == [(990,)]
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+            )
             .unwrap();
         let checked = reader.wait_with_output().unwrap();
         assert!(
@@ -164,7 +167,13 @@ fn drop_indexed_column_preserves_imported_database() {
             format!("CREATE TABLE invoice(id INT,amount INT); INSERT INTO invoice VALUES(1,40); {index};").as_bytes(),
         );
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/ledger.db", &pristine).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &pristine,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("sqlite3 /ledger.db 'ALTER TABLE invoice DROP COLUMN amount;'")
             .unwrap();
@@ -179,7 +188,15 @@ assert c.execute('SELECT amount FROM invoice WHERE id=1').fetchall()==[(40,)]
 print(c.execute("SELECT type,name,sql FROM sqlite_schema WHERE tbl_name='invoice' ORDER BY name").fetchall())
 "#;
         assert_eq!(
-            python_sqlite(check, &fs.read_file("/ledger.db").unwrap()),
+            python_sqlite(
+                check,
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default()
+                ))
+                .unwrap()
+            ),
             python_sqlite(check, &pristine)
         );
         python_sqlite(
@@ -213,7 +230,12 @@ fn drop_column_allows_unrelated_and_removed_indexes() {
         assert_eq!(result.exit_code, 0, "{index}: {result:?}");
         python_sqlite(
             "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nassert c.execute('SELECT * FROM invoice').fetchall()==[(1,)]",
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }

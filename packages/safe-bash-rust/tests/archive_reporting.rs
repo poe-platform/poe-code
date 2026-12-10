@@ -1,9 +1,11 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell(fs: &MemoryVfs) -> Shell {
     Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -15,8 +17,36 @@ fn shell(fs: &MemoryVfs) -> Shell {
 #[test]
 fn unzip_reports_only_unmatched_exclusions_without_changing_success_status() {
     let fs = MemoryVfs::new();
-    fs.mkdir_all("/dir").unwrap();
-    fs.write_file("/dir/Ä.txt", b"a").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/dir/Ä.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"a",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let mut sh = shell(&fs);
     assert_eq!(sh.exec("zip -0q seed.zip dir/Ä.txt").unwrap().exit_code, 0);
     for (command, status, stdout, stderr) in [
@@ -74,9 +104,20 @@ fn unzip_reports_only_unmatched_exclusions_without_changing_success_status() {
 #[test]
 fn zstd_test_mode_reports_decoded_sizes_and_respects_quiet() {
     let fs = MemoryVfs::new();
-    fs.write_file("/plain", b"abc").unwrap();
-    fs.write_file("/empty.zst", &[0x28, 0xb5, 0x2f, 0xfd, 0x30, 0, 1, 0, 0])
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/plain",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/empty.zst",
+        &[0x28, 0xb5, 0x2f, 0xfd, 0x30, 0, 1, 0, 0],
+        &Default::default(),
+    ))
+    .unwrap();
     let mut sh = shell(&fs);
     assert_eq!(sh.exec("zstd -c plain > frame.zst").unwrap().exit_code, 0);
     for (command, stderr) in [
@@ -98,6 +139,12 @@ fn zstd_test_mode_reports_decoded_sizes_and_respects_quiet() {
         assert!(result.stdout.is_empty(), "{command}");
         assert_eq!(result.stderr, stderr, "{command}");
     }
-    assert_eq!(fs.read_file("/plain").unwrap(), b"abc");
-    assert!(fs.exists("/frame.zst") && fs.exists("/empty.zst"));
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/plain", &Default::default())).unwrap(),
+        b"abc"
+    );
+    assert!(
+        stat_fuse_path(&fs.fuse(), b"/frame.zst", &Default::default()).is_ok()
+            && stat_fuse_path(&fs.fuse(), b"/empty.zst", &Default::default()).is_ok()
+    );
 }

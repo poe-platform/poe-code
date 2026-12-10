@@ -66,7 +66,7 @@ fn awk_paragraph_fields_split_at_embedded_newlines() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

@@ -1,27 +1,41 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
 fn docx(source: &str, from: &str) -> String {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
             ..Default::default()
         },
     );
-    fs.write_file("/source.md", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec(&format!(
             "pandoc -f {from} -t docx -o result.docx source.md"
         ))
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let archive = parse_zip_archive(&fs.read_file("/result.docx").unwrap()).unwrap();
+    let archive = parse_zip_archive(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.docx",
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     String::from_utf8(
         archive
             .into_iter()
@@ -95,9 +109,15 @@ fn invalid_or_unsupported_math_preserves_the_destination() {
         &format!("${}x{}$", "{".repeat(70), "}".repeat(70)),
     ] {
         let fs = MemoryVfs::new();
-        fs.write_file("/saved.docx", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved.docx",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -114,7 +134,15 @@ fn invalid_or_unsupported_math_preserves_the_destination() {
             )
             .unwrap();
         assert_ne!(result.exit_code, 0, "{source}");
-        assert_eq!(fs.read_file("/saved.docx").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/saved.docx",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -122,7 +150,7 @@ fn invalid_or_unsupported_math_preserves_the_destination() {
 fn math_nodes_survive_json_and_markdown_round_trips() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

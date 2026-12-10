@@ -1,9 +1,10 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell(fs: &MemoryVfs) -> Shell {
     Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -24,7 +25,13 @@ fn tar_restores_fixed_calendar_mtime() {
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, "946684800\n");
     assert!(!result.used_typescript_bridge);
-    assert_eq!(fs.stat("/a").unwrap().mtime_ms, 1_009_843_200_000.);
+    assert_eq!(
+        stat_fuse_path(&fs.fuse(), b"/a", &Default::default())
+            .map(|stat| stat.metadata)
+            .unwrap()
+            .mtime_ms,
+        1_009_843_200_000.
+    );
 }
 
 #[test]
@@ -49,11 +56,22 @@ fn tar_mtime_option_forms_preserve_absolute_dates_and_epoch_precision() {
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{separator}{date}: {}", result.stderr);
             assert_eq!(
-                fs.stat("/restored/a").unwrap().mtime_ms,
+                stat_fuse_path(&fs.fuse(), b"/restored/a", &Default::default())
+                    .map(|stat| stat.metadata)
+                    .unwrap()
+                    .mtime_ms,
                 expected_ms,
                 "{separator}{date}"
             );
-            assert_eq!(fs.read_file("/restored/a").unwrap(), b"data");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/restored/a",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"data"
+            );
         }
     }
 }
@@ -71,7 +89,15 @@ fn tar_rejects_invalid_mtime_before_replacing_archive() {
                 .unwrap();
             assert_eq!(result.exit_code, 2, "{separator}{date}: {result:?}");
             assert_eq!(result.stderr, format!("tar: invalid mtime: {date}\n"));
-            assert_eq!(fs.read_file("/snap.tar").unwrap(), b"original");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/snap.tar",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"original"
+            );
         }
     }
 }

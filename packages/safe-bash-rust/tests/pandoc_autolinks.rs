@@ -1,7 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ fn text(value: &Value) -> String {
 
 fn run(source: &str, from: &str, to: &str) -> safe_bash_rust::ExecOutput {
     Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -159,7 +159,7 @@ fn mdq_keeps_plain_image_descriptions_and_its_existing_autolinks_and_single_tild
         ),
     ] {
         let output = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -182,13 +182,15 @@ fn mdq_keeps_plain_image_descriptions_and_its_existing_autolinks_and_single_tild
 #[test]
 fn rich_image_descriptions_do_not_acquire_nested_resources_or_active_links() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/outer.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/outer.png",
         &terminal_png_rust::png::encode(1, 1, &[255, 0, 0, 255]).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -206,7 +208,12 @@ fn rich_image_descriptions_do_not_acquire_nested_resources_or_active_links() {
             )
             .unwrap();
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
-        let bytes = fs.read_file(&format!("/out.{to}")).unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            (&format!("/out.{to}")).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         if to == "docx" {
             let part = parse_zip_archive(&bytes)
                 .unwrap()

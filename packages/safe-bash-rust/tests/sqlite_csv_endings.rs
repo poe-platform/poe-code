@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_csv_record_endings_do_not_change_field_bytes_or_dot_output() {
@@ -14,7 +15,13 @@ fn sqlite_csv_record_endings_do_not_change_field_bytes_or_dot_output() {
             ] {
                 let (mut shell, fs) = Shell::with_memory_fs();
                 let script = format!("{setup}{output}{sql}\n.output stdout\n.print done\n");
-                fs.write_file("/input.sql", script.as_bytes()).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.sql",
+                    script.as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap();
                 let result = shell
                     .exec(&format!("sqlite3 {flags} :memory: < /input.sql"))
                     .unwrap();
@@ -30,7 +37,12 @@ fn sqlite_csv_record_endings_do_not_change_field_bytes_or_dot_output() {
                 } else {
                     assert_eq!(result.stdout, "done\n");
                     assert_eq!(
-                        fs.read_file("/result.csv").unwrap(),
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/result.csv",
+                            &Default::default()
+                        ))
+                        .unwrap(),
                         csv.as_bytes(),
                         "{flags} {setup:?} {output:?} {sql}"
                     );

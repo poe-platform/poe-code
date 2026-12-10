@@ -1,3 +1,4 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -42,9 +43,15 @@ static ALLOCATOR: Allocator = Allocator;
 fn magick_reuses_pixels_for_png_scanlines() {
     let pixels = 1024 * 1024 * 4;
     let input = terminal_png_rust::png::encode_owned(1024, 1024, vec![255; pixels]).unwrap();
-    use safe_bash_rust::{SafeBashFs, Shell};
+    use safe_bash_rust::Shell;
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.png", &input).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.png",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
     drop(input);
     let baseline = LIVE.load(Relaxed);
     PEAK.store(baseline, Relaxed);
@@ -57,7 +64,12 @@ fn magick_reuses_pixels_for_png_scanlines() {
         "crop retains another full pixel buffer: {working} bytes"
     );
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let output = fs.read_file("/output.png").unwrap();
+    let output = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/output.png",
+        &Default::default(),
+    ))
+    .unwrap();
     let decoded = terminal_png_rust::png::decode(&output, pixels * 2).unwrap();
     assert_eq!((decoded.width, decoded.height), (1023, 1023));
     assert!(decoded.pixels.iter().all(|pixel| *pixel == [255; 4]));
@@ -70,10 +82,12 @@ fn magick_reuses_pixels_for_png_scanlines() {
         seed ^= seed << 5;
         *byte = seed as u8;
     }
-    fs.write_file(
-        "/noise.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/noise.png",
         &terminal_png_rust::png::encode(1024, 1024, &noise).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let baseline = LIVE.load(Relaxed);
     PEAK.store(baseline, Relaxed);
@@ -86,8 +100,18 @@ fn magick_reuses_pixels_for_png_scanlines() {
         working <= pixels * 2 + 262144,
         "noisy crop retains compression buffers: {working}"
     );
-    let output = fs.read_file("/crop.png").unwrap();
-    let input = fs.read_file("/noise.png").unwrap();
+    let output = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/crop.png",
+        &Default::default(),
+    ))
+    .unwrap();
+    let input = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/noise.png",
+        &Default::default(),
+    ))
+    .unwrap();
     let input_len = input.len();
     let baseline = LIVE.load(Relaxed) - input.capacity();
     PEAK.store(LIVE.load(Relaxed), Relaxed);

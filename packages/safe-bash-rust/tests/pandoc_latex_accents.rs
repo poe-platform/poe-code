@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn latex_decodes_accents_in_names_through_the_shell() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -48,7 +48,7 @@ fn latex_accents_preserve_surrounding_text_and_inline_structure() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),

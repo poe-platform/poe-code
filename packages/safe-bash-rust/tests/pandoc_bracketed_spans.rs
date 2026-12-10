@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn text(value: &Value) -> String {
@@ -19,7 +20,7 @@ fn bracketed_spans_match_javascript_attributes_scopes_and_profiles() {
         panic!("fixtures")
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -58,9 +59,15 @@ fn deep_bracketed_spans_and_malformed_attributes_preserve_output() {
     const CHILD: &str = "SAFE_BASH_BRACKETED_SPAN_DEPTH_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let fs = MemoryVfs::new();
-        fs.write_file("/output", b"unchanged").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"unchanged",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -98,7 +105,11 @@ fn deep_bracketed_spans_and_malformed_attributes_preserve_output() {
                     .unwrap();
                 assert_ne!(output.exit_code, 0, "{from}");
                 assert!(output.stderr.contains("nesting limit"), "{}", output.stderr);
-                assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                        .unwrap(),
+                    b"unchanged"
+                );
             }
         }
         for from in ["markdown-bracketed_spans", "gfm+link_attributes"] {
@@ -112,7 +123,11 @@ fn deep_bracketed_spans_and_malformed_attributes_preserve_output() {
                 )
                 .unwrap();
             assert_ne!(output.exit_code, 0, "{from}");
-            assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                    .unwrap(),
+                b"unchanged"
+            );
         }
         return;
     }
@@ -153,7 +168,7 @@ fn deep_bracketed_spans_and_malformed_attributes_preserve_output() {
 fn bracketed_span_style_and_anchor_reach_binary_writers() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -173,7 +188,8 @@ fn bracketed_span_style_and_anchor_reach_binary_writers() {
             )
             .unwrap();
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let entry = safe_bash_rust::commands::codecs::parse_zip_archive(&bytes)
                 .unwrap()
@@ -201,14 +217,20 @@ fn bracketed_span_style_and_anchor_reach_binary_writers() {
 fn smallcaps_unsupported_writers_preserve_existing_output() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
         },
     );
     for to in ["docx", "pdf", "markdown", "gfm", "rst"] {
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let output = shell
             .exec_with_options(
                 &format!("pandoc -f markdown -t {to} -o /saved"),
@@ -224,6 +246,9 @@ fn smallcaps_unsupported_writers_preserve_existing_output() {
             "{to}: {}",
             output.stderr
         );
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }

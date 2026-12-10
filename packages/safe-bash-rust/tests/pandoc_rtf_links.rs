@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn rtf_hyperlink_target_reaches_pandoc_json() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -57,7 +57,7 @@ fn rtf_links_preserve_labels_formatting_and_group_scope() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -86,7 +86,7 @@ fn unrtf_keeps_field_instructions_out_of_visible_text() {
         ("gnu-0.21.10", "\n-----------------\nBefore Manual after"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

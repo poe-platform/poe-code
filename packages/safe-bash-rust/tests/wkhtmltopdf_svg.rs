@@ -1,12 +1,13 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn inline_svg_does_not_swallow_the_following_html_paragraph() {
     let fs = MemoryVfs::new();
-    fs.write_file("/chart.html", br#"<h2>Chart</h2><p><a href="/key">Legend</a></p><svg width="200" height="64"><g><rect x="2" y="4" width="73.5" height="18"/><text x="8" y="16">Part <tspan>A</tspan></text></g><rect x="0x4" y="24"/><text y="39"> B &amp; C </text><circle r="15"/></svg><p>After diagram</p>"#).unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/chart.html", br#"<h2>Chart</h2><p><a href="/key">Legend</a></p><svg width="200" height="64"><g><rect x="2" y="4" width="73.5" height="18"/><text x="8" y="16">Part <tspan>A</tspan></text></g><rect x="0x4" y="24"/><text y="39"> B &amp; C </text><circle r="15"/></svg><p>After diagram</p>"#, &Default::default())).unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

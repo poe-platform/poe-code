@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell, ShellLimits};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{Shell, ShellLimits};
 
 #[test]
 fn col_handles_overstrikes_tabs_and_reverse_feeds() {
@@ -93,7 +94,13 @@ fn col_is_discoverable_and_validates_arguments_and_utf8() {
 #[test]
 fn col_reads_redirects_and_enforces_input_and_output_limits() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data", b"a\tb\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data",
+        b"a\tb\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("col -x < /data").unwrap();
     assert_eq!(result.stdout, "a       b\n");
     shell.set_limits(ShellLimits {
@@ -120,19 +127,37 @@ fn col_reads_redirects_and_enforces_input_and_output_limits() {
 fn col_preserves_utf8_and_cursor_state_at_read_boundaries() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let input = format!("{}é\u{8}Z\tX\n", " ".repeat(65535));
-    fs.write_file("/data", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("col -bx < /data").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, format!("{}Z        X\n", " ".repeat(65535)));
     let input = format!("a{}\u{1b}9b\u{1b}8c\n", "\r".repeat(65534));
-    fs.write_file("/data", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("col -bx < /data").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, "ac\nb\n");
     let result = shell.exec("col -bfx < /data").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, "ac\u{1b}9\rb\u{1b}9\r");
-    fs.write_file("/data", &[0xc3]).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data",
+        &[0xc3],
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("col < /data").unwrap();
     assert_eq!(result.exit_code, 1);
     assert!(result.stderr.contains("UTF-8"));

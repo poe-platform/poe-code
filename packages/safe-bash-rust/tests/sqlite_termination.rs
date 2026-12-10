@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_termination_stops_scripts_and_preserves_committed_writes() {
@@ -24,7 +25,13 @@ fn sqlite_termination_stops_scripts_and_preserves_committed_writes() {
             let input = format!(
                 "CREATE TABLE t(x); INSERT INTO t VALUES(1); BEGIN; INSERT INTO t VALUES(9);\n{command} {argument}\nINSERT INTO t VALUES(2);\n.print after\n"
             );
-            fs.write_file("/input.sql", input.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.sql",
+                input.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec("sqlite3 /db < /input.sql").unwrap();
             assert_eq!(
                 result.exit_code,
@@ -55,10 +62,12 @@ fn sqlite_exit_codes_preserve_or_override_prior_errors() {
         (".exit 4294967296", 1),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file(
-            "/input.sql",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.sql",
             format!("SELECT * FROM absent;\n{command}\n.print after\n").as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
         assert_eq!(result.exit_code, code, "{command}: {result:?}");

@@ -17,7 +17,7 @@ fn csvjoin_infers_leading_zero_keys_and_preserves_literal_mode() {
         ("-I --left", "id,left,right\n001,one,\n002,two,\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -74,7 +74,7 @@ fn csvjoin_uses_exact_numbers_and_column_wide_inference() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

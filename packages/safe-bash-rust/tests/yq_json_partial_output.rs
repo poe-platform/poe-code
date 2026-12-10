@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell, ShellLimits};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell, ShellLimits};
 
 #[test]
 fn yq_preserves_completed_json_documents_before_parse_errors() {
@@ -10,7 +11,13 @@ fn yq_preserves_completed_json_documents_before_parse_errors() {
             "1\n2\n[0x10]\n",
         ] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/input.json", input.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.json",
+                input.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec_with_options(
                     if file {
@@ -48,7 +55,13 @@ fn yq_preserves_completed_json_documents_before_parse_errors() {
 fn yq_json_parse_failure_keeps_eval_all_and_in_place_unpublished() {
     let input = "1\n[0x10]\n";
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.json", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.json",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq ea -p=json -ojson -I0 .",
         "yq ea -p=json -ojson -I0 . /input.json",
@@ -67,7 +80,15 @@ fn yq_json_parse_failure_keeps_eval_all_and_in_place_unpublished() {
         assert_eq!(result.exit_code, 1, "{result:?}");
         assert_eq!(result.stdout, "", "{command}");
         assert!(result.stderr.contains("invalid JSON input"), "{result:?}");
-        assert_eq!(fs.read_file("/input.json").unwrap(), input.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.json",
+                &Default::default()
+            ))
+            .unwrap(),
+            input.as_bytes()
+        );
         assert!(!result.used_typescript_bridge);
     }
 }
@@ -75,8 +96,20 @@ fn yq_json_parse_failure_keeps_eval_all_and_in_place_unpublished() {
 #[test]
 fn yq_partial_json_output_keeps_rendering_and_document_metadata() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/first.json", b"0\n").unwrap();
-    fs.write_file("/input.json", b"1\n2\n[0x10]\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/first.json",
+        b"0\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.json",
+        b"1\n2\n[0x10]\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for (options, expression, expected) in [
         (
             "-ojson -I0",
@@ -145,7 +178,13 @@ fn yq_completed_documents_still_obey_evaluation_limits() {
         ] {
             let (mut shell, fs) = Shell::with_memory_fs();
             let input = format!("{}[0x10]\n", "1\n".repeat(128));
-            fs.write_file("/input.json", input.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.json",
+                input.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             shell.set_limits(limits);
             let result = shell
                 .exec_with_options(
@@ -184,5 +223,13 @@ fn yq_split_keeps_completed_output_and_reports_later_json_error() {
     assert_eq!(result.exit_code, 1, "{result:?}");
     assert_eq!(result.stdout, "");
     assert!(result.stderr.contains("invalid JSON input"), "{result:?}");
-    assert_eq!(fs.read_file("/piece.json").unwrap(), b"1\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/piece.json",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"1\n"
+    );
 }

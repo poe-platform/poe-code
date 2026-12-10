@@ -38,7 +38,7 @@ fn sqlite_last_insert_rowid_tracks_connection_integers() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..ShellOptions::default()
@@ -59,7 +59,7 @@ fn sqlite_last_insert_rowid_tracks_connection_integers() {
 
 #[test]
 fn sqlite_last_insert_rowid_persists_as_an_integer_but_resets_on_reopen() {
-    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
     let output = shell.exec("sqlite3 db 'CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE detail(parent_id); INSERT INTO p VALUES(9223372036854775806); INSERT INTO detail VALUES(last_insert_rowid());'").unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
     let output = shell

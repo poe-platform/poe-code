@@ -65,7 +65,7 @@ fn sqlite_view_insert_triggers_can_write_other_views_and_ignore_rows() {
 #[test]
 fn sqlite_instead_of_insert_trigger_writes_to_backing_table() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

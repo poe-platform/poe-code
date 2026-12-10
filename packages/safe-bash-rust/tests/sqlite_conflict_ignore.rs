@@ -16,7 +16,7 @@ fn declared_ignore_retains_first_row_through_shell() {
                 ("INSERT OR REPLACE", 0, "1\n"),
             ] {
                 let mut shell = Shell::new(
-                    Arc::new(MemoryVfs::new()),
+                    Arc::new(MemoryVfs::new().fuse()),
                     ShellOptions {
                         cwd: Some("/".into()),
                         mode: BackendMode::NativeOnly,
@@ -85,7 +85,7 @@ fn ignore_policy_applies_only_to_its_constraint_and_keeps_first_payload() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

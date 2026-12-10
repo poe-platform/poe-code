@@ -9,7 +9,7 @@ fn recursive_values_anchor_produces_only_its_actual_rows() {
         ("SELECT 1,10", "1|10\n2|20\n3|30\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

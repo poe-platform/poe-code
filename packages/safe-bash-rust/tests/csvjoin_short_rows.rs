@@ -30,7 +30,7 @@ fn csvjoin_pads_short_rows_before_combining_columns() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -54,7 +54,7 @@ fn csvjoin_pads_short_rows_before_combining_columns() {
 #[test]
 fn csvjoin_pads_headerless_rows_to_the_first_record_width() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

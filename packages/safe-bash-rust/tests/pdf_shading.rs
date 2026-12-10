@@ -1,5 +1,7 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    MemoryVfs, SafeBashFs,
+    MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
 const PDF: &[u8] = include_bytes!("../../safe-bash-command-pdftoppm/src/testing/axial-shading.pdf");
@@ -8,12 +10,31 @@ const PDF: &[u8] = include_bytes!("../../safe-bash-command-pdftoppm/src/testing/
 fn axial_gradient() {
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", PDF).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            PDF,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let png = fs.read_file("/page.png").unwrap();
+        let png = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut compressed = Vec::new();
         let mut at = 8;
         while at < png.len() {
@@ -80,13 +101,15 @@ fn axial_transforms_extend_and_clipping() {
         let parts: Vec<_> = line.split('|').collect();
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file(
-                "/input.pdf",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
                 pdf(parts[1], parts[2], EXPONENTIAL).as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
             let mut shell = Shell::new(
-                Arc::new(fs.clone()),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     mode: BackendMode::NativeOnly,
@@ -95,7 +118,12 @@ fn axial_transforms_extend_and_clipping() {
             );
             let result = shell.exec(&format!("{command} -png -r 72 -singlefile /input.pdf /page && convert /page.png /page.ppm")).unwrap();
             assert_eq!(result.exit_code, 0, "{}: {}", parts[0], result.stderr);
-            let ppm = fs.read_file("/page.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = &ppm[ppm.len() - 100 * 100 * 3..];
             for probe in parts[3].split_whitespace() {
                 let p: Vec<usize> = probe.split(',').map(|v| v.parse().unwrap()).collect();
@@ -123,18 +151,42 @@ fn malformed_and_unsupported_shading_preserve_output() {
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file(
-                "/input.pdf",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
                 pdf("/Blend sh", settings, EXPONENTIAL).as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "{command}: {settings}");
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }
@@ -144,13 +196,15 @@ fn shading_work_budget_preserves_output() {
     use safe_bash_rust::{BackendMode, Shell, ShellLimits, ShellOptions};
     use std::sync::Arc;
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/input.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
         pdf(&"/Blend sh ".repeat(20), "/Coords [0 0 100 0]", EXPONENTIAL).as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -162,14 +216,28 @@ fn shading_work_budget_preserves_output() {
         ..Default::default()
     });
     for command in ["pdftoppm", "pdftocairo"] {
-        fs.write_file("/page.png", b"existing").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!(
                 "{command} -png -r 72 -singlefile /input.pdf /page"
             ))
             .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"existing"
+        );
     }
 }
 
@@ -177,9 +245,15 @@ fn raster(command: &str, input: &str) -> Vec<u8> {
     use safe_bash_rust::{BackendMode, Shell, ShellOptions};
     use std::sync::Arc;
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -192,7 +266,12 @@ fn raster(command: &str, input: &str) -> Vec<u8> {
         ))
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let ppm = fs.read_file("/page.ppm").unwrap();
+    let ppm = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/page.ppm",
+        &Default::default(),
+    ))
+    .unwrap();
     ppm[ppm.len() - 100 * 100 * 3..].to_vec()
 }
 
@@ -309,18 +388,56 @@ fn invalid_stitching_functions_preserve_destinations() {
             ("pdftocairo", "-svg", "/page.svg"),
         ] {
             let fs = MemoryVfs::new();
-            fs.write_file(
-                "/input.pdf",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
                 pdf("/Blend sh", "/Coords [0 0 100 0]", &function).as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
-            fs.write_file(destination, b"existing").unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = destination;
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    b"existing",
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
             let args =
                 [format, "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "{command} {format}: {function}");
-            assert_eq!(fs.read_file(destination).unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (destination).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }
@@ -384,17 +501,34 @@ fn svg_retains_subpixel_stops_and_discontinuities() {
         ),
     ] {
         let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.pdf",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
             pdf("/Blend sh", "/Coords [0 0 100 0]", &function).as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let args = ["-svg", "/input.pdf", "/page.svg"].map(str::to_owned);
-        let result =
-            try_run_archive_command("pdftocairo", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+        let result = try_run_archive_command(
+            "pdftocairo",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let svg = String::from_utf8(fs.read_file("/page.svg").unwrap()).unwrap();
+        let svg = String::from_utf8(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.svg",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         assert!(svg.contains("<linearGradient"));
         for (offset, color) in [
             (offsets[0], "rgb(0,0,255)"),
@@ -549,23 +683,47 @@ fn invalid_radial_coordinates_preserve_output() {
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file(
-                "/input.pdf",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
                 pdf(
                     "/Blend sh",
                     &format!("/ShadingType 3 /Coords [{coords}]"),
                     EXPONENTIAL,
                 )
                 .as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "{coords}");
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }
@@ -594,13 +752,32 @@ fn original_pdfium_radial_regressions() {
         let expected = terminal_png_rust::png::decode(png, 16 * 1024 * 1024).unwrap();
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/in.pdf", pdf).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                pdf,
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "72", "-singlefile", "/in.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{name} {command}: {}", result.stderr);
             let actual = terminal_png_rust::png::decode(
-                &fs.read_file("/page.png").unwrap(),
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default(),
+                ))
+                .unwrap(),
                 16 * 1024 * 1024,
             )
             .unwrap();
@@ -695,17 +872,25 @@ fn radial_work_budget_preserves_destination() {
     });
     for command in ["pdftoppm", "pdftocairo"] {
         for (content, success) in [("/Blend sh", true), ("/Blend sh /Blend sh", false)] {
-            fs.write_file(
-                "/input.pdf",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
                 pdf(
                     content,
                     "/ShadingType 3 /Coords [50 50 0 50 50 40] /Extend [true true]",
                     EXPONENTIAL,
                 )
                 .as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec(&format!(
                     "{command} -png -r 72 -singlefile /input.pdf /page"
@@ -717,7 +902,12 @@ fn radial_work_budget_preserves_destination() {
                 "{command}: {}",
                 result.stderr
             );
-            let output = fs.read_file("/page.png").unwrap();
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default(),
+            ))
+            .unwrap();
             if success {
                 assert!(output.starts_with(b"\x89PNG"));
             } else {
@@ -780,7 +970,13 @@ fn small_clipped_gradients_do_not_pay_for_shading_the_whole_page() {
         ));
     }
     source.push_str("</svg>");
-    fs.write_file("/input.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert -f pdf /input.svg -o /input.pdf")
         .unwrap();
@@ -789,8 +985,11 @@ fn small_clipped_gradients_do_not_pay_for_shading_the_whole_page() {
         .exec("pdftoppm -png -r 96 -singlefile /input.pdf /out")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 8 * 1024 * 1024)
-        .unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        8 * 1024 * 1024,
+    )
+    .unwrap();
     assert_eq!((image.width, image.height), (1000, 1000));
     for x in (0..400).step_by(20) {
         let pixel = image.pixels[105 * 1000 + x + 5];

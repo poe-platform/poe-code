@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 // Created by SQLite: PRAGMA encoding='<encoding>'; CREATE TABLE t(n TEXT);
 // INSERT INTO t VALUES('café漢字😀'); CREATE VIEW original AS SELECT n FROM t;
@@ -12,17 +13,36 @@ const DATABASES: &[&[u8]] = &[
 fn sqlite_reads_and_preserves_encoded_schema_and_rows() {
     for bytes in DATABASES {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/records.db", bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let read = shell
             .exec("sqlite3 /records.db 'SELECT n FROM t;'")
             .unwrap();
         assert_eq!(read.exit_code, 0, "{read:?}");
         assert_eq!(read.stdout, "café漢字😀\n");
-        assert_eq!(fs.read_file("/records.db").unwrap(), *bytes);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default()
+            ))
+            .unwrap(),
+            *bytes
+        );
         let write = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
         assert_eq!(write.exit_code, 0, "{write:?}");
         assert_eq!(
-            &fs.read_file("/records.db").unwrap()[56..60],
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default()
+            ))
+            .unwrap()[56..60],
             &bytes[56..60]
         );
         let read = shell
@@ -42,7 +62,13 @@ fn independent_sqlite_reads_original_data_after_write() {
 
     for bytes in DATABASES {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/records.db", bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let write = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
         assert_eq!(write.exit_code, 0, "{write:?}");
         let mut reader = Command::new("python3")
@@ -67,7 +93,14 @@ assert db.execute('SELECT note FROM separate').fetchall() == [('7',)]
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/records.db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/records.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            )
             .unwrap();
         let output = reader.wait_with_output().unwrap();
         assert!(

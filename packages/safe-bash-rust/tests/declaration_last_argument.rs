@@ -11,7 +11,7 @@ fn append_declarations_preserve_the_expanded_argument() {
                 format!("for ((i=0;i<2;i++)); do x=foo; {builtin} x+=\"$suffix\"; done"),
             ] {
                 let mut shell = Shell::new(
-                    Arc::new(MemoryVfs::new()),
+                    Arc::new(MemoryVfs::new().fuse()),
                     ShellOptions {
                         mode: BackendMode::NativeOnly,
                         ..ShellOptions::default()

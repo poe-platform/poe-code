@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -15,14 +16,24 @@ fn unsupported_pptx_output_never_publishes_html_or_replaces_a_file() {
     ] {
         for existing in [false, true] {
             let fs = MemoryVfs::new();
-            fs.write_file("/ledger.md", b"# Ledger\n\nQuarterly total 950.\n")
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/ledger.md",
+                b"# Ledger\n\nQuarterly total 950.\n",
+                &Default::default(),
+            ))
+            .unwrap();
             if existing {
-                fs.write_file("/result.pptx", b"existing presentation")
-                    .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/result.pptx",
+                    b"existing presentation",
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             let mut shell = Shell::new(
-                Arc::new(fs.clone()),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     mode: BackendMode::NativeOnly,
@@ -37,12 +48,25 @@ fn unsupported_pptx_output_never_publishes_html_or_replaces_a_file() {
             assert!(result.stdout.is_empty(), "{options}: {result:?}");
             if existing {
                 assert_eq!(
-                    fs.read_file("/result.pptx").unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/result.pptx",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     b"existing presentation",
                     "{options}"
                 );
             } else {
-                assert!(fs.read_file("/result.pptx").is_err(), "{options}");
+                assert!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/result.pptx",
+                        &Default::default()
+                    ))
+                    .is_err(),
+                    "{options}"
+                );
             }
         }
     }
@@ -51,7 +75,7 @@ fn unsupported_pptx_output_never_publishes_html_or_replaces_a_file() {
 #[test]
 fn native_pandoc_does_not_advertise_a_pptx_writer() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

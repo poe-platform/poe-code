@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_security_validates_operations_before_execution() {
@@ -46,7 +47,12 @@ fn yq_security_validates_operations_before_execution() {
             for (path, expected) in files.iter() {
                 let path = String::from_utf16(path).unwrap();
                 assert_eq!(
-                    fs.read_file(&format!("/{path}")).unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        (&format!("/{path}")).as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     string(expected).as_bytes(),
                     "{command}"
                 );
@@ -63,9 +69,20 @@ fn yq_security_validates_operations_before_execution() {
 #[test]
 fn yq_security_checks_expression_files_before_input_or_output() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/expression", b"strenv(YQ_PARITY_VALUE)")
-        .unwrap();
-    fs.write_file("/data.yml", b"value: preserve\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/expression",
+        b"strenv(YQ_PARITY_VALUE)",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yml",
+        b"value: preserve\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let entries = fs.read_dir("/").unwrap();
     for command in [
         "yq --security-disable-env-ops --from-file /expression -i /data.yml",
@@ -84,7 +101,15 @@ fn yq_security_checks_expression_files_before_input_or_output() {
             (1, "", "Error: env operations have been disabled\n"),
             "{command}"
         );
-        assert_eq!(fs.read_file("/data.yml").unwrap(), b"value: preserve\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/data.yml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"value: preserve\n"
+        );
         assert_eq!(fs.read_dir("/").unwrap(), entries);
         assert!(!result.used_typescript_bridge);
     }

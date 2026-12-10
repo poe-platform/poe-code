@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -31,7 +32,7 @@ fn yq_tag_clobber_matches_native() {
                     .join(" ")
             );
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()
@@ -85,7 +86,13 @@ fn yq_tag_clobber_saved_files_drop_the_original_tag() {
         ("!custom old\n", ". =c false", "false\n"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input.yml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.yml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!("yq -i '{expression}' /input.yml"))
             .unwrap();
@@ -93,6 +100,14 @@ fn yq_tag_clobber_saved_files_drop_the_original_tag() {
         assert!(result.stdout.is_empty());
         assert!(result.stderr.is_empty());
         assert!(!result.used_typescript_bridge);
-        assert_eq!(fs.read_file("/input.yml").unwrap(), expected.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.yml",
+                &Default::default()
+            ))
+            .unwrap(),
+            expected.as_bytes()
+        );
     }
 }

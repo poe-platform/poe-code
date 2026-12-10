@@ -1,6 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellLimits, ShellOptions,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions,
     commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
@@ -8,7 +9,7 @@ fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     (
         Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -150,13 +151,20 @@ fn html_base_resolves_nested_links_and_images() {
 #[test]
 fn html_base_is_scoped_to_each_input_document() {
     let (mut sh, fs) = shell();
-    fs.write_file(
-        "/a.html",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.html",
         br#"<base href="https://example.org/manual/"><a href="next">Next</a>"#,
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/b.html", br#"<a href="next">Next</a>"#)
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.html",
+        br#"<a href="next">Next</a>"#,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = sh.exec(r#"pandoc -f html --file-scope /a.html /b.html -t json | jq -c '[..|objects|select(.t?=="Link")|.c[2][0]]'"#).unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(
@@ -176,7 +184,7 @@ fn html_base_reaches_binary_hyperlinks() {
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(
         part(
-            &fs.read_file("/output").unwrap(),
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
             "word/_rels/document.xml.rels"
         )
         .contains("https://example.org/manual/next")
@@ -190,7 +198,13 @@ fn html_base_expansion_respects_memory_limit() {
         max_memory_bytes: 4096,
         ..Default::default()
     });
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let source = format!(
         "<base href='https://example.org/{}/'>{}",
         "a".repeat(1000),
@@ -199,7 +213,10 @@ fn html_base_expansion_respects_memory_limit() {
     let result = run(&mut sh, &source, "-t json -o /saved");
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("E_LIMIT"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -229,7 +246,8 @@ fn html_binary_title_and_author_use_metadata_mapper_without_losing_rich_body() {
     for format in ["docx", "pdf"] {
         let result = run(&mut sh, source, &format!("-t {format} -o /output"));
         assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if format == "docx" {
             let body = part(&bytes, "word/document.xml");
             assert!(body.find("Page title").unwrap() < body.find("Page author").unwrap());
@@ -256,7 +274,8 @@ fn literal_title_tags_never_gain_resource_or_raw_content_capabilities() {
             &format!("-t {format} --raw-content=reject -o /output"),
         );
         assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if format == "docx" {
             let body = part(&bytes, "word/document.xml");
             assert!(body.contains("missing.png") && body.contains("missing-author.png"));
@@ -272,17 +291,25 @@ fn literal_title_tags_never_gain_resource_or_raw_content_capabilities() {
 #[test]
 fn html_metadata_cli_precedence_and_file_scope_are_preserved() {
     let (mut sh, fs) = shell();
-    fs.write_file(
-        "/a.html",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.html",
         b"<title>First</title><meta name=author content=Alice><p>ONE</p>",
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/b.html", b"<title>Second</title><p>TWO</p>")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.html",
+        b"<title>Second</title><p>TWO</p>",
+        &Default::default(),
+    ))
+    .unwrap();
     for format in ["json", "docx", "pdf"] {
         let result=sh.exec(&format!("pandoc -f html --file-scope /a.html /b.html -t {format} -M title=Override -M author=Bob -o /output")).unwrap();
         assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if format == "json" {
             let document = json::parse(&bytes, Default::default()).unwrap();
             let metadata = document.get("meta").unwrap();
@@ -331,7 +358,13 @@ fn html_metadata_input_and_node_limits_preserve_output() {
     ] {
         let (mut sh, fs) = shell();
         sh.set_limits(limits);
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = sh.exec_with_options(
             "pandoc -f html -t json -o /saved",
             ExecOptions {
@@ -346,7 +379,10 @@ fn html_metadata_input_and_node_limits_preserve_output() {
             }
             Err(message) => assert!(message.contains("limit exceeded"), "{message}"),
         }
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -362,7 +398,13 @@ fn html_json_reuses_typed_headings_and_rejects_unrepresented_tables() {
     let document = json::parse(result.stdout.as_bytes(), Default::default()).unwrap();
     let expected=json::parse(br#"[{"t":"Header","c":[2,["authored",[],[]],[{"t":"Str","c":"Hello"},{"t":"Space"},{"t":"Emph","c":[{"t":"Str","c":"world"}]}]]}]"#,Default::default()).unwrap();
     assert_eq!(document.get("blocks"), Some(&expected));
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = run(
         &mut sh,
         "<table><tr><td>DATA</td></tr></table>",
@@ -370,5 +412,8 @@ fn html_json_reuses_typed_headings_and_rejects_unrepresented_tables() {
     );
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("E_CAPABILITY"));
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }

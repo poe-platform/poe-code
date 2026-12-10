@@ -1,7 +1,8 @@
 use safe_bash_rust::CancellationToken;
+use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs, VfsEntryKind};
+use safe_bash_rust::vfs::{MemoryVfs, VfsEntryKind};
 use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -140,21 +141,84 @@ fn page(names: &[(&[u8], u64)], eof: bool) -> FuseDirectoryPage {
 }
 fn storage() -> MemoryVfs {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     storage
 }
 #[test]
 fn directory_reads_are_incremental_and_retain_opened_authority() {
     let storage = storage();
     for i in 0..140 {
-        storage.write_file(&format!("/dir/{i:03}"), b"").unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = &format!("/dir/{i:03}");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
     }
     let fs = storage.fuse();
     let mut entries = iterate_fuse_directory(&fs, b"/dir", &Default::default()).unwrap();
     assert_eq!(entries.next().unwrap().unwrap().name, b"000");
-    storage.rename("/dir", "/moved", false).unwrap();
-    storage.mkdir_all("/dir").unwrap();
-    storage.write_file("/dir/foreign", b"").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/dir/foreign";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let rest = entries.collect::<Result<Vec<_>, _>>().unwrap();
     assert_eq!(rest.len(), 139);
     assert_eq!(rest.last().unwrap().name, b"139");

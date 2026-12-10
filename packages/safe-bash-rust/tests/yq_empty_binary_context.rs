@@ -1,9 +1,16 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_binary_operators_evaluate_empty_contexts_without_inventing_operands() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.yml", b"a: 1\n---\na: 2\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.yml",
+        b"a: 1\n---\na: 2\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for mode in ["eval", "eval-all"] {
         for (body, expected) in [
             ("1 + 2", "3\n"),

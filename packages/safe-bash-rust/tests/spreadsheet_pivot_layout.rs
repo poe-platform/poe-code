@@ -1,4 +1,5 @@
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 const LIMIT: usize = 128 * 1024 * 1024;
 
@@ -424,15 +425,28 @@ fn excel_location_distinguishes_caption_row_from_axis_headers() {
     // The original fixture's location declares firstHeaderRow=1 and firstDataRow=2:
     // its measure/field captions occupy row 0, above the actual column labels.
     let fs = safe_bash_rust::MemoryVfs::new();
-    use safe_bash_rust::SafeBashFs;
-    fs.write_file("/pivot.xlsx", &bytes).unwrap();
+
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pivot.xlsx",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = safe_bash_rust::Shell::new(
-        std::sync::Arc::new(fs),
+        std::sync::Arc::new(fs.fuse()),
         safe_bash_rust::ShellOptions::default(),
     );
-    let xml = shell.exec("unzip -p /pivot.xlsx xl/pivotTables/pivotTable1.xml").unwrap();
+    let xml = shell
+        .exec("unzip -p /pivot.xlsx xl/pivotTables/pivotTable1.xml")
+        .unwrap();
     assert_eq!(xml.exit_code, 0, "{}", xml.stderr);
-    assert!(xml.stdout.contains("firstHeaderRow=\"1\" firstDataRow=\"2\" firstDataCol=\"1\""), "{}", xml.stdout);
+    assert!(
+        xml.stdout
+            .contains("firstHeaderRow=\"1\" firstDataRow=\"2\" firstDataCol=\"1\""),
+        "{}",
+        xml.stdout
+    );
 }
 
 #[test]

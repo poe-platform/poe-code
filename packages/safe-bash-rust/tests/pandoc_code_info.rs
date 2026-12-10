@@ -16,7 +16,7 @@ fn fenced_code_info_decodes_once_without_changing_the_code_body() {
     ] {
         for from in ["commonmark", "gfm", "markdown"] {
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()

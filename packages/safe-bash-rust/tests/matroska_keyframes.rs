@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn element(id: &[u8], data: &[u8]) -> Vec<u8> {
@@ -60,9 +61,15 @@ fn matroska_block_groups_use_references_to_identify_keyframes() {
     ]
     .concat();
     let fs = MemoryVfs::new();
-    fs.write_file("/input.webm", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.webm",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -102,8 +109,13 @@ fn matroska_stream_copy_keeps_audio_aligned_with_video_preroll() {
                 element(&[0x83], &[kind]),
                 element(&[0x86], codec),
                 if kind == 2 {
-                    element(&[0x63, 0xa2], b"OpusHead\x01\x01\x00\x00\x80\xbb\x00\x00\x00\x00\x00")
-                } else { Vec::new() },
+                    element(
+                        &[0x63, 0xa2],
+                        b"OpusHead\x01\x01\x00\x00\x80\xbb\x00\x00\x00\x00\x00",
+                    )
+                } else {
+                    Vec::new()
+                },
             ]
             .concat(),
         ));
@@ -131,9 +143,15 @@ fn matroska_stream_copy_keeps_audio_aligned_with_video_preroll() {
     ]
     .concat();
     let fs = MemoryVfs::new();
-    fs.write_file("/input.webm", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.webm",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

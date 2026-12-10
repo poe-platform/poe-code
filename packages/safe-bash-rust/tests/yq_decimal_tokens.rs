@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_decimal_tokens_match_native() {
@@ -56,7 +57,13 @@ fn yq_decimal_tokens_match_native() {
 #[test]
 fn yq_malformed_decimal_fails_before_publishing_files() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: old\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: old\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -i '.a = 1.e3' /data.yaml",
         "yq -s '1.e3' . /data.yaml",
@@ -76,9 +83,26 @@ fn yq_malformed_decimal_fails_before_publishing_files() {
                 "Error: bad expression, please check expression syntax\n"
             )
         );
-        assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: old\n");
-        assert!(fs.read_file("/1.e3.yml").is_err());
-        assert!(fs.read_file("/0.yml").is_err());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/data.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: old\n"
+        );
+        assert!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/1.e3.yml",
+                &Default::default()
+            ))
+            .is_err()
+        );
+        assert!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/0.yml", &Default::default())).is_err()
+        );
     }
 }
 

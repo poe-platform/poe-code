@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 // Native SQLite fixture: invoice 1 is checkpointed; committed invoice 2 is in the WAL.
 const DATABASE: &[u8] = include_bytes!("fixtures/sqlite-wal.db");
@@ -16,8 +17,20 @@ fn wal_reads_and_writes_fail_without_changing_either_file() {
         "printf 'id,state\n3,draft\n' | csvsql --db sqlite:///invoices.db --insert --no-create --tables invoices",
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/invoices.db", DATABASE).unwrap();
-        fs.write_file("/invoices.db-wal", WAL).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db",
+            DATABASE,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db-wal",
+            WAL,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec(command).unwrap();
         assert_ne!(result.exit_code, 0, "{command}: {result:?}");
         assert_eq!(result.stdout, "", "{command}");
@@ -25,43 +38,130 @@ fn wal_reads_and_writes_fail_without_changing_either_file() {
             result.stderr.contains("unsupported WAL"),
             "{command}: {result:?}"
         );
-        assert_eq!(fs.read_file("/invoices.db").unwrap(), DATABASE, "{command}");
-        assert_eq!(fs.read_file("/invoices.db-wal").unwrap(), WAL, "{command}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/invoices.db",
+                &Default::default()
+            ))
+            .unwrap(),
+            DATABASE,
+            "{command}"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/invoices.db-wal",
+                &Default::default()
+            ))
+            .unwrap(),
+            WAL,
+            "{command}"
+        );
     }
 }
 
 #[test]
 fn restore_from_wal_database_preserves_the_destination() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/invoices.db", DATABASE).unwrap();
-    fs.write_file("/invoices.db-wal", WAL).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/invoices.db",
+        DATABASE,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/invoices.db-wal",
+        WAL,
+        &Default::default(),
+    ))
+    .unwrap();
     let setup = shell
         .exec("sqlite3 target.db 'CREATE TABLE keep(n); INSERT INTO keep VALUES(7);'")
         .unwrap();
     assert_eq!(setup.exit_code, 0, "{setup:?}");
-    let original = fs.read_file("/target.db").unwrap();
+    let original = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/target.db",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("sqlite3 target.db '.restore invoices.db'")
         .unwrap();
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.contains("unsupported WAL"), "{result:?}");
-    assert_eq!(fs.read_file("/target.db").unwrap(), original);
-    assert_eq!(fs.read_file("/invoices.db").unwrap(), DATABASE);
-    assert_eq!(fs.read_file("/invoices.db-wal").unwrap(), WAL);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/target.db",
+            &Default::default()
+        ))
+        .unwrap(),
+        original
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db",
+            &Default::default()
+        ))
+        .unwrap(),
+        DATABASE
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db-wal",
+            &Default::default()
+        ))
+        .unwrap(),
+        WAL
+    );
 }
 
 #[test]
 fn backup_does_not_overwrite_a_wal_database() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/invoices.db", DATABASE).unwrap();
-    fs.write_file("/invoices.db-wal", WAL).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/invoices.db",
+        DATABASE,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/invoices.db-wal",
+        WAL,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("sqlite3 :memory: '.backup invoices.db'")
         .unwrap();
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.contains("unsupported WAL"), "{result:?}");
-    assert_eq!(fs.read_file("/invoices.db").unwrap(), DATABASE);
-    assert_eq!(fs.read_file("/invoices.db-wal").unwrap(), WAL);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db",
+            &Default::default()
+        ))
+        .unwrap(),
+        DATABASE
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db-wal",
+            &Default::default()
+        ))
+        .unwrap(),
+        WAL
+    );
 }
 
 #[test]
@@ -71,14 +171,28 @@ fn wal_header_is_rejected_even_without_the_sidecar() {
         let mut bytes = DATABASE.to_vec();
         bytes[18] = write_version;
         bytes[19] = read_version;
-        fs.write_file("/invoices.db", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/invoices.db",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("sqlite3 invoices.db 'SELECT id FROM invoices;'")
             .unwrap();
         assert_ne!(result.exit_code, 0, "{result:?}");
         assert_eq!(result.stdout, "");
         assert!(result.stderr.contains("unsupported WAL"), "{result:?}");
-        assert_eq!(fs.read_file("/invoices.db").unwrap(), bytes);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/invoices.db",
+                &Default::default()
+            ))
+            .unwrap(),
+            bytes
+        );
     }
 }
 

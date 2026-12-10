@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 // ImageMagick Q16-HDRI and the TypeScript clahe-palette regression fixtures.
@@ -24,9 +25,15 @@ fn clahe_palette_pipeline_retains_quantum_samples() {
             ),
         ] {
             let fs = Arc::new(MemoryVfs::new());
-            fs.write_file("/out", b"KEEP").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()
@@ -35,12 +42,12 @@ fn clahe_palette_pipeline_retains_quantum_samples() {
             let result = shell.exec(&format!("magick 'xc:#80562360' 'xc:#40a0a0a0' 'xc:#9070a0ea' +append -type {kind} -clahe 2x2+16+2 {options}")).unwrap();
             assert_eq!(result.exit_code, 0, "{kind} {options}: {}", result.stderr);
             assert!(!result.used_typescript_bridge);
-            let actual: String = fs
-                .read_file("/out")
-                .unwrap()
-                .iter()
-                .map(|v| format!("{v:02x}"))
-                .collect();
+            let actual: String =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default()))
+                    .unwrap()
+                    .iter()
+                    .map(|v| format!("{v:02x}"))
+                    .collect();
             assert_eq!(actual, expected, "{kind} {options}");
         }
     }
@@ -64,7 +71,7 @@ fn clahe_info_retains_over_range_samples_across_cycles() {
         ] {
             let fs = Arc::new(MemoryVfs::new());
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()
@@ -73,7 +80,10 @@ fn clahe_info_retains_over_range_samples_across_cycles() {
             let result = shell.exec(&format!("magick 'xc:#80562360' 'xc:#40a0a0a0' 'xc:#9070a0ea' +append -type {kind} -clahe 2x2+16+2 {cycles} -format '{format}' info:/out")).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert!(!result.used_typescript_bridge);
-            assert_eq!(fs.read_file("/out").unwrap(), expected.as_bytes());
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+                expected.as_bytes()
+            );
         }
     }
 }
@@ -93,9 +103,15 @@ fn failing_quantum_operations_preserve_existing_output() {
         "-clahe 2x2+16+2 -format '%[fx:unsupported]'",
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/out", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -111,7 +127,11 @@ fn failing_quantum_operations_preserve_existing_output() {
             .unwrap();
         assert_ne!(result.exit_code, 0, "{options}");
         assert!(!result.used_typescript_bridge);
-        assert_eq!(fs.read_file("/out").unwrap(), b"KEEP", "{options}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+            b"KEEP",
+            "{options}"
+        );
     }
 }
 
@@ -132,9 +152,9 @@ fn clahe_interpolates_tiles_and_handles_clip_one() {
         ),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/in.ppm", b"P3 4 3 255 0 71 142 47 118 189 94 165 236 141 212 27 188 3 74 235 50 121 26 97 168 73 144 215 120 191 6 167 238 53 214 29 100 5 76 147").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.ppm", b"P3 4 3 255 0 71 142 47 118 189 94 165 236 141 212 27 188 3 74 235 50 121 26 97 168 73 144 215 120 191 6 167 238 53 214 29 100 5 76 147", &Default::default())).unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -146,12 +166,12 @@ fn clahe_interpolates_tiles_and_handles_clip_one() {
             ))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let actual: String = fs
-            .read_file("/out")
-            .unwrap()
-            .iter()
-            .map(|v| format!("{v:02x}"))
-            .collect();
+        let actual: String =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default()))
+                .unwrap()
+                .iter()
+                .map(|v| format!("{v:02x}"))
+                .collect();
         assert_eq!(actual, expected, "{geometry}");
     }
 }
@@ -159,9 +179,15 @@ fn clahe_interpolates_tiles_and_handles_clip_one() {
 #[test]
 fn clahe_rejects_working_samples_exceeding_the_image_budget() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/out", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -176,14 +202,17 @@ fn clahe_rejects_working_samples_exceeding_the_image_budget() {
         .unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("memory budget"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/out").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
 fn raw_output_keeps_split_scene_destinations() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -193,15 +222,31 @@ fn raw_output_keeps_split_scene_destinations() {
         .exec("magick xc:red xc:blue +adjoin -depth 8 rgba:/out.rgba")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/out-0.rgba").unwrap(), [255, 0, 0, 255]);
-    assert_eq!(fs.read_file("/out-1.rgba").unwrap(), [0, 0, 255, 255]);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/out-0.rgba",
+            &Default::default()
+        ))
+        .unwrap(),
+        [255, 0, 0, 255]
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/out-1.rgba",
+            &Default::default()
+        ))
+        .unwrap(),
+        [0, 0, 255, 255]
+    );
 }
 
 #[test]
 fn append_preserves_transparent_pixels_and_background_padding() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -225,5 +270,8 @@ fn append_preserves_transparent_pixels_and_background_padding() {
         [0, 0, 255, 255],
     ]
     .concat();
-    assert_eq!(fs.read_file("/out").unwrap(), expected);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+        expected
+    );
 }

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -20,11 +21,31 @@ fn table_rejections_preserve_diagnostics_and_empty_output() {
             ),
         ] {
             let fs = MemoryVfs::new();
-            fs.write_file("/left", b"a\n").unwrap();
-            fs.write_file("/right", b"a\n").unwrap();
-            fs.mkdir_all("/directory").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/left",
+                b"a\n",
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/right",
+                b"a\n",
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/directory",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                Arc::new(fs),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     env: BTreeMap::from([("LC_ALL".into(), "C".into())]),

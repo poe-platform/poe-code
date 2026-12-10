@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -16,13 +17,21 @@ fn sqlite_import_pads_missing_fields_with_null_and_preserves_empty_text() {
     for existing in [true, false] {
         let (mut shell, fs) = Shell::with_memory_fs();
         if existing {
-            fs.write_file("/ledger.db", &fixture.stdout).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &fixture.stdout,
+                &Default::default(),
+            ))
+            .unwrap();
         }
         let header = if existing { "" } else { "code,amount,note\n" };
-        fs.write_file(
-            "/entries.csv",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/entries.csv",
             format!("{header}A\nB,\nC,\"\",\nD,25,reported\n").as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let imported = shell
             .exec("sqlite3 /ledger.db '.import --csv /entries.csv postings'")
@@ -54,7 +63,14 @@ assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/ledger.db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            )
             .unwrap();
         let checked = reader.wait_with_output().unwrap();
         assert!(

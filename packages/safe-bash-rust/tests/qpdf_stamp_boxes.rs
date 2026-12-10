@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::{fmt::Write, sync::Arc};
 
 fn pdf(page_boxes: &str, parent_boxes: &str, paint: &str) -> Vec<u8> {
@@ -140,10 +141,22 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
                 source_parent,
                 &format!("q 1 0 0 rg {paint} Q"),
             );
-            fs.write_file("/original.pdf", &original).unwrap();
-            fs.write_file("/stamp.pdf", &stamp).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/original.pdf",
+                &original,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/stamp.pdf",
+                &stamp,
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()
@@ -161,7 +174,12 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
                     "{command}"
                 );
             }
-            let ppm = fs.read_file("/rendered.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/rendered.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = ppm.strip_prefix(b"P6\n200 200\n255\n").unwrap();
             let mut bounds = [200, 200, 0, 0];
             let mut red = 0;
@@ -187,8 +205,24 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
                 assert_eq!(red, (x1 - x0) * (y1 - y0));
             }
             assert_eq!(blue, 25, "source clipping leaked into destination");
-            assert_eq!(fs.read_file("/original.pdf").unwrap(), original);
-            assert_eq!(fs.read_file("/stamp.pdf").unwrap(), stamp);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/original.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                original
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/stamp.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                stamp
+            );
         }
     }
 }

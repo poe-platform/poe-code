@@ -1,12 +1,11 @@
-use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellLimits, ShellOptions,
-};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -76,15 +75,26 @@ fn native_html_json_retains_note_container_styles_and_ordinary_body_backlinks() 
         );
     }
     assert!(!output.stdout.contains("\"Back\""));
-    fs.write_file("/notes.json", output.stdout.as_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/notes.json",
+        output.stdout.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let binary = shell
         .exec("pandoc -f json -t docx /notes.json -o /notes.docx")
         .unwrap();
     assert_eq!(binary.exit_code, 0, "{}", binary.stderr);
-    let parts =
-        safe_bash_rust::commands::codecs::parse_zip_archive(&fs.read_file("/notes.docx").unwrap())
-            .unwrap();
+    let parts = safe_bash_rust::commands::codecs::parse_zip_archive(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/notes.docx",
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     let note = parts
         .iter()
         .find(|part| part.name == "word/footnotes.xml")
@@ -99,7 +109,13 @@ fn native_html_json_retains_note_container_styles_and_ordinary_body_backlinks() 
 #[test]
 fn native_html_json_bounds_note_expansion_and_rejects_invalid_targets_atomically() {
     let (mut shell, fs) = shell();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     for source in [
         "<p><a role='doc-noteref' href='#missing'>1</a></p>",
         "<p><a role='doc-noteref' href='#note'>1</a></p><section role='doc-endnotes'><ol><li id='note'><p><a role='doc-noteref' href='#note'>1</a></p></li></ol></section>",
@@ -119,7 +135,10 @@ fn native_html_json_bounds_note_expansion_and_rejects_invalid_targets_atomically
             "{}",
             output.stderr
         );
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
     shell.set_limits(ShellLimits {
         max_parse_units: 40,
@@ -141,7 +160,13 @@ fn native_html_note_text_expansion_respects_the_shell_memory_budget() {
         max_memory_bytes: 20000,
         ..Default::default()
     });
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let source = format!(
         "<p>{}</p><section role='doc-endnotes'><ol><li id='note'><p>{}</p></li></ol></section>",
         "<a role='doc-noteref' href='#note'>1</a>".repeat(20),
@@ -163,7 +188,10 @@ fn native_html_note_text_expansion_respects_the_shell_memory_budget() {
         "{}",
         output.stderr
     );
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -184,7 +212,13 @@ fn native_html_note_style_index_respects_the_shell_memory_budget_before_output()
         "x".repeat(32 * 1024)
     );
     assert!(source.len() < 128 * 1024);
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let output = shell
         .exec_with_options(
             "pandoc -f html -t docx -o /saved",
@@ -200,7 +234,10 @@ fn native_html_note_style_index_respects_the_shell_memory_budget_before_output()
         "{}",
         output.stderr
     );
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -224,7 +261,13 @@ fn native_html_literal_code_references_fail_without_consuming_definitions() {
 fn native_binary_note_resources_include_bodies_and_exclude_removed_backlinks() {
     let (mut shell, fs) = shell();
     let image = terminal_png_rust::png::encode(1, 1, &[255, 0, 0, 255]).unwrap();
-    fs.write_file("/pixel.png", &image).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
+        &image,
+        &Default::default(),
+    ))
+    .unwrap();
     let source = "<p>Text<a id='ref' role='doc-noteref' href='#note'>1</a> again<a role='doc-noteref' href='#note'>1</a></p><section role='doc-endnotes'><hr/><ol><li id='note'><p>Note <img src='pixel.png'><a role='doc-backlink' href='#ref'><img src='ignored.png'></a></p></li></ol></section>";
     for format in ["docx", "pdf"] {
         let output = shell
@@ -237,7 +280,12 @@ fn native_binary_note_resources_include_bodies_and_exclude_removed_backlinks() {
             )
             .unwrap();
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
-        let bytes = fs.read_file(&format!("/out.{format}")).unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            (&format!("/out.{format}")).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         if format == "docx" {
             let parts = safe_bash_rust::commands::codecs::parse_zip_archive(&bytes).unwrap();
             let main = String::from_utf8_lossy(
@@ -254,7 +302,13 @@ fn native_binary_note_resources_include_bodies_and_exclude_removed_backlinks() {
             assert!(bytes.starts_with(b"%PDF-"));
             assert!(String::from_utf8_lossy(&bytes).contains("/Subtype /Image"));
         }
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let body_backlink = format!(
             "{source}<p><a role='doc-backlink' href='#ref'><img src='body-missing.png'></a></p>"
         );
@@ -273,6 +327,9 @@ fn native_binary_note_resources_include_bodies_and_exclude_removed_backlinks() {
             "{}",
             failure.stderr
         );
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }

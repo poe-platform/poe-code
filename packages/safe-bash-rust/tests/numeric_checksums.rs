@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn numeric_checksum_commands_match_coreutils_and_zlib() {
@@ -13,7 +14,13 @@ fn numeric_checksum_commands_match_coreutils_and_zlib() {
             .collect();
         let len = fields[0];
         let input: Vec<u8> = (0..len).map(|i| (i * 197 + 11) as u8).collect();
-        fs.write_file("/input", &input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
         for (algorithm, value) in ["crc", "crc32b", "bsd", "sysv"]
             .into_iter()
             .zip(&fields[1..])
@@ -32,6 +39,9 @@ fn numeric_checksum_commands_match_coreutils_and_zlib() {
                 "{algorithm}/{len}"
             );
         }
-        assert_eq!(fs.read_file("/input").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/input", &Default::default())).unwrap(),
+            input
+        );
     }
 }

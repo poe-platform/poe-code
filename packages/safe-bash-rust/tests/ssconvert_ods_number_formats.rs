@@ -1,17 +1,20 @@
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn libreoffice_ods_number_formats_survive_conversion() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/fmt.ods",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/fmt.ods",
         include_bytes!("fixtures/ssconvert-ods-number-formats.ods"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -25,8 +28,16 @@ fn libreoffice_ods_number_formats_survive_conversion() {
         let result = shell.exec(command).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
     }
-    let book =
-        Spreadsheet::import_xlsx(&fs.read_file("/out.xlsx").unwrap(), 64 * 1024 * 1024).unwrap();
+    let book = Spreadsheet::import_xlsx(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/out.xlsx",
+            &Default::default(),
+        ))
+        .unwrap(),
+        64 * 1024 * 1024,
+    )
+    .unwrap();
     for (row, expected) in [(0, "# ?/?"), (1, "[mm]\":\"ss"), (2, "mm\":\"ss.0")] {
         assert_eq!(
             book.cell(0, row, 1).unwrap().format.as_deref(),
@@ -46,7 +57,10 @@ fn libreoffice_ods_number_formats_survive_conversion() {
             expected
         );
     }
-    let text = String::from_utf8(fs.read_file("/out.txt").unwrap()).unwrap();
+    let text = String::from_utf8(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default())).unwrap(),
+    )
+    .unwrap();
     assert!(text.contains("1800:00,720:00"), "{text}");
     assert!(text.contains("00:00.0"), "{text}");
     assert!(text.contains("1/2"), "{text}");

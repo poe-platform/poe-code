@@ -1,14 +1,21 @@
+use safe_bash_rust::vfs::dirname_posix_path;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
 use safe_bash_rust::CancellationToken;
+use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
 #[test]
 fn stream_reads_retained_inode_incrementally_after_replacement() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"original").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"original",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let mut stream = fuse_async::block_on(read_fuse_file_stream(
         &fs,
@@ -20,8 +27,22 @@ fn stream_reads_retained_inode_incrementally_after_replacement() {
     ))
     .unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), b"ori");
-    storage.remove_path("/file").unwrap();
-    storage.write_file("/file", b"replacement").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"replacement",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), b"gin");
     assert_eq!(stream.next().unwrap().unwrap(), b"al");
     assert!(stream.next().is_none());
@@ -79,7 +100,13 @@ fn bounded_stream_keeps_the_open_size_and_any_shorter_range() {
 #[test]
 fn explicit_open_owns_handle_and_lookup_until_released() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let mut opened = fuse_async::block_on(open_fuse_file(
         &fs,
@@ -94,11 +121,32 @@ fn explicit_open_owns_handle_and_lookup_until_released() {
     ))
     .unwrap();
     let ino = opened.path.entry.ino;
-    storage.rename("/file", "/moved", false).unwrap();
-    storage.write_file("/file", b"replacement").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"replacement",
+        &Default::default(),
+    ))
+    .unwrap();
     fs.write(ino, opened.fh, 0, b"new", &Default::default())
         .unwrap();
-    assert_eq!(storage.read_file("/moved").unwrap(), b"new");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/moved",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"new"
+    );
     opened.release(&Default::default()).unwrap();
     opened.release(&Default::default()).unwrap();
     assert!(
@@ -111,7 +159,13 @@ fn explicit_open_owns_handle_and_lookup_until_released() {
 #[test]
 fn bounded_collection_and_device_streams_preserve_existing_semantics() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abcdef").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     assert!(
         fuse_async::block_on(read_fuse_file(
@@ -182,7 +236,13 @@ fn bounded_collection_and_device_streams_preserve_existing_semantics() {
 fn cancellation_and_early_drop_retire_stream_acquisitions() {
     let storage = MemoryVfs::new();
     storage.set_max_total_bytes(6);
-    storage.write_file("/file", b"abcdef").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let token = CancellationToken::new();
     let options = FuseReadOptions {
@@ -198,8 +258,24 @@ fn cancellation_and_early_drop_retire_stream_acquisitions() {
     };
     let mut stream = fuse_async::block_on(read_fuse_file_stream(&fs, b"/file", &options)).unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), b"ab");
-    storage.remove_path("/file").unwrap();
-    assert!(storage.write_file("/reuse", b"123456").is_err());
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert!(
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/reuse",
+            b"123456",
+            &Default::default()
+        ))
+        .is_err()
+    );
     token.cancel();
     assert!(
         stream
@@ -209,13 +285,33 @@ fn cancellation_and_early_drop_retire_stream_acquisitions() {
             .starts_with("ECANCELED:")
     );
     assert!(stream.next().is_none());
-    storage.write_file("/reuse", b"123456").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/reuse",
+        b"123456",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut stream =
         fuse_async::block_on(read_fuse_file_stream(&fs, b"/reuse", &Default::default())).unwrap();
     stream.next().unwrap().unwrap();
-    storage.remove_path("/reuse").unwrap();
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/reuse",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     drop(stream);
-    storage.write_file("/again", b"123456").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/again",
+        b"123456",
+        &Default::default(),
+    ))
+    .unwrap();
 }
 
 struct IoFs {
@@ -345,7 +441,12 @@ impl FuseFileSystem for IoFs {
         }
         self.inner.read(ino, fh, offset, size, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
+    fn release(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseReleaseOptions,
+    ) -> Result<(), String> {
         self.releases
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.release(ino, fh, options)?;
@@ -371,7 +472,13 @@ impl FuseFileSystem for IoFs {
 #[test]
 fn sequential_whole_file_capability_allows_collection_but_never_seeking_or_cap_bypass() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abcdef").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = IoFs::new(&storage, true);
     assert_eq!(
         fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
@@ -431,7 +538,13 @@ fn sequential_whole_file_capability_allows_collection_but_never_seeking_or_cap_b
 fn cleanup_attempts_both_acquisitions_and_preserves_read_error() {
     for failure in ["read", "oversized", "release", "cancel"] {
         let storage = MemoryVfs::new();
-        storage.write_file("/file", b"abc").unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"abc",
+            &Default::default(),
+        ))
+        .unwrap();
         let token = CancellationToken::new();
         let mut fs = IoFs::new(&storage, true);
         fs.read_error = failure == "read";
@@ -479,8 +592,22 @@ fn shared_stream_and_collection_fixtures() {
             panic!("{row}")
         };
         let storage = MemoryVfs::new();
-        storage.write_file("/file", b"abcdef").unwrap();
-        storage.mkdir_all("/directory").unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"abcdef",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/directory",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let path = match *kind {
             "null" => b"/dev/null".as_slice(),
@@ -542,7 +669,13 @@ fn runtime_open_admits_character_devices_from_retained_metadata() {
 #[test]
 fn completed_range_finishes_before_late_cancellation() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = IoFs::new(&storage, true);
     let cancel = CancellationToken::new();
     let mut stream = fuse_async::block_on(read_fuse_file_stream(
@@ -571,7 +704,13 @@ fn completed_range_finishes_before_late_cancellation() {
 fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
     for operation in ["open", "getattr"] {
         let storage = MemoryVfs::new();
-        storage.write_file("/file", b"abc").unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"abc",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut fs = IoFs::new(&storage, true);
         let cancel = CancellationToken::new();
         fs.fail_admission = Some((operation, cancel.clone()));
@@ -603,14 +742,83 @@ fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
 #[test]
 fn read_helpers_honor_retained_root_and_final_symlink_refusal() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/box").unwrap();
-    storage.write_file("/box/file", b"original").unwrap();
-    storage.symlink("/file", "/box/link").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/box",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/box/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"original",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"/file",
+        b"/box/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let mut root = resolve_fuse_path(&fs, b"/box", &Default::default()).unwrap();
-    storage.rename("/box", "/moved", false).unwrap();
-    storage.mkdir_all("/box").unwrap();
-    storage.write_file("/box/file", b"foreign").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/box",
+        b"/moved",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/box",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/box/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"foreign",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let mut options = FuseReadOptions {
         resolution: ResolveFusePathOptions {
             root: Some(root.entry.ino),

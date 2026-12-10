@@ -32,7 +32,7 @@ fn yq_toml_comments_preserve_value_types_through_shell() {
         ("\"hash#key\"=true # comment", "{\"hash#key\":true}\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

@@ -1,11 +1,18 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn convert(svg: &str, format: &str) -> Vec<u8> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -16,7 +23,7 @@ fn convert(svg: &str, format: &str) -> Vec<u8> {
         .exec(&format!("rsvg-convert -f {format} in.svg -o output"))
         .unwrap();
     assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-    fs.read_file("/output").unwrap()
+    run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap()
 }
 fn same(actual: &str, expected: &str) {
     let wrap = |s: &str| {
@@ -98,9 +105,15 @@ fn hidden_spans_keep_advances_and_explicit_visible_children_paint() {
 fn captured_multiline_spreadsheet_print_page_keeps_both_lines() {
     let svg = include_str!("fixtures/spreadsheet-print-multiline.svg");
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/page.pdf", &convert(svg, "pdf")).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/page.pdf",
+        &convert(svg, "pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs,
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -161,7 +174,7 @@ fn original_resvg_span_positions_and_whitespace_match_flat_reference_text() {
 fn unsupported_span_effects_and_excessive_lists_preserve_the_destination() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -175,20 +188,31 @@ fn unsupported_span_effects_and_excessive_lists_preserve_the_destination() {
         "x=\"NaN\"",
         "dx=\"1e308 1e308\"",
     ] {
-        fs.write_file("/in.svg",format!(r#"<svg width="100" height="100"><text><tspan {attributes}>Text</tspan></text></svg>"#).as_bytes()).unwrap();
-        fs.write_file("/output", b"existing").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="100" height="100"><text><tspan {attributes}>Text</tspan></text></svg>"#).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
         let r = shell.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
         assert_ne!(r.exit_code, 0, "{attributes}");
-        assert_eq!(fs.read_file("/output").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"existing"
+        );
     }
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         format!(
             r#"<svg width="100" height="100"><text x="{}">Text</text></svg>"#,
             "1 ".repeat(2000)
         )
         .as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_memory_bytes: 8192,
@@ -196,7 +220,10 @@ fn unsupported_span_effects_and_excessive_lists_preserve_the_destination() {
     });
     let r = shell.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
     assert_ne!(r.exit_code, 0);
-    assert_eq!(fs.read_file("/output").unwrap(), b"existing");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+        b"existing"
+    );
 }
 
 #[test]
@@ -206,14 +233,22 @@ fn empty_overflow_mask_groups_do_not_block_other_paint() {
         r#"<text x="10" y="30">Text</text>"#,
     );
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         br##"<svg width="100" height="100"><g mask="url(#overflow)"><text>Text</text></g></svg>"##,
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/output", b"existing").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/output",
+        b"existing",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -223,5 +258,8 @@ fn empty_overflow_mask_groups_do_not_block_other_paint() {
     let r = shell.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
     assert_ne!(r.exit_code, 0);
     assert!(r.stderr.contains("Missing SVG effect definition"));
-    assert_eq!(fs.read_file("/output").unwrap(), b"existing");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+        b"existing"
+    );
 }

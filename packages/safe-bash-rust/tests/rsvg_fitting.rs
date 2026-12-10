@@ -1,18 +1,21 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn render(body: &str) -> Vec<[u8; 4]> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         format!(
             r#"<svg width="300" height="100" font-family="monospace" font-size="20">{body}</svg>"#
         )
         .as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -21,9 +24,12 @@ fn render(body: &str) -> Vec<[u8; 4]> {
     );
     let r = shell.exec("rsvg-convert -f png in.svg -o out.png").unwrap();
     assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024)
-        .unwrap()
-        .pixels
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap()
+    .pixels
 }
 fn same(actual: &str, expected: &str) {
     assert_eq!(
@@ -210,13 +216,15 @@ fn inherited_relative_spacing_uses_the_declaring_font_size() {
 #[test]
 fn captured_spreadsheet_fitted_numbers_and_justified_text_remain_searchable() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         include_bytes!("fixtures/spreadsheet-print-fitting.svg"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -241,7 +249,7 @@ fn captured_spreadsheet_fitted_numbers_and_justified_text_remain_searchable() {
 fn excessive_spacing_or_fitting_does_not_replace_an_existing_export() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -253,16 +261,27 @@ fn excessive_spacing_or_fitting_does_not_replace_an_existing_export() {
         r#"font-size="1e308" word-spacing="2em""#,
         r#"font-size="0.000001" textLength="1e308" lengthAdjust="spacingAndGlyphs""#,
     ] {
-        fs.write_file(
-            "/in.svg",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
             format!(r#"<svg width="100" height="100"><text {attributes}>ABCD</text></svg>"#)
                 .as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
-        fs.write_file("/output", b"existing").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
         let r = shell.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
         assert_ne!(r.exit_code, 0, "{attributes}");
-        assert_eq!(fs.read_file("/output").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"existing"
+        );
     }
 }
 

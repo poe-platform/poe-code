@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn pdf(content: &str) -> String {
@@ -31,14 +32,21 @@ fn pdf(content: &str) -> String {
 
 #[test]
 fn path_clipping_pixels() {
-    for line in include_str!("../../safe-bash-command-pdftoppm/src/testing/path-clipping.txt").lines() {
+    for line in
+        include_str!("../../safe-bash-command-pdftoppm/src/testing/path-clipping.txt").lines()
+    {
         let parts: Vec<_> = line.split('|').collect();
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", pdf(parts[1]).as_bytes())
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                pdf(parts[1]).as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                Arc::new(fs.clone()),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     mode: BackendMode::NativeOnly,
@@ -47,7 +55,12 @@ fn path_clipping_pixels() {
             );
             let result = shell.exec(&format!("{command} -png -r 72 -singlefile /input.pdf /page && convert /page.png /page.ppm")).unwrap();
             assert_eq!(result.exit_code, 0, "{}: {}", parts[0], result.stderr);
-            let ppm = fs.read_file("/page.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = &ppm[ppm.len() - 100 * 100 * 3..];
             for probe in parts[2].split_whitespace() {
                 let p: Vec<usize> = probe.split(',').map(|v| v.parse().unwrap()).collect();
@@ -66,13 +79,15 @@ fn path_clipping_pixels() {
 #[test]
 fn clipping_budget_failure_preserves_output() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/input.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
         pdf("0 0 100 100 re W n 1 0 0 rg 0 0 100 100 re f").as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -84,14 +99,28 @@ fn clipping_budget_failure_preserves_output() {
         ..Default::default()
     });
     for command in ["pdftoppm", "pdftocairo"] {
-        fs.write_file("/page.png", b"existing").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!(
                 "{command} -png -r 72 -singlefile /input.pdf /page"
             ))
             .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"existing"
+        );
     }
 }
 
@@ -99,10 +128,15 @@ fn clipping_budget_failure_preserves_output() {
 fn malformed_clips_preserve_output() {
     for content in ["20 20 60 60 re 1 W n", "20 20 60 60 re W"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", pdf(content).as_bytes())
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            pdf(content).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -110,14 +144,28 @@ fn malformed_clips_preserve_output() {
             },
         );
         for command in ["pdftoppm", "pdftocairo"] {
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec(&format!(
                     "{command} -png -r 72 -singlefile /input.pdf /page"
                 ))
                 .unwrap();
             assert_ne!(result.exit_code, 0, "accepted {content}");
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }

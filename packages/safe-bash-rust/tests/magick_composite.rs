@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -31,13 +32,15 @@ fn composite_preserves_background_pixels_and_canvas_through_shell() {
         ),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file(
-            "/sample.ppm",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/sample.ppm",
             b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            fs,
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -60,7 +63,7 @@ fn composite_preserves_background_pixels_and_canvas_through_shell() {
 #[test]
 fn composite_command_preserves_sizes_when_reversing_input_order() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -82,7 +85,7 @@ fn composite_command_preserves_sizes_when_reversing_input_order() {
 #[test]
 fn composite_missing_background_fails_without_output() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

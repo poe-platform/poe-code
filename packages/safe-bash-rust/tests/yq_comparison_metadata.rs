@@ -1,5 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_comparison_metadata_matches_native() {
@@ -23,10 +25,26 @@ fn yq_comparison_metadata_matches_native() {
             panic!("files")
         };
         for (path, content) in files {
-            fs.write_file(
-                &format!("/{}", String::from_utf16(path).unwrap()),
-                string(content).as_bytes(),
-            )
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = &format!("/{}", String::from_utf16(path).unwrap());
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    string(content).as_bytes(),
+                    &Default::default(),
+                )
+                .await
+            })
             .unwrap();
         }
         let Value::Array(args) = case.get("args").unwrap() else {

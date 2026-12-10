@@ -12,7 +12,7 @@ fn sqlite_replace_runs_parent_delete_actions_and_persists_them() {
         ("NO ACTION", true, true, "1\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,

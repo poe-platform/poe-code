@@ -1,10 +1,11 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn combine_distinct_grayscale_planes_into_one_rgb_frame() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -78,14 +79,20 @@ fn combine_uses_a_fourth_plane_as_alpha() {
 
 #[test]
 fn combine_rejects_an_oversized_stack_without_overwriting_output() {
-    use safe_bash_rust::{SafeBashFs, ShellLimits};
+    use safe_bash_rust::ShellLimits;
 
     let (mut shell, fs) = Shell::with_memory_fs();
     shell.set_limits(ShellLimits {
         max_input_bytes: 4096,
         ..Default::default()
     });
-    fs.write_file("/out.rgb", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.rgb",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("magick -size 20x20 xc:white xc:black xc:black -combine rgb:/out.rgb")
         .unwrap();
@@ -95,5 +102,8 @@ fn combine_rejects_an_oversized_stack_without_overwriting_output() {
         "{}",
         result.stderr
     );
-    assert_eq!(fs.read_file("/out.rgb").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.rgb", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }

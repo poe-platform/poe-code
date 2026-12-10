@@ -1,4 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
@@ -18,7 +19,7 @@ fn native_divs_match_public_javascript_structure_attributes_and_profiles() {
         String::from_utf16(text).unwrap()
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -60,7 +61,7 @@ fn native_divs_match_public_javascript_structure_attributes_and_profiles() {
 #[test]
 fn native_container_writers_keep_content_attributes_and_raw_policy() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -127,11 +128,16 @@ fn native_container_writers_keep_content_attributes_and_raw_policy() {
 
 #[test]
 fn native_div_profiles_and_limits_fail_before_overwriting_output() {
-    use safe_bash_rust::SafeBashFs;
     let fs = MemoryVfs::new();
-    fs.write_file("/output", b"unchanged").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/output",
+        b"unchanged",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -153,7 +159,10 @@ fn native_div_profiles_and_limits_fail_before_overwriting_output() {
             "{}",
             output.stderr
         );
-        assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"unchanged"
+        );
     }
     let source = format!("{}text\n{}", "<div>\n".repeat(70), "</div>\n".repeat(70));
     for from in ["markdown", "gfm+native_divs"] {
@@ -167,17 +176,25 @@ fn native_div_profiles_and_limits_fail_before_overwriting_output() {
             )
             .unwrap();
         assert_ne!(output.exit_code, 0);
-        assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"unchanged"
+        );
     }
 }
 
 #[test]
 fn malformed_native_div_keeps_source_and_rejects_binary_data_loss() {
-    use safe_bash_rust::SafeBashFs;
     let fs = MemoryVfs::new();
-    fs.write_file("/output", b"unchanged").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/output",
+        b"unchanged",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -198,6 +215,9 @@ fn malformed_native_div_keeps_source_and_rejects_binary_data_loss() {
             output.exit_code, 0,
             "malformed source silently disappeared from {target}"
         );
-        assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"unchanged"
+        );
     }
 }

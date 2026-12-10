@@ -1,15 +1,63 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn fixture(mode: BackendMode) -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
-    fs.mkdir_all("/work").unwrap();
-    fs.write_file("/work/red.ppm", b"P6\n2 1\n255\n\xff\x00\x00\xff\x00\x00")
-        .unwrap();
-    fs.write_file("/work/blue.ppm", b"P6\n2 1\n255\n\x00\x00\xff\x00\x00\xff")
-        .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/work",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/red.ppm";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"P6\n2 1\n255\n\xff\x00\x00\xff\x00\x00",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/blue.ppm";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"P6\n2 1\n255\n\x00\x00\xff\x00\x00\xff",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/work".into()),
             mode,
@@ -22,27 +70,75 @@ fn fixture(mode: BackendMode) -> (Shell, MemoryVfs) {
 #[test]
 fn native_qoi_encoding_matches_independent_color_index_and_run_vectors() {
     let (mut shell, fs) = fixture(BackendMode::NativeOnly);
-    for line in include_str!("../../safe-bash-byte-codec-engine/tests/fixtures/qoi-encode.txt").lines().filter(|line| !line.starts_with('#')) {
+    for line in include_str!("../../safe-bash-byte-codec-engine/tests/fixtures/qoi-encode.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+    {
         let fields: Vec<_> = line.split_whitespace().collect();
         let hex = |s: &str| -> Vec<u8> {
-            (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+                .collect()
         };
         let pixels = hex(fields[1]);
         let png = terminal_png_rust::png::encode((pixels.len() / 4) as u32, 1, &pixels).unwrap();
-        fs.write_file("/work/input.png", &png).unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = "/work/input.png";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                &png,
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         let pixel_format = if fields[0] == "1" { "rgba" } else { "rgb24" };
-        let result = shell.exec(&format!("ffmpeg -y -i input.png -pix_fmt {pixel_format} output.qoi")).unwrap();
+        let result = shell
+            .exec(&format!(
+                "ffmpeg -y -i input.png -pix_fmt {pixel_format} output.qoi"
+            ))
+            .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(!result.used_typescript_bridge);
-        let bytes = fs.read_file("/work/output.qoi").unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/output.qoi",
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(&bytes[..4], b"qoif");
         assert_eq!(&bytes[14..bytes.len() - 8], hex(fields[2]), "{line}");
         let result = shell.exec("magick output.qoi rgba:decoded.bin").unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(!result.used_typescript_bridge);
         let mut expected = pixels;
-        if fields[0] == "0" { for pixel in expected.chunks_exact_mut(4) { pixel[3] = 255; } }
-        assert_eq!(fs.read_file("/work/decoded.bin").unwrap(), expected, "{line}");
+        if fields[0] == "0" {
+            for pixel in expected.chunks_exact_mut(4) {
+                pixel[3] = 255;
+            }
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/decoded.bin",
+                &Default::default()
+            ))
+            .unwrap(),
+            expected,
+            "{line}"
+        );
     }
 }
 
@@ -51,26 +147,97 @@ fn native_magick_qoi_destinations_preserve_pixels_and_existing_files_on_error() 
     let (mut shell, fs) = fixture(BackendMode::NativeOnly);
     let pixels = [18, 52, 86, 0, 1, 2, 3, 255];
     let png = terminal_png_rust::png::encode(2, 1, &pixels).unwrap();
-    fs.write_file("/work/input.png", &png).unwrap();
-    fs.write_file("/work/bad.png", b"\x89PNG\r\n\x1a\n").unwrap();
-    for (spec, path) in [("output.qoi", "output.qoi"), ("output.QOI", "output.QOI"), ("qoi:output.bin", "output.bin")] {
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/input.png";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            &png,
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/bad.png";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"\x89PNG\r\n\x1a\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    for (spec, path) in [
+        ("output.qoi", "output.qoi"),
+        ("output.QOI", "output.QOI"),
+        ("qoi:output.bin", "output.bin"),
+    ] {
         for alpha in [true, false] {
             let setting = if alpha { "on" } else { "off" };
-            let result = shell.exec(&format!("magick input.png -alpha {setting} {spec}")).unwrap();
+            let result = shell
+                .exec(&format!("magick input.png -alpha {setting} {spec}"))
+                .unwrap();
             assert_eq!(result.exit_code, 0, "{spec}: {}", result.stderr);
             assert!(!result.used_typescript_bridge);
-            let original = fs.read_file(&format!("/work/{path}")).unwrap();
+            let original = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (&format!("/work/{path}")).as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             assert_eq!(&original[..4], b"qoif", "{spec}");
             assert_eq!(original[12], if alpha { 4 } else { 3 });
-            let result = shell.exec(&format!("magick {spec} rgba:recovered.bin")).unwrap();
+            let result = shell
+                .exec(&format!("magick {spec} rgba:recovered.bin"))
+                .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let mut expected = pixels;
-            if !alpha { expected[3] = 255; }
-            assert_eq!(fs.read_file("/work/recovered.bin").unwrap(), expected);
+            if !alpha {
+                expected[3] = 255;
+            }
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/work/recovered.bin",
+                    &Default::default()
+                ))
+                .unwrap(),
+                expected
+            );
             let result = shell.exec(&format!("magick bad.png {spec}")).unwrap();
             assert_ne!(result.exit_code, 0);
             assert!(!result.used_typescript_bridge);
-            assert_eq!(fs.read_file(&format!("/work/{path}")).unwrap(), original);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (&format!("/work/{path}")).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap(),
+                original
+            );
         }
     }
 }
@@ -80,10 +247,23 @@ fn hybrid_montage_retains_real_pixels_without_replaying_prior_commands() {
     let (mut shell, fs) = fixture(BackendMode::Hybrid);
     let result = shell.exec("printf once >> visits; montage red.ppm blue.ppm -tile 2x1 -geometry 2x1+0+0 -depth 8 'sheet with space.ppm'; printf after").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/work/visits").unwrap(), b"once");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/visits",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"once"
+    );
     assert_eq!(result.stdout, "after");
     assert_eq!(
-        fs.read_file("/work/sheet with space.ppm").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/sheet with space.ppm",
+            &Default::default()
+        ))
+        .unwrap(),
         b"P6\n4 1\n255\n\xff\x00\x00\xff\x00\x00\x00\x00\xff\x00\x00\xff"
     );
     assert!(result.used_typescript_bridge);
@@ -98,15 +278,58 @@ fn native_only_image_conversion_round_trips_pixels_and_preserves_output_on_inval
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(
-        fs.read_file("/work/recovered.ppm").unwrap(),
-        fs.read_file("/work/red.ppm").unwrap()
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/recovered.ppm",
+            &Default::default()
+        ))
+        .unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/red.ppm",
+            &Default::default()
+        ))
+        .unwrap()
     );
-    let original = fs.read_file("/work/output.png").unwrap();
-    fs.write_file("/work/bad.ppm", b"P6\n2 1\n255\n").unwrap();
+    let original = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/work/output.png",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/bad.ppm";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"P6\n2 1\n255\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let result = shell.exec("convert bad.ppm output.png").unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(!result.stderr.is_empty());
-    assert_eq!(fs.read_file("/work/output.png").unwrap(), original);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/output.png",
+            &Default::default()
+        ))
+        .unwrap(),
+        original
+    );
     assert!(!result.used_typescript_bridge);
 }
 
@@ -115,18 +338,74 @@ fn office_aliases_convert_documents_and_spreadsheets_through_the_shell() {
     let mut reference = None;
     for mode in [BackendMode::Hybrid, BackendMode::NativeOnly] {
         let (mut shell, fs) = fixture(mode);
-        fs.write_file("/work/source sheet.csv", b"Name,Value,Total\nAda,2,=B2+3\n")
-            .unwrap();
-        fs.write_file("/work/note.html", b"<h1>Report</h1><p>Two &amp; three</p>")
-            .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = "/work/source sheet.csv";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"Name,Value,Total\nAda,2,=B2+3\n",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = "/work/note.html";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"<h1>Report</h1><p>Two &amp; three</p>",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         let result = shell.exec("printf once >> visits; soffice --headless --convert-to xlsx --outdir exports 'source sheet.csv' && libreoffice --convert-to csv --outdir reopened 'exports/source sheet.xlsx' && soffice --convert-to docx --outdir exports note.html && libreoffice --cat exports/note.docx").unwrap();
         assert_eq!(result.exit_code, 0, "{mode:?}: {}", result.stderr);
         assert_eq!(result.used_typescript_bridge, mode == BackendMode::Hybrid);
-        assert_eq!(fs.read_file("/work/visits").unwrap(), b"once");
-        let csv = fs.read_file("/work/reopened/source sheet.csv").unwrap();
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/visits",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"once"
+        );
+        let csv = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/reopened/source sheet.csv",
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(csv, b"Name,Value,Total\nAda,2,5\n");
         assert_eq!(
-            fs.read_file("/work/source sheet.csv").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/source sheet.csv",
+                &Default::default()
+            ))
+            .unwrap(),
             b"Name,Value,Total\nAda,2,=B2+3\n"
         );
         assert!(result.stdout.ends_with("\u{feff}Report\nTwo & three\n"));
@@ -155,10 +434,35 @@ fn hybrid_ffmpeg_preserves_audio_samples() {
     wav.extend_from_slice(b"\x02\x00\x10\x00data");
     wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
     wav.extend_from_slice(&pcm);
-    fs.write_file("/work/input.wav", &wav).unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/input.wav";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            &wav,
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let result = shell.exec("ffmpeg -i input.wav output.wav").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let output = fs.read_file("/work/output.wav").unwrap();
+    let output = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/work/output.wav",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(&output[..4], b"RIFF");
     assert_eq!(&output[8..12], b"WAVE");
     let mut chunks = &output[12..];
@@ -180,14 +484,20 @@ fn bridge_usage_propagates_through_command_substitution_and_preserves_quoted_pat
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, "2");
     assert!(result.used_typescript_bridge);
-    assert!(fs.exists("/work/red 'copy'.ppm"));
+    assert!(stat_fuse_path(&fs.fuse(), b"/work/red 'copy'.ppm", &Default::default()).is_ok());
 }
 
 #[test]
 fn image_pipes_preserve_binary_bytes_across_the_bridge() {
     let (mut shell, fs) = fixture(BackendMode::Hybrid);
-    fs.hard_link("/work/red.ppm", "/work/red-alias.ppm")
-        .unwrap();
+    run_fuse_future(link_fuse_path(
+        &fs.fuse(),
+        b"/work/red.ppm",
+        b"/work/red-alias.ppm",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "magick red.ppm ppm:- > result.ppm",
         "cat red.ppm | magick ppm:- result.ppm",
@@ -195,8 +505,18 @@ fn image_pipes_preserve_binary_bytes_across_the_bridge() {
         let result = shell.exec(command).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
-            fs.read_file("/work/result.ppm").unwrap(),
-            fs.read_file("/work/red.ppm").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/result.ppm",
+                &Default::default()
+            ))
+            .unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/red.ppm",
+                &Default::default()
+            ))
+            .unwrap(),
             "{command}"
         );
         assert!(result.used_typescript_bridge);
@@ -206,8 +526,27 @@ fn image_pipes_preserve_binary_bytes_across_the_bridge() {
 #[test]
 fn hybrid_pandoc_writes_wordprocessingml_and_reads_document_content() {
     let (mut shell, fs) = fixture(BackendMode::Hybrid);
-    fs.write_file("/work/guide.md", b"# Welcome\n\nMeet Maya at 09:00.\n")
-        .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/guide.md";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"# Welcome\n\nMeet Maya at 09:00.\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let result = shell
         .exec("pandoc guide.md -f markdown -t docx -o guide.docx")
         .unwrap();
@@ -242,20 +581,72 @@ fn hybrid_pandoc_writes_wordprocessingml_and_reads_document_content() {
 #[test]
 fn native_only_pandoc_preserves_existing_document() {
     let (mut shell, fs) = fixture(BackendMode::NativeOnly);
-    fs.write_file("/work/guide.md", b"# Welcome\n").unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/guide.md";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"# Welcome\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let created = shell
         .exec("pandoc guide.md -o guide.docx && pandoc guide.docx -t plain")
         .unwrap();
     assert_eq!(created.exit_code, 0, "{}", created.stderr);
     assert!(created.stdout.contains("Welcome"));
     assert!(!created.used_typescript_bridge);
-    let original = fs.read_file("/work/guide.docx").unwrap();
-    fs.write_file("/work/bad.docx", b"invalid Word document")
-        .unwrap();
+    let original = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/work/guide.docx",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/bad.docx";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"invalid Word document",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let result = shell.exec("pandoc bad.docx -o guide.docx").unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("couldn't parse docx"));
-    assert_eq!(fs.read_file("/work/guide.docx").unwrap(), original);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/guide.docx",
+            &Default::default()
+        ))
+        .unwrap(),
+        original
+    );
     assert!(!result.used_typescript_bridge);
 }
 
@@ -267,10 +658,7 @@ fn rsvg_convert_renders_files_and_piped_svg_in_every_backend() {
         BackendMode::TypeScriptOnly,
     ] {
         let (mut shell, fs) = fixture(mode);
-        fs.write_file(
-            "/work/input.svg",
-            b"<svg width=\"2\" height=\"1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>",
-        )
+        run_fuse_future(async { let fixture_fs = fs.fuse(); let fixture_path = "/work/input.svg"; mkdir_fuse_path(&fixture_fs, dirname_posix_path(fixture_path).as_bytes(), &FuseMkdirPathOptions { recursive: true, ..Default::default() }).await?; write_fuse_file(&fixture_fs, fixture_path.as_bytes(), b"<svg width=\"2\" height=\"1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>", &Default::default()).await })
         .unwrap();
         for command in [
             "rsvg-convert input.svg -o 'output image.png'",
@@ -285,7 +673,12 @@ fn rsvg_convert_renders_files_and_piped_svg_in_every_backend() {
             let result = shell.exec("convert 'output image.png' output.ppm").unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                fs.read_file("/work/output.ppm").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/work/output.ppm",
+                    &Default::default()
+                ))
+                .unwrap(),
                 b"P6\n2 1\n255\n\xff\x00\x00\xff\x00\x00"
             );
         }
@@ -295,13 +688,48 @@ fn rsvg_convert_renders_files_and_piped_svg_in_every_backend() {
 #[test]
 fn hybrid_rsvg_convert_reports_renderer_errors_without_replacing_output() {
     let (mut shell, fs) = fixture(BackendMode::Hybrid);
-    fs.write_file(
-        "/work/input.svg",
-        b"<svg width=\"2\" height=\"1\"><image/></svg>",
-    )
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/input.svg";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"<svg width=\"2\" height=\"1\"><image/></svg>",
+            &Default::default(),
+        )
+        .await
+    })
     .unwrap();
-    fs.write_file("/work/output.png", b"existing output")
-        .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/output.png";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"existing output",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let result = shell.exec("rsvg-convert input.svg -o output.png").unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(
@@ -310,7 +738,12 @@ fn hybrid_rsvg_convert_reports_renderer_errors_without_replacing_output() {
         result.stderr
     );
     assert_eq!(
-        fs.read_file("/work/output.png").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/output.png",
+            &Default::default()
+        ))
+        .unwrap(),
         b"existing output"
     );
     assert!(result.used_typescript_bridge);

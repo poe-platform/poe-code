@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn latex_expands_document_local_text_macro_through_shell() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -60,7 +60,7 @@ fn latex_macros_preserve_document_structure_and_literal_code() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -84,7 +84,7 @@ fn latex_macros_preserve_document_structure_and_literal_code() {
 
 #[test]
 fn latex_macro_definitions_do_not_leak_between_invocations() {
-    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
     for (input, expected) in [
         (r"\newcommand{\project}{Orchid}\project{}", "Orchid\n"),
         (r"\project{}", "\\project\n"),
@@ -105,7 +105,7 @@ fn latex_macro_definitions_do_not_leak_between_invocations() {
 
 #[test]
 fn latex_rejects_recursive_macro_expansion() {
-    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
     let result = shell
         .exec_with_options(
             "pandoc -f latex -t plain --wrap=none",
@@ -135,7 +135,7 @@ fn latex_macros_preserve_escaped_braces_and_command_boundaries() {
             "Beforeafter.\n",
         ),
     ] {
-        let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+        let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
         let result = shell
             .exec_with_options(
                 "pandoc -f latex -t plain --wrap=none",

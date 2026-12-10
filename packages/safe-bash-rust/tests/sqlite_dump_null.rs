@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -30,9 +31,15 @@ fn sqlite_dump_null_restores_in_system_sqlite() {
             format!("CREATE TABLE invoices(id INTEGER,paid INTEGER); INSERT INTO invoices VALUES(1,{paid});").as_bytes(),
         );
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/db", &source).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/db",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -44,16 +51,24 @@ fn sqlite_dump_null_restores_in_system_sqlite() {
         assert_eq!(dump.stderr, "");
         let restored = sqlite(
             "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nprint('|'.join(map(str,c.execute('SELECT count(*),sum(paid IS NULL) FROM invoices').fetchone())))\nprint(c.execute('PRAGMA integrity_check').fetchone()[0])",
-            &fs.read_file("/dump.sql").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/dump.sql",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
         assert_eq!(String::from_utf8(restored).unwrap(), expected, "{paid}");
-        assert_eq!(fs.read_file("/db").unwrap(), source);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+            source
+        );
     }
 }
 
 #[test]
 fn sqlite_dump_keeps_null_distinct_from_text_numbers_and_blobs() {
-    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
     let dump = shell.exec(
         "sqlite3 :memory: <<'SQL'\nCREATE TABLE t(n,zero,empty,word,quoted,blob);\nINSERT INTO t VALUES(NULL,0,'','NULL','it''s',X'00FF');\n.dump\nSQL",
     ).unwrap();

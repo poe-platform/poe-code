@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 fn run_sql(sql: &str) -> String {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

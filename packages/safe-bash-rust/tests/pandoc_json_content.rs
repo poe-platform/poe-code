@@ -1,11 +1,12 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -52,15 +53,18 @@ fn raw_blocks_roundtrip_without_becoming_paragraphs_or_inline_nodes() {
 fn raw_tables_code_and_images_reach_both_document_engines() {
     let blocks = r#"[{"t":"RawBlock","c":["html","<table><tr><th>HEADER</th><td>CELL</td></tr></table><pre><code>CODE &lt;literal&gt;\n  INDENTED</code></pre><p><img src='pixel.png' width='48' height='24' alt='PIXEL'></p>"]}]"#;
     let (mut sh, fs) = shell();
-    fs.write_file(
-        "/pixel.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
         &terminal_png_rust::png::encode(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for target in ["docx", "pdf"] {
         let result = run(&mut sh, blocks, target, "-o /output");
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         let source = String::from_utf8_lossy(&bytes);
         if target == "docx" {
             for token in [
@@ -95,7 +99,13 @@ fn unsupported_json_nodes_fail_before_stdout_or_destination_publication() {
     ] {
         for target in ["json", "docx", "pdf"] {
             for options in ["", "-o /saved"] {
-                fs.write_file("/saved", b"KEEP").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/saved",
+                    b"KEEP",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let result = run(&mut sh, blocks, target, options);
                 assert_ne!(
                     result.exit_code, 0,
@@ -111,7 +121,11 @@ fn unsupported_json_nodes_fail_before_stdout_or_destination_publication() {
                     result.stderr
                 );
                 assert!(result.stdout.is_empty());
-                assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                        .unwrap(),
+                    b"KEEP"
+                );
             }
         }
     }
@@ -166,10 +180,19 @@ fn raw_block_policies_preserve_explicit_text_and_comment_stripping() {
         ("pdf", "--raw-content=reject"),
         ("rst", ""),
     ] {
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(&mut sh, blocks, target, &format!("{options} -o /saved"));
         assert_ne!(result.exit_code, 0, "{target} {options}");
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
     let stripped = run(&mut sh, blocks, "json", "--strip-comments");
     assert_eq!(stripped.exit_code, 0);
@@ -215,7 +238,8 @@ fn markdown_raw_blocks_preserve_source_and_split_wrappers_through_json() {
             )
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         let xml = String::from_utf8_lossy(&bytes);
         for token in [
             "w:name=\"wrapper\"",

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn render(body: &str) -> Vec<[u8; 4]> {
@@ -6,9 +7,15 @@ fn render(body: &str) -> Vec<[u8; 4]> {
 }
 fn render_source(source: &str) -> terminal_png_rust::image::DecodedImage {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -18,7 +25,11 @@ fn render_source(source: &str) -> terminal_png_rust::image::DecodedImage {
         .exec("rsvg-convert -f png /in.svg -o /out.png")
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024).unwrap()
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap()
 }
 fn near(actual: [u8; 4], expected: [u8; 4]) {
     if actual[3] == 0 && expected[3] == 0 {

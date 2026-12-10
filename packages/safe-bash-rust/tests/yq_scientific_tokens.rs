@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_scientific_expression_tokens_match_native() {
@@ -70,7 +71,13 @@ fn jq_scientific_literals_remain_unrestricted() {
 #[test]
 fn yq_rejects_invalid_tokens_before_saving_files() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: 1\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: 1\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for (command, error) in [
         ("yq -i '.a = 0e3' /data.yaml", "1:7"),
         ("yq -s '0e3' . /data.yaml", "1:2"),
@@ -82,7 +89,15 @@ fn yq_rejects_invalid_tokens_before_saving_files() {
             result.stderr,
             format!("Error: {error}: lexer: invalid input text \"e3\"\n")
         );
-        assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 1\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/data.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: 1\n"
+        );
     }
     let result = shell
         .exec("yq -s '\"piece\" # filename' . /data.yaml")
@@ -95,5 +110,13 @@ fn yq_rejects_invalid_tokens_before_saving_files() {
         ),
         (0, "", "")
     );
-    assert_eq!(fs.read_file("/piece.yml").unwrap(), b"a: 1\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/piece.yml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"a: 1\n"
+    );
 }

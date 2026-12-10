@@ -31,7 +31,7 @@ fn yq_boolean_spelling_matches_native() {
                     .join(" ")
             );
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()

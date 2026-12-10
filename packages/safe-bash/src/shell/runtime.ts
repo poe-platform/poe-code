@@ -16,7 +16,7 @@ import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
 import { workerRuntimeContexts, shellDescriptorAdmissions } from "../worker/runtime-context.js";
 import { captureIgnoredTrapSignals } from "./trap.js";
 import { writeDiagnostic } from "../escaping.js";
-import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
+import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
 import {
   ACCESS_MODES, FsError, composeMiddleware, createBytePipe, dirname, normalizePath, pipeBytes, resolvePath, toByteSource, validateExitCode, writeBytes, writeText, } from "../contracts/index.js";
 import type {
@@ -473,7 +473,10 @@ export class Budget {
     if (limits.maxPipelineStages < 0x3fffffff) (this as { maxPipelineStagesSmi: number }).maxPipelineStagesSmi = limits.maxPipelineStages | 0;
     if (limits.pipeHighWaterMark < 65536 || limits.maxPipelineBytes !== Infinity) (this as { canSyncPurePipe: boolean }).canSyncPurePipe = false;
     this.signal = signal ? combineManagedSignals(signal, this.controller.signal) : this.controller.signal;
-    if (signal) inheritYieldCheckpoint(signal, this.signal);
+    if (signal) {
+      inheritYieldCheckpoint(signal, this.signal);
+      this._yieldCheckpoint = () => { runInternalYieldCheckpoint(signal); this.cpuCheckpoint(); };
+    }
     this.parsing = new ParseBudget(limits.maxParseUnits === Infinity ? undefined : limits.maxParseUnits, this.signal, this, limits.maxSyntaxDepth);
     if (limits.maxWallClockMs !== Infinity) this._armWallClock();
   }
@@ -579,6 +582,7 @@ export class Budget {
   }
   cpuCheckpoint(): void {
     if (this._aborted || (this._hasExternalSignal && this.signal.aborted)) this.signal.throwIfAborted();
+    if (this._wallClockDeadline !== Infinity && Date.now() >= this._wallClockDeadline) this.fail("maxWallClockMs");
     if (this.hasCpuLimit && monotonicNow() - this._cpuStarted > this.limits.maxCpuMs) this.fail("maxCpuMs");
   }
   tick(): void {
@@ -6416,6 +6420,7 @@ export class Runtime {
     const context: ShellCommandContext = {
       ...publicIO, ...{ xpgEcho: !!state.xpg_echo, shellStartedAt: state.shellStartedAt ??= Date.now() }, command: name, args: argumentValues.args, ...(allStrings ? {} : { argumentValues }), env,
       get cwd() { return contextCwd ??= state.cwd; }, set cwd(value: string) { contextCwd = value; },
+      checkBudget: () => { this.commandSignal.throwIfAborted(); this.budget.yieldCheckpoint(); },
       commandDiscovery: {
         defaultPath: state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath),
         isExecutable: path => this.virtualExecutable(path) !== undefined,

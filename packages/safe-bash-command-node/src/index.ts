@@ -86,6 +86,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let inputBytes = 0;
     let cwd = context.cwd;
     let limitFailure: Error | undefined;
+    let budgetFailure: { reason: unknown } | undefined;
+    const checkBudget = () => {
+      if (budgetFailure) throw budgetFailure.reason;
+      try { context.checkBudget?.(); }
+      catch (reason) { budgetFailure = { reason }; throw reason; }
+    };
     const loadedLibraries = new Map<string, Awaited<ReturnType<NodeLibrary[string]>>>();
     const loadLibrary = async (name: string) => {
       if (loadedLibraries.has(name)) return loadedLibraries.get(name)!;
@@ -105,7 +111,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       loadedLibraries.set(name, library);
       return library;
     };
-    const check = () => { signal.throwIfAborted(); if (closeRequested || (deadline !== undefined && Date.now() > deadline)) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
+    const check = () => { checkBudget(); signal.throwIfAborted(); if (closeRequested || (deadline !== undefined && Date.now() > deadline)) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => {
       if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
@@ -128,6 +134,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     };
     const closeResources = async () => {
       const closed = await Promise.allSettled([input.return(undefined), ...[...files.keys()].map(id => closeFile(id, failed || signal.aborted))]);
+      if (budgetFailure) throw budgetFailure.reason;
       context.signal.throwIfAborted();
       const failure = closed.find(result => result.status === 'rejected');
       if (!failed && failure?.status === 'rejected') throw failure.reason;
@@ -227,7 +234,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       vm = contextVm;
       vm.runtime.setMemoryLimit(limits.memoryBytes);
       vm.runtime.setMaxStackSize(512 * 1024);
-      vm.runtime.setInterruptHandler(() => signal.aborted || closeRequested || (deadline !== undefined && Date.now() > deadline) || !!limitFailure);
+      vm.runtime.setInterruptHandler(() => {
+        // QuickJS must receive a boolean; rethrow the owning budget failure after it returns.
+        try { check(); return false; } catch { return true; }
+      });
       const checkRejections = trackPromiseRejections(vm);
       if (selected.check) {
         // QuickJS resolves module edges while compiling. Syntax checks must not
@@ -707,11 +717,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     } catch (cause) {
       let error = cause;
       failed = true;
+      checkBudget();
       context.signal.throwIfAborted();
       if (!signal.aborted && !closeRequested && !limitFailure && (deadline === undefined || Date.now() <= deadline)) {
         try { await emitExit(true); } catch (exitError) { error = exitError; }
       }
       try { check(); } catch (failure) { error = failure; }
+      if (budgetFailure) throw budgetFailure.reason;
       const message = error instanceof Error ? error.message : typeof error === 'bigint' ? String(error) : JSON.stringify(error);
       await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
       return { exitCode: error instanceof UsageError ? 2 : 1 };

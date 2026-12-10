@@ -80,6 +80,12 @@ export function registerInternalYieldCheckpoint(signal: AbortSignal, checkpoint:
   ensureCheckpoints(signal).internal = checkpoint;
 }
 
+/** Poll an ancestor budget without repeating its separately inherited external checkpoint. */
+export function runInternalYieldCheckpoint(signal: AbortSignal): void {
+  if (signal.aborted) throw signal.reason;
+  getCheckpoints(signal)?.internal?.();
+}
+
 export function runYieldCheckpoint(signal?: AbortSignal): void | Promise<void> {
   if (!signal) return;
   if (signal.aborted) throw signal.reason;

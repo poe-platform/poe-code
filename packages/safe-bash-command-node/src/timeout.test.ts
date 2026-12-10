@@ -122,3 +122,41 @@ test('explicit timeout must be a positive finite safe integer', () => {
     assert.throws(() => createNodeCommand({ limits: { timeoutMs } }), /Invalid node limit: timeoutMs/);
   }
 });
+
+for (const [entrypoint, factory] of Object.entries({ embedded: createNodeCommand, public: createPublicNodeCommand, portable: createPortableNodeCommand })) {
+  for (const reason of [new Error('owning shell budget'), undefined]) {
+    test(`${entrypoint}: synchronous budget failure preserves ${reason === undefined ? 'undefined' : 'error identity'} and disposes the guest`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      const release = t.mock.method(fs, 'release');
+      const dispose = t.mock.method(QuickJSAsyncContext.prototype, 'dispose');
+      let started = 0, stdout = '', stderr = '';
+      try {
+        const execution = Promise.resolve(factory().execute({
+          command: 'node', args: ['-e', `
+            require('fs').openSync('/retained', 'w');
+            process.on('exit', () => console.log('exit'));
+            console.log('started');
+            const end = Date.now() + 500;
+            while (Date.now() < end) {}
+            console.log('finished');
+          `],
+          fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+          checkBudget() { if (started && performance.now() - started >= 25) throw reason; },
+          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); started ||= performance.now(); } },
+          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        }));
+        const outcome = await execution.then(value => ({ value }), error => ({ error }));
+        assert.ok('error' in outcome, 'budget failure must escape the command');
+        assert.equal(outcome.error, reason);
+        assert.equal(stdout, 'started\n');
+        assert.equal(stderr, '');
+        assert.ok(performance.now() - started < 400, 'interrupt the CPU loop before its 500 ms fallback');
+        assert.equal(release.mock.callCount(), 1);
+        assert.equal(dispose.mock.callCount(), 1);
+        const vm = dispose.mock.calls[0]!.this;
+        assert.ok(vm instanceof QuickJSAsyncContext);
+        assert.equal(vm.alive, false);
+      } finally { await fs.destroy(); }
+    });
+  }
+}

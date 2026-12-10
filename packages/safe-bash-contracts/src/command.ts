@@ -302,6 +302,8 @@ export interface CommandContext {
   env: Record<string, string>;
   readonly fs: FuseFileSystem;
   readonly signal: AbortSignal;
+  /** Synchronously checks the owning execution budget; propagate its thrown reason unchanged. */
+  readonly checkBudget?: () => void;
   readonly inputBudget?: { readonly maxBytes: number; check(totalBytes: number): void };
   readonly invoke?: CommandInvoker;
   readonly registerCleanup?: (cleanup: InvocationCleanup) => void;

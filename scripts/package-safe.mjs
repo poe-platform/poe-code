@@ -451,7 +451,9 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
     const exports = {};
     for (const { dir, pkg } of companions) {
       for (const [route, entry] of Object.entries(pkg.poeCode.safeLibraryExports[name])) {
-        if (!route.startsWith('./') || Object.hasOwn(source.exports, route)) throw new Error('Invalid companion public route: ' + route);
+        if (!route.startsWith('./') || Object.hasOwn(exports, route)) throw new Error('Invalid companion public route: ' + route);
+        // Explicit wrappers own their conditional exports after the FUSE migration.
+        if (Object.hasOwn(source.exports, route)) continue;
         const exported = pkg.exports?.[entry];
         if (!exported || typeof exported.import !== 'string' || !exported.types) throw new Error('Missing companion entry: ' + entry);
         const companionTarget = target => {

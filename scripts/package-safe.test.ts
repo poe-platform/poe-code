@@ -3129,3 +3129,28 @@ it("ships filesystem storage as a public portable subpath without private packag
     expect([...await storage.read(position, 3)]).toEqual([1, 2, 3]);
   } finally {await storage.close();}
 });
+
+
+it("preserves explicit wrapper conditions over companion aliases", async () => {
+  const { volume, options } = optionalLeftovers();
+  const filename = "/repo/packages/safe-bash/package.json";
+  const manifest = JSON.parse(volume.readFileSync(filename, "utf8").toString());
+  manifest.devDependencies["fixture-companion"] = "*";
+  manifest.exports["./fixture"] = { types: "./dist/fixture.d.ts", browser: null, import: "./dist/fixture.js" };
+  volume.writeFileSync(filename, JSON.stringify(manifest));
+  volume.mkdirSync("/repo/packages/fixture-companion/dist", { recursive: true });
+  volume.writeFileSync("/repo/packages/fixture-companion/package.json", JSON.stringify({
+    name: "fixture-companion", private: true, type: "module",
+    exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
+    poeCode: { safeLibraryExports: { "safe-bash": { "./fixture": ".", "./fixture-alias": "." } } },
+  }));
+  for (const ext of ["js", "d.ts"]) {
+    volume.writeFileSync(`/repo/packages/safe-bash/dist/fixture.${ext}`, 'export * from "fixture-companion";');
+    volume.writeFileSync(`/repo/packages/fixture-companion/dist/index.${ext}`, "export {};");
+  }
+  await packageSafeLibraries({ ...options, outDir: "/output" });
+  const packed = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
+  expect(packed.exports["./fixture"]).toEqual({ types: "./dist/safe-bash/fixture.d.ts", browser: null, import: "./dist/safe-bash/fixture.js" });
+  expect(packed.exports["./fixture-alias"].import).toBe("./dist/fixture-companion/index.js");
+  expect(volume.readFileSync("/output/safe-bash/dist/safe-bash/fixture.js", "utf8")).toContain("../fixture-companion/index.js");
+});

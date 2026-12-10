@@ -5,7 +5,8 @@ import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
 for (const runtime of ["TypeScript", "Rust"]) {
-  test(`${runtime} ssconvert uses command streams for fd output`, {skip: !WebAssembly.Suspending}, async () => {
+  test(`${runtime} ssconvert uses command streams for fd output`, {skip: !WebAssembly.Suspending}, async (t) => {
+    t.mock.timers.enable({apis: ["Date"], now: Date.UTC(2026, 11, 10)});
     const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
     const memory = createMemoryFuseFileSystem();
     const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(agentCommands())

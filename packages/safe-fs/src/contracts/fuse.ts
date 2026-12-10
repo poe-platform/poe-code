@@ -379,6 +379,9 @@ export interface FuseFileSystem {
   trashList?(directory: FuseInode, options?: FsOptions): Promise<readonly { readonly item: string; readonly path: string; readonly deletionDate: string }[]>;
   trashRestore?(directory: FuseInode, item: string, options?: FsOptions): Promise<void>;
   rename?(parent: FuseInode, name: Uint8Array, destination: FuseInode, newName: Uint8Array, options?: FuseMutationOptions & { readonly noReplace?: boolean }): Promise<void>;
+  /** Admit the route for a prospective hard link without creating either name.
+   * Both parents are retained directories. The later link still checks its binding guards. */
+  checkLink?(sourceParent: FuseInode, sourceName: Uint8Array, targetParent: FuseInode, targetName: Uint8Array, options?: FsOptions): Promise<void>;
   link?(ino: FuseInode, parent: FuseInode, name: Uint8Array, options?: FuseEntryMutationOptions): Promise<FuseEntry>;
   symlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options?: FuseMutationOptions): Promise<FuseEntry>;
   /** Consume source privately with backpressure, then compare the current entry

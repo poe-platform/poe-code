@@ -460,6 +460,10 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     });
   };
   if (owned.mkdir) core.mkdir = (parent, name, mode, controls = {}) => { name = name.slice(); return wrap(controls, async () => retain(await owned.mkdir!(parent, name, mode, controls))); };
+  if (owned.checkLink) core.checkLink = (sourceParent, sourceName, targetParent, targetName, controls = {}) => {
+    check(controls);
+    return owned.checkLink!(sourceParent, sourceName, targetParent, targetName, controls);
+  };
   if (owned.link) core.link = (ino, parent, name, controls = {}) => { name = name.slice(); return wrap(controls, async () => {
     const attr = await owned.getattr(ino, undefined, controls);
     await creation(parent, attr.size, controls, attr.nlink === 0n ? ino : undefined);

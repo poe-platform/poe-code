@@ -436,6 +436,18 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         success(await binding.realRename(origin.fd, name, target.fd, newName, noReplace ? 1 : 0));
       }, undefined, undefined, true), undefined, undefined, true);
     },
+    async checkLink(sourceParent, sourceName, targetParent, targetName, controls = {}) {
+      check();
+      component(sourceName); component(targetName);
+      const source = inode(sourceParent), target = inode(targetParent);
+      return run(source, controls, () => run(target, controls, async () => {
+        const from = nativeSnapshot(success(await binding.realGetattr(source.fd)).stat);
+        const to = nativeSnapshot(success(await binding.realGetattr(target.fd)).stat);
+        if (from.type !== "directory" || to.type !== "directory") throw new FsError("ENOTDIR");
+        if (from.dev !== to.dev) throw new FsError("EXDEV");
+        success(await binding.realAccess(source.fd, 1)); success(await binding.realAccess(target.fd, 3));
+      }));
+    },
     async link(ino, parent, input, controls = {}) {
       check();
       const node = inode(ino), directory = inode(parent), name = component(input);

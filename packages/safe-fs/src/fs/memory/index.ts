@@ -910,6 +910,15 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
         if (node.type === "directory") this.directoryLocations.set(node, { parent: target.parent, name: target.name });
       },
+      checkLink: async (sourceParent, sourceName, targetParent, targetName, options = {}) => {
+        options.signal?.throwIfAborted();
+        const source = inode(sourceParent, "checkLink").node;
+        const name = component(sourceName, "checkLink");
+        if (source.type !== "directory") return fail("ENOTDIR", "checkLink");
+        if (!source.nlink) return fail("ENOENT", "checkLink");
+        this.permission(source, 1, "checkLink", name);
+        location(targetParent, targetName, "checkLink", options);
+      },
       link: async (ino, parent, bytes, options = {}) => {
         const node = inode(ino, "link").node;
         const target = location(parent, bytes, "link", options);

@@ -271,7 +271,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     await renameFusePath(peer, path("directory"), path("original")); await mkdirFusePath(peer, path("directory"), { mode: 0o700 });
     await refuses(() => fs.setattr(directory.ino, { mode: 0o777 }, undefined, { ancestors }), ["EAGAIN"]);
     check(((await statFusePath(fs, path("directory"))).mode! & 0o777) === 0o700, "replacement mode must survive");
-    check(((await statFusePath(fs, path("original"))).mode! & 0o777) === 0o755, "original mode must survive");
+    check((await statFusePath(fs, path("original"))).mode === directory.attr.mode, "original mode must survive");
   });
 
   add("conditional append preserves retained identity and exact bytes", async ({ fs, root, path, keep }) => {

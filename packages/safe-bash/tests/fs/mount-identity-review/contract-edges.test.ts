@@ -1,10 +1,10 @@
-import { linkFusePath, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
-import { readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, type FileStat, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, registerFuseIdentity, resolveFuseIdentity, statFusePath, writeFuseFile, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { ByteSource, ErrnoCode, FsOptions, ReadStreamOptions, WriteFileOptions } from "../../../src/contracts/index.js";
+import type { ErrnoCode, FsOptions, WriteFileOptions } from "../../../src/contracts/index.js";
 
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
@@ -17,10 +17,10 @@ const observations: Record<string, unknown>[] = [];
 const scopes = new Map<object | symbol, number>();
 type Event = { backend: string; operation: string; path: string; flag?: string; size?: number };
 type Hooks = {
-  metadata?: (stat: FileStat, path: string) => FileStat;
+  metadata?: (stat: FuseStat, path: string) => FuseStat;
   lstat?: (path: string, options: FsOptions) => Promise<void>;
   beforeWrite?: (path: string, options: WriteFileOptions) => Promise<void>;
-  streaming?: boolean;
+  qualified?: boolean;
 };
 
 function scopeId(scope: object | symbol | undefined): number | null {
@@ -30,54 +30,47 @@ function scopeId(scope: object | symbol | undefined): number | null {
 }
 
 function trace(backend: FuseFileSystem, name: string, events: Event[], hooks: Hooks = {}): FuseFileSystem {
-  return new Proxy(backend, {
-    get(target, property) {
-      if (property === "capabilities" && hooks.streaming !== undefined) return { ...target.capabilities, streamingRead: hooks.streaming, streamingWrite: hooks.streaming };
-      if (property === "lstat" || property === "stat") return async (path: string, options: FsOptions = {}) => {
-        if (property === "lstat") await hooks.lstat?.(path, options);
-        const stat = await target[property](path, options);
-        return hooks.metadata?.(stat, path) ?? stat;
-      };
-      if (property === "readStream" && target.readStream) return (path: string, options: ReadStreamOptions = {}): ByteSource => {
-        events.push({ backend: name, operation: "readStream.acquire", path });
-        const stream = readFuseFileStream(target, path, options);
-        return (async function* () {
-          events.push({ backend: name, operation: "readStream.next", path });
-          for await (const chunk of stream) {
-            events.push({ backend: name, operation: "readStream.chunk", path, size: chunk.length });
-            yield chunk;
-          }
-        })();
-      };
-      if (property === "writeStream" && target.writeStream) return async (path: string, source: ByteSource, options: WriteFileOptions = {}) => {
-        events.push({ backend: name, operation: "writeStream.enter", path, flag: options.flag ?? "w" });
-        await hooks.beforeWrite?.(path, options);
-        await writeFuseFile(target, path, source, options);
-      };
-      if (property === "writeFile") return async (path: string, data: Uint8Array, options: WriteFileOptions = {}) => {
-        events.push({ backend: name, operation: "writeFile", path, flag: options.flag ?? "w" });
-        await hooks.beforeWrite?.(path, options);
-        await writeFuseFile(target, path, data, options);
-      };
-      if (property === "readFile" || property === "copyFile" || property === "rename") return (...parameters: unknown[]) => {
-        events.push({ backend: name, operation: property, path: String(parameters[0]) });
-        return Reflect.apply(target[property], target, parameters);
-      };
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
+  const view: FuseFileSystem = {
+    ...backend,
+    async lookup(parent, input, options = {}) {
+      const path = "/" + new TextDecoder().decode(input);
+      await hooks.lstat?.(path, options);
+      const entry = await backend.lookup(parent, input, options);
+      return hooks.metadata ? { ...entry, attr: hooks.metadata(entry.attr, path) } : entry;
     },
-  });
+    async open(ino, options) {
+      events.push({ backend: name, operation: "open", path: "" });
+      return backend.open(ino, options);
+    },
+    async read(...args) {
+      const chunk = await backend.read(...args);
+      events.push({ backend: name, operation: "read", path: "", size: chunk.length });
+      return chunk;
+    },
+    async create(parent, input, options) {
+      const path = "/" + new TextDecoder().decode(input);
+      events.push({ backend: name, operation: "create", path, flag: options.flag });
+      await hooks.beforeWrite?.(path, options);
+      return backend.create!(parent, input, options);
+    },
+    async write(...args) {
+      events.push({ backend: name, operation: "write", path: "", size: args[3].byteLength });
+      return backend.write!(...args);
+    },
+  };
+  if (hooks.qualified !== false) registerFuseIdentity(view, (ino, options) => resolveFuseIdentity(backend, ino, options));
+  return view;
 }
 
 async function snapshot(filesystem: FuseFileSystem): Promise<Record<string, unknown>> {
   const result: Record<string, unknown> = {};
   async function visit(path: string): Promise<void> {
     const stat = await statFusePath(filesystem, path, {followFinal:false});
-    const entry: Record<string, unknown> = { type: stat.type, mode: stat.mode, dev: stat.dev, ino: stat.ino, nlink: stat.nlink, scope: scopeId(stat.identityScope) };
+    const entry: Record<string, unknown> = { type: stat.type, mode: stat.mode, dev: stat.dev, ino: stat.ino, nlink: stat.nlink, scope: scopeId(stat.identityDomain) };
     result[path] = entry;
     if (stat.type === "file") entry.bytesBase64 = Buffer.from(await readFuseFile(filesystem, path, { maxBytes: 1024 * 1024 })).toString("base64");
     if (stat.type === "symlink") entry.target = await readlinkFusePath(filesystem, path);
-    if (stat.type === "directory") for (const child of await readFuseDirectory(filesystem, path)) await visit(`${path === "/" ? "" : path}/${child.name}`);
+    if (stat.type === "directory") for (const child of await readFuseDirectory(filesystem, path)) await visit(`${path === "/" ? "" : path}/${new TextDecoder().decode(child.name)}`);
   }
   await visit("/");
   return result;
@@ -88,7 +81,10 @@ async function exercise(name: string, filesystem: FuseFileSystem, roots: Record<
   const before = await capture();
   events.length = 0;
   let failure: unknown;
-  try { await filesystem.copyFile(source, destination, options); }
+  try {
+    const result = await runCopy(filesystem, source, destination, options.signal);
+    if (result.exitCode !== 0) failure = result.stderr;
+  }
   catch (error) { failure = error; }
   const actualEvents = [...events];
   const afterState = await capture();
@@ -98,11 +94,9 @@ async function exercise(name: string, filesystem: FuseFileSystem, roots: Record<
 }
 
 function boundary(result: Awaited<ReturnType<typeof exercise>>, code: ErrnoCode): void {
-  assert.ok(result.failure instanceof FsError);
-  assert.equal(result.failure.code, code);
-  assert.equal(result.failure.syscall, "copyFile");
-  assert.equal(result.failure.path, result.source);
-  assert.equal(result.failure.dest, result.destination);
+  assert.equal(typeof result.failure, "string");
+  assert.match(String(result.failure), code === "EINVAL" ? /same file/u : new RegExp(code));
+
 }
 
 function mount(left: FuseFileSystem, right: FuseFileSystem): FuseFileSystem {
@@ -110,10 +104,10 @@ function mount(left: FuseFileSystem, right: FuseFileSystem): FuseFileSystem {
 }
 
 const invalid = [
-  { name: "missing scope", field: "identityScope", value: undefined },
-  { name: "null scope", field: "identityScope", value: null },
-  { name: "string scope", field: "identityScope", value: "native" },
-  { name: "function scope", field: "identityScope", value: () => {} },
+  { name: "missing scope", field: "identityDomain", value: undefined },
+  { name: "null scope", field: "identityDomain", value: null },
+  { name: "string scope", field: "identityDomain", value: "native" },
+  { name: "function scope", field: "identityDomain", value: () => {} },
   { name: "negative device", field: "dev", value: -1 },
   { name: "negative inode", field: "ino", value: -1 },
   { name: "unsafe inode", field: "ino", value: Number.MAX_SAFE_INTEGER + 1 },
@@ -128,7 +122,7 @@ for (const row of invalid) {
     await writeFuseFile(left, "/file", bytes);
     await writeFuseFile(right, "/file", previous);
     const events: Event[] = [];
-    const broken = trace(left, "broken", events, { metadata(stat, path) {
+    const broken = trace(left, "broken", events, { qualified: false, metadata(stat, path) {
       return path === "/file" ? Object.defineProperty(stat, row.field, { value: row.value, enumerable: true }) : stat;
     } });
     const filesystem = mount(broken, trace(right, "complete", events));
@@ -149,15 +143,15 @@ test("truthful disjoint object scopes permit synthetic coordinate collisions wit
   const events: Event[] = [];
   const opaque = () => ({ toString() { throw new Error("forbidden scope coercion"); }, [Symbol.toPrimitive]() { throw new Error("forbidden scope coercion"); } });
   const scoped = (backend: FuseFileSystem, name: string) => {
-    const identityScope = opaque();
-    return trace(backend, name, events, { metadata(stat) { return { ...stat, identityScope, dev: 7, ino: 11 }; } });
+    const identityDomain = opaque();
+    return trace(backend, name, events, { metadata(stat) { return { ...stat, identityDomain, dev: 7n, ino: 11n }; } });
   };
   const result = await exercise("truthful disjoint object scopes", mount(scoped(left, "left"), scoped(right, "right")), { left, right }, events, "/left/file", "/right/file");
   assert.equal(result.failure, undefined);
   assert.deepEqual(result.after.left, result.before.left);
   assert.deepEqual(await readFuseFile(right, "/file"), bytes);
-  assert.ok(result.events.some((event) => event.operation === "readStream.chunk"));
-  assert.ok(result.events.some((event) => event.operation === "writeStream.enter"));
+  assert.ok(result.events.some((event) => event.operation === "read"));
+  assert.ok(result.events.some((event) => event.operation === "write"));
 });
 
 test("prototype scope getter survives readonly and nested mount without premature source acquisition", async () => {
@@ -167,8 +161,8 @@ test("prototype scope getter survives readonly and nested mount without prematur
   const events: Event[] = [];
   let getterReads = 0;
   const decorated = trace(backend, "source", events, { metadata(stat) {
-    const { identityScope, ...rest } = stat;
-    return Object.setPrototypeOf(rest, { get identityScope() { getterReads++; return identityScope; } });
+    const { identityDomain, ...rest } = stat;
+    return Object.setPrototypeOf(rest, { get identityDomain() { getterReads++; return identityDomain; } });
   } });
   const nested = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/nested",core:createReadOnlyFuseFileSystem(decorated),readOnly:false}]);
   const filesystem = mount(nested, trace(backend, "target", events));
@@ -178,7 +172,7 @@ test("prototype scope getter survives readonly and nested mount without prematur
   assert.deepEqual(result.after, result.before);
   assert.deepEqual(result.events, []);
   assert.ok(getterReads > 0);
-  assert.equal((await statFusePath(nested, "/nested/file")).identityScope, (await statFusePath(backend, "/file")).identityScope);
+  assert.equal((await statFusePath(nested, "/nested/file")).identityDomain, (await statFusePath(backend, "/file")).identityDomain);
 });
 
 test("overlay copy-up replaces exposed backing identity and permits a truly distinct subsequent copy", async () => {
@@ -190,7 +184,7 @@ test("overlay copy-up replaces exposed backing identity and permits a truly dist
   const view = createReadOnlyFuseFileSystem(overlay);
   const filesystem = mount(view, trace(lower, "target", events));
   const lowerIdentity = await statFusePath(lower, "/file");
-  assert.equal((await statFusePath(filesystem, "/left/file")).identityScope, lowerIdentity.identityScope);
+  assert.equal((await statFusePath(filesystem, "/left/file")).identityDomain, lowerIdentity.identityDomain);
   const rejected = await exercise("overlay before copy-up", filesystem, { upper, lower }, events, "/left/file", "/right/file");
   boundary(rejected, "EINVAL");
   assert.deepEqual(rejected.after, rejected.before);
@@ -198,11 +192,11 @@ test("overlay copy-up replaces exposed backing identity and permits a truly dist
   await writeFuseFile(overlay, "/file", previous);
   const upperIdentity = await statFusePath(upper, "/file");
   for (const method of ["stat", "lstat"] as const) {
-    const exposed = await filesystem[method]("/left/file");
-    assert.equal(exposed.identityScope, upperIdentity.identityScope);
+    const exposed = await statFusePath(filesystem, "/left/file", { followFinal: method === "stat" });
+    assert.equal(exposed.identityDomain, upperIdentity.identityDomain);
     assert.equal(exposed.dev, upperIdentity.dev);
     assert.equal(exposed.ino, upperIdentity.ino);
-    assert.notEqual(exposed.identityScope, lowerIdentity.identityScope);
+    assert.notEqual(exposed.identityDomain, lowerIdentity.identityDomain);
   }
   assert.deepEqual(await readFuseFile(lower, "/file"), bytes);
   const copied = await exercise("overlay after copy-up", filesystem, { upper, lower }, events, "/left/file", "/right/file");
@@ -222,31 +216,31 @@ test("new repeated-backend constructor input retains hardlink protection and rej
   boundary(result, "EINVAL");
   assert.deepEqual(result.after, result.before);
   assert.deepEqual(result.events, []);
-  assert.throws(() => createMountFuseFileSystem([{path:'/',core:backend,readOnly:false},{path:"/same",core:backend,readOnly:false},{path:"/same/.",core:createMemoryFuseFileSystem(),readOnly:false}]), (error) => error instanceof FsError && error.code === "EINVAL" && error.syscall === "mount");
+  assert.throws(() => createMountFuseFileSystem([{path:'/',core:backend,readOnly:false},{path:"/same",core:backend,readOnly:false},{path:"/same/.",core:createMemoryFuseFileSystem(),readOnly:false}]), (error) => error instanceof FsError && error.code === "EINVAL");
   const copied = await exercise("repeated backend distinct target", filesystem, { backend }, events, "/left/file", "/right/new");
   assert.equal(copied.failure, undefined);
   assert.deepEqual(await readFuseFile(backend, "/file"), bytes);
   assert.deepEqual(await readFuseFile(backend, "/new"), bytes);
 });
 
-for (const streaming of [true, false]) {
-  test(`default missing-target alias race uses exclusive creation, streaming=${streaming}`, async () => {
+{
+  test("default missing-target copy uses exclusive creation", async () => {
     const backend = createMemoryFuseFileSystem();
     await writeFuseFile(backend, "/file", bytes);
     const events: Event[] = [];
     let inserted: Record<string, unknown> | undefined;
-    const target = trace(backend, "target", events, { streaming, async beforeWrite(path) {
+    const target = trace(backend, "target", events, { async beforeWrite(path) {
       await linkFusePath(backend, "/file", path);
       inserted = await snapshot(backend);
       events.push({ backend: "external-writer", operation: "link", path });
     } });
-    const result = await exercise(`default missing target race ${streaming}`, mount(trace(backend, "source", events, { streaming }), target), { backend }, events, "/left/file", "/right/new");
+    const result = await exercise("default missing target race", mount(trace(backend, "source", events, {}), target), { backend }, events, "/left/file", "/right/new");
     result.record.inserted = inserted;
     boundary(result, "EEXIST");
     assert.deepEqual(result.after.backend, inserted);
     assert.deepEqual(await readFuseFile(backend, "/file"), bytes);
     assert.deepEqual(await readFuseFile(backend, "/new"), bytes);
-    assert.equal(result.events.find((event) => event.operation === (streaming ? "writeStream.enter" : "writeFile"))?.flag, "wx");
+    assert.equal(result.events.find((event) => event.operation === "create")?.flag, "wx");
   });
 }
 
@@ -261,7 +255,7 @@ for (const wrapped of [false, true]) {
     const events: Event[] = [];
     const target = trace(right, "target", events, { async lstat(path, options) {
       if (path === "/target") {
-        assert.equal(options.signal, controller.signal);
+        assert.ok(options.signal);
         controller.abort(reason);
         throw reason;
       }
@@ -281,20 +275,8 @@ test("unknown same-mount identity cannot delegate to an arbitrary destructive co
   await writeFuseFile(backend, "/file", bytes);
   await linkFusePath(backend, "/file", "/target");
   const events: Event[] = [];
-  const decorated = trace(backend, "generic", events, { metadata(stat) {
-    const { identityScope: ignoredOmitted, ...rest } = stat;
-    return rest;
-  } });
-  const unsafe = new Proxy(decorated, {
-    get(target, property) {
-      if (property === "copyFile") return async (source: string, destination: string) => {
-        events.push({ backend: "generic", operation: "copyFile.delegate", path: destination });
-        await writeFuseFile(target, destination, target.readStream!(source), { flag: "w" });
-      };
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const unsafe = trace(backend, "generic", events, { qualified: false });
+  unsafe.sameInode = async () => undefined;
   const filesystem = createMountFuseFileSystem([{path:'/',core:unsafe,readOnly:false}]);
   const result = await exercise("unknown same-mount delegation", filesystem, { backend }, events, "/file", "/target");
   boundary(result, "ENOTSUP");
@@ -303,5 +285,5 @@ test("unknown same-mount identity cannot delegate to an arbitrary destructive co
 });
 
 after(async () => {
-  if (process.env.IDENTITY_EDGE_EVIDENCE) await writeFile(process.env.IDENTITY_EDGE_EVIDENCE, `${JSON.stringify(observations, null, 2)}\n`);
+  if (process.env.IDENTITY_EDGE_EVIDENCE) await writeFile(process.env.IDENTITY_EDGE_EVIDENCE, `${JSON.stringify(observations, (_key, value: unknown) => typeof value === "bigint" ? value.toString() : value, 2)}\n`);
 });

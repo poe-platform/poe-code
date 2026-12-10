@@ -1537,7 +1537,60 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return target;
       },
     };
+    registerFuseIdentity(core, ino => ({ domain: this.ledger, node: inode(ino, "sameInode").node, isolated: true }));
+    const traversal = ["lookup", "getattr", "opendir", "readdir", "releasedir", "forget", "sameInode"] as const;
+    const originalTraversal = traversal.map(method => core[method]);
     fuseAtomicInspections.set(core, {
+      census: (queried, limits, options) => {
+        if (traversal.some((method, index) => core[method] !== originalTraversal[index])) return undefined;
+        options.signal?.throwIfAborted();
+        const nodes = new Map<MemoryNode, { size: bigint; count: bigint }>();
+        const entries = new Map<FuseInode, { size: bigint; count: bigint }>();
+        const size = (node: MemoryNode) => BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0);
+        for (const ino of queried) {
+          const node = inode(ino, "getattr").node;
+          let entry = nodes.get(node);
+          if (!entry) { entry = { size: size(node), count: 0n }; nodes.set(node, entry); }
+          entries.set(ino, entry);
+        }
+        let total = 0n, remaining = limits.maxEntries;
+        const stack: Array<{ node: DirectoryNode; entries: MapIterator<[string, MemoryNode]> }> = [];
+        const ancestors = new Set<MemoryNode>();
+        const enter = (node: DirectoryNode) => {
+          if (ancestors.has(node)) return fail("ELOOP", "opendir");
+          if (stack.length > limits.maxDepth) return fail("EFBIG", "opendir");
+          this.permission(node, 4, "opendir", "");
+          if (!Number.isSafeInteger((node.entries as FastDirectoryEntriesMap)._generation)) return fail("ENOSPC", "opendir");
+          this.ledger.reserve(0, 1, "opendir", "");
+          stack.push({ node, entries: node.entries.entries() });
+          ancestors.add(node);
+          const entry = nodes.get(node); if (entry) entry.count++;
+        };
+        try {
+          enter(this.root);
+          while (stack.length) {
+            options.signal?.throwIfAborted();
+            const directory = stack[stack.length - 1]!, next = directory.entries.next();
+            if (next.done) {
+              stack.pop(); ancestors.delete(directory.node); this.ledger.release(0, 1);
+              continue;
+            }
+            if (--remaining < 0) return fail("EFBIG", "readdir");
+            const [name, node] = next.value;
+            component(encoder.encode(name), "lookup");
+            this.permission(directory.node, 1, "lookup", name);
+            if (node.type === "directory") enter(node);
+            else {
+              total += size(node);
+              const entry = nodes.get(node); if (entry) entry.count++;
+            }
+          }
+          for (const entry of nodes.values()) if (!entry.count) total += entry.size;
+          return { total, entries };
+        } finally {
+          this.ledger.release(0, stack.length);
+        }
+      },
       getattr: ino => stat(inode(ino, "getattr").node),
       matches: (parent, bytes, ino) => {
         const directory = inode(parent, "lookup").node, name = component(bytes, "lookup");
@@ -1553,7 +1606,6 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return node ? stat(node) : undefined;
       },
     });
-    registerFuseIdentity(core, ino => ({ domain: this.ledger, node: inode(ino, "sameInode").node, isolated: true }));
     return core;
   }
 constructor(options: MemoryFileSystemOptions = {}) {

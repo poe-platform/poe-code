@@ -203,9 +203,27 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     openings++;
     try { return await operation(); } finally { openings--; }
   };
+  const census = (ino: FuseInode, controls: FsOptions) => {
+    // Private generations and pending retirement keep the general admission path.
+    if (privateHandles.size || releases.size || forgets.size) return undefined;
+    const inspection = fuseAtomicInspections.get(backing);
+    if (!inspection?.census) return undefined;
+    const inodes = [...new Set([ino, ...references.keys(), ...handles.values()])];
+    // Validate this quota's leases through its private no-charge scope. Caller
+    // scopes do not forward census, preserving all their per-operation charges.
+    for (const retained of inodes) fuseAtomicInspections.get(owned)!.getattr(retained);
+    return inspection.census(inodes,
+      { maxEntries: limits.maxScanEntries, maxDepth: limits.maxScanDepth }, metadataOptions(controls));
+  };
   const resize = async (ino: FuseInode, next: bigint, controls: FsOptions, fh?: FuseFileHandle) => {
     assertFileSize(next);
     if (limits.maxBytes === Infinity) return;
+    const current = census(ino, controls);
+    if (current) {
+      const entry = current.entries.get(ino)!;
+      assertTotal(current.total + (next - entry.size) * (entry.count || 1n));
+      return;
+    }
     const privateHandle = fh === undefined ? undefined : privateHandles.get(fh);
     const previous = privateHandle && { size: privateHandle.size, dirty: privateHandle.dirty };
     if (privateHandle) { privateHandle.size = next; privateHandle.dirty = true; }
@@ -245,6 +263,12 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   const creation = async (parent: FuseInode, size: bigint, controls: FsOptions, anonymous?: FuseInode) => {
     assertFileSize(size);
     if (limits.maxBytes === Infinity) return;
+    // Linking an anonymous file transfers an existing charge; retain its general path.
+    const current = anonymous === undefined ? census(parent, controls) : undefined;
+    if (current) {
+      assertTotal(current.total + size * (current.entries.get(parent)!.count || 1n));
+      return;
+    }
     const state = await scan(controls);
     try {
       const count = await state.aliases(parent, true, true);

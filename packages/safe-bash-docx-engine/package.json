@@ -1,6 +1,6 @@
 {
   "name": "safe-bash-docx-engine",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -326,6 +326,78 @@
     "./xml-parts": {
       "types": "./dist/xml-parts.d.ts",
       "import": "./dist/xml-parts.js"
+    },
+    "./archive-write": {
+      "types": "./dist/archive-write.d.ts",
+      "import": "./dist/archive-write.js"
+    },
+    "./xml-write": {
+      "types": "./dist/xml-write.d.ts",
+      "import": "./dist/xml-write.js"
+    },
+    "./run-properties": {
+      "types": "./dist/run-properties.d.ts",
+      "import": "./dist/run-properties.js"
+    },
+    "./style-model-batch": {
+      "types": "./dist/style-model-batch.d.ts",
+      "import": "./dist/style-model-batch.js"
+    },
+    "./control-picture": {
+      "types": "./dist/control-picture.d.ts",
+      "import": "./dist/control-picture.js"
+    },
+    "./compatibility": {
+      "types": "./dist/compatibility.d.ts",
+      "import": "./dist/compatibility.js"
+    },
+    "./package": {
+      "types": "./dist/package.d.ts",
+      "import": "./dist/package.js"
+    },
+    "./location-index": {
+      "types": "./dist/location-index.d.ts",
+      "import": "./dist/location-index.js"
+    },
+    "./document-write": {
+      "types": "./dist/document-write.d.ts",
+      "import": "./dist/document-write.js"
+    },
+    "./document-session": {
+      "types": "./dist/document-session.d.ts",
+      "import": "./dist/document-session.js"
+    },
+    "./shape-carriers": {
+      "types": "./dist/shape-carriers.d.ts",
+      "import": "./dist/shape-carriers.js"
+    },
+    "./xml-active-children": {
+      "types": "./dist/xml-active-children.d.ts",
+      "import": "./dist/xml-active-children.js"
+    },
+    "./pack-inventory": {
+      "types": "./dist/pack-inventory.d.ts",
+      "import": "./dist/pack-inventory.js"
+    },
+    "./section-properties": {
+      "types": "./dist/section-properties.d.ts",
+      "import": "./dist/section-properties.js"
+    },
+    "./document-model": {
+      "types": "./dist/document-model.d.ts",
+      "import": "./dist/document-model.js"
+    },
+    "./formatting-values": {
+      "types": "./dist/formatting-values.d.ts",
+      "import": "./dist/formatting-values.js"
+    },
+    "./style-font-flags": {
+      "types": "./dist/style-font-flags.d.ts",
+      "import": "./dist/style-font-flags.js"
+    },
+    "./create-content": {
+      "types": "./dist/create-content.d.ts",
+      "import": "./dist/create-content.js"
     }
   },
   "files": [

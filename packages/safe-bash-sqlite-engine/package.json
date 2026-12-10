@@ -38,8 +38,8 @@
   "devDependencies": {
     "memfs": "4.56.10",
     "esbuild": "0.28.1",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-contracts": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1"
   },
   "imports": {
     "#sqlite-assets": {

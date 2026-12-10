@@ -27,8 +27,8 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "@poe-code/safe-fs": "*",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "@sqlite.org/sqlite-wasm": "3.50.4-build1"
   },
   "poeCode": {

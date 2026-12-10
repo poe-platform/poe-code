@@ -144,17 +144,17 @@ export function resolveOwningLayerOperand(fs: FuseFileSystem, proof: FuseFollowC
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing: "target"): Promise<FusePublicationTarget>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
-  missing: "optional"): Promise<ResolvedFusePath | FsError>;
+  missing: "optional" | "mkdir"): Promise<ResolvedFusePath | FsError>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
-  missing?: "target" | "optional" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError> {
+  missing?: "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError> {
   const { signal, followFinal, [absolutePrefixKey]: absolutePrefix } = options as LayerWalkOptions;
   const retainedRoot = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
   const bytes = path instanceof Uint8Array ? path : pathBytes(path);
   if (!bytes.length) {
-    if (missing === "optional") return new FsError("ENOENT", { syscall: "resolve" });
+    if (missing === "optional" || missing === "mkdir") return new FsError("ENOENT", { syscall: "resolve" });
     fail("ENOENT", "resolve");
   }
   if (bytes.includes(0)) fail("EINVAL", "resolve");
@@ -192,6 +192,9 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     signal?.throwIfAborted();
   };
   let followed = 0;
+  let missingDepth = 0;
+  let missingDirectory: FsError | undefined;
+  let boundaryDenied = false;
   const expansions: { ino: FuseInode; parent: FuseInode; remaining: number }[] = [];
   try {
     const getattr = fs.getattr;
@@ -201,17 +204,24 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     while (pending.length) {
       while (expansions.length && pending.length <= expansions[expansions.length - 1]!.remaining) expansions.pop();
       signal?.throwIfAborted();
+      const name = pending.shift()!;
+      if (missingDepth) {
+        if (name.length === 2 && name[0] === 46 && name[1] === 46) missingDepth--;
+        else if (!(name.length === 1 && name[0] === 46)) missingDepth++;
+        continue;
+      }
       const parent = chain[chain.length - 1]!;
       if (parent.attr.type !== "directory") fail("ENOTDIR", "resolve");
-      const name = pending.shift()!;
       if (name[0] === 46 && (name.length === 1 || (name.length === 2 && name[1] === 46))) {
         const access = fs.access;
         signal?.throwIfAborted();
         await access.call(fs, parent.ino, 1, controls);
         signal?.throwIfAborted();
         if (name.length === 2) {
-          if (retainedRoot !== undefined && chain.length === 1) fail("EACCES", "resolve");
-          if (boundary !== undefined && chain.length - 1 === boundaryIndex) fail("EACCES", "resolve");
+          if (retainedRoot !== undefined && chain.length === 1 || boundary !== undefined && chain.length - 1 === boundaryIndex) {
+            boundaryDenied = true;
+            fail("EACCES", "resolve");
+          }
           if (chain.length > 1) { chain.pop(); names.pop(); }
         }
         continue;
@@ -223,7 +233,13 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         entry = await lookup.call(fs, parent.ino, name, controls);
       }
       catch (error) {
-        if (!missing || missing === "optional" || pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
+        // Only operand directories can be created by mkdir; missing link targets stay dangling.
+        if (missing === "mkdir" && !expansions.length && isFsError(error, "ENOENT")) {
+          missingDirectory ??= error;
+          missingDepth = 1;
+          continue;
+        }
+        if (!missing || missing === "optional" || missing === "mkdir" || pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
         if (follows.length) await confirmFollows(name);
         if (missing === "target") {
           return { parent: parent.ino, name, canonicalPath: new BytePath(absoluteComponents([...names, name])), ancestors, forget };
@@ -234,7 +250,10 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       owned.push(entry.ino);
       ancestors.push({ parent: parent.ino, name: name.slice(), ino: entry.ino });
       signal?.throwIfAborted();
-      if (boundary !== undefined && entry.boundary !== boundary) fail("EACCES", "resolve");
+      if (boundary !== undefined && entry.boundary !== boundary) {
+        boundaryDenied = true;
+        fail("EACCES", "resolve");
+      }
       if (entry.attr.type === "symlink" && (pending.length > 0 || requireDirectory || followFinal !== false)) {
         if (++followed > (options.maxSymlinks ?? 40)) fail("ELOOP", "resolve");
         if (expansions.some(active => active.ino === entry.ino && active.parent === parent.ino)) fail("ELOOP", "resolve");
@@ -275,6 +294,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         chain.push(entry); names.push(name);
       }
     }
+    if (missingDirectory) throw missingDirectory;
     const entry = chain[chain.length - 1]!;
     if (requireDirectory) {
       if (entry.attr.type !== "directory") fail("ENOTDIR", "resolve");
@@ -291,11 +311,13 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     }
     return { ...entry, canonicalPath, ancestors, forget };
   } catch (error) {
-    if (missing === "optional" && !signal?.aborted && isFsError(error, "ENOENT")) {
+    // Only boundary denial precedes creation; ordinary later failures retain earlier prefixes.
+    const absence = missingDirectory && !boundaryDenied ? missingDirectory : error;
+    if ((missing === "optional" || missing === "mkdir") && !signal?.aborted && isFsError(absence, "ENOENT")) {
       // Absence is a result before cleanup, so failed forgets stay observable.
       await forget();
       signal?.throwIfAborted();
-      return error;
+      return absence;
     }
     await finishCleanup(forget, true);
     signal?.throwIfAborted();

@@ -5,8 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fastGlob from "fast-glob";
-import { Shell } from "@poe-platform/safe-bash";
-import { createMemoryFuseFileSystem, mkdirFusePath } from "@poe-code/safe-fs/core";
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
 import * as workspaceRunner from "./build-workspaces.mjs";
@@ -43,6 +41,8 @@ describe("maintained literal workspace test selectors", () => {
     event: "test" | "test:unit",
     enumeration: "unavailable" | "empty" | "nonempty"
   ) {
+    const { Shell } = await import("@poe-platform/safe-bash");
+    const { createMemoryFuseFileSystem, mkdirFusePath } = await import("@poe-code/safe-fs/core");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "packages", workspace, "package.json"), "utf8"));
     const memory = createMemoryFuseFileSystem();
     await mkdirFusePath(memory, `/packages/${workspace}`, { recursive: true });

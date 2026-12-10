@@ -72,6 +72,7 @@ function stableVersion(value) {
 export function matchesWorkspaceRange(specifier, version) {
   if (specifier === "*") return true;
   assert.equal(typeof specifier, "string");
+  if (specifier.startsWith("npm:")) return false;
   const caret = specifier.startsWith("^");
   const lower = stableVersion(caret ? specifier.slice(1) : specifier);
   const actual = stableVersion(version);

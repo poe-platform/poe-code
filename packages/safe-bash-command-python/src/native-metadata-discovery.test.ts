@@ -37,7 +37,7 @@ files={};directories={'/owned','/packages'};children_by_parent={};allocations=[]
 class File(io.StringIO):
  def __init__(self,path,mode):
   self.path=path;self.mode=mode
-  if write_failure and mode=='a' and path.endswith('/rows'):raise PermissionError('backing write denied')
+  if write_failure and mode=='a' and path.endswith('.rows'):raise PermissionError('backing write denied')
   if child_write_failure and mode=='w' and '/2/' in path:raise PermissionError('child backing denied')
   if member_write_failure and mode=='w' and '/3/' in path:raise PermissionError('member backing denied')
   if sort_write_failure and mode=='w' and '/.zip-sort-' in path:raise PermissionError('sort backing denied')
@@ -123,6 +123,7 @@ with contextlib.ExitStack() as stack:
  Path.maximum=0
  lookup=metadata.Lookup(Root(names))
  assert Path.maximum<=4,('metadata paths retained',Path.maximum)
+ assert len(directories)<=8,('metadata grouping created a directory per name',len(directories))
  assert sum(1 for _ in lookup.search(Prepared(None)))==257
  assert [str(p) for p in lookup.search(Prepared('package-00007'))]==['/packages/package_00007-1.dist-info']
  # A suspended iterator must keep its snapshot alive after cache eviction.
@@ -139,6 +140,17 @@ with contextlib.ExitStack() as stack:
  for query in [None,'packages','a-b','caf\u00e9','missing']:
   expected=[str(p) for p in original(Root(names[:-1])).search(Prepared(query))]
   assert [str(p) for p in lookup.search(Prepared(query))]==expected
+ del lookup;collect();assert not files
+ # A short key must not collide with a directory used by a longer key with
+ # the same prefix. Unicode keys also cross the encoded component boundary.
+ Root.root='/packages'
+ long_names=['a'*length for length in (49,50,51,100,101)]+['é'*25,'é'*26]
+ names[:]=[name+'-1.dist-info' for name in long_names]
+ lookup=metadata.Lookup(Root(names))
+ for query in [None,*long_names,'missing']:
+  expected=[str(path) for path in original(Root(names)).search(Prepared(query))]
+  assert [str(path) for path in lookup.search(Prepared(query))]==expected
+ assert all(len(os.path.basename(path).encode('utf-8'))<=105 for path in files)
  del lookup;collect();assert not files
  # ZIP paths must retain archive semantics while group rows use caller storage.
  payload=io.BytesIO()

@@ -5,7 +5,8 @@ def _safe_install_metadata_lookup(installation_root, runtime_root):
  original = metadata.Lookup
  def group_path(root, name):
   key = name.encode('utf-8', 'surrogatepass').hex()
-  return os.path.join(root, 'keys', *(key[i:i+100] for i in range(0, len(key), 100)))
+  parts = [key[i:i+100] for i in range(0, len(key), 100)] or ['']
+  return os.path.join(root, *parts[:-1], parts[-1] + '.rows')
  def retire(root):
   # Deleting during enumeration invalidates namespace-checking backends. Replay
   # the owned creation journal instead; each record names one bounded group.
@@ -16,9 +17,10 @@ def _safe_install_metadata_lookup(installation_root, runtime_root):
      group, name = json.loads(line)
      if group not in ('0', '1', '2', '3', '4', '5') or not isinstance(name, str):
       raise ValueError('Invalid metadata cleanup record')
-     directory = group_path(os.path.join(root, group), name)
+     filename = group_path(os.path.join(root, group), name)
      with suppress(FileNotFoundError):
-      os.unlink(os.path.join(directory, 'rows'))
+      os.unlink(filename)
+     directory = os.path.dirname(filename)
      while directory != root:
       try:
        os.rmdir(directory)
@@ -77,7 +79,7 @@ def _safe_install_metadata_lookup(installation_root, runtime_root):
    self.root = self.order = None
    self.frozen = False
   def __contains__(self, name):
-   return self.root is not None and os.path.exists(os.path.join(group_path(self.root, name), 'rows'))
+   return self.root is not None and os.path.exists(group_path(self.root, name))
   def __getitem__(self, name):
    # Most caller sys.path directories have no distributions. Allocate backing
    # only for discovered metadata, so bundled plugins need no caller writes.
@@ -88,14 +90,14 @@ def _safe_install_metadata_lookup(installation_root, runtime_root):
     self.order = os.path.join(self.root, 'order')
    # Reversible keys avoid filesystem spelling rules and hash collisions. Each
    # component is bounded independently of a backend's filename length limit.
-   directory = group_path(self.root, name)
-   filename = os.path.join(directory, 'rows')
+   filename = group_path(self.root, name)
    if not os.path.exists(filename):
     if self.frozen:
      return ()
     with open(os.path.join(self.store.root, 'journal'), 'a', encoding='utf-8') as output:
      output.write(json.dumps([os.path.basename(self.root), name]) + '\n')
-    os.makedirs(directory, exist_ok=True)
+    directory = os.path.dirname(filename)
+    if directory != self.root:os.makedirs(directory, exist_ok=True)
     with open(filename, 'w', encoding='utf-8'):
      pass
     with open(self.order, 'a', encoding='utf-8') as output:

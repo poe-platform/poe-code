@@ -6226,7 +6226,7 @@ impl RgFiles {
                     }
                     if !directory && let Some(max) = self.max_filesize {
                         match super::operand_stat(fs, budget, &path, true) {
-                            Ok(st) if st.metadata.size > max => continue,
+                            Ok(st) if st.metadata.size > max as u64 => continue,
                             Err(e) => return report(e, "stat"),
                             _ => {}
                         }
@@ -6342,7 +6342,12 @@ fn search_fs_error(error: &str, op: &str, path: &str) -> String {
     if error.starts_with("ELOOP:") {
         return format!("ELOOP: too many symbolic links encountered '{path}'");
     }
-    let reason = error.split_once(", ").map_or(error, |(why, _)| why);
+    let reason = match error.split_once(':') {
+        Some(("EACCES", _)) => "EACCES: permission denied",
+        Some(("ENOENT", _)) => "ENOENT: no such file or directory",
+        Some(("EISDIR", _)) => "EISDIR: illegal operation on a directory",
+        _ => error.split_once(", ").map_or(error, |(why, _)| why),
+    };
     format!("{reason}, {op} '{path}'")
 }
 

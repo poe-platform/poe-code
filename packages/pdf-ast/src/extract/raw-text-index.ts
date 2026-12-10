@@ -176,7 +176,9 @@ export class PdfRawTextIndex {
       const sameKind = block?.kind === kind && (kind === 0 || (ordered && kind === 1 && line.fontSize === previousLine?.fontSize));
       const midpoint = (this.options.pageWidth ?? 0) / 2;
       const belowSpanningTitle = this.options.mode === "logical" && previousLine && previousLine.bbox[0] < midpoint - 18 && previousLine.bbox[2] > midpoint + 18 && line.bbox![2] <= midpoint + 18 && gap > 0 && gap <= previousLine.fontSize * 3;
-      const sameBlock = belowSpanningTitle || sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(line.bbox![0] - previousLine.bbox[0]) < previousLine.fontSize * 5;
+      const sameBlock = (belowSpanningTitle || sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(line.bbox![0] - previousLine.bbox[0]) < previousLine.fontSize * 5)
+        && (!this.options.textTransform || this.options.textTransform[0] === 1
+          || previousLine && continuesTextFlow(previousLine.bbox, previousLine.fontSize, line.bbox!, line.fontSize, this.options.textTransform));
       if (!sameBlock) { await flushBlock(); block = { kind, firstLine: position, count: 1, bbox: line.bbox! }; }
       else { block!.count++; block!.bbox = mergeBBox(block!.bbox, line.bbox!); }
       previousLine = { bbox: line.bbox!, baseline: line.baseline, fontSize: line.type3Size ?? line.fontSize }; line = undefined;
@@ -330,7 +332,7 @@ export class PdfRawTextIndex {
         lastBox = line.bbox; index++;
       }
       const bbox = bounds(block);
-      if (previous && !continuesTextFlow(previous, previousFontSize, bbox, fontSize)) flowIndex++;
+      if (previous && !continuesTextFlow(previous, previousFontSize, bbox, fontSize, this.options.textTransform)) flowIndex++;
       previous = lastBox; previousFontSize = lastFontSize;
       yield {
         kind: block[7] === 1 ? "heading" : block[7] === 2 ? "list-item" : "paragraph", bbox, flowIndex,

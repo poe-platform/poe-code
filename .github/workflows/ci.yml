@@ -31,7 +31,6 @@ on:
       - packages/safe-bash-e2e/**
       - packages/safe-bash-graphviz-engine/**
       - packages/safe-bash-playground/**
-      - packages/safe-bash-pptx-engine/**
       - packages/safe-bash-rust/**
 permissions:
   actions: read

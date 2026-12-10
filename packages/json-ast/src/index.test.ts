@@ -1,10 +1,10 @@
 import {expect, it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson, parseBackedJson} from "./index.js";
 
 it("parses fragmented JSON into caller backing and replays owned output", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const context = {fs, cwd: "/scratch", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(context, 1), index = new PagedStorage(context, 1);
   const tree = new BackedJson(storage, async () => {});
@@ -20,11 +20,11 @@ it("parses fragmented JSON into caller backing and replays owned output", async 
     let length = 0; for await (const fragment of tree.scalarChunks(position!)) {expect(fragment.length).toBeLessThanOrEqual(4096); length += fragment.length;}
     expect(length).toBe(expected.text.length);
   } finally {await storage.close(); await index.close();}
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("keeps parser policy and cancellation under caller control", async () => {
-  const fs = createMemoryFileSystem(); const controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(); const controller = new AbortController();
   const context = {fs, cwd: "/", env: {}, signal: controller.signal};
   const storage = new PagedStorage(context, 1), index = new PagedStorage(context, 1);
   const reason = new Error("stop JSON");
@@ -33,7 +33,7 @@ it("keeps parser policy and cancellation under caller control", async () => {
     const tree = new BackedJson(storage, cooperate);
     await expect(parseBackedJson((async function* () {yield '{"x":'; controller.abort(reason); yield '1}';})(), tree, index, cooperate, (_at, message) => {throw new Error(message);})).rejects.toBe(reason);
   } finally {await storage.close(); await index.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("converts long numeric fragments with a caller-selected rounding policy", async () => {

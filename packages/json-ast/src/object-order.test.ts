@@ -1,11 +1,11 @@
 import {expect, it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson, parseBackedJson} from "./index.js";
 import {indexJsonObjects} from "./object-order.js";
 
 async function fixture(input: string, run: (tree: BackedJson, scratch: PagedStorage, cooperate: () => Promise<void>) => Promise<void>) {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const context = {fs, cwd: "/scratch", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(context, 1), scratch = new PagedStorage(context, 1);
   const cooperate = async () => {context.signal.throwIfAborted();};
@@ -14,7 +14,7 @@ async function fixture(input: string, run: (tree: BackedJson, scratch: PagedStor
     await parseBackedJson((async function* () {for (let at = 0; at < input.length; at += 17) yield input.slice(at, at + 17);})(), tree, scratch, cooperate, (_at, message) => {throw new Error(message);}, undefined, true);
     await run(tree, scratch, cooperate);
   } finally {await storage.close(); await scratch.close();}
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 }
 
 it("replays JSON.parse property order and last values without changing the source tape", async () => {

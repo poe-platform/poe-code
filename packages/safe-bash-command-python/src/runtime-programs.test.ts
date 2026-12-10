@@ -13,8 +13,10 @@ test('packed runtime bootstrap preserves every Python program exactly', async()=
 
 test('runtime relocation keeps installation prefixes and site directories with bundled libraries',()=>{
  const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
-import json,sys,site,types
+import json,sys,site,types,tempfile
+from unittest.mock import patch
 program=json.load(sys.stdin)
+tempfile.tempdir='/bootstrap/tmp'
 sys.prefix=sys.exec_prefix=sys.base_prefix=sys.base_exec_prefix='/'
 site.PREFIXES=['/','/']
 fixture=types.ModuleType('bundled_fixture')
@@ -29,6 +31,9 @@ assert site.PREFIXES==['/.runtime','/.runtime']
 assert all(path.startswith('/.runtime/') for path in site.getsitepackages())
 assert fixture.__file__=='/.runtime/lib/example.py'
 assert caller.__file__=='/work/example.py'
+with patch.object(tempfile,'_get_default_tempdir',return_value='/caller/tmp') as discover:
+ assert tempfile.gettempdir()=='/caller/tmp'
+ discover.assert_called_once_with()
 `],{input:JSON.stringify(source.pythonRuntimeRelocation),encoding:'utf8',timeout:5000});
  assert.ifError(result.error);
  assert.equal(result.status,0,result.stdout+result.stderr);

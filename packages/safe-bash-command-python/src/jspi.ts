@@ -245,8 +245,6 @@ _safe_stat_type = _safe_native_stat_type
       installPythonShellModule(runtime);
       installPythonJspiRunSync(runtime);
       runtime.runPython(pythonLibraryAdapter);
-      // Bootstrap temp paths belong to the private runtime, not the canonical filesystem.
-      runtime.runPython('import tempfile; tempfile.tempdir = None');
       runtime.globals.set('_safe_invocation_json', JSON.stringify(start.invocation));
       runtime.globals.set('_safe_execution_code', pythonExecution);
       runtime.globals.set('_safe_is_cancelled', () => signal.aborted);

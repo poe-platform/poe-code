@@ -35,6 +35,9 @@ for _module in list(sys.modules.values()):
   if _spec.submodule_search_locations is not None:
    _spec.submodule_search_locations = [_rebase_runtime_path(value) for value in _spec.submodule_search_locations]
 sys.path_importer_cache.clear()
+# Bundle extraction may cache a temporary directory in the bootstrap filesystem.
+if 'tempfile' in sys.modules:
+ sys.modules['tempfile'].tempdir = None
 `;
 
 export const pythonImportMetadata = `

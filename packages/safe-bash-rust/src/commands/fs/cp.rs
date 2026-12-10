@@ -257,6 +257,7 @@ enum CopyPass<'a, 'b, 'fs> {
 fn change_metadata(
     fs: &dyn FuseFileSystem,
     ino: FuseInode,
+    atomic: bool,
     changes: FuseAttributes,
     entries: &[FuseEntryBinding],
     ancestors: &[FuseAncestorBinding],
@@ -265,25 +266,146 @@ fn change_metadata(
     if changes == FuseAttributes::default() {
         return Ok(());
     }
-    let observed = fs.getattr(ino, None, controls)?;
-    let expected = observed
-        .revision
-        .ok_or("ENOTSUP: copied metadata has no conditional revision")?;
+    let expected = if atomic {
+        Some(
+            fs.getattr(ino, None, controls)?
+                .revision
+                .ok_or("ENOTSUP: copied metadata has no conditional revision")?,
+        )
+    } else {
+        None
+    };
     run_fuse_future(fs.setattr(
         ino,
         &changes,
         None,
         &FuseSetattrOptions {
-            expected: Some(expected),
+            expected,
             mutation: FuseMutationOptions {
                 operation: controls.clone(),
-                entries,
-                ancestors,
+                entries: if atomic { entries } else { &[] },
+                ancestors: if atomic { ancestors } else { &[] },
                 ..Default::default()
             },
         },
     ))?;
     Ok(())
+}
+
+fn copy_ordinary_file(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    input: &FuseEntry,
+    target: &FusePublicationTarget<'_>,
+    settings: &CopySettings<'_>,
+    attrs: &FuseAttributes,
+    controls: &FuseOptions<'_>,
+) -> Result<FuseEntry, String> {
+    use crate::vfs::fuse::{FuseReleaseOptions, FuseWriteOperation};
+    use crate::vfs::fuse_runtime::{FuseOutputStream, open_resolved};
+    let bytes = if settings.attributes_only {
+        Vec::new()
+    } else {
+        crate::commands::read_observed_file(fs, budget, input, controls)?
+    };
+    let mut resolution = budget.fuse_path_options(".")?;
+    resolution.root = Some(target.parent);
+    resolution.follow_final = false;
+    let options = OpenFuseOutputOptions {
+        resolution,
+        flag: FuseCreateFlag::WriteExclusive,
+        mode: input.stat.metadata.mode & 0o7777,
+        write_operation: Some(FuseWriteOperation::Write),
+        ..Default::default()
+    };
+    let mut opened = if let Some(old) = &target.entry {
+        if old.stat.metadata.kind != VfsEntryKind::File {
+            return Err("ENOTSUP: ordinary copy needs a regular destination".into());
+        }
+        let mut current = resolve_fuse_path(fs, &target.name, &options.resolution)?;
+        let verify = different(fs, old.ino, current.entry.ino, controls).and_then(|different| {
+            if different || current.entry.stat.revision != old.stat.revision {
+                Err("EAGAIN: copy destination changed".into())
+            } else {
+                Ok(())
+            }
+        });
+        if let Err(error) = verify {
+            return combine_cleanup(Err(error), current.forget());
+        }
+        run_fuse_future(open_resolved(
+            fs,
+            current,
+            &FuseOpenOptions {
+                access: FuseAccess::Write,
+                synchronization: None,
+                write_operation: Some(FuseWriteOperation::Write),
+                special: None,
+            },
+            controls,
+        ))?
+    } else {
+        run_fuse_future(open_fuse_output(fs, &target.name, &options))?
+    };
+    let ino = opened.path.entry.ino;
+    let receipt = match fs.lookup(target.parent, &target.name, controls) {
+        Ok(receipt) => receipt,
+        Err(e) => {
+            return combine_cleanup(
+                Err(e),
+                opened.release(&FuseReleaseOptions { discard: true }),
+            );
+        }
+    };
+    let result = (|| {
+        if different(fs, ino, receipt.ino, controls)? {
+            return Err("EAGAIN: copied file was replaced".into());
+        }
+        if target.entry.is_some() && !settings.attributes_only {
+            run_fuse_future(fs.setattr(
+                ino,
+                &FuseAttributes {
+                    size: Some(0),
+                    ..Default::default()
+                },
+                Some(opened.fh),
+                &FuseSetattrOptions {
+                    mutation: FuseMutationOptions {
+                        operation: controls.clone(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ))?;
+        }
+        Ok(())
+    })();
+    let mut output = FuseOutputStream::from_opened(opened, options, 0);
+    let result = result.and_then(|()| {
+        for chunk in bytes.chunks(65_536) {
+            budget.tick_fs_op()?;
+            output.push(chunk)?;
+        }
+        if attrs != &FuseAttributes::default() {
+            run_fuse_future(fs.setattr(
+                ino,
+                attrs,
+                Some(output.file().fh),
+                &FuseSetattrOptions {
+                    mutation: FuseMutationOptions {
+                        operation: controls.clone(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ))?;
+        }
+        Ok(())
+    });
+    if let Err(e) = run_fuse_future(output.finish(result)) {
+        return combine_cleanup(Err(e), fs.forget(receipt.ino, 1));
+    }
+    Ok(receipt)
 }
 
 fn copy_leaf(
@@ -322,6 +444,8 @@ fn copy_leaf(
         ..Default::default()
     };
     let existing = target.entry.as_ref();
+    let owner = fs.getattr(target.parent, None, controls)?;
+    let atomic = owner.atomic_publication;
     let expected = target.expected_revision()?;
     let attrs = FuseAttributes {
         mode: settings.mode.then_some(st.metadata.mode & 0o7777),
@@ -337,6 +461,29 @@ fn copy_leaf(
         },
         ..Default::default()
     };
+    // Ordinary exclusive creation retains the parent and never replaces a competing name.
+    if !atomic && existing.is_none() && backup.is_none() {
+        let mutation = FuseMutationOptions {
+            operation: controls.clone(),
+            ..Default::default()
+        };
+        if settings.hard_link || previous.is_some() {
+            let from = previous.and_then(|p| p.entry.as_ref()).unwrap_or(entry);
+            return run_fuse_future(fs.link(
+                from.ino,
+                target.parent,
+                &target.name,
+                &FuseLinkOptions {
+                    expected: FuseExpected::Absent,
+                    mutation,
+                    ..Default::default()
+                },
+            ));
+        }
+        if let Some(text) = symbolic {
+            return run_fuse_future(fs.symlink(target.parent, &target.name, text, &mutation));
+        }
+    }
     let backup = backup
         .map(|b| {
             Ok::<_, String>(FusePublicationBackup {
@@ -388,6 +535,7 @@ fn copy_leaf(
         change_metadata(
             fs,
             current.ino,
+            atomic,
             attrs,
             &metadata_entries,
             &ancestors,
@@ -405,6 +553,12 @@ fn copy_leaf(
             return combine_cleanup(Err(error), fs.forget(updated.ino, 1));
         }
         return Ok(updated);
+    }
+    if backup.is_none()
+        && (!replace || existing.is_none())
+        && (!atomic || existing.is_some() && !owner.preserve_identity_publication)
+    {
+        return copy_ordinary_file(fs, budget, entry, target, settings, &attrs, controls);
     }
     let options = FusePublicationOptions {
         mutation: mutation(),
@@ -664,6 +818,9 @@ fn copy_entry<'a>(
         let created = existing.is_none();
         let mode = st.mode & 0o777;
         let dirs = if publish && created {
+            let atomic = fs
+                .getattr(target.parent, None, controls)?
+                .atomic_publication;
             let entries = [source.entry_binding()?, link.entry_binding()?];
             let mut guards = source.ancestors.clone();
             guards.extend_from_slice(&link.ancestors);
@@ -676,8 +833,8 @@ fn copy_entry<'a>(
                     &FuseMkdirOptions {
                         mutation: FuseMutationOptions {
                             operation: controls.clone(),
-                            entries: &entries,
-                            ancestors: &guards,
+                            entries: if atomic { &entries } else { &[] },
+                            ancestors: if atomic { &guards } else { &[] },
                             ..Default::default()
                         },
                         expected: FuseExpected::Absent,
@@ -762,7 +919,16 @@ fn copy_entry<'a>(
                         return Err(format!("EAGAIN: copied directory changed '{dst}'"));
                     }
                     let entries = [current.entry_binding()?];
-                    change_metadata(fs, ino, attrs, &entries, &current.ancestors, controls)?;
+                    change_metadata(
+                        fs,
+                        ino,
+                        fs.getattr(current.parent, None, controls)?
+                            .atomic_publication,
+                        attrs,
+                        &entries,
+                        &current.ancestors,
+                        controls,
+                    )?;
                 }
             }
             Ok(())
@@ -1209,4 +1375,80 @@ pub(super) fn cmd_cp(
         stderr: report.stderr,
         exit_code: if report.declined { 1 } else { code },
     }
+}
+
+#[cfg(all(
+    test,
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[test]
+fn ordinary_copies_on_real_files_keep_existing_inode_and_link_semantics() {
+    use crate::vfs::real::RealFuse;
+    use std::os::unix::fs::{MetadataExt, symlink};
+    struct Tree(std::path::PathBuf);
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let tree = Tree(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../out")
+            .join(format!("cp-real-test-{}", std::process::id())),
+    );
+    std::fs::create_dir_all(tree.0.join("src/dir")).unwrap();
+    std::fs::write(tree.0.join("src/file"), b"new").unwrap();
+    std::fs::write(tree.0.join("src/dir/child"), b"child").unwrap();
+    symlink("file", tree.0.join("src/sym")).unwrap();
+    std::fs::write(tree.0.join("destination"), b"longer old content").unwrap();
+    std::fs::hard_link(tree.0.join("destination"), tree.0.join("peer")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    assert!(
+        !fs.getattr(fs.root(), None, &Default::default())
+            .unwrap()
+            .atomic_publication
+    );
+    let run = |operands: &[&str]| {
+        try_run_fs_command(
+            "cp",
+            &operands.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            "",
+            "/",
+            &Default::default(),
+            &fs,
+        )
+        .unwrap()
+    };
+    for operands in [
+        &["/src/file", "/new"][..],
+        &["/src/file", "/destination"],
+        &["-R", "/src/dir", "/directory"],
+        &["-P", "/src/sym", "/sym"],
+        &["-l", "/src/file", "/hard"],
+    ] {
+        let r = run(operands);
+        assert_eq!(r.exit_code, 0, "{operands:?}: {}", r.stderr);
+    }
+    assert_eq!(std::fs::read(tree.0.join("new")).unwrap(), b"new");
+    assert_eq!(std::fs::read(tree.0.join("peer")).unwrap(), b"new");
+    assert_eq!(
+        std::fs::read(tree.0.join("directory/child")).unwrap(),
+        b"child"
+    );
+    assert_eq!(
+        std::fs::read_link(tree.0.join("sym")).unwrap(),
+        std::path::Path::new("file")
+    );
+    assert_eq!(
+        std::fs::metadata(tree.0.join("src/file")).unwrap().ino(),
+        std::fs::metadata(tree.0.join("hard")).unwrap().ino()
+    );
+    std::fs::write(tree.0.join("destination"), b"retained").unwrap();
+    assert_ne!(run(&["-b", "/src/file", "/destination"]).exit_code, 0);
+    assert_eq!(
+        std::fs::read(tree.0.join("destination")).unwrap(),
+        b"retained"
+    );
+    assert!(!tree.0.join("destination~").exists());
 }

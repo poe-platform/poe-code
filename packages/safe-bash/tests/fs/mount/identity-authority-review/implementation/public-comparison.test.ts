@@ -1,17 +1,19 @@
+import { linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, type EntryComparison, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { FsError } from "../../../../../src/contracts/errors.js";
-import type { EntryComparison, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../../src/fs/memory/index.js";
-import { createRealFileSystem } from "../../../../../src/fs/real/index.js";
-import { createMountFileSystem } from "../../../../../src/fs/mount/index.js";
-import { createReadOnlyFileSystem } from "../../../../../src/fs/readonly/index.js";
-import { createOverlayFileSystem } from "../../../../../src/fs/overlay/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../../src/fs/memory/index.js";
+import { createRealFuseFileSystem } from "../../../../../src/fs/real/index.js";
+import { createMountFuseFileSystem } from "../../../../../src/fs/mount/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../../../src/fs/readonly/index.js";
+import { createOverlayFuseFileSystem } from "../../../../../src/fs/overlay/index.js";
 import { bytes, comparison, opaque, seeded, text, wrapped } from "./support.js";
 
-function forbidden(filesystem: FileSystem, events: string[]): FileSystem {
+function forbidden(filesystem: FuseFileSystem, events: string[]): FuseFileSystem {
   const reject = (operation: string): never => { events.push(operation); throw new Error(`FORBIDDEN EFFECT: ${operation}`); };
   return opaque(filesystem, {
     readFile: async () => reject("readFile"), readStream: () => reject("readStream"),
@@ -25,9 +27,9 @@ function forbidden(filesystem: FileSystem, events: string[]): FileSystem {
 test("public wrapper comparison over memory: independent stores are distinct, aliases follow backing entries", async () => {
   const left = await seeded();
   const right = await seeded();
-  await left.link!("/source", "/hard");
-  await left.symlink!("/hard", "/soft");
-  const observer = createReadOnlyFileSystem(left);
+  await linkFusePath(left, "/source", "/hard");
+  await symlinkFusePath(left, "/hard", "/soft");
+  const observer = createReadOnlyFuseFileSystem(left);
   assert.equal(await comparison(observer, "/source", left, "/soft"), "same");
   assert.equal(await comparison(observer, "/source", right, "/source"), "distinct");
   assert.equal(await comparison(observer, "/source", left, "/target"), "distinct");
@@ -42,19 +44,19 @@ test("public wrapper comparison over real: different roots and clients preserve 
   });
   directory = await mkdtemp(`${scratch}/native-`);
   await mkdir(`${directory}/nested`);
-  const outer = await createRealFileSystem({ root: directory });
-  const inner = await createRealFileSystem({ root: `${directory}/nested` });
+  const outer = await createRealFuseFileSystem({ root: directory });
+  const inner = await createRealFuseFileSystem({ root: `${directory}/nested` });
   await outer.writeFile("/nested/source", bytes("native source"));
   await inner.link!("/source", "/alias");
   await inner.writeFile("/target", bytes("native target"));
-  assert.equal(await comparison(createReadOnlyFileSystem(outer), "/nested/source", inner, "/alias"), "same");
-  assert.equal(await comparison(createReadOnlyFileSystem(outer), "/nested/source", inner, "/target"), "distinct");
+  assert.equal(await comparison(createReadOnlyFuseFileSystem(outer), "/nested/source", inner, "/alias"), "same");
+  assert.equal(await comparison(createReadOnlyFuseFileSystem(outer), "/nested/source", inner, "/target"), "distinct");
 });
 
 test("public comparison resolves BOTH operands through nested mounts and readonly wrappers", async () => {
   const store = await seeded();
-  const left = createReadOnlyFileSystem(createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": createReadOnlyFileSystem(store) } }));
-  const right = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/outer": createReadOnlyFileSystem(createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/right": store } })) } });
+  const left = createReadOnlyFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:createReadOnlyFuseFileSystem(store),readOnly:false}]));
+  const right = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/outer",core:createReadOnlyFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/right",core:store,readOnly:false}])),readOnly:false}]);
   assert.equal(await comparison(left, "/left/source", right, "/outer/right/source"), "same");
   assert.equal(await comparison(right, "/outer/right/target", left, "/left/source"), "distinct");
   await assert.rejects(right.copyFile("/outer/right/source", "/outer/right/target"), { code: "EROFS" });
@@ -63,13 +65,13 @@ test("public comparison resolves BOTH operands through nested mounts and readonl
 
 test("overlay public comparison follows current selection without copy-up; new selection is re-observed", async () => {
   const lower = await seeded();
-  const upper = createMemoryFileSystem();
-  const overlay = createOverlayFileSystem({ lower, upper });
-  const readonly = createReadOnlyFileSystem(overlay);
+  const upper = createMemoryFuseFileSystem();
+  const overlay = createOverlayFuseFileSystem({ lower, upper });
+  const readonly = createReadOnlyFuseFileSystem(overlay);
   assert.equal(await comparison(readonly, "/source", lower, "/source"), "same");
-  assert.deepEqual(await upper.readdir("/"), []);
-  await overlay.writeFile("/source", bytes("upper source"));
-  assert.equal(await comparison(createReadOnlyFileSystem(lower), "/source", readonly, "/source"), "distinct");
+  assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+  await writeFuseFile(overlay, "/source", bytes("upper source"));
+  assert.equal(await comparison(createReadOnlyFuseFileSystem(lower), "/source", readonly, "/source"), "distinct");
   assert.equal(await text(lower, "/source"), "source sentinel");
 });
 
@@ -78,7 +80,7 @@ test("unknown custom views remain unknown and public comparison acquires no cont
   const effects: string[] = [];
   const first = forbidden(store, effects);
   const second = forbidden(store, effects);
-  const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/one": first, "/two": second } });
+  const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/one",core:first,readOnly:false},{path:"/two",core:second,readOnly:false}]);
   assert.equal(await comparison(mount, "/one/source", mount, "/two/source"), "unknown");
   await assert.rejects(mount.copyFile("/one/source", "/two/source"), { code: "ENOTSUP" });
   assert.deepEqual(effects, []);
@@ -91,7 +93,7 @@ for (const failingSide of ["source", "peer"] as const) {
       const store = await seeded();
       const failure = new FsError(code);
       const broken = opaque(store, { stat: async () => { throw failure; }, lstat: async () => { throw failure; } });
-      const owner = createReadOnlyFileSystem(failingSide === "source" ? broken : store);
+      const owner = createReadOnlyFuseFileSystem(failingSide === "source" ? broken : store);
       await assert.rejects(comparison(owner, "/source", failingSide === "peer" ? broken : store, "/target"), { code });
     });
   }
@@ -99,12 +101,12 @@ for (const failingSide of ["source", "peer"] as const) {
 
 test("complete known aliases override incompatible callback answers without querying either callback", async () => {
   const store = await seeded();
-  await store.link!("/source", "/alias");
+  await linkFusePath(store, "/source", "/alias");
   let calls = 0;
   const callback = async (): Promise<EntryComparison> => { calls++; return "distinct"; };
   const first = wrapped(store, { compareEntry: callback });
   const second = wrapped(store, { compareEntry: callback });
-  const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": first, "/right": second } });
+  const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:first,readOnly:false},{path:"/right",core:second,readOnly:false}]);
   assert.equal(await comparison(mount, "/left/source", mount, "/right/alias"), "same");
   await assert.rejects(mount.copyFile("/left/source", "/right/alias"), { code: "EINVAL" });
   assert.equal(calls, 0);
@@ -118,7 +120,7 @@ for (const answers of [["same", "distinct"], ["unknown", "invalid"]] as const) {
     const calls: string[] = [];
     const first = wrapped(forbidden(store, effects), { compareEntry: async () => { calls.push("first"); return answers[0]; } });
     const second = wrapped(forbidden(store, effects), { compareEntry: async () => { calls.push("second"); return answers[1] as EntryComparison; } });
-    const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/first": createReadOnlyFileSystem(first), "/second": second } });
+    const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/first",core:createReadOnlyFuseFileSystem(first),readOnly:false},{path:"/second",core:second,readOnly:false}]);
     await assert.rejects(comparison(mount, "/first/source", mount, "/second/target"), { code: "EIO" });
     assert.deepEqual(calls, ["first", "second"]);
     assert.deepEqual(effects, []);
@@ -133,7 +135,7 @@ test("one backend exposed twice negotiates once, not recursively through wrapper
     assert.equal(peer, terminal);
     return path === peerPath ? "same" : "unknown";
   } });
-  const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": createReadOnlyFileSystem(terminal), "/right": createReadOnlyFileSystem(createReadOnlyFileSystem(terminal)) } });
+  const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:createReadOnlyFuseFileSystem(terminal),readOnly:false},{path:"/right",core:createReadOnlyFuseFileSystem(createReadOnlyFuseFileSystem(terminal)),readOnly:false}]);
   assert.equal(await comparison(mount, "/left/source", mount, "/right/source"), "same");
   assert.deepEqual(calls, ["/source:/source"]);
 });
@@ -147,10 +149,10 @@ test("opaque forwarders of negotiating product methods return unknown without re
     const { identityScope: ignoredScope, dev: ignoredDevice, ino: ignoredInode, ...unknown } = stat;
     return unknown;
   } });
-  const first = createReadOnlyFileSystem(leaf);
-  const second = createReadOnlyFileSystem(leaf);
+  const first = createReadOnlyFuseFileSystem(leaf);
+  const second = createReadOnlyFuseFileSystem(leaf);
   const calls: string[] = [];
-  const forward = (filesystem: FileSystem, name: string): FileSystem => wrapped(filesystem, {
+  const forward = (filesystem: FuseFileSystem, name: string): FuseFileSystem => wrapped(filesystem, {
     compareEntry: async (...args) => {
       calls.push(name);
       const before = metadata;
@@ -159,7 +161,7 @@ test("opaque forwarders of negotiating product methods return unknown without re
       return result;
     },
   });
-  const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/first": forward(first, "first"), "/second": forward(second, "second") } });
+  const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/first",core:forward(first, "first"),readOnly:false},{path:"/second",core:forward(second, "second"),readOnly:false}]);
   assert.equal(await comparison(mount, "/first/source", mount, "/second/target"), "unknown");
   assert.deepEqual(calls, ["first", "second"]);
 });
@@ -177,7 +179,7 @@ for (const reject of [false, true]) {
       return "distinct";
     } });
     const second = opaque(store, { compareEntry: async () => { calls.push("second"); return "distinct"; } });
-    const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": first, "/right": second } });
+    const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:first,readOnly:false},{path:"/right",core:second,readOnly:false}]);
     await assert.rejects(comparison(mount, "/left/source", mount, "/right/target", { signal: controller.signal }), error => error === reason);
     assert.deepEqual(calls, ["first"]);
     assert.equal(await text(store, "/target"), "target sentinel");
@@ -186,18 +188,18 @@ for (const reject of [false, true]) {
 
 test("exclusive insertion race preserves source and newly arrived target bytes", async () => {
   const source = await seeded();
-  const destination = createMemoryFileSystem();
+  const destination = createMemoryFuseFileSystem();
   const intercepted = wrapped(destination, {
     writeStream: async (path, input, options) => {
-      await destination.writeFile(path, bytes("raced target"));
-      await destination.writeStream!(path, input, options);
+      await writeFuseFile(destination, path, bytes("raced target"));
+      await writeFuseFile(destination, path, input, options);
     },
     writeFile: async (path, data, options) => {
-      await destination.writeFile(path, bytes("raced target"));
-      await destination.writeFile(path, data, options);
+      await writeFuseFile(destination, path, bytes("raced target"));
+      await writeFuseFile(destination, path, data, options);
     },
   });
-  const mount = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": source, "/right": intercepted } });
+  const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:source,readOnly:false},{path:"/right",core:intercepted,readOnly:false}]);
   await assert.rejects(mount.copyFile("/left/source", "/right/new", { exclusive: true }), { code: "EEXIST" });
   assert.equal(await text(source, "/source"), "source sentinel");
   assert.equal(await text(destination, "/new"), "raced target");
@@ -205,15 +207,15 @@ test("exclusive insertion race preserves source and newly arrived target bytes",
 
 test("overlay future upper writer alias cannot be authorized by distinct selected lower read views", async () => {
   const actualLower = await seeded();
-  const actualUpper = createMemoryFileSystem();
-  await actualUpper.writeFile("/source", bytes("upper source"));
+  const actualUpper = createMemoryFuseFileSystem();
+  await writeFuseFile(actualUpper, "/source", bytes("upper source"));
   const effects: string[] = [];
   let insert = false;
   const lower = wrapped(actualLower, { lstat: async (path, options) => {
     const stat = await actualLower.lstat(path, options);
     if (insert && path === "/target") {
       insert = false;
-      await actualUpper.link!("/source", "/target");
+      await linkFusePath(actualUpper, "/source", "/target");
     }
     return stat;
   } });
@@ -222,7 +224,7 @@ test("overlay future upper writer alias cannot be authorized by distinct selecte
     writeStream: async () => { effects.push("writeStream"); throw new Error("must guard upper alias"); },
     copyFile: async () => { effects.push("copyFile"); throw new Error("must guard upper alias"); },
   });
-  const overlay = createOverlayFileSystem({ lower, upper });
+  const overlay = createOverlayFuseFileSystem({ lower, upper });
   assert.equal(await comparison(overlay, "/source", overlay, "/target"), "distinct");
   insert = true;
   await assert.rejects(overlay.copyFile("/source", "/target"), { code: "EINVAL" });

@@ -1,12 +1,13 @@
+import { readFuseFile, statFusePath, type EntryComparison, type FileStat, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import type { FsOptions } from "../../../../../src/contracts/filesystem.js";
-import type { EntryComparison, FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../../src/fs/memory/index.js";
 
 export const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
-export const text = async (filesystem: FileSystem, path: string): Promise<string> => new TextDecoder().decode(await filesystem.readFile(path));
+export const text = async (filesystem: FuseFileSystem, path: string): Promise<string> => new TextDecoder().decode(await readFuseFile(filesystem, path));
 
-export function wrapped(filesystem: FileSystem, overrides: Partial<FileSystem>): FileSystem {
+export function wrapped(filesystem: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
   return new Proxy(filesystem, {
     get(target, property) {
       if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
@@ -16,27 +17,27 @@ export function wrapped(filesystem: FileSystem, overrides: Partial<FileSystem>):
   });
 }
 
-export function opaque(filesystem: FileSystem, overrides: Partial<FileSystem> = {}): FileSystem {
+export function opaque(filesystem: FuseFileSystem, overrides: Partial<FuseFileSystem> = {}): FuseFileSystem {
   const strip = (stat: FileStat): FileStat => {
     const { identityScope: ignoredScope, dev: ignoredDevice, ino: ignoredInode, ...remaining } = stat;
     return remaining;
   };
   return wrapped(filesystem, {
-    stat: async (path, options) => strip(await filesystem.stat(path, options)),
-    lstat: async (path, options) => strip(await filesystem.lstat(path, options)),
+    stat: async (path, options) => strip(await statFusePath(filesystem, path, options)),
+    lstat: async (path, options) => strip(await statFusePath(filesystem, path, {followFinal:false,...options})),
     compareEntry: undefined,
     ...overrides,
-  } as Partial<FileSystem>);
+  } as Partial<FuseFileSystem>);
 }
 
-export async function comparison(filesystem: FileSystem, path: string, peer: FileSystem, peerPath: string, options?: FsOptions): Promise<EntryComparison> {
+export async function comparison(filesystem: FuseFileSystem, path: string, peer: FuseFileSystem, peerPath: string, options?: FsOptions): Promise<EntryComparison> {
   assert.equal(typeof filesystem.compareEntry, "function", "NOT_IMPLEMENTED: approved public FileSystem.compareEntry");
   return filesystem.compareEntry!(path, peer, peerPath, options);
 }
 
-export async function seeded(): Promise<FileSystem> {
-  const filesystem = createMemoryFileSystem();
-  await filesystem.writeFile("/source", bytes("source sentinel"));
-  await filesystem.writeFile("/target", bytes("target sentinel"));
+export async function seeded(): Promise<FuseFileSystem> {
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/source", bytes("source sentinel"));
+  await writeFuseFile(filesystem, "/target", bytes("target sentinel"));
   return filesystem;
 }

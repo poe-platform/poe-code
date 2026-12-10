@@ -1,14 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, type FileStat } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FsOptions } from "../../../src/contracts/index.js";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 
 type Representation = "enumerable-own" | "nonenumerable-own" | "prototype-accessor";
 
-class ReportingFileSystem extends MemoryFileSystem {
+class ReportingFileSystem extends createMemoryFuseFileSystem {
   readonly reported = new Map<string, number>();
   readonly reads: string[] = [];
 
@@ -42,8 +44,8 @@ for (const representation of ["enumerable-own", "nonenumerable-own", "prototype-
       test(`${method} forwards ${representation} allocation through ${route} routing`, async () => {
         const backend = new ReportingFileSystem(representation);
         await backend.writeFile("/file", new Uint8Array(7));
-        const filesystem = createMountFileSystem(route === "root" ? { root: backend }
-          : { root: new MemoryFileSystem(), mounts: { "/mounted": backend } });
+        const filesystem = createMountFuseFileSystem(route === "root" ? { root: backend }
+          : { root: createMemoryFuseFileSystem(), mounts: { "/mounted": backend } });
         const path = route === "root" ? "/file" : "/mounted/file";
         for (const reported of [0, 1, 4096, Number.MAX_SAFE_INTEGER, undefined]) {
           if (reported === undefined) backend.reported.delete("/file");
@@ -68,7 +70,7 @@ for (const representation of ["enumerable-own", "nonenumerable-own", "prototype-
 test("synthetic mount ancestors have unknown allocation, not a mounted root's allocation", async () => {
   const backend = new ReportingFileSystem();
   backend.reported.set("/", 4096);
-  const filesystem = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/synthetic/nested/data": backend } });
+  const filesystem = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/synthetic/nested/data",core:backend,readOnly:false}]);
   for (const method of ["stat", "lstat"] as const) {
     for (const path of ["/synthetic", "/synthetic/nested"]) {
       const result = await filesystem[method](path);
@@ -86,11 +88,9 @@ test("mount stat follows allocation to the target while lstat reports the link",
   await backend.symlink("file", "/link");
   backend.reported.set("/file", 4096);
   backend.reported.set("/link", 0);
-  const filesystem = createReadOnlyFileSystem(createMountFileSystem({
-    root: new MemoryFileSystem(), mounts: { "/data": createReadOnlyFileSystem(backend) },
-  }));
-  const followed = await filesystem.stat("/data/link");
-  const link = await filesystem.lstat("/data/link");
+  const filesystem = createReadOnlyFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:createReadOnlyFuseFileSystem(backend),readOnly:false}]));
+  const followed = await statFusePath(filesystem, "/data/link");
+  const link = await statFusePath(filesystem, "/data/link", {followFinal:false});
   assert.equal(followed.type, "file");
   assert.equal(followed.allocatedBytes, 4096);
   assert.equal(link.type, "symlink");
@@ -98,9 +98,9 @@ test("mount stat follows allocation to the target while lstat reports the link",
 });
 
 test("mounted memory files do not acquire allocation from logical size", async () => {
-  const backend = new MemoryFileSystem();
-  await backend.writeFile("/file", new Uint8Array(8192));
-  const filesystem = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": backend } });
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/file", new Uint8Array(8192));
+  const filesystem = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:backend,readOnly:false}]);
   for (const method of ["stat", "lstat"] as const) {
     const result = await filesystem[method]("/data/file");
     assert.equal(result.size, 8192);

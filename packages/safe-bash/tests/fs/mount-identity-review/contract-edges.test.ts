@@ -1,13 +1,15 @@
+import { linkFusePath, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, type FileStat, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
 import type { ByteSource, ErrnoCode, FsOptions, ReadStreamOptions, WriteFileOptions } from "../../../src/contracts/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createOverlayFileSystem } from "../../../src/fs/overlay/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 
 const bytes = new Uint8Array([115, 99, 111, 112, 101, 0, 255, 10]);
 const previous = new Uint8Array([111, 108, 100, 0, 254]);
@@ -27,7 +29,7 @@ function scopeId(scope: object | symbol | undefined): number | null {
   return scopes.get(scope)!;
 }
 
-function trace(backend: FileSystem, name: string, events: Event[], hooks: Hooks = {}): FileSystem {
+function trace(backend: FuseFileSystem, name: string, events: Event[], hooks: Hooks = {}): FuseFileSystem {
   return new Proxy(backend, {
     get(target, property) {
       if (property === "capabilities" && hooks.streaming !== undefined) return { ...target.capabilities, streamingRead: hooks.streaming, streamingWrite: hooks.streaming };
@@ -38,7 +40,7 @@ function trace(backend: FileSystem, name: string, events: Event[], hooks: Hooks 
       };
       if (property === "readStream" && target.readStream) return (path: string, options: ReadStreamOptions = {}): ByteSource => {
         events.push({ backend: name, operation: "readStream.acquire", path });
-        const stream = target.readStream!(path, options);
+        const stream = readFuseFileStream(target, path, options);
         return (async function* () {
           events.push({ backend: name, operation: "readStream.next", path });
           for await (const chunk of stream) {
@@ -50,12 +52,12 @@ function trace(backend: FileSystem, name: string, events: Event[], hooks: Hooks 
       if (property === "writeStream" && target.writeStream) return async (path: string, source: ByteSource, options: WriteFileOptions = {}) => {
         events.push({ backend: name, operation: "writeStream.enter", path, flag: options.flag ?? "w" });
         await hooks.beforeWrite?.(path, options);
-        await target.writeStream!(path, source, options);
+        await writeFuseFile(target, path, source, options);
       };
       if (property === "writeFile") return async (path: string, data: Uint8Array, options: WriteFileOptions = {}) => {
         events.push({ backend: name, operation: "writeFile", path, flag: options.flag ?? "w" });
         await hooks.beforeWrite?.(path, options);
-        await target.writeFile(path, data, options);
+        await writeFuseFile(target, path, data, options);
       };
       if (property === "readFile" || property === "copyFile" || property === "rename") return (...parameters: unknown[]) => {
         events.push({ backend: name, operation: property, path: String(parameters[0]) });
@@ -67,21 +69,21 @@ function trace(backend: FileSystem, name: string, events: Event[], hooks: Hooks 
   });
 }
 
-async function snapshot(filesystem: FileSystem): Promise<Record<string, unknown>> {
+async function snapshot(filesystem: FuseFileSystem): Promise<Record<string, unknown>> {
   const result: Record<string, unknown> = {};
   async function visit(path: string): Promise<void> {
-    const stat = await filesystem.lstat(path);
+    const stat = await statFusePath(filesystem, path, {followFinal:false});
     const entry: Record<string, unknown> = { type: stat.type, mode: stat.mode, dev: stat.dev, ino: stat.ino, nlink: stat.nlink, scope: scopeId(stat.identityScope) };
     result[path] = entry;
-    if (stat.type === "file") entry.bytesBase64 = Buffer.from(await filesystem.readFile(path, { maxBytes: 1024 * 1024 })).toString("base64");
-    if (stat.type === "symlink") entry.target = await filesystem.readlink!(path);
-    if (stat.type === "directory") for (const child of await filesystem.readdir(path)) await visit(`${path === "/" ? "" : path}/${child.name}`);
+    if (stat.type === "file") entry.bytesBase64 = Buffer.from(await readFuseFile(filesystem, path, { maxBytes: 1024 * 1024 })).toString("base64");
+    if (stat.type === "symlink") entry.target = await readlinkFusePath(filesystem, path);
+    if (stat.type === "directory") for (const child of await readFuseDirectory(filesystem, path)) await visit(`${path === "/" ? "" : path}/${child.name}`);
   }
   await visit("/");
   return result;
 }
 
-async function exercise(name: string, filesystem: FileSystem, roots: Record<string, FileSystem>, events: Event[], source: string, destination: string, options: FsOptions = {}) {
+async function exercise(name: string, filesystem: FuseFileSystem, roots: Record<string, FuseFileSystem>, events: Event[], source: string, destination: string, options: FsOptions = {}) {
   const capture = async () => Object.fromEntries(await Promise.all(Object.entries(roots).map(async ([name, root]) => [name, await snapshot(root)])));
   const before = await capture();
   events.length = 0;
@@ -103,8 +105,8 @@ function boundary(result: Awaited<ReturnType<typeof exercise>>, code: ErrnoCode)
   assert.equal(result.failure.dest, result.destination);
 }
 
-function mount(left: FileSystem, right: FileSystem): FileSystem {
-  return createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+function mount(left: FuseFileSystem, right: FuseFileSystem): FuseFileSystem {
+  return createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
 }
 
 const invalid = [
@@ -121,10 +123,10 @@ const invalid = [
 
 for (const row of invalid) {
   test(`unknown identity: ${row.name} rejects before acquisition in both directions`, async () => {
-    const left = createMemoryFileSystem();
-    const right = createMemoryFileSystem();
-    await left.writeFile("/file", bytes);
-    await right.writeFile("/file", previous);
+    const left = createMemoryFuseFileSystem();
+    const right = createMemoryFuseFileSystem();
+    await writeFuseFile(left, "/file", bytes);
+    await writeFuseFile(right, "/file", previous);
     const events: Event[] = [];
     const broken = trace(left, "broken", events, { metadata(stat, path) {
       return path === "/file" ? Object.defineProperty(stat, row.field, { value: row.value, enumerable: true }) : stat;
@@ -140,35 +142,35 @@ for (const row of invalid) {
 }
 
 test("truthful disjoint object scopes permit synthetic coordinate collisions without coercion", async () => {
-  const left = createMemoryFileSystem();
-  const right = createMemoryFileSystem();
-  await left.writeFile("/file", bytes);
-  await right.writeFile("/file", previous);
+  const left = createMemoryFuseFileSystem();
+  const right = createMemoryFuseFileSystem();
+  await writeFuseFile(left, "/file", bytes);
+  await writeFuseFile(right, "/file", previous);
   const events: Event[] = [];
   const opaque = () => ({ toString() { throw new Error("forbidden scope coercion"); }, [Symbol.toPrimitive]() { throw new Error("forbidden scope coercion"); } });
-  const scoped = (backend: FileSystem, name: string) => {
+  const scoped = (backend: FuseFileSystem, name: string) => {
     const identityScope = opaque();
     return trace(backend, name, events, { metadata(stat) { return { ...stat, identityScope, dev: 7, ino: 11 }; } });
   };
   const result = await exercise("truthful disjoint object scopes", mount(scoped(left, "left"), scoped(right, "right")), { left, right }, events, "/left/file", "/right/file");
   assert.equal(result.failure, undefined);
   assert.deepEqual(result.after.left, result.before.left);
-  assert.deepEqual(await right.readFile("/file"), bytes);
+  assert.deepEqual(await readFuseFile(right, "/file"), bytes);
   assert.ok(result.events.some((event) => event.operation === "readStream.chunk"));
   assert.ok(result.events.some((event) => event.operation === "writeStream.enter"));
 });
 
 test("prototype scope getter survives readonly and nested mount without premature source acquisition", async () => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/file", bytes);
-  await backend.link("/file", "/target");
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/file", bytes);
+  await linkFusePath(backend, "/file", "/target");
   const events: Event[] = [];
   let getterReads = 0;
   const decorated = trace(backend, "source", events, { metadata(stat) {
     const { identityScope, ...rest } = stat;
     return Object.setPrototypeOf(rest, { get identityScope() { getterReads++; return identityScope; } });
   } });
-  const nested = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/nested": createReadOnlyFileSystem(decorated) } });
+  const nested = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/nested",core:createReadOnlyFuseFileSystem(decorated),readOnly:false}]);
   const filesystem = mount(nested, trace(backend, "target", events));
   const result = await exercise("getter forwarding", filesystem, { backend }, events, "/left/nested/file", "/right/target");
   result.record.getterReads = getterReads;
@@ -176,25 +178,25 @@ test("prototype scope getter survives readonly and nested mount without prematur
   assert.deepEqual(result.after, result.before);
   assert.deepEqual(result.events, []);
   assert.ok(getterReads > 0);
-  assert.equal((await nested.stat("/nested/file")).identityScope, (await backend.stat("/file")).identityScope);
+  assert.equal((await statFusePath(nested, "/nested/file")).identityScope, (await statFusePath(backend, "/file")).identityScope);
 });
 
 test("overlay copy-up replaces exposed backing identity and permits a truly distinct subsequent copy", async () => {
-  const upper = createMemoryFileSystem();
-  const lower = createMemoryFileSystem();
-  await lower.writeFile("/file", bytes);
+  const upper = createMemoryFuseFileSystem();
+  const lower = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes);
   const events: Event[] = [];
-  const overlay = createOverlayFileSystem({ upper: trace(upper, "upper", events), lower: trace(lower, "lower", events) });
-  const view = createReadOnlyFileSystem(overlay);
+  const overlay = createOverlayFuseFileSystem({ upper: trace(upper, "upper", events), lower: trace(lower, "lower", events) });
+  const view = createReadOnlyFuseFileSystem(overlay);
   const filesystem = mount(view, trace(lower, "target", events));
-  const lowerIdentity = await lower.stat("/file");
-  assert.equal((await filesystem.stat("/left/file")).identityScope, lowerIdentity.identityScope);
+  const lowerIdentity = await statFusePath(lower, "/file");
+  assert.equal((await statFusePath(filesystem, "/left/file")).identityScope, lowerIdentity.identityScope);
   const rejected = await exercise("overlay before copy-up", filesystem, { upper, lower }, events, "/left/file", "/right/file");
   boundary(rejected, "EINVAL");
   assert.deepEqual(rejected.after, rejected.before);
   assert.deepEqual(rejected.events, []);
-  await overlay.writeFile("/file", previous);
-  const upperIdentity = await upper.stat("/file");
+  await writeFuseFile(overlay, "/file", previous);
+  const upperIdentity = await statFusePath(upper, "/file");
   for (const method of ["stat", "lstat"] as const) {
     const exposed = await filesystem[method]("/left/file");
     assert.equal(exposed.identityScope, upperIdentity.identityScope);
@@ -202,17 +204,17 @@ test("overlay copy-up replaces exposed backing identity and permits a truly dist
     assert.equal(exposed.ino, upperIdentity.ino);
     assert.notEqual(exposed.identityScope, lowerIdentity.identityScope);
   }
-  assert.deepEqual(await lower.readFile("/file"), bytes);
+  assert.deepEqual(await readFuseFile(lower, "/file"), bytes);
   const copied = await exercise("overlay after copy-up", filesystem, { upper, lower }, events, "/left/file", "/right/file");
   assert.equal(copied.failure, undefined);
   assert.deepEqual(copied.after.upper, copied.before.upper);
-  assert.deepEqual(await lower.readFile("/file"), previous);
+  assert.deepEqual(await readFuseFile(lower, "/file"), previous);
 });
 
 test("new repeated-backend constructor input retains hardlink protection and rejects duplicate mount paths", async () => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/file", bytes);
-  await backend.link("/file", "/target");
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/file", bytes);
+  await linkFusePath(backend, "/file", "/target");
   const events: Event[] = [];
   const shared = trace(backend, "shared", events);
   const filesystem = mount(shared, shared);
@@ -220,21 +222,21 @@ test("new repeated-backend constructor input retains hardlink protection and rej
   boundary(result, "EINVAL");
   assert.deepEqual(result.after, result.before);
   assert.deepEqual(result.events, []);
-  assert.throws(() => createMountFileSystem({ root: backend, mounts: { "/same": backend, "/same/.": createMemoryFileSystem() } }), (error) => error instanceof FsError && error.code === "EINVAL" && error.syscall === "mount");
+  assert.throws(() => createMountFuseFileSystem([{path:'/',core:backend,readOnly:false},{path:"/same",core:backend,readOnly:false},{path:"/same/.",core:createMemoryFuseFileSystem(),readOnly:false}]), (error) => error instanceof FsError && error.code === "EINVAL" && error.syscall === "mount");
   const copied = await exercise("repeated backend distinct target", filesystem, { backend }, events, "/left/file", "/right/new");
   assert.equal(copied.failure, undefined);
-  assert.deepEqual(await backend.readFile("/file"), bytes);
-  assert.deepEqual(await backend.readFile("/new"), bytes);
+  assert.deepEqual(await readFuseFile(backend, "/file"), bytes);
+  assert.deepEqual(await readFuseFile(backend, "/new"), bytes);
 });
 
 for (const streaming of [true, false]) {
   test(`default missing-target alias race uses exclusive creation, streaming=${streaming}`, async () => {
-    const backend = createMemoryFileSystem();
-    await backend.writeFile("/file", bytes);
+    const backend = createMemoryFuseFileSystem();
+    await writeFuseFile(backend, "/file", bytes);
     const events: Event[] = [];
     let inserted: Record<string, unknown> | undefined;
     const target = trace(backend, "target", events, { streaming, async beforeWrite(path) {
-      await backend.link("/file", path);
+      await linkFusePath(backend, "/file", path);
       inserted = await snapshot(backend);
       events.push({ backend: "external-writer", operation: "link", path });
     } });
@@ -242,18 +244,18 @@ for (const streaming of [true, false]) {
     result.record.inserted = inserted;
     boundary(result, "EEXIST");
     assert.deepEqual(result.after.backend, inserted);
-    assert.deepEqual(await backend.readFile("/file"), bytes);
-    assert.deepEqual(await backend.readFile("/new"), bytes);
+    assert.deepEqual(await readFuseFile(backend, "/file"), bytes);
+    assert.deepEqual(await readFuseFile(backend, "/new"), bytes);
     assert.equal(result.events.find((event) => event.operation === (streaming ? "writeStream.enter" : "writeFile"))?.flag, "wx");
   });
 }
 
 for (const wrapped of [false, true]) {
   test(`ENOENT-shaped cancellation during target lookup is not missing-file permission, overlay=${wrapped}`, async () => {
-    const left = createMemoryFileSystem();
-    const right = createMemoryFileSystem();
-    await left.writeFile("/file", bytes);
-    await right.writeFile("/target", previous);
+    const left = createMemoryFuseFileSystem();
+    const right = createMemoryFuseFileSystem();
+    await writeFuseFile(left, "/file", bytes);
+    await writeFuseFile(right, "/target", previous);
     const controller = new AbortController();
     const reason = new FsError("ENOENT", { syscall: "caller-abort", path: "/cancellation" });
     const events: Event[] = [];
@@ -264,8 +266,8 @@ for (const wrapped of [false, true]) {
         throw reason;
       }
     } });
-    const upper = createMemoryFileSystem();
-    const selected = wrapped ? createOverlayFileSystem({ upper, lower: target }) : target;
+    const upper = createMemoryFuseFileSystem();
+    const selected = wrapped ? createOverlayFuseFileSystem({ upper, lower: target }) : target;
     const result = await exercise(`ENOENT cancellation ${wrapped}`, mount(trace(left, "source", events), selected), { left, right, upper }, events, "/left/file", "/right/target", { signal: controller.signal });
     result.record.sameAbortReason = result.failure === reason;
     assert.equal(result.failure, reason);
@@ -275,9 +277,9 @@ for (const wrapped of [false, true]) {
 }
 
 test("unknown same-mount identity cannot delegate to an arbitrary destructive copyFile method", async () => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/file", bytes);
-  await backend.link("/file", "/target");
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/file", bytes);
+  await linkFusePath(backend, "/file", "/target");
   const events: Event[] = [];
   const decorated = trace(backend, "generic", events, { metadata(stat) {
     const { identityScope: ignoredOmitted, ...rest } = stat;
@@ -287,13 +289,13 @@ test("unknown same-mount identity cannot delegate to an arbitrary destructive co
     get(target, property) {
       if (property === "copyFile") return async (source: string, destination: string) => {
         events.push({ backend: "generic", operation: "copyFile.delegate", path: destination });
-        await target.writeStream!(destination, target.readStream!(source), { flag: "w" });
+        await writeFuseFile(target, destination, target.readStream!(source), { flag: "w" });
       };
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
-  const filesystem = createMountFileSystem({ root: unsafe });
+  const filesystem = createMountFuseFileSystem([{path:'/',core:unsafe,readOnly:false}]);
   const result = await exercise("unknown same-mount delegation", filesystem, { backend }, events, "/file", "/target");
   boundary(result, "ENOTSUP");
   assert.deepEqual(result.after, result.before);

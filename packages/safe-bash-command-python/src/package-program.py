@@ -270,7 +270,9 @@ def _safe_metadata_adapter_code():
     node.value = ast.copy_location(ast.Call(func=ast.Name(id='_safe_metadata_headers', ctx=ast.Load()), args=[values], keywords=[]), node.value)
    return self.generic_visit(node)
  result = []
- for native in (_safe_metadata.Distribution.metadata.fget, adapter._repair_headers):
+ native_metadata = _safe_metadata.Distribution.metadata.fget
+ assemble = '_assemble_message' in native_metadata.__code__.co_names
+ for native in (_safe_metadata.Distribution._assemble_message if assemble else native_metadata, adapter._repair_headers):
   adapt = Adapt()
   tree = adapt.visit(ast.parse(textwrap.dedent(inspect.getsource(native))))
   if native is adapter._repair_headers and adapt.headers != 1:raise RuntimeError('Unsupported native metadata header repair')
@@ -292,7 +294,9 @@ def _safe_distribution_metadata(distribution):
   view.read_text = lambda filename: _safe_read_metadata_text(distribution, filename, lifetime)
   def parse(text):
    return _safe_parse_metadata(text, lifetime) if isinstance(text, _SafeMetadataText) else email.message_from_string(text)
-  native = _safe_metadata.Distribution.metadata.fget
+  native_metadata = _safe_metadata.Distribution.metadata.fget
+  assemble = '_assemble_message' in native_metadata.__code__.co_names
+  native = _safe_metadata.Distribution._assemble_message if assemble else native_metadata
   code = native.__code__
   namespace = dict(native.__globals__, email=SimpleNamespace(message_from_string=parse))
   try:from importlib.metadata import _adapters
@@ -318,7 +322,10 @@ def _safe_distribution_metadata(distribution):
     return value
    namespace['_adapters'] = namespace['_safe_metadata_adapters'] = SimpleNamespace(Message=create_adapter)
   metadata = FunctionType(code, namespace, native.__name__, native.__defaults__, native.__closure__)
-  yield metadata(view)
+  if assemble:
+   view._assemble_message = metadata
+   yield native_metadata(view)
+  else:yield metadata(view)
 
 def _safe_distribution_version(distribution):
  from types import SimpleNamespace
@@ -332,7 +339,7 @@ class _SafePreloaded:
  async def snapshot(cls):
   await _safe_package_preloaded('start')
   for distribution in _safe_metadata.distributions():
-   with _safe_distribution_metadata(distribution) as headers:name = headers['Name']
+   with _safe_distribution_metadata(distribution) as headers:name = headers.get('Name')
    if name:
     await _safe_package_preloaded('add', _safe_name(name))
   await _safe_package_preloaded('seal')

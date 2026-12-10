@@ -200,12 +200,13 @@ describe("workspace transfer", () => {
       workspaceDir: "/workspace",
       fs: {
         ...baseFs,
-        async read(ino, handle, offset, length, options) {
+        async openSnapshot(ino, options) {
           if (ino === growing.ino && !didGrow) {
             didGrow = true;
+            // Grow after enumeration, before the immutable content snapshot is acquired.
             await writeFuseFile(baseFs, "/repo/growing.bin", Buffer.alloc(20));
           }
-          return baseFs.read(ino, handle, offset, length, options);
+          return baseFs.openSnapshot(ino, options);
         }
       } satisfies FuseFileSystem,
       remoteFs: await createFs({})
@@ -213,7 +214,12 @@ describe("workspace transfer", () => {
 
     const result = await uploadWorkspace(env, { uploadMaxFileMb: 0.00001, warn: vi.fn() });
 
-    expect(result.skipped).toEqual([{ path: "growing.bin", bytes: 20, reason: "max_size" }]);
+    expect(didGrow).toBe(true);
+    expect(result).toEqual({
+      files: 0,
+      bytes: 0,
+      skipped: [{ path: "growing.bin", bytes: 20, reason: "max_size" }]
+    });
     await expectNoRemote(env, "growing.bin");
   });
 

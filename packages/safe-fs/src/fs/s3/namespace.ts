@@ -411,7 +411,11 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     },
     async getattr(ino, fh, forwarded = {}) {
       const node = fh === undefined ? inode(ino) : handle(ino, fh).node;
-      return run(node, forwarded, async () => { await refresh(node, forwarded); return nativeStat(node); }, fh === undefined ? undefined : handles.get(fh));
+      return run(node, forwarded, async () => {
+        await refresh(node, forwarded);
+        expected(forwarded.expected, node.snapshot);
+        return nativeStat(node);
+      }, fh === undefined ? undefined : handles.get(fh));
     },
     async access(ino, mask, forwarded = {}) {
       const node = inode(ino), growth = forwarded.appendBytes;

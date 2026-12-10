@@ -382,8 +382,13 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
       check(controls); if (fh === undefined) return owned.getattr(ino, undefined, controls);
       const held = file(ino, fh);
       return queue(held, controls, async controls => {
-        const current = await owned.getattr(ino, fh, controls);
-        return held.head ? stat(held, current) : current;
+        if (!held.head) return owned.getattr(ino, fh, controls);
+        const { expected, ...forwarded } = controls;
+        if (expected !== undefined) {
+          if (held.dirty) return fail("ENOTSUP");
+          if (expected !== held.head.stat.revision) return fail("EAGAIN");
+        }
+        return stat(held, await owned.getattr(ino, fh, forwarded));
       });
     },
     fileInfo(ino, fh, controls = {}) {
@@ -433,7 +438,8 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
         if (controls.expected !== undefined && (held.dirty || controls.expected !== held.head.stat.revision)) return fail("EAGAIN");
         if (typeof changes.size !== "bigint") return fail("EINVAL");
         const size = fileOffset(changes.size); if (size > maxFileBytes) fail("EFBIG");
-        const current = await owned.getattr(ino, fh, controls);
+        const { expected: ignoredExpected, ...forwarded } = controls;
+        const current = await owned.getattr(ino, fh, forwarded);
         if (held.staging) try { await held.staging.truncate(size, controls); }
         catch (error) {
           if (!controls.signal?.aborted) held.failure = { reason: error };

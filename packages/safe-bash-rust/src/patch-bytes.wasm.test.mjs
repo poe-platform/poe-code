@@ -34,7 +34,7 @@ test("native Wasm patch preserves arbitrary target bytes through files and stdin
     const tail = Buffer.concat([Buffer.from(Array.from({ length: 256 }, (_, i) => i)), Buffer.from("\ue080\ue0ff 🦀")]);
     for (const command of ["patch -f -i input.patch target", "cat input.patch | patch -f target"]) {
       await writeFuseFile(bash.fs, "/target", Buffer.concat([Buffer.from("old\n"), tail]));
-      await writeFuseFile(bash.fs, "/input.patch", replacement);
+      await writeFuseFile(bash.fs, "/input.patch", Buffer.from(replacement));
       const result = await bash.exec(command);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(await readFuseFile(bash.fs, "/target"), new Uint8Array(Buffer.concat([Buffer.from("new\n"), tail])));
@@ -86,7 +86,7 @@ test("native Wasm patch keeps filename validation separate from body bytes", asy
 test("native Wasm patch preserves stdout, backups and cancelled targets", async () => {
   const bash = await createRustWasmBash({ forceNative: true, cwd: "/" });
   try {
-    await writeFuseFile(bash.fs, "/input.patch", replacement);
+    await writeFuseFile(bash.fs, "/input.patch", Buffer.from(replacement));
     for (const option of ["-b", "--atomic", "-o output", "-o - > output"]) {
       await writeFuseFile(bash.fs, "/target", bytes("old\n\0\xff\n"));
       await writeFuseFile(bash.fs, "/output", bytes("previous\0\xff"));

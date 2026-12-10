@@ -37,6 +37,8 @@ export type { EffectManifest } from './wire.generated.js';
 
 export {createRemoteExecutionRoute,createContainerExecutionDriver} from './deployment.js';
 export { hostingOperation } from './hosting-operation.js';
+export { boundedTransfer } from './hosting-stream.js';
+export type { TransferLimits } from './hosting-stream.js';
 export type {RemoteExecutionDriver,ContainerProviderConfig} from './deployment.js';
 export {createRestExecutionDriver} from './rest-driver.js';
 export type {RestProviderConfig,RestEndpoint} from './rest-driver.js';

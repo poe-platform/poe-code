@@ -178,7 +178,7 @@ jobs:
         name: Build published safe packages
       - name: Build workspace assets for package lint
         if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
-        run: npm run build:workspaces
+        run: npm run build
       - name: Save check cache
         if: always() && steps.queue-check.outputs.publish == 'true' && steps.check-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

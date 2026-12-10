@@ -1,4 +1,4 @@
-import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, resolveFusePath, type FuseRemoveOptions, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, resolveFusePath, type FuseRemoveOptions, type FuseRevision, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/shell.js";
@@ -41,6 +41,53 @@ test("source removal receipts remain valid when the wall clock moves backwards",
   await assert.rejects(statFusePath(source, "/tree", {followFinal:false}), { code: "ENOENT" });
   assert.equal(Buffer.from(await readFuseFile(destination, "/tree/a")).toString(), "payload");
   assert.equal(Buffer.from(await readFuseFile(destination, "/tree/b")).toString(), "payload");
+});
+
+for (const stale of [false, true]) test(`cross-device hardlink removal validates opaque acknowledged receipts: stale=${stale}`, async () => {
+  const source = createMemoryFuseFileSystem(), destination = createMemoryFuseFileSystem();
+  await mkdirFusePath(source, "/tree");
+  await writeFuseFile(source, "/tree/a", Buffer.from("payload"));
+  await linkFusePath(source, "/tree/a", "/tree/b");
+  const revisions = new WeakMap<FuseRevision, FuseRevision>();
+  const rebox = (attr: FuseStat, original = attr.revision): FuseStat => {
+    if (!original || attr.type === "directory") return attr;
+    const revision = {} as FuseRevision;
+    revisions.set(revision, original);
+    return { ...attr, revision };
+  };
+  const lookup = source.lookup.bind(source), getattr = source.getattr.bind(source), unlink = source.unlink!.bind(source);
+  const checkEntries = source.checkEntries!.bind(source);
+  let acknowledged: FuseRevision | undefined, removals = 0;
+  source.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: rebox(entry.attr) };
+  };
+  source.getattr = async (ino, fh, options) => {
+    const expected = options?.expected;
+    return rebox(await getattr(ino, fh, { ...options, ...(expected ? { expected: revisions.get(expected) ?? expected } : {}) }));
+  };
+  source.checkEntries = options => checkEntries({ ...options, ...(options.entries ? {
+    entries: options.entries.map(entry => ({ ...entry, expected: entry.expected ? revisions.get(entry.expected) ?? entry.expected : null })),
+  } : {}) });
+  source.unlink = async (parent, name, options) => {
+    if (acknowledged) assert.equal(options?.expected, acknowledged);
+    const expected = options?.expected;
+    const receipt = await unlink(parent, name, { ...options, ...(expected ? { expected: revisions.get(expected) ?? expected } : {}) });
+    removals++;
+    if (!receipt) return receipt;
+    const entry = rebox(receipt.entry, stale && expected ? revisions.get(expected) ?? expected : receipt.entry.revision);
+    acknowledged = entry.revision;
+    return { ...receipt, entry };
+  };
+  const fs = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/source", core: source, readOnly: false }, { path: "/destination", core: destination, readOnly: false }]);
+  const result = await run("mv", ["/source/tree", "/destination/tree"], { fs });
+  assert.equal(result.exitCode, stale ? 1 : 0, result.stderr);
+  assert.equal(removals, stale ? 1 : 2);
+  assert.equal(Buffer.from(await readFuseFile(destination, "/tree/a")).toString(), "payload");
+  assert.equal(Buffer.from(await readFuseFile(destination, "/tree/b")).toString(), "payload");
+  if (stale) assert.equal(Buffer.from(await readFuseFile(source, "/tree/a")).toString(), "payload");
+  else await assert.rejects(statFusePath(source, "/tree"), { code: "ENOENT" });
 });
 
 for (const nested of [false, true]) for (const external of [false, true]) for (const count of [2, 3]) {

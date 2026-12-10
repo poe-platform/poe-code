@@ -38,7 +38,7 @@ export async function prepareMoveStaging(context: CommandContext, source: string
 }
 
 function checkSource(expected: FuseStat, current: FuseStat, source: string): void {
-  if (expected.revision === undefined || expected.revision !== current.revision || current.type !== "file"
+  if (expected.revision === undefined || current.type !== "file"
     || expected.size !== current.size || expected.mode !== current.mode || expected.nlink !== current.nlink
     || expected.mtimeNs !== current.mtimeNs || expected.ctimeNs !== current.ctimeNs) {
     throw new FsError("EBUSY", { path: source, message: "move source changed during retained read" });
@@ -51,7 +51,11 @@ export async function stageMoveReplacement(context: CommandContext, source: stri
   const reader = await fs.open(expected.ino, { access: "read", signal: context.signal });
   let failed = false;
   try {
-    checkSource(expected.attr, await fs.getattr(expected.ino, reader, { signal: context.signal }), source);
+    checkSource(expected.attr, await fs.getattr(expected.ino, reader, { expected: expected.attr.revision!, signal: context.signal }).catch(error => {
+      context.signal.throwIfAborted();
+      if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EBUSY", { path: source, message: "move source changed during retained read" });
+      throw error;
+    }), source);
     const size = expected.attr.size;
     const maximum = context.inputBudget?.maxBytes ?? Infinity;
     if (maximum !== Infinity && size > BigInt(maximum)) {
@@ -71,7 +75,11 @@ export async function stageMoveReplacement(context: CommandContext, source: stri
         yield chunk;
       }
       if (position !== size) throw new FsError("EBUSY", { path: source, message: "move source size changed" });
-      checkSource(expected.attr, await fs.getattr(expected.ino, reader, { signal: context.signal }), source);
+      checkSource(expected.attr, await fs.getattr(expected.ino, reader, { expected: expected.attr.revision!, signal: context.signal }).catch(error => {
+        context.signal.throwIfAborted();
+        if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EBUSY", { path: source, message: "move source changed during retained read" });
+        throw error;
+      }), source);
       for (const binding of plan.sourceParent.ancestors) {
         const current = await fs.lookup(binding.parent, binding.name, { signal: context.signal });
         try { if (current.ino !== binding.ino) throw new FsError("EBUSY", { path: source, message: "move source ancestor changed during read" }); }

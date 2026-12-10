@@ -77,8 +77,11 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
   const fh = await fs.open(target.input.ino, { access: "read", signal: context.signal });
   let result: Result;
   try {
-    const attr = await fs.getattr(target.input.ino, fh, { signal: context.signal });
-    if (attr.revision !== target.input.attr.revision) throw new FsError("EAGAIN", { path: target.path, message: "in-place input changed after inspection" });
+    await fs.getattr(target.input.ino, fh, { expected: target.input.attr.revision!, signal: context.signal }).catch(error => {
+      context.signal.throwIfAborted();
+      if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EAGAIN", { path: target.path, message: "in-place input changed after inspection" });
+      throw error;
+    });
     const source = async function* (): ByteSource {
       let position = 0n;
       while (true) {

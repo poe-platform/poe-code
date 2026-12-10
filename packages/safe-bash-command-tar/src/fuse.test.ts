@@ -1,4 +1,4 @@
-import { writeFuseFile, readFuseDirectory, mkdirFusePath, readFuseFile, renameFusePath } from '@poe-code/safe-fs/core';
+import { writeFuseFile, readFuseDirectory, mkdirFusePath, readFuseFile, renameFusePath, type FuseRevision, type FuseInode } from '@poe-code/safe-fs/core';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -57,12 +57,28 @@ for (const mounted of [false, true]) for (const unavailable of ["method", "admis
   });
 }
 
-test("tar creates and reads an archive through the inode filesystem", async () => {
+for (const opaque of [false, true]) test(`tar creates and reads an archive through the inode filesystem: opaque=${opaque}`, async () => {
   const backing = createMemoryFuseFileSystem();
   await writeFuseFile(backing, "/note", new TextEncoder().encode("archive bytes"));
+  const inputs = new Set<FuseInode>(), revisions = new WeakMap<FuseRevision, FuseRevision>();
+  const fs = { ...backing,
+    async lookup(...args: Parameters<typeof backing.lookup>) {
+      const entry = await backing.lookup(...args);
+      if (["note", "next", "archive.tar"].includes(Buffer.from(args[1]).toString())) inputs.add(entry.ino);
+      return entry;
+    },
+    async getattr(...args: Parameters<typeof backing.getattr>) {
+      const [ino, fh, options] = args, expected = options?.expected;
+      const attr = await backing.getattr(ino, fh, { ...options, ...(expected ? { expected: revisions.get(expected) ?? expected } : {}) });
+      if (!inputs.has(ino) || !attr.revision) return attr;
+      const revision = {} as FuseRevision;
+      revisions.set(revision, attr.revision);
+      return { ...attr, revision };
+    },
+  };
   const run = async (args: string[]) => {
     let stdout = "", stderr = "";
-    const result = await createTarCommand().execute({ command: "tar", args, fs: backing, cwd: "/", env: {},
+    const result = await createTarCommand().execute({ command: "tar", args, fs: opaque && ["cf", "rf"].includes(args[0]!) ? fs : backing, cwd: "/", env: {},
       stdin: toByteSource(""), signal: new AbortController().signal,
       inputBudget: { maxBytes: Infinity, check() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

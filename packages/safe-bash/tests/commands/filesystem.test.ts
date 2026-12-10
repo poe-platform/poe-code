@@ -1,4 +1,4 @@
-import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, type FuseRevision, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -1207,6 +1207,37 @@ test("ln target-directory rejects missing arguments, missing sources and conflic
     assert.equal((await run("ln", args, { fs })).exitCode, 2);
   }
   assert.deepEqual(await readFuseDirectory(fs, "/work/target"), []);
+});
+
+test("ln backups validate opaque receipts and publish with the earlier admitted guard", async () => {
+  const memory = await fixture({ source: "new", target: "old" });
+  const revisions = new WeakMap<FuseRevision, FuseRevision>();
+  let guarded: FuseRevision | undefined, published = 0;
+  const fs: FuseFileSystem = { ...memory,
+    async lookup(...args) {
+      const entry = await memory.lookup(...args);
+      if (Buffer.from(args[1]).toString() !== "target" || !entry.attr.revision) return entry;
+      const revision = {} as FuseRevision;
+      revisions.set(revision, entry.attr.revision);
+      return { ...entry, attr: { ...entry.attr, revision } };
+    },
+    async getattr(ino, fh, options) {
+      const expected = options?.expected;
+      if (expected && revisions.has(expected)) guarded = expected;
+      return memory.getattr(ino, fh, { ...options, ...(expected ? { expected: revisions.get(expected) ?? expected } : {}) });
+    },
+    async link(ino, parent, name, options) {
+      published++;
+      assert.ok(guarded);
+      assert.equal(options?.expected, guarded);
+      return memory.link!(ino, parent, name, { ...options, expected: revisions.get(guarded) ?? guarded });
+    },
+  };
+  const result = await run("ln", ["-b", "source", "target"], { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(published, 1);
+  assert.equal(Buffer.from(await readFuseFile(memory, "/work/target")).toString(), "new");
+  assert.equal(Buffer.from(await readFuseFile(memory, "/work/target~")).toString(), "old");
 });
 
 test("ln numbered backups preserve replaced bytes and select the next number", async () => {

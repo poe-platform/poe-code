@@ -1,6 +1,6 @@
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { dirname } from "@poe-code/safe-fs/core";
-import { resolveFusePath, resolveFuseParent, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, resolveFusePath, resolveFuseParent, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { ArchiveMetadataMap } from "safe-bash-io-engine/commands/archive/metadata";
 import { createArchiveScratchFactory } from "safe-bash-io-engine/commands/archive/scratch";
 import { createArchive,manifest } from "./create.js";
@@ -106,8 +106,11 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
       const fh = await fs.open(expected.ino, { signal });
       try {
         const validate = async () => {
-          const current = await fs.getattr(expected.ino, fh, { signal });
-          if (current.revision !== expected.attr.revision) fail("archive changed during preparation");
+          await fs.getattr(expected.ino, fh, { expected: expected.attr.revision!, signal }).catch(error => {
+            signal.throwIfAborted();
+            if (isFsError(error) && error.code === "EAGAIN") fail("archive changed during preparation");
+            throw error;
+          });
         };
         await validate();
         const range = async function* (start: number, end: number): ByteSource {

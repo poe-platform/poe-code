@@ -480,15 +480,20 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             if (backupMode !== "none") {
               const current = await resolveFusePath(context.fs, destination, { followFinal: false, signal: context.signal });
               try {
-                if (current.attr.revision !== existing.revision) throw new FsError("EAGAIN", { path: destination });
+                if (!existing.revision) throw new FsError("ENOTSUP", { path: destination });
+                await context.fs.getattr(current.ino, undefined, { expected: existing.revision, signal: context.signal }).catch(error => {
+                  context.signal.throwIfAborted();
+                  if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EAGAIN", { path: destination });
+                  throw error;
+                });
                 const from = symbolic ? undefined : await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
                 try {
                   const plan = await prepareCopyBackup(context, destination, current, { mode: backupMode, suffix: backupSuffix }, readDirectory, from ? [from] : []);
                   if (plan.path === source || plan.path === destination) throw new FsError("EINVAL", { path: plan.path, message: "backup would overwrite source or destination" });
                   if (symbolic ? !context.fs.publishSymlink : !context.fs.link) throw new FsError("ENOTSUP", { path: destination });
                   const entry = symbolic
-                    ? await context.fs.publishSymlink!(plan.parent, plan.name, new TextEncoder().encode(linkTarget), plan.options)
-                    : await context.fs.link!(from!.ino, plan.parent, plan.name, plan.options);
+                    ? await context.fs.publishSymlink!(plan.parent, plan.name, new TextEncoder().encode(linkTarget), { ...plan.options, expected: existing.revision })
+                    : await context.fs.link!(from!.ino, plan.parent, plan.name, { ...plan.options, expected: existing.revision });
                   await context.fs.forget(entry.ino, 1);
                   published = true;
                 } finally { await from?.forget(); }

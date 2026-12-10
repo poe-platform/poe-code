@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createLlmService } from "./service.js";
 import { streamLlmToolChain } from "./tool-chain.js";
 import fixtures from "./fixtures/tool-chain-0.27.1.json" with { type: "json" };
@@ -11,7 +11,7 @@ import { toByteSource } from "safe-bash-contracts";
 const call = {name: "lookup", arguments: {}, id: "id"};
 function options(overrides: Partial<LlmToolChainOptions> = {}): LlmToolChainOptions {
   return {
-    context: {fs: new MemoryFileSystem().fuse!, cwd: "/", signal: new AbortController().signal},
+    context: {fs: createMemoryFuseFileSystem(), cwd: "/", signal: new AbortController().signal},
     tools: [{name: "lookup", inputSchema: {}, implementation: () => ({output: "done"})}],
     async *openResponse() { yield {type: "response", response: {model: "fixture", toolCalls: [call]}}; },
     async visit(result) { for await (const bytes of result.output.bytes) assert.ok(bytes.length); },
@@ -42,7 +42,7 @@ for (const fixture of fixtures) test(`pinned serial chain limit ${fixture.limit}
   const tools = [{name: "lookup", inputSchema: {}, implementation: () => ({output: "done"})}];
   try {
     for await (const event of streamLlmToolChain({
-      context: {fs: new MemoryFileSystem().fuse!, cwd: "/", signal: new AbortController().signal},
+      context: {fs: createMemoryFuseFileSystem(), cwd: "/", signal: new AbortController().signal},
       tools, chainLimit: fixture.limit,
       openResponse(index, signal) { assert.equal(index, requests++); return service.stream({prompt: "host owns continuation", tools, attachments: [], options: {}, signal}); },
       beforeCall() { events.push("before"); },
@@ -134,7 +134,7 @@ test("pending response cancellation retires source leases without waiting on pro
     };}}; }
   }]});
   const running = drain(options({
-    context: {fs: new MemoryFileSystem().fuse!, cwd: "/", signal: abort.signal},
+    context: {fs: createMemoryFuseFileSystem(), cwd: "/", signal: abort.signal},
     openResponse(_index, signal) { return service.streamSources!({prompt: {bytes: toByteSource("hello"), async dispose() {released++;}}, attachments: [], options: {}, signal}); }
   }));
   await ready;
@@ -200,7 +200,7 @@ test("empty response events yield cooperatively for cancellation", async () => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await assert.rejects(drain(options({
-      context: {fs: new MemoryFileSystem().fuse!, cwd: "/", signal: controller.signal},
+      context: {fs: createMemoryFuseFileSystem(), cwd: "/", signal: controller.signal},
       async *openResponse() {
         timer = setTimeout(() => controller.abort(new Error("cancel empty stream")), 0);
         for (; pulled < 4096; pulled++) yield {type: "text", text: ""};

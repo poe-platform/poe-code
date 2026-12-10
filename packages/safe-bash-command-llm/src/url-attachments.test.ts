@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import {createLlmCommand} from './command.js';
 import {createLlmService} from './service.js';
 import {createOpenAiProvider} from './openai.js';
@@ -12,7 +12,7 @@ async function invoke(args:string[],fetch?:typeof globalThis.fetch){
   calls++;let body='';for await(const bytes of request.body!)body+=new TextDecoder().decode(bytes);bodies.push(JSON.parse(body));
   return {status:200,statusText:'OK',headers:[],body:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode('{"choices":[{"message":{"content":"image described"}}]}');}},async dispose(){}};
  }});
- const result=await createLlmCommand({providers:[provider],defaultModel:'vision'}).execute({command:'llm',args:['--no-stream',...args],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}},...(fetch?{capabilities:{fetch}}:{})} as CommandContext);
+ const result=await createLlmCommand({providers:[provider],defaultModel:'vision'}).execute({command:'llm',args:['--no-stream',...args],fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}},...(fetch?{capabilities:{fetch}}:{})} as CommandContext);
  return {code:result.exitCode,calls,bodies,stderr:Buffer.concat(errors).toString()};
 }
 test('typed image URLs pass through to OpenAI without fetching or filesystem reads',async()=>{

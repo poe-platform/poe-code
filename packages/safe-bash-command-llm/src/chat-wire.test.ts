@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory } from '@poe-code/safe-fs/core';
 import {toByteSource} from 'safe-bash-contracts';
 import {createLlmCommand} from './command.js';
 import {createOpenAiProvider} from './openai.js';
 import fixtures from './fixtures/chat-wire-0.27.1.json' with {type: 'json'};
 
 for (const source of [false, true]) for (const fixture of fixtures) test(`native chat wire: ${fixture.name}, source=${source}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/config/templates', {recursive: true});
-  await fs.writeFile('/config/templates/input.yaml', new TextEncoder().encode('prompt: "$input"\nsystem: system\n'));
-  await fs.writeFile('/config/templates/dynamic.yaml', new TextEncoder().encode('prompt: "$input"\nsystem: "$input"\n'));
-  const initial = await fs.readdir('/');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/config/templates', {recursive: true});
+  await writeFuseFile(fs, '/config/templates/input.yaml', new TextEncoder().encode('prompt: "$input"\nsystem: system\n'));
+  await writeFuseFile(fs, '/config/templates/dynamic.yaml', new TextEncoder().encode('prompt: "$input"\nsystem: "$input"\n'));
+  const initial = await readFuseDirectory(fs, '/');
   let stdout = '', stderr = '';
   const requests: unknown[] = [];
   const provider = createOpenAiProvider({apiKey: 'synthetic', models: [{id: 'fixture', endpoint: 'chat', inputSources: source, capabilities: ['messages', 'tools'], attachmentTypes: ['image/png']}], transport: async request => {
@@ -25,20 +25,20 @@ for (const source of [false, true]) for (const fixture of fixtures) test(`native
   const command = createLlmCommand({defaultModel: 'fixture', providers: [provider], fragmentLoaders: new Map([['image', async function* () {yield {type: 'attachment' as const, mimeType: 'image/png', source: {bytes: toByteSource('abc'), async dispose() {}}};}]]), loadTools: async () => ({tools: [{name: 'lookup', inputSchema: {type: 'object', properties: {}}, implementation() {
     return {output: 'tool value', ...(fixture.name === 'tool-attachment' ? {attachments: [{mimeType: 'image/png', source: {bytes: toByteSource('abc'), async dispose() {}}}]} : {})};
   }}], async close() {}})});
-  const result = await command.execute({command: 'llm', args: ['chat', '--no-stream', ...fixture.args], fs: fs.fuse!, cwd: '/', env: {LLM_USER_PATH: '/config'}, signal: new AbortController().signal,
+  const result = await command.execute({command: 'llm', args: ['chat', '--no-stream', ...fixture.args], fs: fs, cwd: '/', env: {LLM_USER_PATH: '/config'}, signal: new AbortController().signal,
     stdin: toByteSource(fixture.input), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   assert.equal(result.exitCode, fixture.exitCode, stderr); assert.equal(stdout, fixture.stdout); assert.equal(stderr, fixture.stderr);
   assert.deepEqual(requests, fixture.requests);
-  assert.deepEqual(await fs.readdir('/'), initial);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), initial);
 });
 
 for (const cancel of [false, true]) test(`system comparison handles partial retained reads and cancellation=${cancel}`, async () => {
-  const backing = new MemoryFileSystem(), controller = new AbortController(), encoder = new TextEncoder();
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), encoder = new TextEncoder();
   const prefix = 'x'.repeat(97), reason = new Error('cancel system comparison');
-  await backing.mkdir('/config/templates', {recursive: true});
-  await backing.writeFile('/config/templates/input.yaml', encoder.encode('prompt: "$input"\nsystem: "' + prefix + '$input"\n'));
+  await mkdirFusePath(backing, '/config/templates', {recursive: true});
+  await writeFuseFile(backing, '/config/templates/input.yaml', encoder.encode('prompt: "$input"\nsystem: "' + prefix + '$input"\n'));
   let opened = 0, closed = 0, calls = 0, interrupt = false, intercepted = false, stderr = '';
-  const core=backing.fuse!;
+  const core=backing;
   const widths=new Map<import('@poe-code/safe-fs').FuseFileHandle,number>();
   const fs={...core,
     async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);widths.set(fh,++opened%2?7:11);return fh;},
@@ -62,5 +62,5 @@ for (const cancel of [false, true]) test(`system comparison handles partial reta
     stdin: toByteSource('one\none\ntwo\nexit\n'), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   if (cancel) {await assert.rejects(async () => run, error => error === reason); assert.equal(intercepted, true); assert.equal(calls, 1);}
   else {assert.equal((await run).exitCode, 0, stderr); assert.deepEqual(systems, [[prefix + 'one'], [prefix + 'one'], [prefix + 'one', prefix + 'two']]);}
-  assert.equal(closed, opened); assert.deepEqual((await backing.readdir('/')).map(entry => entry.name), ['config']);
+  assert.equal(closed, opened); assert.deepEqual((await readFuseDirectory(backing, '/')).map(entry => new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.name)), ['config']);
 });

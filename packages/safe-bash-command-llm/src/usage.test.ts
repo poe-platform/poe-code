@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 
@@ -12,7 +12,7 @@ for (const sources of [false, true]) for (const flag of ["-u", "--usage"]) {
       const complete = async function* () { yield "hello"; return { usage: { input: 12345, output: 0, details: { cached: 2, unicode: "é" } } }; };
       const command = createLlmCommand({ defaultModel: "fixture", providers: [{ name: "fixture", models: [{ id: "fixture" }], complete, ...(sources ? { completeSources: complete } : {}) }] });
       let stdout = "", stderr = "";
-      const result = await command.execute({ command: "llm", args: ["hello", flag, ...noStream ? ["--no-stream"] : []], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      const result = await command.execute({ command: "llm", args: ["hello", flag, ...noStream ? ["--no-stream"] : []], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stdout, "hello\n");
       assert.equal(stderr, expected);
@@ -24,7 +24,7 @@ test("usage is emitted only when requested and after successful completion", asy
   for (const requested of [false, true]) for (const fail of [false, true]) {
     const command = createLlmCommand({ defaultModel: "fixture", providers: [{ name: "fixture", models: [{ id: "fixture" }], async *complete() { yield "hello"; if (fail) throw new Error("provider failed"); } }] });
     let stderr = "";
-    const result = await command.execute({ command: "llm", args: ["hello", ...requested ? ["--usage"] : []], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    const result = await command.execute({ command: "llm", args: ["hello", ...requested ? ["--usage"] : []], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, fail ? 1 : 0);
     assert.equal(stderr, fail ? "provider failed\n" : requested ? "Token usage: \n" : "");
   }
@@ -47,7 +47,7 @@ test("OpenAI usage reaches the CLI in JSON and SSE responses without losing nati
       assert.deepEqual(response.response.usage?.details, { prompt_tokens_details: { cached_tokens: 2 } });
     }
     let stderr = "";
-    const result = await createLlmCommand({ service }).execute({ command: "llm", args: ["hello", "--usage", ...stream ? [] : ["--no-stream"]], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    const result = await createLlmCommand({ service }).execute({ command: "llm", args: ["hello", "--usage", ...stream ? [] : ["--no-stream"]], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, 'Token usage: 12,345 input, 0 output, {"prompt_tokens_details": {"cached_tokens": 2}}\n');
   }

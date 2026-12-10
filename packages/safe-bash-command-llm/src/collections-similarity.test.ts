@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { type FuseFileSystem, createMemoryFuseFileSystem, readFuseFile, readFuseDirectory } from '@poe-code/safe-fs/core';
 import {transactSqlite,withSqliteStatement} from 'safe-bash-sqlite-engine/storage';
 import {withLlmCollections} from './collections.js';
 import {createLlmService} from './service.js';
 
 const signal=new AbortController().signal;
-const options=(fs:MemoryFileSystem)=>({fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)});
+const options=(fs:FuseFileSystem)=>({fs: fs,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)});
 async function fixture(){
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  await withLlmCollections(options(fs),async catalog=>{await catalog.collection('docs',{model:'e'});await catalog.collection('other',{model:'e'});});
  await transactSqlite(options(fs),async session=>{
   await session.execute("INSERT INTO embeddings(collection_id,id,embedding,content,metadata) VALUES (1,'z',X'0000803F00000000','last','{}'),(1,'a',X'0000803F00000000','first','{\"n\":1}'),(1,'ab',X'000000000000803F',NULL,NULL),(1,'a_',X'000080BF00000000',NULL,NULL),(2,'hidden',X'0000803F00000000',NULL,NULL)");
@@ -17,7 +17,7 @@ async function fixture(){
 async function text(field:{bytes:AsyncIterable<Uint8Array>}|null){if(!field)return null;let result='';const decoder=new TextDecoder();for await(const bytes of field.bytes)result+=decoder.decode(bytes,{stream:true});return result+decoder.decode();}
 
 test('similarity scores, ties, stored fields and SQL LIKE prefix match the reference',async()=>{
- const fs=await fixture(),before=await fs.readFile('/embeddings.db');
+ const fs=await fixture(),before=await readFuseFile(fs, '/embeddings.db');
  await withLlmCollections(options(fs),async catalog=>{
   const rows:unknown[]=[];
   await catalog.similarByVector('docs',[1,0],{number:-1},async row=>{rows.push([row.id,row.score,await text(row.content),await text(row.metadata)]);});
@@ -26,8 +26,8 @@ test('similarity scores, ties, stored fields and SQL LIKE prefix match the refer
   await catalog.similarByVector('docs',[1,0],{prefix:'a_',number:10},row=>{filtered.push([row.id,row.score]);});
   assert.deepEqual(filtered,[['ab',0],['a_',-1]]);
  });
- assert.deepEqual((await fs.readdir('/')).map(row=>row.name),['embeddings.db']);
- assert.deepEqual(await fs.readFile('/embeddings.db'),before);
+ assert.deepEqual((await readFuseDirectory(fs, '/')).map(row=>new TextDecoder("utf-8", { ignoreBOM: true }).decode(row.name)),['embeddings.db']);
+ assert.deepEqual(await readFuseFile(fs, '/embeddings.db'),before);
 });
 
 test('similarity query embeds through the shared service, transfers cleanup, and enforces input limits',async()=>{
@@ -63,7 +63,7 @@ test('cancellation interrupts a pending result visitor without publishing or lea
  await assert.rejects(withLlmCollections({...options(fs),signal:controller.signal},async catalog=>{
   await catalog.similarByVector('docs',[1,0],{},()=>{controller.abort(failure);return new Promise(()=>{});});
  }),error=>error===failure);
- assert.deepEqual((await fs.readdir('/')).map(row=>row.name),['embeddings.db']);
+ assert.deepEqual((await readFuseDirectory(fs, '/')).map(row=>new TextDecoder("utf-8", { ignoreBOM: true }).decode(row.name)),['embeddings.db']);
 });
 
 test('similarity by ID excludes itself and missing IDs preserve reference failure',async()=>{
@@ -96,7 +96,7 @@ test('unawaited admitted queries drain input cleanup before publishing',async()=
 });
 
 test('stored query vectors and result content stream beyond the native scalar budget',async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const vector=Array.from({length:32769},(_,index)=>index%2?0:1);
  const service=createLlmService({providers:[{name:'fixture',models:[{id:'e',capabilities:['embed']}],async *complete(){},async embedSources(){return {model:'e',vectors:[vector]};}}]});
  await withLlmCollections(options(fs),async catalog=>{

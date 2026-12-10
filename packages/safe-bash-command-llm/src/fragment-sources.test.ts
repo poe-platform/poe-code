@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmFragmentSource } from "./fragments.js";
 
 test("SDK system fragments trim across retained chunks without whole-file reads", async () => {
-  const backing = new MemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
+  let reads = 0;
   const fs = new Proxy(backing, {
     get(target, key) {
-      if (key === "readFile")
-        return async () => {
-          throw new Error("must use retained reads");
-        };
+      if (key === "read") return async (...args: Parameters<typeof backing.read>) => {
+        reads++;
+        assert.ok(args[3] <= 16384, "must use retained bounded reads");
+        return target.read(...args);
+      };
       const value: unknown = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     }
@@ -19,7 +21,7 @@ test("SDK system fragments trim across retained chunks without whole-file reads"
   let disposed = 0,
     charged = 0;
   const source = await createLlmFragmentSource({
-    fs: fs.fuse!,
+    fs: fs,
     directory: "/",
     signal: new AbortController().signal,
     system: true,
@@ -50,21 +52,22 @@ test("SDK system fragments trim across retained chunks without whole-file reads"
     result += new TextDecoder().decode(bytes);
   }
   assert.equal(result, "🙂");
+  assert.ok(reads > 0);
   assert.equal(disposed, 1);
   assert.equal(charged, 128 * 16384 + 5);
   await source.dispose();
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const kind of ["budget", "utf8"] as const)
   test(`SDK fragment ${kind} failures retire inputs and scratch`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let disposed = 0,
       tailDisposed = 0,
       pulls = 0;
     await assert.rejects(
       createLlmFragmentSource({
-        fs: fs.fuse!,
+        fs: fs,
         directory: "/",
         signal: new AbortController().signal,
         fragments: {
@@ -99,13 +102,13 @@ for (const kind of ["budget", "utf8"] as const)
     assert.equal(pulls, 1);
     assert.equal(disposed, 1);
     assert.equal(tailDisposed, 1);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 
 test("SDK file newline normalization retains CR state across input chunks", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const source = await createLlmFragmentSource({
-    fs: fs.fuse!,
+    fs: fs,
     directory: "/",
     signal: new AbortController().signal,
     normalizeNewlines: true,
@@ -128,11 +131,11 @@ test("SDK file newline normalization retains CR state across input chunks", asyn
   for await (const bytes of source.bytes) result += new TextDecoder().decode(bytes);
   assert.equal(result, "A\nB\nC");
   await source.dispose();
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("SDK cancellation retires a late fragment acquisition without waiting for it", async () => {
-  const fs = new MemoryFileSystem(),
+  const fs = createMemoryFuseFileSystem(),
     controller = new AbortController(),
     failure = new Error("cancel fragments");
   let resolveNext!: (value: IteratorResult<import("./types.js").LlmInputSource>) => void,
@@ -143,7 +146,7 @@ test("SDK cancellation retires a late fragment acquisition without waiting for i
     started = resolve;
   });
   const pending = createLlmFragmentSource({
-    fs: fs.fuse!,
+    fs: fs,
     directory: "/",
     signal: controller.signal,
     fragments: {
@@ -178,14 +181,14 @@ test("SDK cancellation retires a late fragment acquisition without waiting for i
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(disposed, 1);
   assert.equal(retired, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const streamed of [false, true])
   test(`CLI fragment input admission and cleanup, source=${streamed}`, async () => {
     const { createLlmCommand } = await import("./command.js");
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/large", new Uint8Array(512).fill(97));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/large", new Uint8Array(512).fill(97));
     let calls = 0,
       stderr = "";
     const command = createLlmCommand({
@@ -216,7 +219,7 @@ for (const streamed of [false, true])
     const result = await command.execute({
       command: "llm",
       args: ["-f", "/large"],
-      fs: fs.fuse!,
+      fs: fs,
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
@@ -231,7 +234,7 @@ for (const streamed of [false, true])
     assert.equal(result.exitCode, streamed ? 0 : 1, stderr);
     assert.equal(calls, streamed ? 1 : 0);
     assert.deepEqual(
-      (await fs.readdir("/")).map((entry) => entry.name),
+      (await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.name)),
       ["large"]
     );
   });

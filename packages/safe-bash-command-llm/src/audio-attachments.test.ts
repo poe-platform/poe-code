@@ -5,7 +5,7 @@ import {createOpenAiProvider, serializeOpenAiChatRequest} from './openai.js';
 import {createLlmService} from './service.js';
 import type {LlmInputSource} from './types.js';
 import {createLlmCommand} from './command.js';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-code/safe-fs/core';
 import type {CommandContext} from 'safe-bash-contracts';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/audio-attachments-0.27.1.json', import.meta.url), 'utf8')) as {cases:{mimeType:string;bytes:number[];part:unknown}[]};
@@ -38,11 +38,11 @@ test('mixed caller messages encode audio and image sources in order and dispose 
 });
 
 test('CLI retained audio files use source transport and obey model MIME admission',async()=>{
- const fs=new MemoryFileSystem();await fs.writeFile('/sample.wav',Uint8Array.of(0,1,255));
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/sample.wav',Uint8Array.of(0,1,255));
  let calls=0;const provider=createOpenAiProvider({apiKey:'fixture',models:[{id:'audio',endpoint:'chat',attachmentTypes:['audio/wav']},{id:'text',endpoint:'chat'}],transport:async request=>{calls++;const wire=await read(request.body!);assert.deepEqual(wire.messages[0].content[1],fixture.cases[3]!.part);return {status:200,statusText:'OK',headers:[],body:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode('{"choices":[{"message":{"content":"heard"}}]}');}},async dispose(){}};}});
  for(const model of ['audio','text']){
   const errors:Uint8Array[]=[];
-  const result=await createLlmCommand({providers:[provider]}).execute({command:'llm',args:['listen','-m',model,'--no-stream','--at','/sample.wav','audio/wav'],fs: fs.fuse!,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}}} as CommandContext);
+  const result=await createLlmCommand({providers:[provider]}).execute({command:'llm',args:['listen','-m',model,'--no-stream','--at','/sample.wav','audio/wav'],fs: fs,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}}} as CommandContext);
   assert.equal(result.exitCode,model==='audio'?0:1,Buffer.concat(errors).toString());
  }
  assert.equal(calls,1);

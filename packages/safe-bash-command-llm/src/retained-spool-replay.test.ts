@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createLlmSpool } from "./retained-spool.js";
 
 test("retained spool supports repeated reads and early-return ownership release", async () => {
- const fs = new MemoryFileSystem();
- const spool = await createLlmSpool(fs.fuse!, "/", new AbortController().signal);
+ const fs = createMemoryFuseFileSystem();
+ const spool = await createLlmSpool(fs, "/", new AbortController().signal);
  const input = new Uint8Array(40000).fill(42);
  try {
   await spool.write(input);
@@ -20,15 +20,15 @@ test("retained spool supports repeated reads and early-return ownership release"
   }
   await assert.rejects(spool.write(Uint8Array.of(1)), { code: "EBADF" });
  } finally { await spool.close(); }
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("sealing excludes writes and caches finish failures", async () => {
- const backing = new MemoryFileSystem();
+ const backing = createMemoryFuseFileSystem();
  let entered!: () => void, release!: () => void, finishes = 0;
  const started = new Promise<void>(resolve => { entered = resolve; });
  const barrier = new Promise<void>(resolve => { release = resolve; });
- const core=backing.fuse!;
+ const core=backing;
  const fs={...core, async flush() {finishes++;entered();await barrier;throw new Error("finish failed");}};
  const spool = await createLlmSpool(fs, "/", new AbortController().signal);
  try {
@@ -42,13 +42,13 @@ test("sealing excludes writes and caches finish failures", async () => {
   await assert.rejects(spool.replay()[Symbol.asyncIterator]().next(), /finish failed/);
   assert.equal(finishes, 1);
  } finally { release(); await spool.close(); }
- assert.deepEqual(await backing.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(backing, "/"), []);
 });
 
 test("replay retains its anonymous handle and validates identity on every pass", async () => {
- const backing = new MemoryFileSystem();
+ const backing = createMemoryFuseFileSystem();
  let opens = 0, closes = 0, changed = false;
- const core=backing.fuse!;
+ const core=backing;
  const fs={...core, async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>) {opens++;return core.createAnonymous!(...args);},
   async getattr(...args:Parameters<typeof core.getattr>) {const stat=await core.getattr(...args);return changed?{...stat,mtimeNs:(stat.mtimeNs??0n)+1n}:stat;},
   async release(...args:Parameters<typeof core.release>) {closes++;return core.release(...args);}};
@@ -64,15 +64,15 @@ test("replay retains its anonymous handle and validates identity on every pass",
  } finally { await spool.close(); await spool.close(); }
  assert.equal(closes, 1);
  await assert.rejects(spool.replay()[Symbol.asyncIterator]().next(), { code: "EBADF" });
- assert.deepEqual(await backing.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(backing, "/"), []);
 });
 
 test("an active write excludes sealing and concurrent writes", async () => {
- const backing = new MemoryFileSystem();
+ const backing = createMemoryFuseFileSystem();
  let entered!: () => void, release!: () => void;
  const started = new Promise<void>(resolve => { entered = resolve; });
  const barrier = new Promise<void>(resolve => { release = resolve; });
- const core=backing.fuse!;
+ const core=backing;
  const fs={...core, async write(...args:Parameters<NonNullable<typeof core.write>>) {entered();await barrier;return core.write!(...args);}};
  const spool = await createLlmSpool(fs, "/", new AbortController().signal);
  try {
@@ -86,8 +86,8 @@ test("an active write excludes sealing and concurrent writes", async () => {
 });
 
 test("independent spool leases retire partial reads without consuming the owner", async () => {
- const fs = new MemoryFileSystem(), signal = new AbortController().signal;
- const spool = await createLlmSpool(fs.fuse!, "/", signal);
+ const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+ const spool = await createLlmSpool(fs, "/", signal);
  await spool.write(new Uint8Array(40000).fill(42));
  const first = await spool.lease(signal), second = await spool.lease(signal);
  const partial = first.bytes[Symbol.asyncIterator]();
@@ -101,15 +101,15 @@ test("independent spool leases retire partial reads without consuming the owner"
  await spool.close();
  await assert.rejects(third.bytes[Symbol.asyncIterator]().next(), {code: "EBADF"});
  await assert.rejects(spool.lease(signal), {code: "EBADF"});
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("cancelling a pending lease read leaves the spool available for another request", async () => {
- const backing = new MemoryFileSystem(), parent = new AbortController(), cancelled = new AbortController();
+ const backing = createMemoryFuseFileSystem(), parent = new AbortController(), cancelled = new AbortController();
  let opens = 0, retired = false, entered!: () => void, release!: () => void;
  const started = new Promise<void>(resolve => {entered = resolve;});
  const barrier = new Promise<void>(resolve => {release = resolve;});
- const core=backing.fuse!;
+ const core=backing;
  let firstHandle: Awaited<ReturnType<typeof core.open>> | undefined;
  const fs={...core, async open(...args:Parameters<typeof core.open>) {const handle=await core.open(...args);if(++opens===1)firstHandle=handle;return handle;},
   async read(...args:Parameters<typeof core.read>) {if(args[1]===firstHandle){entered();await barrier;return Uint8Array.of(42);}return core.read(...args);},
@@ -126,5 +126,5 @@ test("cancelling a pending lease read leaves the spool available for another req
   await second.dispose();
   release(); await assert.rejects(pending, {code: "EBADF"});
  } finally {release(); await spool.close();}
- assert.deepEqual(await backing.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(backing, "/"), []);
 });

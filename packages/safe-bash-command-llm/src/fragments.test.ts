@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 import type { LlmSourceRequest } from "./types.js";
@@ -41,14 +41,14 @@ async function text(source: AsyncIterable<Uint8Array>): Promise<string> {
 for (const streamed of [false, true])
   for (const [index, fixture] of cases.entries()) {
     test(`reference fragment composition ${index}, source=${streamed}`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const args: string[] = [];
       for (const [i, value] of fixture.fragments.entries()) {
-        await fs.writeFile(`/f${i}`, new TextEncoder().encode(value));
+        await writeFuseFile(fs, `/f${i}`, new TextEncoder().encode(value));
         args.push("-f", `/f${i}`);
       }
       for (const [i, value] of fixture.systems.entries()) {
-        await fs.writeFile(`/s${i}`, new TextEncoder().encode(value));
+        await writeFuseFile(fs, `/s${i}`, new TextEncoder().encode(value));
         args.push("--sf", `/s${i}`);
       }
       if (fixture.system !== undefined) args.push("-s", fixture.system);
@@ -87,7 +87,7 @@ for (const streamed of [false, true])
       const result = await command.execute({
         command: "llm",
         args,
-        fs: fs.fuse!,
+        fs: fs,
         cwd: "/",
         env: {},
         signal: new AbortController().signal,
@@ -101,15 +101,15 @@ for (const streamed of [false, true])
       });
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(calls, 1);
-      assert.ok((await fs.readdir("/")).every((entry) => !entry.name.startsWith(".llm-")));
+      assert.ok((await readFuseDirectory(fs, "/")).every((entry) => !new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.name).startsWith(".llm-")));
     });
   }
 
 test("template fragments precede CLI fragments and use universal newlines", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", new TextEncoder().encode("one\r\ntwo\rthree"));
-  await fs.writeFile("/second", new TextEncoder().encode("four"));
-  await fs.writeFile(
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", new TextEncoder().encode("one\r\ntwo\rthree"));
+  await writeFuseFile(fs, "/second", new TextEncoder().encode("four"));
+  await writeFuseFile(fs,
     "/template.yaml",
     new TextEncoder().encode("prompt: question\nfragments: [/first]\nsystem_fragments: [/first]\n")
   );
@@ -132,7 +132,7 @@ test("template fragments precede CLI fragments and use universal newlines", asyn
   const result = await command.execute({
     command: "llm",
     args: ["-t", "/template.yaml", "--fragment=/second"],
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal: new AbortController().signal,
@@ -149,7 +149,7 @@ test("template fragments precede CLI fragments and use universal newlines", asyn
 });
 
 test("saving fragment paths does not acquire files and reloads their current content", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let received = "";
   const command = createLlmCommand({
     defaultModel: "fixture",
@@ -170,7 +170,7 @@ test("saving fragment paths does not acquire files and reloads their current con
     const result = await command.execute({
       command: "llm",
       args,
-      fs: fs.fuse!,
+      fs: fs,
       cwd: "/",
       env: { LLM_USER_PATH: "/settings" },
       signal: new AbortController().signal,
@@ -186,8 +186,8 @@ test("saving fragment paths does not acquire files and reloads their current con
   };
   await run(["--save", "saved", "-f", "/later", "--system-fragment", "/rules", "question"]);
   assert.equal(received, "");
-  await fs.writeFile("/later", new TextEncoder().encode("fresh context"));
-  await fs.writeFile("/rules", new TextEncoder().encode("rules"));
+  await writeFuseFile(fs, "/later", new TextEncoder().encode("fresh context"));
+  await writeFuseFile(fs, "/rules", new TextEncoder().encode("rules"));
   await run(["-t", "saved"]);
   assert.equal(received, "fresh context\nquestion");
 });

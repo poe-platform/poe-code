@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {toByteSource, type CommandContext} from "safe-bash-contracts";
 import {createLlmCommand} from "./command.js";
 import {createLlmToolRegistry} from "./tool-registry.js";
@@ -16,12 +16,12 @@ async function read(value: string | LlmInputSource): Promise<string> {
   return text + decoder.decode();
 }
 async function run(args: string[], options: LlmCommandsOptions, overrides: Partial<CommandContext> = {}) {
-  let stdout = "", stderr = ""; const fs = new MemoryFileSystem();
-  const result = await createLlmCommand(options).execute({command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+  let stdout = "", stderr = ""; const fs = createMemoryFuseFileSystem();
+  const result = await createLlmCommand(options).execute({command: "llm", args, fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource("yes\nno\n"), shellPredicates: {terminal: fd => fd === 0, variable: () => false, reference: () => false, option: () => false},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}, ...overrides
   });
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   return {stdout, stderr, exitCode: result.exitCode};
 }
 
@@ -123,7 +123,7 @@ test("async source chains stage large results under a small materialized-input l
 });
 
 test("async debug sink failure cancels a sibling source and preserves sink identity", async () => {
-  const failure = new Error("debug sink failed"), fs = new MemoryFileSystem();
+  const failure = new Error("debug sink failed"), fs = createMemoryFuseFileSystem();
   let reading!: () => void; const started = new Promise<void>(resolve => {reading = resolve;});
   let disposed = 0;
   await assert.rejects(run(["hello", "--async", "-m", "fixture", "-T", "lookup", "--td"], {
@@ -133,8 +133,8 @@ test("async debug sink failure cancels a sibling source and preserves sink ident
       if (args.n === 1) {await started; return {output: "done"};}
       return {source: {bytes: {async *[Symbol.asyncIterator]() {reading(); await new Promise<void>(() => {}); yield new Uint8Array();}}, async dispose() {disposed++;}}};
     }}])
-  }, {fs: fs.fuse!, stderr: {async write() {throw failure;}}}), error => error === failure);
-  assert.equal(disposed, 1); assert.deepEqual(await fs.readdir("/"), []);
+  }, {fs: fs, stderr: {async write() {throw failure;}}}), error => error === failure);
+  assert.equal(disposed, 1); assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const failure of [new Error("overlapping debug failure"), undefined, null, 0]) test(`overlapping approval stdout preserves debug failure ${String(failure)}`, async () => {

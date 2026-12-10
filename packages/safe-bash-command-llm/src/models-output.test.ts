@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createLlmCommand } from "./command.js";
 
@@ -26,7 +26,7 @@ for (const args of [["models"], ["models", "list", "--options"]]) {
     });
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = await command.execute({
-      command: "llm", args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
+      command: "llm", args, fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { errors.push(chunk.slice()); } },

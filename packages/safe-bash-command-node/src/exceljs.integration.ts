@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { builtinModules } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
-import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile, writeFuseFile, mkdirFusePath, readFuseDirectory } from '@poe-code/safe-fs/runtime-core';
 import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
 import { createNodeCommand } from './commands/node/index.js';
 
@@ -130,4 +130,78 @@ test('consumer-bundled full ExcelJS Node entry writes and reads virtual XLSX pat
     assert.equal(reopened.getWorksheet('Report')!.getCell('A2').value, 'café 😀');
     assert.equal(reopened.getWorksheet('Report')!.getCell('B3').result, 84);
   } finally { await fs.destroy(); }
+});
+
+
+for (const completion of ['complete','early','error'] as const) {
+test('ExcelJS streaming reader cleans virtual temporary files after ' + completion, async () => {
+  const { outputFiles } = await build({
+    stdin: { contents: 'module.exports = require("exceljs")', resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
+    bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', minify: true,
+    external: [...builtinModules, 'node:*'], define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const fs = createMemoryFuseFileSystem(); let stderr = '', stdout = '';
+  try {
+    await mkdirFusePath(fs, '/scratch');
+    const result = await createNodeCommand({
+      limits: { operations: 10000 },
+      libraries: [{ exceljs: async () => ({ source: outputFiles[0]!.text, names: [] }) }],
+    }).execute({
+      command: 'node', args: ['--input-type=module', '-e', `
+        const ExcelJS = require('exceljs'), fs = require('fs');
+        const book = new ExcelJS.stream.xlsx.WorkbookWriter({filename:'/streamed.xlsx',useSharedStrings:true});
+        for(const name of ['First','Second']) {
+          const sheet=book.addWorksheet(name);
+          for(let i=0;i<12;i++)sheet.addRow([name+' café 😀 '+i,i+0.5]).commit();
+        }
+        await book.commit();
+        const rows=[]; let sawTemp=false;
+        reading: for await(const sheet of new ExcelJS.stream.xlsx.WorkbookReader('/streamed.xlsx')) {
+          for await(const row of sheet) {
+            sawTemp ||= fs.readdirSync('/scratch').length > 0;
+            rows.push(row.values.slice(1));
+            if(${JSON.stringify(completion)}==='error')throw new Error('stop reading');
+            if(${JSON.stringify(completion)}==='early')break reading;
+          }
+        }
+        if(!sawTemp)throw new Error('temporary-file path was not exercised');
+        console.log(JSON.stringify(rows));
+      `], fs, cwd: '/', env: {TMPDIR:'/scratch'}, signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, completion === 'error' ? 1 : 0, stderr);
+    if(completion === 'error')assert.match(stderr,/stop reading/);
+    else assert.deepEqual(JSON.parse(stdout), completion === 'early' ? [['First café 😀 0',0.5]] : ['First','Second'].flatMap(name => Array.from({length:12},(_,i)=>[name+' café 😀 '+i,i+0.5])));
+    assert.deepEqual(await readFuseDirectory(fs, '/scratch'), []);
+  } finally { await fs.destroy(); }
+});
+}
+
+
+test('ExcelJS tmp dependency tolerates caller-closed and caller-removed temporary files during exit cleanup',async()=>{
+  const require=createRequire(import.meta.url),entry=createRequire(require.resolve('exceljs')).resolve('tmp');
+  const {outputFiles}=await build({
+    stdin:{contents:`module.exports=require(${JSON.stringify(entry)})`,resolveDir:fileURLToPath(new URL('..',import.meta.url))},
+    bundle:true,write:false,format:'cjs',platform:'node',target:'es2022',minify:true,external:[...builtinModules,'node:*'],
+  });
+  const fs=createMemoryFuseFileSystem();let stderr='';
+  try {
+    await mkdirFusePath(fs,'/scratch');
+    const result=await createNodeCommand({libraries:[{tmp:async()=>({source:outputFiles[0]!.text,names:[]})}]}).execute({
+      command:'node',args:['--input-type=module','-e',`
+        const tmp=require('tmp'),fs=require('fs');tmp.setGracefulCleanup();
+        const removed=tmp.fileSync();fs.closeSync(removed.fd);fs.unlinkSync(removed.name);
+        const live=tmp.fileSync();fs.writeSync(live.fd,'café 😀');
+        await new Promise((resolve,reject)=>tmp.file((error,path,fd,cleanup)=>{
+          if(error)return reject(error);fs.closeSync(fd);fs.unlinkSync(path);
+          cleanup(error=>error?reject(error):resolve());
+        }));
+        if(fs.readdirSync('/scratch').length!==1)throw new Error('temporary setup mismatch');
+      `],fs,cwd:'/',env:{TMPDIR:'/scratch'},signal:new AbortController().signal,stdin:toByteSource(''),
+      stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
+    });
+    assert.equal(result.exitCode,0,stderr);
+    assert.deepEqual(await readFuseDirectory(fs,'/scratch'),[]);
+  } finally {await fs.destroy();}
 });

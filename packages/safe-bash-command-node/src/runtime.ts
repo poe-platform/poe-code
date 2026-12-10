@@ -212,6 +212,14 @@ const fs = {
     if (options === null || typeof options !== 'object' || Object.keys(options).length) throw new TypeError('Unsupported rmdir options');
     call('rmdir', path);
   },
+  unlinkSync(path) { call('unlink', path); },
+  unlink(path, callback) {
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    setImmediate(() => {
+      try { fs.unlinkSync(path); } catch (error) { return callback(error); }
+      return callback(null);
+    });
+  },
 };
 for (const native of [false, true]) {
   const realpathSync = (path, options) => {
@@ -219,8 +227,22 @@ for (const native of [false, true]) {
     const resolved = call('realpath', path, native);
     return enc === 'buffer' ? Buffer.from(resolved) : enc ? Buffer.from(resolved).toString(enc) : resolved;
   };
-  if (native) fs.realpathSync.native = realpathSync;
-  else fs.realpathSync = realpathSync;
+  const realpath = (path, options, callback) => {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    const enc = fileEncoding(options, true);
+    if (!native) {
+      if (typeof path !== 'string' || path.includes('\0')) throw new TypeError('Expected a virtual path');
+      path = call('resolve', process.cwd(), path);
+    }
+    setImmediate(() => {
+      let resolved;
+      try { resolved = realpathSync(path, enc); } catch (error) { return callback(error); }
+      return callback(null, resolved);
+    });
+  };
+  if (native) { fs.realpathSync.native = realpathSync; fs.realpath.native = realpath; }
+  else { fs.realpathSync = realpathSync; fs.realpath = realpath; }
 }
 fs.promises = {
   async access(path, mode) { fs.accessSync(path, mode); },

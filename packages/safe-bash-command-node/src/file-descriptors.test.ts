@@ -276,3 +276,80 @@ test('positioned file streams do not move the descriptor cursor used by synchron
     assert.equal(new TextDecoder().decode(await readFuseFile(fs,'/input')),'XbYZef');
   }finally{await fs.destroy();}
 });
+
+test('callback open/close preserve descriptor ownership, exclusive flags, modes and asynchronous delivery',async()=>{
+  const fs=createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs,'/input',new TextEncoder().encode('input'));
+    const result=await run(fs,`
+      import {open,close} from 'node:fs';const fs=require('fs');let synchronous=true;
+      const fd=await new Promise((resolve,reject)=>{
+        open('/output',fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_RDWR,0o600,(error,fd)=>{
+          if(synchronous)throw new Error('synchronous open');if(error)reject(error);else resolve(fd);
+        });synchronous=false;
+      });
+      fs.writeSync(fd,'café 😀');console.log((fs.statSync('/output').mode&0o777).toString(8));
+      await new Promise((resolve,reject)=>close(fd,error=>error?reject(error):resolve()));
+      close(fd,error=>console.log(error.code,error.errno===-require('os').constants.errno.EBADF));
+      open('/output',fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_RDWR,(error,fd)=>console.log(error.code,fd===undefined));
+      open('/input',(error,fd)=>{if(error)throw error;console.log(fs.readFileSync(fd,'utf8'));close(fd);});
+      open('/input','r',(error,fd)=>{if(error)throw error;close(fd,error=>{if(error)throw error;});});
+      console.log('entry');
+    `);
+    assert.equal(result.exitCode,0,result.stderr);
+    assert.equal(result.stdout,'600\nentry\nEBADF true\nEEXIST true\ninput\n');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs,'/output')),'café 😀');
+  } finally {await fs.destroy();}
+});
+
+test('invalid callback open arguments have no file effects and callback failures release retained handles',async()=>{
+  const memory=createMemoryFuseFileSystem();let created=0,released=0;
+  const fs=new Proxy(memory,{get(target,key){
+    if(key==='create')return async(...args:Parameters<NonNullable<FuseFileSystem['create']>>)=>{const entry=await target.create!(...args);created++;return entry;};
+    if(key==='release')return async(...args:Parameters<FuseFileSystem['release']>)=>{released++;return target.release(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  try {
+    const invalid=await run(fs,`
+      const fs=require('fs');
+      for(const args of [['/unused','w',null],['/unused','bogus',()=>{}],['/unused','w',-1,()=>{}]]){
+        try{fs.open(...args);throw new Error('invalid arguments accepted');}catch(error){if(!(error instanceof TypeError))throw error;}
+      }
+      console.log(fs.existsSync('/unused'));
+    `);
+    assert.equal(invalid.exitCode,0,invalid.stderr);assert.equal(invalid.stdout,'false\n');assert.equal(created,0);
+    const failure=await run(fs,`require('fs').open('/output','w',()=>{throw new Error('callback failed')})`);
+    assert.equal(failure.exitCode,1);assert.match(failure.stderr,/callback failed/);
+    assert.equal(created,1);assert.equal(released,1);
+  } finally {await memory.destroy();}
+});
+
+test('cancellation during callback open releases its created handle',async()=>{
+  const memory=createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error('cancel open');let released=0;
+  const fs=new Proxy(memory,{get(target,key){
+    if(key==='create')return async(...args:Parameters<NonNullable<FuseFileSystem['create']>>)=>{const entry=await target.create!(...args);controller.abort(reason);return entry;};
+    if(key==='release')return async(...args:Parameters<FuseFileSystem['release']>)=>{released++;return target.release(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  try {
+    await assert.rejects(()=>run(fs,`require('fs').open('/output','w',()=>{})`,undefined,controller.signal),error=>error===reason);
+    assert.equal(released,1);
+  } finally {await memory.destroy();}
+});
+
+test('callback close failures release once and missing callbacks surface errors',async()=>{
+  const memory=createMemoryFuseFileSystem();let released=0;
+  const fs=new Proxy(memory,{get(target,key){
+    if(key==='flush')return async()=>{throw Object.assign(new Error('flush failed'),{code:'EIO'});};
+    if(key==='release')return async(...args:Parameters<FuseFileSystem['release']>)=>{released++;return target.release(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  try {
+    const result=await run(fs,`
+      const fs=require('fs'),fd=fs.openSync('/output','w');
+      fs.close(fd,error=>{console.log(error.code);fs.close(fd,error=>console.log(error.code));});
+    `);
+    assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'EIO\nEBADF\n');assert.equal(released,1);
+    const missing=await run(memory,`require('fs').close(99)`);assert.equal(missing.exitCode,1);assert.match(missing.stderr,/Bad file descriptor/);
+  } finally {await memory.destroy();}
+});

@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, rmdirFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -497,6 +497,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }
             case 'mkdir': await mkdirFusePath(fs, path(values[0]), { signal, recursive: values[1] === true }); break;
             case 'rmdir': await rmdirFusePath(fs, path(values[0]), { signal }); break;
+            case 'unlink': await removeFusePath(fs, path(values[0]), { signal }); break;
             case 'access': {
               const mode = values[1];
               if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid access mode');

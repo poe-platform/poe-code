@@ -20,7 +20,9 @@ for (const [flag, options] of [
 }
 const fileFlags = value => {
   if (typeof value === 'number') {
-    for (const [flag, bits] of Object.entries(fileOpenFlags)) if (value === bits) return flag;
+    for (const [flag, bits] of Object.entries(fileOpenFlags)) {
+      if (value === bits || (bits & fsConstants.O_EXCL) && value === (bits & ~fsConstants.O_TRUNC)) return flag;
+    }
   } else if (typeof value === 'string' && Object.hasOwn(fileOpenFlags, value)) return value;
   throw new TypeError('Unsupported file flags');
 };
@@ -35,12 +37,32 @@ const descriptorBytes = value => {
   return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 };
 Object.assign(fs, {
+  open(path, flags, mode, callback) {
+    if (arguments.length < 3) { callback = flags; flags = 'r'; mode = undefined; }
+    else if (typeof mode === 'function') { callback = mode; mode = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    flags = fileFlags(flags === undefined ? 'r' : flags);
+    if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
+    setImmediate(() => {
+      let fd;
+      try { fd = fs.openSync(path, flags, mode); } catch (error) { return callback(error); }
+      return callback(null, fd);
+    });
+  },
   openSync(path, flags = 'r', mode) {
     flags = fileFlags(flags);
     if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
     return call('fileOpen', path, flags, flags !== 'r', 0, mode);
   },
   closeSync(fd) { descriptor(fd); call('fileClose', fd, false); },
+  close(fd, callback = error => { if (error) throw error; }) {
+    descriptor(fd);
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    setImmediate(() => {
+      try { fs.closeSync(fd); } catch (error) { return callback(error); }
+      return callback(null);
+    });
+  },
   readSync(fd, buffer, offset = 0, length, position = null) {
     descriptor(fd); descriptorPosition(position);
     const bytes = descriptorBytes(buffer);

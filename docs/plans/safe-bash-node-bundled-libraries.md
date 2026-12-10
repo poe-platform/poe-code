@@ -749,3 +749,24 @@ support from import-only smoke tests or substitute APIs.
   pass; the unfinished ExcelJS streaming-reader case is excluded explicitly.
   Workerd passes the baseline and optional library probes, including Buffer byte
   search (5,710,126 compressed bytes, five WASM modules). No publication claim.
+
+- Buffer byte/string search support is verified on remote main as b126812081.
+  ExcelJS streaming reads then reproduced missing realpath/open/close/unlink
+  callbacks and tmp's O_CREAT|O_EXCL|O_RDWR flag combination without O_TRUNC.
+  Added those operations over existing bounded filesystem/descriptor ownership;
+  unlink never removes directories or follows the final link. Legacy callback
+  realpath captures its absolute spelling before a later process.chdir.
+- Streaming ExcelJS now reads two deferred worksheets through virtual temporary
+  files and removes them after normal completion, early break and an ordinary
+  uncaught error. Actual tmp also tolerates caller-closed descriptors and removed
+  paths during cleanup, validating ENOENT/EBADF compatibility. Cancellation,
+  provider failures and callback/flush errors release handles/path references.
+  Forced cancellation still skips guest cleanup and can leave temporary paths;
+  applications own scratch-directory lifecycle. No ambient temporary directory
+  is created, and the guest TMPDIR must already exist in its virtual filesystem.
+- All 286 units and 52 integrations now pass, including the previously unfinished reader.
+  Scoped lint/typecheck, maintained workspace build and 18 public boundary cases
+  pass. Workerd verifies streaming read contents and an empty scratch directory
+  after the command, alongside earlier library probes (5,710,595 compressed
+  bytes, five WASM modules). Package CI on prior main remains pending. No npm
+  publication or deployed-worker acceptance is claimed.

@@ -87,3 +87,36 @@ test('realpathSync preserves filesystem errors and validates unsupported path/op
   assert.equal(result.exitCode,0,result.stderr);
   assert.equal(result.stdout,'ENOENT\nENOENT\nELOOP\nENOTDIR\nENOENT\n');
 });
+
+test('realpath callbacks preserve legacy/native traversal and capture encoding options before scheduling',async()=>{
+  const result=await run(`
+    const fs=require('fs');let synchronous=true;
+    for(const resolve of [fs.realpath,fs.realpath.native]){
+      const options={encoding:'buffer'};
+      resolve('alias/..',options,(error,path)=>{
+        if(error)throw error;if(synchronous||!Buffer.isBuffer(path))throw new Error('callback contract');console.log(path.toString());
+      });options.encoding='bogus';
+      resolve('missing',error=>console.log(error.code));
+    }
+    try{fs.realpath('alias',undefined);}catch(error){console.log(error instanceof TypeError);}
+    synchronous=false;Promise.resolve().then(()=>console.log('microtask'));
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'true\nmicrotask\n/work\nENOENT\n/work/deep\nENOENT\n');
+});
+
+test('realpath callback exceptions and rejected promises fail once',async()=>{
+  for(const callback of [`()=>{throw new Error('callback failed')}`,`async()=>{throw new Error('callback failed')}`]) {
+    const result=await run(`require('fs').realpath('.',${callback})`);
+    assert.equal(result.exitCode,1);assert.match(result.stderr,/callback failed/);
+  }
+});
+
+test('legacy realpath captures its absolute spelling before a subsequent chdir',async()=>{
+  const result=await run(`
+    require('fs').realpath('alias',(error,path)=>{if(error)throw error;console.log(path);});
+    process.chdir('deep');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'/work/deep/sub\n');
+});

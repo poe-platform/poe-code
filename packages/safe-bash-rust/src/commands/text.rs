@@ -4959,8 +4959,28 @@ fn format_awk_printf(
     Ok(out)
 }
 
-fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn SafeBashFs, out: &mut Vec<String>) {
-    let mut entries = fs.list_dir(root).unwrap_or_default();
+fn directory_names(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<Vec<String>, String> {
+    let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
+        resolution: budget.fuse_path_options(path)?,
+        max_bytes: Some(budget.limits.max_memory_bytes),
+        ..Default::default()
+    };
+    crate::vfs::fuse_runtime::iterate_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(path), &options)?
+        .map(|entry| entry.map(|e| crate::vfs::bytes_to_stream_string(&e.name)))
+        .collect()
+}
+
+fn read_link_operand(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<Vec<u8>, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = false;
+    let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?;
+    let link = fs.readlink(entry.entry.ino, &options.operation);
+    let release = entry.forget();
+    link.and_then(|bytes| release.map(|()| bytes))
+}
+
+fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, out: &mut Vec<String>) {
+    let mut entries = directory_names(fs, budget, root).unwrap_or_default();
     entries.sort();
     for name in entries {
         let full = if root == "/" {
@@ -4973,8 +4993,8 @@ fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn SafeBashFs, out: &mu
         } else {
             format!("{rel_prefix}/{name}")
         };
-        if fs.is_dir(&full) {
-            collect_rel_files(&full, &rel, fs, out);
+        if super::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+            collect_rel_files(&full, &rel, fs, budget, out);
         } else {
             out.push(rel);
         }
@@ -5966,7 +5986,7 @@ fn diff_dirs_recursive(
     full_a: &str,
     full_b: &str,
     opts: &DiffOpts,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     out: &mut String,
     stderr: &mut String,
     any_diff: &mut bool,
@@ -5975,7 +5995,7 @@ fn diff_dirs_recursive(
     let new_file = opts.new_file;
     let unidir_new_file = opts.unidir_new_file;
     let mut map: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
-    for n in fs.list_dir(full_a).unwrap_or_default() {
+    for n in directory_names(fs, budget, full_a).unwrap_or_default() {
         let key = if opts.ignore_file_name_case {
             n.to_ascii_lowercase()
         } else {
@@ -5986,7 +6006,7 @@ fn diff_dirs_recursive(
             entry.0 = Some(n);
         }
     }
-    for n in fs.list_dir(full_b).unwrap_or_default() {
+    for n in directory_names(fs, budget, full_b).unwrap_or_default() {
         let key = if opts.ignore_file_name_case {
             n.to_ascii_lowercase()
         } else {
@@ -6029,8 +6049,8 @@ fn diff_dirs_recursive(
         };
         let da = format!("{}/{name_a}", disp_a.trim_end_matches('/'));
         let db = format!("{}/{name_b}", disp_b.trim_end_matches('/'));
-        let sym_a = fs.readlink(&ca).ok();
-        let sym_b = fs.readlink(&cb).ok();
+        let sym_a = read_link_operand(fs, budget, &ca).ok();
+        let sym_b = read_link_operand(fs, budget, &cb).ok();
         if opts.no_deref && (sym_a.is_some() || sym_b.is_some()) {
             if sym_a != sym_b {
                 *any_diff = true;
@@ -6038,19 +6058,18 @@ fn diff_dirs_recursive(
             }
             continue;
         }
-        let ex_a = left_opt.is_some() && (fs.exists(&ca) || sym_a.is_some());
-        let ex_b = right_opt.is_some() && (fs.exists(&cb) || sym_b.is_some());
+        let ex_a = left_opt.is_some() && (super::operand_stat(fs, budget, &ca, true).is_ok() || sym_a.is_some());
+        let ex_b = right_opt.is_some() && (super::operand_stat(fs, budget, &cb, true).is_ok() || sym_b.is_some());
         if ex_a && !ex_b {
             *any_diff = true;
             if new_file {
-                if fs.is_dir(&ca) {
+                if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     let mut rels = Vec::new();
-                    collect_rel_files(&ca, "", fs, &mut rels);
+                    collect_rel_files(&ca, "", fs, budget, &mut rels);
                     for r in rels {
                         let fa = format!("{ca}/{r}");
                         let l_a = format!("{da}/{r}");
-                        let txt = fs
-                            .read_file(&fa)
+                        let txt = super::collect_operand(fs, budget, &fa)
                             .map(|b| String::from_utf8_lossy(&b).into_owned())
                             .unwrap_or_default();
                         let ls: Vec<&str> = txt.lines().collect();
@@ -6063,8 +6082,7 @@ fn diff_dirs_recursive(
                         }
                     }
                 } else {
-                    let txt = fs
-                        .read_file(&ca)
+                    let txt = super::collect_operand(fs, budget, &ca)
                         .map(|b| String::from_utf8_lossy(&b).into_owned())
                         .unwrap_or_default();
                     let ls: Vec<&str> = txt.lines().collect();
@@ -6085,14 +6103,13 @@ fn diff_dirs_recursive(
         } else if !ex_a && ex_b {
             *any_diff = true;
             if new_file || unidir_new_file {
-                if fs.is_dir(&cb) {
+                if super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     let mut rels = Vec::new();
-                    collect_rel_files(&cb, "", fs, &mut rels);
+                    collect_rel_files(&cb, "", fs, budget, &mut rels);
                     for r in rels {
                         let fb = format!("{cb}/{r}");
                         let l_b = format!("{db}/{r}");
-                        let txt = fs
-                            .read_file(&fb)
+                        let txt = super::collect_operand(fs, budget, &fb)
                             .map(|b| String::from_utf8_lossy(&b).into_owned())
                             .unwrap_or_default();
                         let ls: Vec<&str> = txt.lines().collect();
@@ -6105,8 +6122,7 @@ fn diff_dirs_recursive(
                         }
                     }
                 } else {
-                    let txt = fs
-                        .read_file(&cb)
+                    let txt = super::collect_operand(fs, budget, &cb)
                         .map(|b| String::from_utf8_lossy(&b).into_owned())
                         .unwrap_or_default();
                     let ls: Vec<&str> = txt.lines().collect();
@@ -6124,12 +6140,12 @@ fn diff_dirs_recursive(
                     disp_b.trim_end_matches('/')
                 ));
             }
-        } else if fs.is_dir(&ca) != fs.is_dir(&cb) {
+        } else if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) != super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             *any_diff = true;
             let type_desc = |p: &str| -> &'static str {
-                if fs.is_dir(p) {
+                if super::operand_stat(fs, budget, p, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     "directory"
-                } else if fs.read_file(p).map(|b| b.is_empty()).unwrap_or(false) {
+                } else if super::collect_operand(fs, budget, p).map(|b| b.is_empty()).unwrap_or(false) {
                     "regular empty file"
                 } else {
                     "regular file"
@@ -6140,7 +6156,7 @@ fn diff_dirs_recursive(
                 type_desc(&ca),
                 type_desc(&cb)
             ));
-        } else if fs.is_dir(&ca) && fs.is_dir(&cb) {
+        } else if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) && super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             if opts.recursive {
                 let mut child_opts = opts.clone();
                 child_opts.starting_file = None;
@@ -6150,7 +6166,7 @@ fn diff_dirs_recursive(
                     &ca,
                     &cb,
                     &child_opts,
-                    fs,
+                    fs, budget,
                     out,
                     stderr,
                     any_diff,
@@ -6160,8 +6176,8 @@ fn diff_dirs_recursive(
                 out.push_str(&format!("Common subdirectories: {da} and {db}\n"));
             }
         } else {
-            let ba = fs.read_file(&ca).unwrap_or_default();
-            let bb = fs.read_file(&cb).unwrap_or_default();
+            let ba = super::collect_operand(fs, budget, &ca).unwrap_or_default();
+            let bb = super::collect_operand(fs, budget, &cb).unwrap_or_default();
             let la = opts.labels.first().map(|s| s.as_str()).unwrap_or(&da);
             let lb = opts.labels.get(1).map(|s| s.as_str()).unwrap_or(&db);
             let (d_out, differed, tr) =
@@ -6177,7 +6193,7 @@ fn diff_dirs_recursive(
     }
 }
 
-fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut opts = DiffOpts {
         width: 130,
         ..Default::default()
@@ -6708,14 +6724,14 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     }
 
     for exf in exclude_files {
-        let full = resolve_posix_path(cwd, &exf);
-        if fs.is_dir(&full) {
+        let full = absolute_operand(cwd, &exf);
+        if super::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out(
                 "diff: diff input requires identity-checked retained reads\n",
                 2,
             );
         }
-        if let Ok(bytes) = fs.read_file(&full) {
+        if let Ok(bytes) = super::collect_operand(fs, budget, &full) {
             let txt = String::from_utf8_lossy(&bytes);
             for line in txt.lines() {
                 if !line.is_empty() {
@@ -6749,7 +6765,7 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let ba = if fa == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                match fs.read_file(&resolve_posix_path(cwd, &fa)) {
+                match super::collect_operand(fs, budget, &absolute_operand(cwd, &fa)) {
                     Ok(b) => b,
                     Err(_) => {
                         total_err.push_str(&format!("diff: {fa}: No such file or directory\n"));
@@ -6761,7 +6777,7 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let bb = if fb == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                match fs.read_file(&resolve_posix_path(cwd, &fb)) {
+                match super::collect_operand(fs, budget, &absolute_operand(cwd, &fb)) {
                     Ok(b) => b,
                     Err(_) => {
                         total_err.push_str(&format!("diff: {fb}: No such file or directory\n"));
@@ -6795,10 +6811,10 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         };
     }
 
-    let mut full_a = resolve_posix_path(cwd, &files[0]);
-    let mut full_b = resolve_posix_path(cwd, &files[1]);
-    let is_dir_a = files[0] != "-" && fs.is_dir(&full_a);
-    let is_dir_b = files[1] != "-" && fs.is_dir(&full_b);
+    let mut full_a = absolute_operand(cwd, &files[0]);
+    let mut full_b = absolute_operand(cwd, &files[1]);
+    let is_dir_a = files[0] != "-" && super::operand_stat(fs, budget, &full_a, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
+    let is_dir_b = files[1] != "-" && super::operand_stat(fs, budget, &full_b, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
     if matches!(opts.format, Some(DiffFormat::Ifdef)) && (is_dir_a || is_dir_b) {
         return err_out("diff: -D option not supported with directories\n", 2);
     }
@@ -6817,7 +6833,7 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                 &full_a,
                 &full_b,
                 &opts,
-                fs,
+                fs, budget,
                 &mut out,
                 &mut stderr,
                 &mut any_diff,
@@ -6837,22 +6853,22 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         } else if !is_dir_a && is_dir_b {
             let base = files[0].rsplit('/').next().unwrap_or(&files[0]).to_string();
             files[1] = format!("{}/{base}", files[1].trim_end_matches('/'));
-            full_b = resolve_posix_path(cwd, &files[1]);
+            full_b = absolute_operand(cwd, &files[1]);
         } else if is_dir_a && !is_dir_b {
             let base = files[1].rsplit('/').next().unwrap_or(&files[1]).to_string();
             files[0] = format!("{}/{base}", files[0].trim_end_matches('/'));
-            full_a = resolve_posix_path(cwd, &files[0]);
+            full_a = absolute_operand(cwd, &files[0]);
         }
     }
     let raw_a = if files[0] == "-" {
         Some(crate::vfs::stream_string_to_bytes(stdin))
     } else {
-        fs.read_file(&full_a).ok()
+        super::collect_operand(fs, budget, &full_a).ok()
     };
     let raw_b = if files[1] == "-" {
         Some(crate::vfs::stream_string_to_bytes(stdin))
     } else {
-        fs.read_file(&full_b).ok()
+        super::collect_operand(fs, budget, &full_b).ok()
     };
     if raw_a.is_none() && raw_b.is_none() {
         return err_out(

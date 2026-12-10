@@ -680,6 +680,7 @@ fn publish_media_output(
     budget: &crate::ExecutionBudget,
     path: &str,
     bytes: &[u8],
+    preserve_identity: bool,
 ) -> Result<(), String> {
     use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
     use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
@@ -692,6 +693,7 @@ fn publish_media_output(
     let options = FusePublicationOptions {
         mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
         expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+        preserve_identity: preserve_identity && target.entry.is_some(),
         mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
         max_bytes: Some(budget.limits.max_output_bytes as u64),
         ..Default::default()
@@ -719,7 +721,7 @@ fn publish_magick_output(
     // checked publication failure must never become an unchecked overwrite.
     if parent.atomic_publication {
         target.forget()?;
-        return publish_media_output(fs, budget, path, bytes);
+        return publish_media_output(fs, budget, path, bytes, false);
     }
     budget.add_output_bytes(bytes.len())?;
     // The resolved parent remains pinned, including when a final symlink led
@@ -6422,7 +6424,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             };
             let dest = format!("{}/{stem}.{requested_ext}", outdir.trim_end_matches('/'));
             for output in outputs {
-                if let Err(error) = crate::commands::write_operand(fs, budget, &dest, &output.bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
+                if let Err(error) = publish_media_output(fs, budget, &dest, &output.bytes, true) {
                     return err_out(&format!("Error: conversion failed: {error}\n"), 1);
                 }
             }
@@ -6481,7 +6483,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
                     },
                     None => dest.clone(),
                 };
-                if let Err(error) = crate::commands::write_operand(fs, budget, &dest, &output.bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
+                if let Err(error) = publish_media_output(fs, budget, &dest, &output.bytes, true) {
                     return err_out(&format!("Error: conversion failed: {error}\n"), 1);
                 }
                 stdout_msg.push_str(&format!("convert {f} -> {dest} using filter : {filter_name}\n"));
@@ -6642,8 +6644,8 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             && !output.starts_with(b"\xef\xbb\xbf") {
             output.splice(..0, [0xef, 0xbb, 0xbf]);
         }
-        if let Err(error) = crate::commands::write_operand(fs, budget, &dest, &output, crate::vfs::fuse::FuseCreateFlag::Write) {
-            if target_ext == "pdf" {
+        if let Err(error) = publish_media_output(fs, budget, &dest, &output, true) {
+            if target_ext == "pdf" && !error.starts_with("ECANCELED:") && !error.starts_with("Execution aborted:") {
                 return err_out("Error: conversion failed: cannot write PDF\n", 1);
             }
             return err_out(&format!("Error: conversion failed: {error}\n"), 1);
@@ -11395,7 +11397,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         image_files.push((out_path, rendered.into_bytes()));
         for (name, bytes) in image_files {
             let path = crate::vfs::path::absolute_operand(cwd, &name);
-            if publish_media_output(fs, budget, &path, &bytes)
+            if publish_media_output(fs, budget, &path, &bytes, false)
                 .is_err()
             {
                 return err_out(&format!("I/O Error: Couldn't open html file '{name}'\n"), 0);
@@ -12535,7 +12537,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             }
             for (name, data) in outputs {
                 let path = crate::vfs::path::absolute_operand(cwd, &name);
-                let result = publish_media_output(fs, budget, &path, &data);
+                let result = publish_media_output(fs, budget, &path, &data, false);
                 if result.is_err() {
                     return BuiltinOutcome {
                         stdout: out,
@@ -38857,6 +38859,51 @@ mod media_unit_tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn soffice_quota_failure_preserves_destination_bytes_and_inode() {
+        use crate::vfs::fuse::{FuseAccess, FuseFileSystem, FuseOpenOptions};
+
+        for (input, source, extension) in [
+            ("source.html", b"<p>source</p>".as_slice(), "pdf"),
+            ("source.html", b"<p>source</p>".as_slice(), "docx"),
+            ("source.csv", b"value\n42\n".as_slice(), "csv"),
+            ("source.csv", b"value\n42\n".as_slice(), "xlsx"),
+        ] {
+            for existing in [false, true] {
+                let fs = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
+                    max_total_bytes: source.len() + 3,
+                    ..Default::default()
+                }).unwrap().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{input}")), source, &Default::default())).unwrap();
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &Default::default())).unwrap();
+                let path = path_bytes(&format!("/out/source.{extension}"));
+                let mut retained = if existing {
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path, b"old", &Default::default())).unwrap();
+                    Some(fuse_io::run_fuse_future(fuse_io::open_fuse_file(&fs, &path, &FuseOpenOptions {
+                        access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
+                    }, &Default::default())).unwrap())
+                } else {
+                    None
+                };
+                let result = cmd_media_doc("soffice", &media_args(&[
+                    "--convert-to", extension, "--outdir", "/out", input,
+                ]), "", "/", &fs, &crate::ExecutionBudget::default());
+                assert_eq!(result.exit_code, 1, "{input} -> {extension}: {}", result.stderr);
+                assert!(result.stdout.is_empty());
+                if let Some(file) = &mut retained {
+                    let after = fuse_io::stat_fuse_path(&fs, &path, &Default::default()).unwrap();
+                    assert_eq!(after.metadata.identity, file.path.entry.stat.metadata.identity);
+                    assert_eq!(after.revision, file.path.entry.stat.revision);
+                    assert_eq!(fs.read(file.path.entry.ino, file.fh, 0, 16, &Default::default()).unwrap(), b"old");
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path, &Default::default())).unwrap(), b"old");
+                    file.release(&Default::default()).unwrap();
+                } else {
+                    assert!(fuse_io::stat_fuse_path(&fs, &path, &Default::default()).unwrap_err().starts_with("ENOENT:"));
+                }
+            }
+        }
     }
 
     #[test]

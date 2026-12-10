@@ -66,11 +66,27 @@ loading, FFI or filesystem operations work on every executor.
 For a worker with a bundled interpreter, import `pythonExecutorCommands` from
 `/commands/python/executor` to omit the default command runtime and its document
 engines. Its options are the same explicit executor options shown above.
-The host's `loadRuntime` can preload bundled wheels with Pyodide's `loadPackage`
-before returning the interpreter; serve those wheel URLs from the bundle's
-static assets. These libraries are then available through ordinary Python
-imports without configuring runtime installation requirements. Pin the bundle
-to the interpreter's Python and Wasm ABI, including transitive dependencies.
+The consumer can publish its selected dependencies in a separate npm package.
+Resolve and lock the full dependency graph at build time, including wheel hashes
+and the interpreter's Python/Wasm ABI. Use a standard wheel installer to lay out
+`site-packages`, package data and generated console scripts; preserve file modes
+in the resulting tar archives. Include each native library's compiled Wasm module
+and digest as described above.
+
+In the host's `loadRuntime`, extract those installed archives with
+`runtime.unpackArchive(bytes, 'gztar', { extractDir: '/' })`, then process their
+`.pth` files with `site.addsitedir` for each `site.getsitepackages()` directory.
+Return the runtime before running user code. Libraries use ordinary imports;
+no `packages`, `provisioning` or shared package environment is needed for this
+static installation. To expose console commands, place the installer's generated
+scripts in the caller filesystem on `PATH`, preserving their executable modes.
+
+Pyodide's `loadPackage` can also preload bundled wheels, but does not provide
+all standard wheel installation behavior: generated console scripts and
+`.data/purelib`/`.data/platlib` layouts need the build-time installer. Qualify the
+packed npm artifact with the actual worker, including metadata, package resources
+and native operations. Measure the full worker size and both JavaScript and Wasm
+memory; the npm archive size or Wasm heap alone does not establish deployment fit.
 
 `provisioning` accepts these controls. The full types are exported from
 `/commands/python`.

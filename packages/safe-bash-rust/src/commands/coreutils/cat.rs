@@ -34,10 +34,8 @@ pub(crate) async fn cmd_cat(
             read_operand(fs, budget, &path, &mut consume)
                 .await
                 .map_err(|error| {
-                    let reason = if error.contains("; ") {
+                    let reason = if error.contains("; ") || error.contains(", ") {
                         error
-                    } else if error.starts_with("EACCES:") {
-                        "EACCES: permission denied".into()
                     } else if error.starts_with("ENOTDIR:") {
                         "ENOTDIR: not a directory".into()
                     } else if error.starts_with("EISDIR:") {

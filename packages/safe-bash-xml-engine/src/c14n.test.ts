@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { serializeDocument, type DocumentMode } from "./document.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
@@ -14,7 +14,7 @@ for (const storage of ["buffered", "stored"]) {
       const signal = new AbortController().signal;
       const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
       const stored = storage === "stored"
-        ? await StoredXmlDocument.parse([xml], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1)
+        ? await StoredXmlDocument.parse([xml], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1)
         : undefined;
       try {
         let actual = "";

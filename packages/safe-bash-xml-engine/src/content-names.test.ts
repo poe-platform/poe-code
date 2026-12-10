@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { parseStoredXml } from "./recovery.js";
@@ -13,13 +13,13 @@ import { serialize } from "./evaluate.js";
 import { serializeDocument } from "./document.js";
 
 for (const recover of [false, true]) test(`large processing-instruction targets use source spans (recover=${recover})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const piece = "a".repeat(511) + "𐀀", count = 150;
   const source = (function* () { yield "<r><?"; for (let i = 0; i < count; i++) yield piece; yield " data?></r>"; })();
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let target = "", events = 0;
-  await parseStoredXml(source, { fs: core, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async (event, _namespaces, sourceParts) => {
+  await parseStoredXml(source, { fs, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async (event, _namespaces, sourceParts) => {
     if (event.type !== "content" || event.content.kind !== "processing-instruction") return;
     assert.ok(event.content.target.length <= 512, "parser must not emit a complete large target");
     assert.ok(event.content.targetSource);
@@ -29,17 +29,17 @@ for (const recover of [false, true]) test(`large processing-instruction targets 
     events++;
   }, { deferContentNames: true });
   assert.equal(target, piece.repeat(count)); assert.equal(events, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const mode of ["format", "c14n", "exc-c14n"] as const) test(`backed PI targets preserve ${mode} and buffered nodes`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const target = "p:" + "a".repeat(20000), input = `<?${target} before?><r><?${target} inside?></r><?${target} after?>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let expected = "";
   for await (const part of serializeDocument(parseXml(input), mode, budget, true)) expected += part;
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
   try {
     for await (const reference of document.children(document.document)) {
       const metadata = await document.metadata(reference);
@@ -65,27 +65,27 @@ for (const mode of ["format", "c14n", "exc-c14n"] as const) test(`backed PI targ
     for await (const part of serializeDocument(document, mode, budget, true)) { actual += part; await Promise.resolve(); }
     assert.equal(actual, expected);
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const target of ["a".repeat(600), "p:" + "a".repeat(600), "a".repeat(511) + "𐀀z", ":" + "a".repeat(600), "a".repeat(600) + ":", "a".repeat(600) + ":b:c", "a".repeat(600) + ":1", "1" + "a".repeat(600), "a".repeat(600) + "$", "a".repeat(600) + "\u0301"])
   test(`deferred PI validation matches buffered diagnostics: ${target.slice(0, 3)}...${target.slice(-3)}`, async () => {
-    const input = `<?${target} data?><r/>`, fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+    const input = `<?${target} data?><r/>`, fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
     let expected: Error | undefined;
     try { parseXml(input); } catch (error) { expected = error as Error; }
     for (const recover of [false, true]) {
       const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-      const operation = StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
+      const operation = StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
       if (expected) await assert.rejects(operation, error => error instanceof Error && error.message === expected.message);
       else await (await operation).close();
     }
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 
 for (const kind of ["PI", "element", "attribute", "namespace"]) for (const recover of [false, true]) for (const outcome of ["read", "write", "abort"]) test(`${kind} name copy cleans up on ${outcome} (recover=${recover})`, async t => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("name copy stopped");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("name copy stopped");
+
   let copying = false, fragments = 0, opened = 0, closed = 0, sourceClosed = false;
   const store = StoredStringMap.prototype.storeString;
   t.mock.method(StoredStringMap.prototype, "storeString", async function (this: StoredStringMap, parts: Parameters<typeof store>[0]) {
@@ -102,25 +102,25 @@ for (const kind of ["PI", "element", "attribute", "namespace"]) for (const recov
     finally { copying = false; }
   });
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async read(...values: Parameters<typeof core.read>) {
+    async read(...values: Parameters<typeof fs.read>) {
       assert.ok(values[3] <= 16384);
       if (copying && fragments >= 40 && "read" === outcome) throw failure;
-      return core.read(...values);
+      return fs.read(...values);
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(values[3].byteLength <= 16384);
       if (copying && fragments >= 40 && "write" === outcome) throw failure;
-      return core.write!(...values);
+      return fs.write!(...values);
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      return core.release(...args);
+      return fs.release(...args);
     }
   };
   const source = (function* () {
@@ -130,5 +130,5 @@ for (const kind of ["PI", "element", "attribute", "namespace"]) for (const recov
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
   await assert.rejects(StoredXmlDocument.parse(source, { fs: injected, cwd: "/", env: {}, signal: controller.signal }, budget, 1, recover ? () => {} : undefined), error => error === failure);
   assert.ok(fragments >= 40); assert.equal(sourceClosed, true); assert.equal(opened, closed);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

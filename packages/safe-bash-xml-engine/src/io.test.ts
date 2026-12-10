@@ -3,7 +3,7 @@ import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { readXmlChunks, readXmlInput, type XmlCommandRuntime } from "./io.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 
 const runtime: XmlCommandRuntime = {
   yieldTurn: async () => {},
@@ -43,13 +43,13 @@ for (const input of ["stdin", "stream", "file"] as const) {
     test(`XML ${input} honors host byte ceiling ${maximum}`, async () => {
       const failure = new Error("host input limit");
       const totals: number[] = [];
-      const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-      await fs.writeFile("/input.xml", new TextEncoder().encode("<root/>"));
+      const fs = createMemoryFuseFileSystem();
+
+      await writeFuseFile(fs, "/input.xml", new TextEncoder().encode("<root/>"));
       const context = {
         signal: new AbortController().signal,
         stdin: toByteSource("<root/>"),
-        fs: { ...core, async fileInfo() { return { seekable: input !== "stream" }; } },
+        fs: { ...fs, async fileInfo() { return { seekable: input !== "stream" }; } },
         inputBudget: {
           maxBytes: maximum,
           check(total: number) {
@@ -95,12 +95,12 @@ for (const [commandMaximum, hostMaximum, used, expected] of [
   [10, 20, 3, 7], [20, 10, 3, 7], [10, 3, 3, 0]
 ] as const) {
   test(`retained XML read caps remaining window at ${expected} (${commandMaximum}, ${hostMaximum}, ${used})`, async () => {
-    const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-    await fs.writeFile("/input.xml", new Uint8Array());
+    const fs = createMemoryFuseFileSystem();
+
+    await writeFuseFile(fs, "/input.xml", new Uint8Array());
     const context = {
       signal: new AbortController().signal,
-      fs: { ...core, async read(...args: Parameters<typeof core.read>) {
+      fs: { ...fs, async read(...args: Parameters<typeof fs.read>) {
         assert.equal(args[3], Math.max(1, expected)); return new Uint8Array();
       } },
       inputBudget: { maxBytes: hostMaximum, check() {} }

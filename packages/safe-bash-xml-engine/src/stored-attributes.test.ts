@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredAttributes } from "./stored-attributes.js";
 
 for (const count of [0, 1, 2, 3, 17, 257]) test(`stored attribute ordering handles ${count} records with a single cache page`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
-  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const attributes = Array.from({ length: count }, (_, index) => ({
     name: "n" + index, localName: String((index * 73) % 31), namespace: "", value: String(index).repeat(80)
@@ -25,20 +25,20 @@ for (const count of [0, 1, 2, 3, 17, 257]) test(`stored attribute ordering handl
     for await (const attribute of sorted) replay.push(attribute);
     assert.deepEqual(replay, expected);
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const cancel of [false, true]) test(`stored attribute sorting preserves failure and cleanup (cancel=${cancel})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("sort stopped");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("sort stopped");
+
   let writes = 0, active = 0, inject = false;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       return created;
     },
-    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    async write(...args: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(args[3].length <= 16384);
       assert.equal(++active, 1);
       try {
@@ -48,7 +48,7 @@ for (const cancel of [false, true]) test(`stored attribute sorting preserves fai
           if (cancel) controller.abort(failure);
           throw failure;
         }
-        return await core.write!(...args);
+        return await fs.write!(...args);
       } finally {
         active--;
       }
@@ -63,5 +63,5 @@ for (const cancel of [false, true]) test(`stored attribute sorting preserves fai
     await assert.rejects(sorted.sort((a, b) => a.name.localeCompare(b.name)), error => error === failure);
     assert.ok(writes > before, "sorting must update backed links");
   } finally { inject = false; await storage.close(); }
-  assert.equal(active, 0); assert.deepEqual(await fs.readdir("/"), []);
+  assert.equal(active, 0); assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

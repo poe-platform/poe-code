@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredXmlDocument } from "./stored-document.js";
@@ -11,13 +11,13 @@ import { parseQuery } from "./query.js";
 import { storedXmlToJson, xmlToJson } from "./json.js";
 
 for (const prefix of ["", "p:"]) for (const recover of [false, true]) test(`large attribute names stay backed through formatting, XPath and xq (prefix=${prefix}, recover=${recover})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const localName = "a".repeat(12000), name = prefix + localName;
   const input = `<r ${name}b="two" ${name}="${"one".repeat(600)}" xmlns:p="urn:p"/>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const expected = parseXml(input);
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
   try {
     assert.ok(JSON.stringify(await document.metadata((await document.attributeReferences(document.root).next()).value!)).length < 1024, "attribute metadata must retain name handles");
     for (const mode of ["format", "c14n", "exc-c14n"] as const) {
@@ -44,7 +44,7 @@ for (const prefix of ["", "p:"]) for (const recover of [false, true]) test(`larg
     assert.equal(buffered.kind, "element");
     if (buffered.kind === "element") { assert.equal(buffered.attributes[1]!.name, name); assert.equal(buffered.attributes[1]!.localName, localName); }
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 
@@ -56,18 +56,18 @@ for (const input of [
   `<r p:${longName}="1"/>`, `<r xmlns:${longName}="urn:p" ${longName}:a="1"/>`,
   `<r ${longName}:1="1"/>`, `<r ${longName}:b:c="1"/>`
 ]) test(`deferred attribute validation preserves diagnostics: ${input.slice(-30)}`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   for (const recover of [false, true]) {
     const messages: string[] = [], actualMessages: string[] = [];
     let expected: Error | undefined;
     try { parseXml(input, recover ? { recover: message => messages.push(message) } : {}); }
     catch (error) { expected = error as Error; }
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-    const operation = StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? message => actualMessages.push(message) : undefined);
+    const operation = StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? message => actualMessages.push(message) : undefined);
     if (expected) await assert.rejects(operation, error => error instanceof Error && error.message === expected.message);
     else await (await operation).close();
     assert.deepEqual(actualMessages, messages);
   }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { parseXmlRecovery } from './recovery.js';
 import { XmlBudget, resolveXmlQueryLimits } from './limits.js';
 
 for (const recovery of [true, false]) for (const outcome of ['success', 'source', 'write', 'read', 'cancel', 'consumer', 'invalid'] as const)
 test(`XML source uses bounded injected backing and retires it: recovery=${recovery}, ${outcome}`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error(outcome);
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(outcome);
+
   let opened = 0, closed = 0, writes = 0, reads = 0, outstanding = 0, sourceClosed = false, elements = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       outstanding += values[3].byteLength;
       writes++;
       assert.ok(outstanding <= 16384);
@@ -24,26 +24,26 @@ test(`XML source uses bounded injected backing and retires it: recovery=${recove
         await Promise.resolve();
         if (outcome === "write") throw failure;
         if (outcome === "cancel") controller.abort(failure);
-        return await core.write!(...values);
+        return await fs.write!(...values);
       } finally {
         outstanding -= values[3].byteLength;
       }
     },
-    async read(...values: Parameters<typeof core.read>) {
+    async read(...values: Parameters<typeof fs.read>) {
       outstanding += values[3];
       reads++;
       assert.ok(outstanding <= 16384);
       try {
         await Promise.resolve();
         if (outcome === "read") throw failure;
-        return await core.read(...values);
+        return await fs.read(...values);
       } finally {
         outstanding -= values[3];
       }
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      await core.release(...args);
+      await fs.release(...args);
     }
   };
   const source = { async *[Symbol.asyncIterator]() {
@@ -74,7 +74,7 @@ test(`XML source uses bounded injected backing and retires it: recovery=${recove
   assert.ok(writes > 0);
   assert.ok(opened >= 1 && opened <= 2); assert.equal(closed, opened);
   assert.equal(outstanding, 0); assert.equal(sourceClosed, true);
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 test('recovery retains normalization work accounting at a split surrogate boundary', async () => {
@@ -84,34 +84,34 @@ test('recovery retains normalization work accounting at a split surrogate bounda
   for (const work of parseXmlSteps(input, { retainTree: false, recover() {} })) expected += work;
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits({ maxSteps: expected }), signal, async () => {});
-  const root = await parseXmlRecovery([input], { fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal }, budget, () => {});
+  const root = await parseXmlRecovery([input], { fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal }, budget, () => {});
   assert.equal(root.name, 'r');
 });
 
 for (const outcome of ['success', 'cancel', 'read'] as const) test(`recovery ancestry spills even when source fits in cache (${outcome})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('ancestry storage stopped');
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error('ancestry storage stopped');
+
   let writes = 0, opened = 0, closed = 0, closes = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       writes++;
       assert.ok(values[3].length <= 16384);
       if (outcome === "cancel") controller.abort(failure);
-      return core.write!(...values);
+      return fs.write!(...values);
     },
-    async read(...values: Parameters<typeof core.read>) {
+    async read(...values: Parameters<typeof fs.read>) {
       if (outcome === "read" && closes > 0 && values[2] !== null && values[2] >= 32768) throw failure;
-      return core.read(...values);
+      return fs.read(...values);
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      await core.release(...args);
+      await fs.release(...args);
     }
   };
   const depth = 600;
@@ -129,12 +129,12 @@ for (const outcome of ['success', 'cancel', 'read'] as const) test(`recovery anc
   else { await operation; assert.equal(closes, depth); }
   assert.ok(writes > 0, 'parser ancestry must reach injected backing even for a source smaller than 64 KiB');
   assert.equal(opened, 1); assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 for (const kind of ["text", "cdata", "comment", "processing-instruction"]) for (const recover of [false, true]) test(`${kind} fragment consumer failure retires backing (recover=${recover})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const failure = new Error('fragment stopped');
   let events = 0;
   const operation = parseXmlRecovery((function* () {
@@ -142,7 +142,7 @@ for (const kind of ["text", "cdata", "comment", "processing-instruction"]) for (
     const chunk = 'a'.repeat(512);
     for (let index = 0; index < 160; index++) yield chunk;
     yield kind === 'cdata' ? ']]></r>' : kind === 'comment' ? '--></r>' : kind === 'processing-instruction' ? '?></r>' : '</r>';
-  })(), { fs: core, cwd: '/', env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}),
+  })(), { fs, cwd: '/', env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}),
   recover ? () => {} : undefined, async event => {
     if (event.type !== 'content') return;
     assert.ok(event.content.text.length <= 512);
@@ -152,5 +152,5 @@ for (const kind of ["text", "cdata", "comment", "processing-instruction"]) for (
   });
   await assert.rejects(operation, error => error === failure);
   assert.equal(events, 2);
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });

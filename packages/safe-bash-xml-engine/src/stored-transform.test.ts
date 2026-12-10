@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { serialize, stringValue } from "./evaluate.js";
 import { serializeDocument } from "./document.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
@@ -9,15 +9,15 @@ import { StoredXmlDocument } from "./stored-document.js";
 import { StoredXPath } from "./stored-evaluate.js";
 
 test("CDATA coalescing stores one logical text node without joining its token bodies", async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const payload = "a".repeat(16384), token = `<![CDATA[${payload}]]>`;
   const document = await StoredXmlDocument.parse((function* () {
     yield "<r>";
     for (let index = 0; index < 80; index++) yield token;
     yield "</r>";
-  })(), { fs: core, cwd: "/", env: {}, signal }, budget, 1);
+  })(), { fs, cwd: "/", env: {}, signal }, budget, 1);
   const load = document.metadata.bind(document);
   document.metadata = async reference => {
     const node = await load(reference);
@@ -54,12 +54,12 @@ test("CDATA coalescing stores one logical text node without joining its token bo
     }
     assert.equal(documentSize, '<?xml version="1.0"?>\n<r></r>\n'.length + 80 * payload.length);
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const cancel of [false, true]) test(`stored transformations retire backing when a checkpoint fails (cancel=${cancel})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("transform interrupted");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("transform interrupted");
+
   let transforming = false;
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {
     if (transforming) {
@@ -71,23 +71,23 @@ for (const cancel of [false, true]) test(`stored transformations retire backing 
     yield "<r>";
     for (let index = 0; index < 180; index++) yield '<x> <![CDATA[ ]]><a/> </x>';
     yield "</r>";
-  })(), { fs: core, cwd: "/", env: {}, signal: controller.signal }, budget, 1);
+  })(), { fs, cwd: "/", env: {}, signal: controller.signal }, budget, 1);
   transforming = true;
   try { await assert.rejects(document.transform({ nocdata: true, noblanks: true }), error => error === failure); }
   finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const recovery of [false, true]) test(`a large CDATA section stays one paged node (recovery=${recovery})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const chunk = "x😀".repeat(171), repetitions = 150;
   const document = await StoredXmlDocument.parse((function* () {
     yield "<r><![CDATA[";
     for (let index = 0; index < repetitions; index++) yield chunk;
     yield "]]><![CDATA[]]></r>";
-  })(), { fs: core, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
+  })(), { fs, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
   const load = document.metadata.bind(document);
   document.metadata = async reference => {
     const node = await load(reference);
@@ -109,33 +109,33 @@ for (const recovery of [false, true]) test(`a large CDATA section stays one page
     for await (const part of serializeDocument(document, "format", budget, false)) formatted += part;
     assert.equal(formatted, `<?xml version="1.0"?>\n<r>${serialized}</r>\n`);
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const recovery of [false, true]) test(`large entity-bearing text stays one paged node (recovery=${recovery})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   let writes = 0, opened = 0, closed = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(values[3].byteLength <= 16384);
       writes++;
       await Promise.resolve();
-      return core.write!(...values);
+      return fs.write!(...values);
     },
-    async read(...values: Parameters<typeof core.read>) {
+    async read(...values: Parameters<typeof fs.read>) {
       assert.ok(values[3] <= 16384);
-      return core.read(...values);
+      return fs.read(...values);
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      await core.release(...args);
+      await fs.release(...args);
     }
   };
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
@@ -168,13 +168,13 @@ for (const recovery of [false, true]) test(`large entity-bearing text stays one 
     assert.equal(formatted, `<?xml version="1.0"?>\n<r>${"x&#x1F600;&amp;A".repeat(repetitions)}</r>\n`);
   } finally { await document.close(); }
   assert.ok(writes > 0); assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const kind of ["comment", "processing-instruction"] as const) for (const recovery of [false, true])
 test(`large ${kind} bodies preserve delimiters and node identity (recovery=${recovery})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const chunk = "x😀&".repeat(128), repetitions = 100;
   const open = kind === "comment" ? "<!--" : "<?target ", close = kind === "comment" ? "-->" : "?>";
@@ -182,7 +182,7 @@ test(`large ${kind} bodies preserve delimiters and node identity (recovery=${rec
     yield "<r>" + open;
     for (let index = 0; index < repetitions; index++) yield chunk;
     yield close + "<x/>" + open + close + "</r>";
-  })(), { fs: core, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
+  })(), { fs, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
   const load = document.metadata.bind(document);
   document.metadata = async reference => {
     const node = await load(reference);
@@ -214,5 +214,5 @@ test(`large ${kind} bodies preserve delimiters and node identity (recovery=${rec
       assert.equal(text, "", "comments and PI bodies must not become element string content");
     }
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

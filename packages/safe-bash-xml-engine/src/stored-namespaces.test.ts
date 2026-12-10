@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredStringMap as StoredNamespaces } from "./stored-map.js";
 
 for (const order of [1, -1, 73]) test(`stored namespace scopes preserve ancestors and shadowing (order=${order})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
-  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let scope = new StoredNamespaces(storage, budget);
   const expected = new Map<string, string>();
@@ -32,20 +32,20 @@ for (const order of [1, -1, 73]) test(`stored namespace scopes preserve ancestor
     assert.equal(await restored.get("p090"), "urn:changed");
     for (const [prefix, uri] of expected) assert.equal(await restored.get(prefix), uri);
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const cancel of [false, true]) test(`namespace updates preserve storage failures and ancestor state (cancel=${cancel})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("namespace storage stopped");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("namespace storage stopped");
+
   let writes = 0, active = 0, inject = false;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       return created;
     },
-    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    async write(...args: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(args[3].length <= 16384);
       assert.equal(++active, 1);
       try {
@@ -55,7 +55,7 @@ for (const cancel of [false, true]) test(`namespace updates preserve storage fai
           if (cancel) controller.abort(failure);
           throw failure;
         }
-        return await core.write!(...args);
+        return await fs.write!(...args);
       } finally {
         active--;
       }
@@ -71,13 +71,13 @@ for (const cancel of [false, true]) test(`namespace updates preserve storage fai
     inject = false;
     if (!cancel) assert.equal(await scope.get("p0"), "urn:0");
   } finally { inject = false; await storage.close(); }
-  assert.equal(active, 0); assert.deepEqual(await fs.readdir("/"), []);
+  assert.equal(active, 0); assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const operation of ["lookup", "update", "key-lookup", "membership"]) test(`stored maps do not materialize unrelated large tokens during ${operation}`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
-  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let readBytes = 0, appendedBytes = 0;
   const tracked = new Proxy(storage, { get(target, key) {
@@ -99,13 +99,13 @@ for (const operation of ["lookup", "update", "key-lookup", "membership"]) test(`
     assert.ok(readBytes < 16 * 1024, `unrelated token reads: ${readBytes}`);
     assert.ok(appendedBytes < 4096, `unrelated token rewrites: ${appendedBytes}`);
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("stored map tokens preserve UTF-16 ordering, empty values and immutable replacements", async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
-  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const keys = ["", "\u0000", "a", "a\u0000", "\ud800", "\ud800\udc00", "\udfff", "\uffff", "x".repeat(4095) + "😀", "x".repeat(4096) + "z"];
   let map = new StoredNamespaces(storage, budget);
@@ -124,13 +124,13 @@ test("stored map tokens preserve UTF-16 ordering, empty values and immutable rep
     }
     assert.deepEqual(actual, [...keys].sort());
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const fail of [false, true]) test(`stored map streams borrowed value chunks and retires producers (failure=${fail})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
-  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), failure = new Error("value stopped");
   const original = await new StoredNamespaces(storage, budget).set("p", "original");
   let closed = false;
@@ -160,13 +160,13 @@ for (const fail of [false, true]) test(`stored map streams borrowed value chunks
     }
     assert.equal(await original.get("p"), "original"); assert.equal(closed, true);
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const fail of [false, true]) test(`stored maps consume streamed keys with bounded comparisons (failure=${fail})`, async t => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
-  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
   const read = storage.read.bind(storage), append = storage.append.bind(storage);
   t.mock.method(storage, "read", async (offset: number, length: number) => {
     assert.ok(length <= 8192, `bounded token read: ${length}`); return read(offset, length);
@@ -196,5 +196,5 @@ for (const fail of [false, true]) test(`stored maps consume streamed keys with b
     }
     assert.equal(closed, true); assert.equal(await original.get("z"), "ancestor");
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

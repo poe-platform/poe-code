@@ -1,30 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { serializeDocument } from "./document.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredXmlDocument } from "./stored-document.js";
 
 for (const fail of [false, true]) test(`XML node storage spills through injected retained descriptors and closes them (failure=${fail})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   let writes = 0, opened = 0, closed = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(values[3].byteLength <= 16384);
       writes++;
-      return core.write!(...values);
+      return fs.write!(...values);
     },
-    async release(...values: Parameters<typeof core.release>) {
+    async release(...values: Parameters<typeof fs.release>) {
       closed++;
-      await core.release(...values);
+      await fs.release(...values);
       if (fail) throw new Error("cleanup failed");
     }
   };
@@ -56,7 +56,7 @@ for (const fail of [false, true]) test(`XML node storage spills through injected
   assert.ok(writes > 1, "large input must reach the injected backing store");
   assert.ok(opened >= 1 && opened <= 3, "only source, ancestry and document backing may be opened");
   assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 
@@ -67,7 +67,7 @@ for (const mode of ["format", "c14n", "exc-c14n"] as const) for (const format of
     const budget = () => new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
     const expected: string[] = [];
     for await (const text of serializeDocument(parseXml(input), mode, budget(), format)) expected.push(text);
-    const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget());
+    const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget());
     try {
       const actual: string[] = [];
       for await (const text of serializeDocument(document, mode, budget(), format)) actual.push(text);
@@ -78,12 +78,12 @@ for (const mode of ["format", "c14n", "exc-c14n"] as const) for (const format of
 
 for (const mode of ["format", "c14n", "exc-c14n"] as const) for (const formatted of [false, true])
 test(`deep ${mode} (formatted=${formatted}) serialization stores pending ancestry in caller backing`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const depth = 300;
   const input = '<r xmlns:p="urn:p">' + '<x>'.repeat(depth) + '<p:leaf/>' + '</x>'.repeat(depth) + '</r>';
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
   let allocations = 0;
   const allocate = document.storage.allocate.bind(document.storage);
   document.storage.allocate = length => { allocations += length; return allocate(length); };
@@ -94,31 +94,31 @@ test(`deep ${mode} (formatted=${formatted}) serialization stores pending ancestr
     assert.equal(actual, expected);
     assert.ok(allocations > 16384, "pending traversal frames must be stored, not retained in iterator closures");
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const cancel of [false, true]) test(`serializer retires stored frames after backing failure (cancel=${cancel})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("frame backing failed");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("frame backing failed");
+
   let serializing = false, opened = 0, closed = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    async write(...args: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(args[3].length <= 16384);
       if (serializing) {
         if (cancel) controller.abort(failure);
         throw failure;
       }
-      return core.write!(...args);
+      return fs.write!(...args);
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      await core.release(...args);
+      await fs.release(...args);
     }
   };
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
@@ -129,20 +129,20 @@ for (const cancel of [false, true]) test(`serializer retires stored frames after
     await assert.rejects(async () => { for await (const part of serializeDocument(document, "format", budget, false)) assert.ok(part.length <= 4096); }, error => error === failure);
   } finally { await document.close(); }
   assert.ok(opened >= 1 && opened <= 3, "only source, ancestry and document backing may be opened"); assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const width of [1, 7, 512]) test(`recovery reads chunked source with split Unicode and line endings (width=${width})`, async () => {
   const input = '\uFEFF<?xml version="1.0"?><r a="a\r\nb">\r\n😀é<x>tail&missing;</r>';
-  const signal = new AbortController().signal, fs = createMemoryFileSystem();
-  const core = fs.fuse!;
+  const signal = new AbortController().signal, fs = createMemoryFuseFileSystem();
+
   const budget = () => new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const expectedMessages: string[] = [], actualMessages: string[] = [];
   const expected = parseXml(input, { recover: message => expectedMessages.push(message) });
   const source = { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < input.length; index += width) yield input.slice(index, index + width);
   } };
-  const document = await StoredXmlDocument.parse(source, { fs: core, cwd: '/', env: {}, signal }, budget(), 1, message => actualMessages.push(message));
+  const document = await StoredXmlDocument.parse(source, { fs, cwd: '/', env: {}, signal }, budget(), 1, message => actualMessages.push(message));
   try {
     let actualOutput = '', expectedOutput = '';
     for await (const chunk of serializeDocument(document, 'format', budget(), false)) actualOutput += chunk;
@@ -150,22 +150,22 @@ for (const width of [1, 7, 512]) test(`recovery reads chunked source with split 
     assert.equal(actualOutput, expectedOutput);
     assert.deepEqual(actualMessages, expectedMessages);
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 test('ordinary XML parser ancestry spills independently of document cache size', async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   let writes = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       return created;
     },
-    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    async write(...args: Parameters<NonNullable<typeof fs.write>>) {
       writes++;
-      return core.write!(...args);
+      return fs.write!(...args);
     }
   };
   const source = { async *[Symbol.asyncIterator]() {
@@ -176,27 +176,27 @@ test('ordinary XML parser ancestry spills independently of document cache size',
     new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}));
   try { assert.ok(writes > 0, 'small documents with deep ancestry must spill parser state'); }
   finally { await document.close(); }
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 for (const recover of [false, true]) for (const outcome of ["success", "cancel", "write"])
 test(`declaration metadata stays bounded with injected backing (${recover}, ${outcome})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error(outcome);
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(outcome);
+
   let writes = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       return created;
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(values[3].byteLength <= 16384);
       writes++;
       if (outcome === "write") throw failure;
       if (outcome === "cancel") controller.abort(failure);
       await Promise.resolve();
-      return core.write!(...values);
+      return fs.write!(...values);
     }
   };
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
@@ -220,19 +220,19 @@ test(`declaration metadata stays bounded with injected backing (${recover}, ${ou
     } finally { await document.close(); }
   }
   assert.ok(writes > 0);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("stored query and serialization paths avoid the buffered element loader", async () => {
   const { StoredXPath } = await import("./stored-evaluate.js");
   const { parseQuery } = await import("./query.js");
   const { serialize } = await import("./evaluate.js");
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const attributes = Array.from({ length: 500 }, (_, index) => ` a${index}="v${index}"`).join("");
   const input = `<r xmlns:p="urn:p"${attributes}><p:x/></r>`;
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
   try {
     const buffered = await document.node(document.root);
     assert.equal(buffered.kind, "element");
@@ -278,12 +278,12 @@ test("stored query and serialization paths avoid the buffered element loader", a
 test("stored namespace scopes avoid aggregate metadata and preserve shadowing", async () => {
   const { StoredXPath } = await import("./stored-evaluate.js");
   const { parseQuery } = await import("./query.js");
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const declarations = Array.from({ length: 120 }, (_, index) => ` xmlns:p${index}="urn:${index}"`).join("");
   const input = `<r${declarations}><p119:x xmlns:p0="urn:changed"><p0:x/></p119:x><p0:x/></r>`;
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
   try {
     const root = await document.metadata(document.root);
     assert.equal(root.kind, "element");
@@ -304,5 +304,5 @@ test("stored namespace scopes avoid aggregate metadata and preserve shadowing", 
       assert.equal(actual, expected);
     }
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

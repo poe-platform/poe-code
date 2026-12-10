@@ -72,15 +72,16 @@ pub use shell::{ExecOptions, ExecOutput, Shell, ShellOptions};
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{contents, seed_directory, seed_file};
     use super::*;
     use std::sync::Arc;
 
     #[test]
     fn unit_crate_root_public_api_shell_and_vfs_smoke() {
-        let vfs = Arc::new(MemoryVfs::new());
-        vfs.mkdir_all("/workspace").unwrap();
+        let vfs = MemoryVfs::new();
+        seed_directory(&vfs, "/workspace").unwrap();
         let mut shell = Shell::new(
-            vfs,
+            Arc::new(vfs.fuse()),
             ShellOptions {
                 cwd: Some("/workspace".into()),
                 ..Default::default()
@@ -93,11 +94,11 @@ mod tests {
 
     #[test]
     fn unit_crate_root_limits_and_overlay_execution() {
-        let base = Arc::new(MemoryVfs::new());
-        let upper = Arc::new(MemoryVfs::new());
-        base.mkdir_all("/work").unwrap();
-        base.write_file("/work/a.txt", b"initial\n").unwrap();
-        let overlay = Arc::new(OverlayVfs::new(base.clone(), upper));
+        let base = MemoryVfs::new();
+        let upper = MemoryVfs::new();
+        seed_directory(&base, "/work").unwrap();
+        seed_file(&base, "/work/a.txt", b"initial\n").unwrap();
+        let overlay = Arc::new(crate::vfs::overlay::OverlayFuse::new(Arc::new(base.fuse()), Arc::new(upper.fuse())).unwrap());
         let mut shell = Shell::new(
             overlay.clone(),
             ShellOptions {
@@ -110,6 +111,6 @@ mod tests {
             .unwrap();
         assert_eq!(out.exit_code, 0);
         assert_eq!(out.stdout, "updated\n");
-        assert_eq!(base.read_file("/work/a.txt").unwrap(), b"initial\n");
+        assert_eq!(contents(&base, "/work/a.txt").unwrap(), b"initial\n");
     }
 }

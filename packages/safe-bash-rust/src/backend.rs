@@ -405,6 +405,7 @@ fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{seed_directory};
     use super::*;
     use crate::fs::MemoryVfs;
 
@@ -431,7 +432,7 @@ mod tests {
         );
 
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        seed_directory(&vfs, "/work").unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         let limits = ShellLimits::default();
@@ -444,7 +445,7 @@ mod tests {
                 "",
                 None,
                 &limits,
-                &vfs,
+                Arc::new(vfs.fuse()),
             )
             .unwrap()
             .unwrap();
@@ -459,7 +460,7 @@ mod tests {
                 "",
                 None,
                 &limits,
-                &vfs,
+                Arc::new(vfs.fuse()),
             )
             .unwrap()
             .unwrap();
@@ -473,7 +474,7 @@ mod tests {
                 "",
                 None,
                 &limits,
-                &vfs,
+                Arc::new(vfs.fuse()),
             )
             .unwrap()
             .unwrap();
@@ -483,7 +484,7 @@ mod tests {
     #[test]
     fn middleware_continues_in_the_original_shell_without_recharging_command_output() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.mkdir_all("/other").unwrap();
+        seed_directory(&fs, "/other").unwrap();
         shell.set_limits(ShellLimits {
             max_output_bytes: 8,
             ..Default::default()
@@ -507,7 +508,7 @@ mod tests {
     #[test]
     fn middleware_context_applies_to_functions_without_leaking_into_the_caller() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.mkdir_all("/work").unwrap();
+        seed_directory(&fs, "/work").unwrap();
         shell.set_middleware(Arc::new(|ctx| {
             if ctx.command == "probe" {
                 *ctx.cwd = "/work".into();
@@ -620,7 +621,7 @@ mod tests {
     #[test]
     fn unit_hybrid_backend_modes_and_vfs_sync() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        seed_directory(&vfs, "/work").unwrap();
         let backend = HybridBackend::new(BackendMode::NativeOnly);
         assert_eq!(backend.mode, BackendMode::NativeOnly);
         let mut cwd = "/work".to_string();
@@ -631,7 +632,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 "",
-                &vfs,
+                Arc::new(vfs.fuse()),
             )
             .unwrap()
             .unwrap();

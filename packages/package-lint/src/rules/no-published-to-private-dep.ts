@@ -1,3 +1,4 @@
+import { externalizesBundledFilesystem, publicFsSpecifier, stagedSafePackages } from "../bundle-policy.js";
 import {
   allPackages,
   dependencyEdges,
@@ -25,6 +26,8 @@ export const noPublishedToPrivateDep: Rule = {
       for (const edge of dependencyEdges(consumer)) {
         const dep = model.byName.get(edge.name);
         if (!dep) continue;
+        if (stagedSafePackages.some(name => dep.dir === `packages/${name}` && dep.name === `@poe-platform/${name}`)) continue;
+        if (externalizesBundledFilesystem(consumer) && publicFsSpecifier(edge.name)) continue;
         if (edge.field !== "peerDependencies" && consumer.bundledDependencies.includes(dep.name)) {
           violations.push(
             ...collectBundledPrivateDependencyViolations({
@@ -76,6 +79,7 @@ function collectBundledPrivateDependencyViolations(options: {
     visited.add(current.pkg.name);
 
     for (const edge of dependencyEdges(current.pkg)) {
+      if (externalizesBundledFilesystem(options.consumer) && publicFsSpecifier(edge.name)) continue;
       const dep = options.modelByName.get(edge.name);
       if (!dep) {
         if (

@@ -1,9 +1,18 @@
+import type { PackageInfo } from "./model.js";
 import { publicationNodeBuiltins } from "./node-builtins.js";
 import path from "node:path";
 import type ts from "typescript";
 import { isCanonicalNativeClosure, type NativeClosure } from "./native-assets.js";
 export { collectCanonicalNativeAssets } from "./native-assets.js";
 export type { NativeClosure, NativeAssetFiles } from "./native-assets.js";
+
+// Source workspaces staged as public packages by scripts/package-safe.mjs.
+export const stagedSafePackages = ["safe-fs", "safe-js", "safe-bash"] as const;
+
+export function externalizesBundledFilesystem(pkg: PackageInfo): boolean {
+  return Boolean(pkg.peerDependencies[canonicalFs.specifier]) &&
+    Boolean(pkg.scripts.prepack?.includes("manage-bundled-workspace-deps.mjs prepare "));
+}
 
 export const canonicalFsRoutes = [
   {

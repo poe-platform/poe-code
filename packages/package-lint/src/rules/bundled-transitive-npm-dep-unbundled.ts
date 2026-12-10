@@ -1,3 +1,4 @@
+import { externalizesBundledFilesystem, publicFsSpecifier } from "../bundle-policy.js";
 import { allPackages, dependencyEdges, isPublishedNpm, type Rule, type Violation } from "../model.js";
 
 const id = "bundled-transitive-npm-dep-unbundled";
@@ -26,17 +27,19 @@ export const bundledTransitiveNpmDepUnbundled: Rule = {
       while (pending.length > 0) {
         const name = pending.shift()!;
         if (visited.has(name)) continue;
+        if (externalizesBundledFilesystem(consumer) && publicFsSpecifier(name)) continue;
         visited.add(name);
         const dep = model.byName.get(name);
         if (!dep) continue;
 
         for (const edge of dependencyEdges(dep)) {
           if (edge.field === "peerDependencies") continue;
+          if (externalizesBundledFilesystem(consumer) && publicFsSpecifier(edge.name)) continue;
           if (model.byName.has(edge.name)) {
             pending.push(edge.name);
             continue;
           }
-          if (consumerBundled.has(edge.name)) continue;
+          if (consumerBundled.has(edge.name) || dep.bundledDependencies.includes(edge.name)) continue;
           const requiredBy = missing.get(edge.name) ?? new Set<string>();
           requiredBy.add(dep.name);
           missing.set(edge.name, requiredBy);

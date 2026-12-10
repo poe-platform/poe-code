@@ -228,3 +228,17 @@ it("does not inspect private native assets when the published bundle has no cano
   expect(build?.metafile.canonicalNativeAssets).toBeUndefined();
   expect(lstat).not.toHaveBeenCalled();
 });
+
+it("does not inspect private native assets for public filesystem re-exports", async () => {
+  const fs = memLintFs({
+    "/repo/dist/metafile.json": pkgJson({ canonicalBundle: {
+      entryPoints: ["public-safe-fs:@poe-platform/safe-fs"],
+      metafile: { inputs: {}, outputs: {} }
+    } }),
+    "/repo/packages/safe-fs/native/assets.json": "{}"
+  });
+  const lstat = vi.spyOn(fs, "lstat");
+  const build = await loadBuildView(fs, "/repo");
+  expect(build?.metafile.canonicalNativeAssets).toBeUndefined();
+  expect(lstat.mock.calls.some(([file]) => file.includes("/native"))).toBe(false);
+});

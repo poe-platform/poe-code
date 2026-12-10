@@ -14,7 +14,7 @@ import { resolveBundleGraph } from "./bundle-graph.mjs";
 import { resolveCommandExportBuilds } from "./safe-command-publication.mjs";
 import { copyNativeAssets, nativeImportMapping, readBuiltNativeAssets } from "../packages/safe-fs/scripts/native-assets.mjs";
 import { resolveWorkerdRuntimeBuild } from "./bundle-fs.mjs";
-import { canonicalXml } from "../packages/package-lint/dist/bundle-policy.js";
+import { canonicalXml, stagedSafePackages } from "../packages/package-lint/dist/bundle-policy.js";
 import { declarationSource } from "./publish-declarations.mjs";
 
 import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
@@ -273,7 +273,7 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
     ? await prepareOptionalPackage({ rootDir, files, workspaces, excluded }) : undefined;
   const nativeAssets = await exists(path.join(rootDir, "packages/safe-fs/native/assets.json"))
     ? await readBuiltNativeAssets({ rootDir, files }) : undefined;
-  for (const name of ["safe-fs", "safe-js", "safe-bash"]) {
+  for (const name of stagedSafePackages) {
     const packageDir = path.join(rootDir, "packages", name);
     const source = await readJson(path.join(packageDir, "package.json"));
     const assertPrivateProfile = (workspace, workspaceName) => {

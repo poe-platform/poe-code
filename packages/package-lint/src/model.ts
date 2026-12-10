@@ -724,11 +724,7 @@ export async function loadBuildView(fs: LintFs, rootDir: string): Promise<BuildV
     }
     Object.assign(metafile, await collectCanonicalDeclarations(rootDir, declarationFs));
   }
-  if (
-    metafile.canonicalBundle ||
-    metafile.browserCanonicalBundle ||
-    metafile.canonicalNativeAssets
-  ) {
+  if (metafile.canonicalNativeAssets) {
     Object.assign(metafile, await collectCanonicalNativeAssets(rootDir, fs));
   }
   return { ...parseMetafile(metafile), portableRuntime: await scanPortableRuntime(fs, rootDir) };

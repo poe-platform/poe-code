@@ -3,6 +3,18 @@ import { makeWorkspace, pkgJson } from "../fixtures.js";
 import { shippedDistDepsUnresolvable } from "./shipped-dist-deps-unresolvable.js";
 
 describe("shipped-dist-deps-unresolvable", () => {
+  it.each([false, true])("requires runtime peers to be mandatory (optional=%s)", async (optional) => {
+    const model = await makeWorkspace({
+      "/repo/package.json": pkgJson({
+        name: "root", exports: { ".": "./dist/index.js" }, files: ["dist"],
+        peerDependencies: { "@poe-platform/safe-fs": "^1.0.0" },
+        peerDependenciesMeta: { "@poe-platform/safe-fs": { optional } }
+      }),
+      "/repo/dist/index.js": 'export * from "@poe-platform/safe-fs";'
+    });
+    expect(shippedDistDepsUnresolvable.run(model)).toHaveLength(optional ? 1 : 0);
+  });
+
   it("flags a bin whose dependency is neither a root dep nor a shipped package", async () => {
     const model = await makeWorkspace({
       "/repo/package.json": pkgJson({

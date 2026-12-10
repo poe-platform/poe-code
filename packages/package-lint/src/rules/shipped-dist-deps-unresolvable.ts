@@ -27,7 +27,8 @@ function collectRuntimeTargets(entry: unknown, targets: string[] = []): string[]
 function rootRuntimeDependencies(model: WorkspaceModel): Set<string> {
   const deps = new Set([
     ...Object.keys(model.root.dependencies),
-    ...Object.keys(model.root.optionalDependencies)
+    ...Object.keys(model.root.optionalDependencies),
+    ...Object.keys(model.root.peerDependencies).filter(name => !model.root.peerDependenciesMeta?.[name]?.optional)
   ]);
   const imports = model.root.imports;
   if (imports && typeof imports === "object" && !Array.isArray(imports)) {

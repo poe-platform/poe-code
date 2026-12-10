@@ -183,7 +183,8 @@
   "poeCode": {
     "packageLint": {
       "sourceExclude": [
-        "src/shell.integration.ts"
+        "src/shell.integration.ts",
+        "src/pdfkit.integration.ts"
       ]
     }
   },

@@ -481,7 +481,6 @@ impl MemoryState {
 pub struct MemoryVfs {
     id: u64,
     state: Arc<RwLock<MemoryState>>,
-    generation: Arc<AtomicU64>,
 }
 
 impl Default for MemoryVfs {
@@ -491,7 +490,7 @@ impl Default for MemoryVfs {
 }
 
 impl MemoryVfs {
-    fn rename_nodes_locked(state: &mut MemoryState, from: String, to: String, no_replace: bool) -> Result<bool, String> {
+    fn rename_nodes_locked(state: &mut MemoryState, from: String, to: String, no_replace: bool) -> Result<(), String> {
         let node = state.nodes.get(&from).ok_or("ENOENT: missing rename source")?;
         let is_dir = matches!(node, MemoryNode::Directory { .. });
         let target = state.nodes.get(&to);
@@ -500,7 +499,7 @@ impl MemoryVfs {
             return Err("EEXIST: file already exists".into());
         }
         if from == to || target.is_some_and(|other| other.ino() == node.ino()) {
-            return Ok(false);
+            return Ok(());
         }
         let prefix = format!("{from}/");
         if is_dir && to.starts_with(&prefix) {
@@ -568,7 +567,7 @@ impl MemoryVfs {
                 state.insert_node(new, node, charge);
             }
         }
-        Ok(true)
+        Ok(())
     }
 
     pub(crate) fn set_devices(&self, devices: Devices) {
@@ -576,7 +575,6 @@ impl MemoryVfs {
         state.devices = devices;
         state.device_generation += 1;
         state.directory_changed("/", super::now_ms());
-        self.bump_generation();
     }
 
     pub fn set_max_total_bytes(&self, max_total_bytes: usize) {
@@ -633,12 +631,7 @@ impl MemoryVfs {
                 ledger,
                 limits,
             })),
-            generation: Arc::new(AtomicU64::new(1)),
         })
-    }
-
-    fn bump_generation(&self) {
-        self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
     fn resolve_symlinks_locked(
@@ -1178,7 +1171,6 @@ impl MemoryVfs {
             if let MemoryNode::Symlink { status, .. } = node { status.nlink.store(0, Ordering::Relaxed); }
         }
         *current = guard;
-        self.bump_generation();
         Ok(())
     }
 }

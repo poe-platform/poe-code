@@ -153,7 +153,6 @@ impl MemoryModeRestore {
                 stat.ctime_ms = Some(now);
                 stat.revision = Some(stat.revision.unwrap_or(0) + 1);
             }
-            self.storage.bump_generation();
             Ok(())
         })();
         state.authority = None;

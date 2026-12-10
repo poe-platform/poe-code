@@ -9,6 +9,7 @@ import { NodeOwner } from "./lifecycle.js";
 import { buildNodeProgram } from "./program.js";
 import { createSafeJsNodeCommand } from "./safejs.js";
 import { defaultNodeCommand } from "./default-runtime.js";
+import { createNodeCommand as createEmbeddedNodeCommand, type NodeCommandsOptions as EmbeddedNodeOptions } from "../../index.js";
 import type { NodeSafeJsCommandOptions } from "./types.js";
 import { NODE_PROFILE, NodeProfileError, NodeUsageError, nodeLimits, resolveNodeLimits, type NodeCommandOptions, type NodeCompletion, type NodeHostServices, type NodeReason, type NodeRuntimeProvider, type NodeSourceRequest } from "./types.js";
 import { environment, grants, record, text } from "./values.js";
@@ -18,13 +19,14 @@ export type { NodeLimits, NodeLimitOptions, NodeCommandOptions, NodeProviderComm
 export { NODE_ENGINE_ABI } from "./worker-types.js";
 export type { NodeBridge, NodeEngineAdapter, NodeEngineInput, NodeEngineResult, NodeWorkerEvent, NodeWorkerProviderOptions } from "./worker-types.js";
 
-export type NodeCommandsOptions<Budget = unknown> = NodeCommandOptions<Budget> & {
+export type { NodeLibrary } from "../../index.js";
+export type NodeCommandsOptions<Budget = unknown> = (NodeCommandOptions<Budget> | EmbeddedNodeOptions) & {
   readonly replace?: boolean;
 }
 
 function commandConfiguration<Budget>(options?: NodeCommandsOptions<Budget>): { readonly definitions: readonly CommandDefinition[]; readonly replace: boolean } {
   if (options === undefined) return { definitions: Object.freeze([defaultNodeCommand]), replace: false };
-  const settings = record(options, [], ["provider", "grants", "runtime", "limits", "replace"]);
+  const settings = record(options, [], ["provider", "grants", "runtime", "limits", "libraries", "replace"]);
   if (Object.hasOwn(settings, "replace") && typeof settings.replace !== "boolean") throw new TypeError("node replace must be boolean");
   const { replace, ...commandOptions } = settings;
   const definition = createNodeCommand(commandOptions as unknown as NodeCommandOptions<Budget>);
@@ -52,13 +54,17 @@ function providerValue(value: unknown): NodeRuntimeProvider {
   if (provider.profile !== NODE_PROFILE || typeof provider.prepare !== "function" || text(provider.identity, nodeLimits.metadataBytes, "provider identity").length === 0) throw new TypeError("node requires an explicit qualifying provider");
   return Object.freeze(provider) as unknown as NodeRuntimeProvider;
 }
-export function createNodeCommand<Budget = unknown>(options?: NodeCommandOptions<Budget>): CommandDefinition {
+export function createNodeCommand<Budget = unknown>(options?: NodeCommandOptions<Budget> | EmbeddedNodeOptions): CommandDefinition {
   if (options === undefined) return defaultNodeCommand;
-  const selected = record(options, [], ["provider", "grants", "runtime", "limits"]);
+  const selected = record(options, [], ["provider", "grants", "runtime", "limits", "libraries"]);
   if (Object.hasOwn(selected, "runtime")) {
     const settings = record(selected, ["runtime"], ["limits"]);
     if (settings.runtime === undefined || settings.runtime === null) throw new TypeError("node requires an injected SafeJS runtime");
     return createSafeJsNodeCommand(settings as unknown as NodeSafeJsCommandOptions<Budget>);
+  }
+  if (!Object.hasOwn(selected, "provider")) {
+    const settings = record(selected, [], ["limits", "libraries"]);
+    return createEmbeddedNodeCommand(settings as EmbeddedNodeOptions);
   }
   const settings = record(options, ["provider"], ["grants", "limits"]);
   const limits = resolveNodeLimits(settings.limits as import("./types.js").NodeLimitOptions | undefined);

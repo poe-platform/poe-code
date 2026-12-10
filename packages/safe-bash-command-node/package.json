@@ -177,6 +177,10 @@
     }
   },
   "imports": {
+    "#node-wasm": {
+      "workerd": "./dist/platform/wasm.workerd.js",
+      "default": "./dist/platform/wasm.js"
+    },
     "#node-platform": "./dist/platform/index.js"
   }
 }

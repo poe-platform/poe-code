@@ -1,11 +1,18 @@
 import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { newQuickJSAsyncWASMModuleFromVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
+import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
 import { callGuestFunction, executePendingJob } from './async-jobs.js';
 import { byteLength, decodeBytes, encodeBytes, isByteEncoding } from 'safe-bash-io-engine/byte-encoding';
+import { UsageError } from 'safe-bash-io-engine/internal';
+import { nodeInvocation } from './commands/node/options.js';
+import { nodeEnvironment } from './commands/node/environment.js';
+import { DEFAULT_NODE_VERSION } from './safejs-runtime.js';
+import { RustHash } from 'safe-bash-checksum-engine/hash';
+
+export const NODE_HELP_TEXT = 'Usage: node [--check | -e SOURCE | -p EXPRESSION] [FILE | -] [ARG...]\nExecute JavaScript with QuickJS-NG and virtual filesystem/shell I/O.\nSupports --input-type=module/commonjs, --require/-r, --env-file and --env-file-if-exists.\nLibraries are selected by the application; scripts use ordinary import/require names.\n';
 
 export interface NodeLimits {
   memoryBytes: number;
@@ -34,7 +41,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   const libraries = new Map<string, NodeLibrary[string]>();
   for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
     if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
-      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
     if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
     libraries.set(name, loader);
@@ -43,7 +50,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   for (const [key, value] of Object.entries(limits)) {
     if (!Object.hasOwn(defaults, key) || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
   }
-  return { name: 'node', description: 'Execute JavaScript in QuickJS with safe-fs and safe-bash', async execute(context) {
+  return { name: 'node', description: 'Execute JavaScript in QuickJS-NG with safe-fs and safe-bash', async execute(context) {
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
     const timeout = setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
@@ -56,6 +63,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let callbackError: QuickJSHandle | undefined;
     const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
     const textDecoders = new Map<number, TextDecoder>();
+    const hashes = new Map<number, RustHash>();
+    let hashId = 0;
     let timerId = 0;
     let outputBytes = 0;
     let sourceBytes = 0;
@@ -95,42 +104,47 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       await (stderr ? context.stderr : context.stdout).write(bytes); check();
     };
     try {
-      const args = [...context.args];
-      let inputType: 'module' | 'commonjs' | undefined;
-      while (args[0] === '--input-type' || args[0]?.startsWith('--input-type=')) {
-        const option = args.shift()!;
-        const value = option === '--input-type' ? args.shift() : option.slice('--input-type='.length);
-        if (value !== 'module' && value !== 'commonjs') throw new Error('Invalid --input-type: expected module or commonjs');
-        inputType = value;
+      const selected = nodeInvocation(context.args, { version: DEFAULT_NODE_VERSION });
+      if (selected.help || selected.output !== undefined) {
+        await emit(selected.help ? NODE_HELP_TEXT : selected.output!, false);
+        return { exitCode: 0 };
       }
+      if (selected.sourceMaps) throw new UsageError('--enable-source-maps is not yet supported in QuickJS-NG');
+      const inputType = selected.inputType;
+      const args = selected.args;
       let source: string;
       let filename = '[stdin]';
-      let print = false;
-      const flag = args[0];
-      if (flag === '-e' || flag === '--eval' || flag === '-p' || flag === '--print') {
-        args.shift();
-        if (args.length === 0) throw new Error(`${flag} requires source`);
-        source = args.shift()!; print = flag === '-p' || flag === '--print'; filename = '[eval]';
-      } else {
-        if (flag === '--') args.shift();
-        if (args[0]?.startsWith('-') && args[0] !== '-') throw new Error(`Unsupported node option: ${args[0]}`);
-        const file = args.shift();
-        if (file && file !== '-') {
-          if (inputType) throw new Error('--input-type can only be used with eval or stdin');
-          filename = path(file); source = decoder.decode(await read(filename, true));
-        }
-        else source = decoder.decode(await collectBytes(context.stdin, { signal, maxBytes: limits.sourceBytes }));
-      }
+      const print = selected.print;
+      if (selected.source !== undefined) { source = selected.source; filename = '[eval]'; }
+      else if (selected.file !== '-') {
+        if (inputType) throw new UsageError('--input-type can only be used with eval or stdin');
+        filename = path(selected.file); source = decoder.decode(await read(filename, true));
+      } else source = decoder.decode(await collectBytes(context.stdin, { signal, maxBytes: limits.sourceBytes }));
       if (filename[0] === '[') sourceBytes = encoder.encode(source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');
       if (source.startsWith('#!')) { const end = source.indexOf('\n'); source = end < 0 ? '' : source.slice(end); }
+      const env = await nodeEnvironment(selected.envFiles ?? [], context.env, context.cwd,
+        async filename => decoder.decode(await read(filename, true)), signal, limits.sourceBytes - sourceBytes);
       check();
-      const engine = await newQuickJSAsyncWASMModuleFromVariant(import('@jitl/quickjs-ng-wasmfile-release-asyncify'));
+      const [{ default: variant }, { default: wasmModule }] = await Promise.all([
+        import('@jitl/quickjs-ng-wasmfile-release-asyncify'), import('#node-wasm'),
+      ]);
+      // The upstream CommonJS declarations wrap the ESM variant in a default.
+      const baseVariant = 'default' in variant ? variant.default : variant;
+      const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant(baseVariant, { wasmModule }));
       const contextVm = engine.newContext();
       vm = contextVm;
       vm.runtime.setMemoryLimit(limits.memoryBytes);
       vm.runtime.setMaxStackSize(512 * 1024);
       vm.runtime.setInterruptHandler(() => signal.aborted || closeRequested || Date.now() > deadline || !!limitFailure);
+      if (selected.check) {
+        // QuickJS resolves module edges while compiling. Syntax checks must not
+        // read or execute dependencies; export linkage is checked only on run.
+        vm.runtime.setModuleLoader(() => '');
+        vm.unwrapResult(await vm.evalCodeAsync(source, filename, { compileOnly: true,
+          ...(inputType === 'module' || filename.endsWith('.mjs') ? { type: 'module' } : {}) })).dispose();
+        return { exitCode: 0 };
+      }
       const schedule = vm.newFunction('__schedule', (callback, delay) => {
         check(); bound(++operations, limits.operations, 'operations');
         if (contextVm.typeof(callback) !== 'function') throw new TypeError('Timer callback must be a function');
@@ -158,6 +172,39 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           const values: unknown[] = JSON.parse(contextVm.getString(payload));
           let value: unknown = null;
           switch (op) {
+            case 'hashCreate': {
+              if (typeof values[0] !== 'string') throw new TypeError('Expected a hash algorithm');
+              const algorithm = values[0].toLowerCase().replaceAll('-', '');
+              if (algorithm !== 'md5' && algorithm !== 'sha1' && algorithm !== 'sha256' && algorithm !== 'sha384' && algorithm !== 'sha512') throw new Error('Unsupported hash algorithm');
+              const key = values[1] as number[] | null;
+              if (key !== null) bound(key.length, limits.fileBytes, 'crypto');
+              const hash = new RustHash(algorithm, 512, key === null ? undefined : new Uint8Array(key));
+              value = ++hashId; hashes.set(hashId, hash); break;
+            }
+            case 'hashUpdate': {
+              const bytes = values[1] as number[];
+              bound(bytes.length, limits.fileBytes, 'crypto');
+              const hash = hashes.get(Number(values[0]));
+              if (!hash) throw new Error('Invalid hash handle');
+              hash.update(new Uint8Array(bytes)); break;
+            }
+            case 'hashDigest': {
+              const id = Number(values[0]);
+              const hash = hashes.get(id);
+              if (!hash) throw new Error('Invalid hash handle');
+              try { value = Array.from(hash.digest()); }
+              finally { hash.destroy(); hashes.delete(id); }
+              break;
+            }
+            case 'randomUUID': value = globalThis.crypto.randomUUID(); break;
+            case 'randomBytes': {
+              const size = values[0];
+              if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new RangeError('Invalid random byte count');
+              bound(size, limits.fileBytes, 'crypto');
+              const bytes = new Uint8Array(size);
+              for (let offset = 0; offset < size; offset += 65536) globalThis.crypto.getRandomValues(bytes.subarray(offset, offset + 65536));
+              value = Array.from(bytes); break;
+            }
             case 'read': value = Array.from(await read(values[0])); break;
             case 'source': value = decoder.decode(await read(values[0], true)); break;
             case 'package': {
@@ -236,7 +283,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         }
       });
       vm.setProp(vm.global, '__host', host); host.dispose();
-      const configuration = JSON.stringify({ cwd: context.cwd, env: context.env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename });
+      const configuration = JSON.stringify({ cwd: context.cwd, env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename });
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration});`, 'safe-bash-node');
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
@@ -266,6 +313,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       });
       const moduleMode = inputType === 'module' || filename.endsWith('.mjs');
       if (print && moduleMode) throw new Error('--print does not support module input');
+      for (const name of selected.preloads ?? []) {
+        const filename = name.startsWith('.') || name.startsWith('/') ? path(name) : name;
+        vm.unwrapResult(await vm.evalCodeAsync(`require(${JSON.stringify(filename)})`, '[preload]')).dispose();
+      }
       const result = await vm.evalCodeAsync(print ? `console.log((${source}\n))` : source, filename,
         moduleMode ? { type: 'module' } : inputType === 'commonjs' ? { type: 'global' } : {});
       const entry = vm.unwrapResult(result);
@@ -313,13 +364,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       context.signal.throwIfAborted();
       const message = error instanceof Error ? error.message : JSON.stringify(error);
       await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
-      return { exitCode: 1 };
+      return { exitCode: error instanceof UsageError ? 2 : 1 };
     } finally {
       clearTimeout(timeout);
       try {
         for (const timer of timers.values()) timer.callback.dispose();
         timers.clear();
         textDecoders.clear();
+        for (const hash of hashes.values()) hash.destroy();
+        hashes.clear();
         callbackError?.dispose();
         if (vm?.alive) vm.dispose();
       } finally { completed(); }

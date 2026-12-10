@@ -1,22 +1,60 @@
-# Node with pluggable SafeJS
+# Embedded Node with QuickJS-NG
 
-`nodeCommands()` registers `node` using the default SafeJS interpreter.
-It shares the shell's virtual filesystem, stdin, stdout, stderr, cwd, exported
-environment, and cancellation signal. The engine loads on first execution; no
-native subprocess is started. Pass `{ runtime }` to supply your own interpreter.
+Run JavaScript in QuickJS-NG with the same safe-fs filesystem and command registry as your safe-bash shell. Guest code receives virtual Node APIs; it cannot load native Node modules or start host processes. `nodeCommands()` and `createNodeCommand()` use this engine by default. An explicit `{ runtime }` retains the SafeJS adapter; `{ provider }` retains the trusted worker adapter.
 
-Calling the Node command, collection, or plugin factory without arguments is
-supported. It uses the default SafeJS adapter. You can also pass an explicit
-runtime or trusted provider; an explicitly supplied options object is still
-validated at construction.
+```ts
+import { Shell, createMemoryFuseFileSystem, standardCommands } from '@poe-platform/safe-bash';
+import { nodeCommands } from '@poe-platform/safe-bash/commands/node';
 
-JavaScript integration registers only `node`, never `safejs` or `js`. The legacy
-SDK names `safeJsCommands` and `createSafeJsCommands` expose the portable SafeJS
-registration factories; they use the same Node-style arguments
-and support the same default runtime. They do not add shell aliases.
-Browser and workerd root and command-subpath exports provide the SafeJS-backed
-factories without the native provider implementation.
-SafeJS `crypto` and `node:crypto` digests and HMAC use shared Rust/WebAssembly.
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
+  .use(standardCommands())
+  .use(nodeCommands());
+const result = await shell.exec(`node -e 'const fs = require("fs"); fs.writeFileSync("/answer", "42"); console.log(require("child_process").execSync("cat /answer", {encoding:"utf8"}));'`);
+console.log(result.stdout); // 42
+```
+
+| Capability | Supported interface |
+| --- | --- |
+| JavaScript | QuickJS-NG ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
+| Modules | CommonJS `require`, ES modules in `.mjs` files or `--input-type=module`, dynamic imports and top-level `await`; explicit virtual filenames and bundled package names |
+| Libraries | Consumer-selected guest bundles; ordinary `import ... from 'package'` and `require('package')`; no runtime installation |
+| Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`; promise-based `readFile`/`writeFile` via `fs.promises` or `fs/promises`; `node:` aliases |
+| Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding` option |
+| Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
+| Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`; `node:path` alias |
+| Builtins | Incremental MD5/SHA-1/SHA-256/SHA-384/SHA-512 and HMAC, random bytes/UUIDs, virtual `os`, basic `util.format`/`inspect`, file URLs and basic assertions |
+| I/O | `console.log`, `console.error`, `process.stdout.write`, `process.stderr.write` |
+| Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.exitCode` |
+
+Select packages once when constructing the command. The companion package provides prepared bundles; core Node includes no document libraries:
+
+```ts
+import { pdfLib, docx } from '@poe-platform/safe-bash-node-libraries';
+shell.use(nodeCommands({ libraries: [pdfLib, docx], replace: true }));
+// Guest scripts use ordinary imports:
+// import { PDFDocument } from 'pdf-lib';
+// import { Document, Packer } from 'docx';
+```
+
+The companion exports `baseline` for the complete curated set and individual PDF, DOCX, PowerPoint, React/icon and ZIP selections. Only registered names resolve; duplicate shared dependencies are reused and conflicting registrations fail at setup. Each library exports a map from package names to async loaders returning `{ source, names }`, where `source` is guest CommonJS code and `names` lists its named exports for ESM. Host loaders never receive guest state or execute the supplied source. Source bytes count against the command budget.
+
+With the corresponding libraries selected, PptxGenJS can write decks and read local image paths directly from the virtual filesystem. Render React icons using `require("react-dom/server").renderToStaticMarkup(...)`; icon catalogs use their usual subpaths such as `react-icons/fa`. With the shell’s `rsvg-convert` command registered, convert SVG icons to PNG through `child_process.execFileSync` and add those PNG paths to slides. ReactDOM streaming APIs and DOM rendering are not currently supported.
+
+PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
+
+CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
+
+This embedded profile provides virtual I/O, not the full Node.js runtime. Promise continuations and scheduled `setTimeout`/`setImmediate` callbacks finish before the command returns, including filesystem writes performed after `await`; a rejected Promise returned by the entry script or a scheduled callback fails the command. Uncaught callback errors retire pending timers. General unhandled rejections from unrelated, unreturned Promise chains are not yet tracked. Timers use numeric identifiers and support `clearTimeout`/`clearImmediate`; intervals and Node's `Timeout` object methods are unavailable. General npm resolution, native addons, callback-based filesystem APIs and asynchronous process APIs are unsupported. Direct HTTPS requests fail with an explicit network-unavailable error; use the shell’s separately configured network commands when needed. Buffer and file encodings include UTF-8, UTF-16LE, base64/base64url, hex, Latin-1 and ASCII. TextDecoder supports host text labels, streaming, fatal errors and BOM handling; bytes are copied through the bounded bridge. Filesystem permissions and remote access come from the shell's configured safe-fs provider; no ambient host filesystem is installed. `execFileSync` arguments are passed literally, without shell interpolation. Nonzero child status throws an error with `status` and `stdout`.
+
+Each invocation owns a fresh QuickJS WASM instance. `nodeCommands({ limits, replace })` configures finite positive budgets: `memoryBytes` (32 MiB guest heap), `sourceBytes` (16 MiB including loaded modules and icon catalogs), `fileBytes` (4 MiB per data operation), `outputBytes` (1 MiB for command output or captured child output), `operations` (1,000 bridge calls), and `timeoutMs` (5,000). The deadline interrupts guest computation and signals filesystem and child operations; host providers must cooperate with cancellation. These are guest/operation budgets, not a host process RSS limit. Use `replace: true` when intentionally replacing an existing Node command.
+
+The default public command entry accepts `{ libraries, limits, replace }`. The explicit `@poe-platform/safe-bash/commands/node/quickjs` entry also exports `createNodeCommand`, `createNodeCommands`, `NodeCommandsOptions`, `NodeLibrary` and `NodeLimits`.
+
+CLI preloads (`--require`/`-r`), virtual environment files (`--env-file`, `--env-file-if-exists`) and syntax checks (`--check`/`-c`) are supported. Syntax checks do not execute imports or preloads. Source maps (`--enable-source-maps`) currently require the explicit SafeJS adapter. Basic assertions cover primitives, plain objects, arrays, dates and regular expressions; they are not full Node assertion parity.
+
+## Explicit SafeJS adapter
+
+Pass `{ runtime }` to keep the SafeJS interpreter. The following API and limits apply only to that explicit adapter. Legacy `safeJsCommands` names still register `node`; without a runtime they use the default NG engine.
 
 ```ts
 import { Shell, createMemoryFuseFileSystem, nodeCommands } from "poe-code/safe-bash";
@@ -36,7 +74,7 @@ try {
 }
 ```
 
-## Programs and I/O
+### SafeJS programs and I/O
 
 - `node -e SOURCE` / `--eval` evaluates JavaScript; `node -p EXPRESSION` /
   `--print` prints the expression, including `undefined`. Objects print as JSON,
@@ -146,7 +184,7 @@ native modules, package loading, `process.exit`, and the native Node
 event loop are not supplied. Other `node:` and slash-containing import specifiers
 remain rejected. Runtime hooks and filesystem adapters are trusted host code.
 
-## Configuration
+### SafeJS configuration
 
 `nodeCommands({ runtime, limits?, replace? })` is opt-in and separate from
 `agentCommands()`. `replace` defaults to `false`; duplicates fail unless set to
@@ -237,54 +275,3 @@ when configured, and do not bound RSS. Providers receive only explicit caller bu
 honor them; these checks do not preempt arbitrary host code or native allocations.
 
 The reference owner closes admission at the actual entry-return marker after required output, wakes blocked sync transport on cancellation and confirms Worker exit. This lifetime-retirement profile can abandon guest continuations; it is not all-jobs-settled semantics. Node-local services and errors do not add fields to shared ShellLimits, Budget or AST contracts. No shared budget is reset.
-
-## QuickJS profile
-
-Run JavaScript in QuickJS-NG with the same safe-fs filesystem and command registry as your safe-bash shell. Guest code receives virtual Node APIs; it cannot load native Node modules or start host processes. This profile currently requires explicit registration; the default Node command still uses SafeJS.
-
-```ts
-import { Shell, createMemoryFuseFileSystem, standardCommands } from '@poe-platform/safe-bash';
-import { nodeCommands } from '@poe-platform/safe-bash/commands/node/quickjs';
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() })
-  .use(standardCommands())
-  .use(nodeCommands());
-const result = await shell.exec(`node -e 'const fs = require("fs"); fs.writeFileSync("/answer", "42"); console.log(require("child_process").execSync("cat /answer", {encoding:"utf8"}));'`);
-console.log(result.stdout); // 42
-```
-
-| Capability | Supported interface |
-| --- | --- |
-| JavaScript | QuickJS-NG ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
-| Modules | CommonJS `require`, ES modules in `.mjs` files or `--input-type=module`, dynamic imports and top-level `await`; explicit virtual filenames and bundled package names |
-| Libraries | Consumer-selected guest bundles; ordinary `import ... from 'package'` and `require('package')`; no runtime installation |
-| Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`; promise-based `readFile`/`writeFile` via `fs.promises` or `fs/promises`; `node:` aliases |
-| Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding` option |
-| Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
-| Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`; `node:path` alias |
-| I/O | `console.log`, `console.error`, `process.stdout.write`, `process.stderr.write` |
-| Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.exitCode` |
-
-Select packages once when constructing the command. The companion package provides prepared bundles; core Node includes no document libraries:
-
-```ts
-import { pdfLib, docx } from '@poe-platform/safe-bash-node-libraries';
-shell.use(nodeCommands({ libraries: [pdfLib, docx], replace: true }));
-// Guest scripts use ordinary imports:
-// import { PDFDocument } from 'pdf-lib';
-// import { Document, Packer } from 'docx';
-```
-
-The companion exports `baseline` for the complete curated set and individual PDF, DOCX, PowerPoint, React/icon and ZIP selections. Only registered names resolve; duplicate shared dependencies are reused and conflicting registrations fail at setup. Each library exports a map from package names to async loaders returning `{ source, names }`, where `source` is guest CommonJS code and `names` lists its named exports for ESM. Host loaders never receive guest state or execute the supplied source. Source bytes count against the command budget.
-
-With the corresponding libraries selected, PptxGenJS can write decks and read local image paths directly from the virtual filesystem. Render React icons using `require("react-dom/server").renderToStaticMarkup(...)`; icon catalogs use their usual subpaths such as `react-icons/fa`. With the shell’s `rsvg-convert` command registered, convert SVG icons to PNG through `child_process.execFileSync` and add those PNG paths to slides. ReactDOM streaming APIs and DOM rendering are not currently supported.
-
-PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
-
-CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
-
-This embedded profile provides virtual I/O, not the full Node.js runtime. Promise continuations and scheduled `setTimeout`/`setImmediate` callbacks finish before the command returns, including filesystem writes performed after `await`; a rejected Promise returned by the entry script or a scheduled callback fails the command. Uncaught callback errors retire pending timers. General unhandled rejections from unrelated, unreturned Promise chains are not yet tracked. Timers use numeric identifiers and support `clearTimeout`/`clearImmediate`; intervals and Node's `Timeout` object methods are unavailable. General npm resolution, native addons, callback-based filesystem APIs and asynchronous process APIs are unsupported. Direct HTTPS requests fail with an explicit network-unavailable error; use the shell’s separately configured network commands when needed. Buffer and file encodings include UTF-8, UTF-16LE, base64/base64url, hex, Latin-1 and ASCII. TextDecoder supports host text labels, streaming, fatal errors and BOM handling; bytes are copied through the bounded bridge. Filesystem permissions and remote access come from the shell's configured safe-fs provider; no ambient host filesystem is installed. `execFileSync` arguments are passed literally, without shell interpolation. Nonzero child status throws an error with `status` and `stdout`.
-
-Each invocation owns a fresh QuickJS WASM instance. `nodeCommands({ limits, replace })` configures finite positive budgets: `memoryBytes` (32 MiB guest heap), `sourceBytes` (16 MiB including loaded modules and icon catalogs), `fileBytes` (4 MiB per data operation), `outputBytes` (1 MiB for command output or captured child output), `operations` (1,000 bridge calls), and `timeoutMs` (5,000). The deadline interrupts guest computation and signals filesystem and child operations; host providers must cooperate with cancellation. These are guest/operation budgets, not a host process RSS limit. Use `replace: true` when intentionally replacing an existing Node command.
-
-The public `@poe-platform/safe-bash/commands/node/quickjs` entry also exports `createNodeCommand`, `createNodeCommands`, `NodeCommandsOptions`, `NodeLibrary` and `NodeLimits`.

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../safe-bash/src/shell/shell.js';
 import { standardCommands } from '../../safe-bash/src/commands/index.js';
-import { nodeCommands } from './index.js';
+import { nodeCommands } from './commands/node/index.js';
 import { rsvgConvertCommands } from '../../safe-bash-command-rsvg-convert/src/index.js';
 import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
 import { reactDom, reactIcons, pptxgenjs } from '@poe-platform/safe-bash-node-libraries';

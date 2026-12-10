@@ -1,0 +1,109 @@
+/** Node helpers run inside the guest; only byte-oriented crypto calls cross out. */
+export const builtinsSource = String.raw`
+const finalized = () => Object.assign(new Error('Digest already called'), {code:'ERR_CRYPTO_HASH_FINALIZED'});
+const hash = (algorithm, key) => {
+  const id = call('hashCreate', algorithm, key === undefined ? null : Array.from(Buffer.from(key)));
+  let done = false;
+  return {
+    update(data, enc) {
+      if (done) throw finalized();
+      call('hashUpdate', id, Array.from(Buffer.from(data, enc)));
+      return this;
+    },
+    digest(enc) {
+      if (done) throw finalized();
+      encoding(enc); done = true;
+      const bytes = Buffer.from(call('hashDigest', id));
+      return enc ? bytes.toString(enc) : bytes;
+    },
+  };
+};
+const crypto = {
+  createHash: algorithm => hash(algorithm),
+  createHmac: (algorithm, key) => hash(algorithm, key),
+  randomUUID: () => call('randomUUID'),
+  randomBytes: size => Buffer.from(call('randomBytes', size)),
+};
+const os = {
+  EOL:'\n', devNull:'/dev/null', platform:()=>process.platform, arch:()=>process.arch,
+  type:()=> 'Linux', release:()=> '6.1.0', hostname:()=> 'localhost', endianness:()=> 'LE',
+  homedir:()=>process.env.HOME || '/home/user', tmpdir:()=>process.env.TMPDIR || '/tmp',
+  cpus:()=>[{model:'Virtual CPU',speed:2400,times:{user:0,nice:0,sys:0,idle:0,irq:0}}],
+};
+const inspect = value => {
+  if (typeof value !== 'object' || value === null) return String(value);
+  const seen = new WeakSet();
+  return JSON.stringify(value, (_, entry) => {
+    if (typeof entry === 'bigint') return String(entry) + 'n';
+    if (entry && typeof entry === 'object') { if (seen.has(entry)) return '[Circular]'; seen.add(entry); }
+    return entry;
+  });
+};
+const util = {
+  TextEncoder, TextDecoder, inspect,
+  format(format, ...args) {
+    if (typeof format !== 'string') return [format, ...args].map(inspect).join(' ');
+    let index=0;
+    const output=format.replace(/%[sdifjoO%]/g, token => {
+      if (token === '%%') return '%';
+      if (index >= args.length) return token;
+      const value=args[index++];
+      if (token === '%s') return String(value);
+      if (token === '%d') return String(Number(value));
+      if (token === '%i') return String(parseInt(value,10));
+      if (token === '%f') return String(parseFloat(value));
+      return inspect(value);
+    });
+    return output + args.slice(index).map(value => ' ' + inspect(value)).join('');
+  },
+};
+const urlError = (code, message) => Object.assign(new TypeError(message), {code});
+const url = {
+  get URL() { return globalThis.URL; }, get URLSearchParams() { return globalThis.URLSearchParams; },
+  fileURLToPath(value) {
+    const parsed = typeof value === 'string' ? new URL(value) : value;
+    if (!(parsed instanceof URL)) throw new TypeError('Expected a file URL');
+    if (parsed.protocol !== 'file:') throw urlError('ERR_INVALID_URL_SCHEME','The URL must be of scheme file');
+    if (parsed.hostname !== '') throw urlError('ERR_INVALID_FILE_URL_HOST','File URL host must be empty or localhost');
+    if (parsed.pathname.toLowerCase().includes('%2f')) throw urlError('ERR_INVALID_FILE_URL_PATH','Encoded slashes are not allowed');
+    return decodeURIComponent(parsed.pathname);
+  },
+  pathToFileURL(value) { return new URL('file://' + path.resolve(value).split('/').map(encodeURIComponent).join('/')); },
+};
+const deepEqual = (left, right, strict, seen = new Map()) => {
+  if (Object.is(left,right) || !strict && left == right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (strict && Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+  }
+  if (left instanceof Date || right instanceof Date) return left instanceof Date && right instanceof Date && Object.is(+left,+right);
+  if (left instanceof RegExp || right instanceof RegExp) return left instanceof RegExp && right instanceof RegExp && String(left) === String(right) && left.lastIndex === right.lastIndex;
+  for (const value of [left,right]) {
+    if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError('Deep assertions support plain objects, arrays, dates and regular expressions');
+  }
+  if (seen.has(left)) return seen.get(left) === right;
+  seen.set(left,right);
+  const keys=Reflect.ownKeys(left).filter(key=>Object.prototype.propertyIsEnumerable.call(left,key));
+  const other=Reflect.ownKeys(right).filter(key=>Object.prototype.propertyIsEnumerable.call(right,key));
+  return keys.length === other.length && keys.every(key=>Object.hasOwn(right,key) && deepEqual(left[key],right[key],strict,seen));
+};
+const assertFailure = (message, actual, expected, operator) => {
+  if (message instanceof Error) throw message;
+  throw Object.assign(new Error(message === undefined ? 'Assertion failed' : String(message)), {name:'AssertionError',code:'ERR_ASSERTION',actual,expected,operator});
+};
+const assert = (value, message) => { if (!value) assertFailure(message,value,true,'=='); };
+Object.assign(assert, {
+  ok:assert,
+  fail:message=>assertFailure(message),
+  equal:(left,right,message)=>{if(left != right)assertFailure(message,left,right,'==');},
+  notEqual:(left,right,message)=>{if(left == right)assertFailure(message,left,right,'!=');},
+  strictEqual:(left,right,message)=>{if(!Object.is(left,right))assertFailure(message,left,right,'strictEqual');},
+  notStrictEqual:(left,right,message)=>{if(Object.is(left,right))assertFailure(message,left,right,'notStrictEqual');},
+  deepEqual:(left,right,message)=>{if(!deepEqual(left,right,false))assertFailure(message,left,right,'deepEqual');},
+  deepStrictEqual:(left,right,message)=>{if(!deepEqual(left,right,true))assertFailure(message,left,right,'deepStrictEqual');},
+});
+const strictAssert = Object.assign((value,message)=>assert(value,message),assert,{equal:assert.strictEqual,notEqual:assert.notStrictEqual,deepEqual:assert.deepStrictEqual});
+assert.strict = strictAssert;
+strictAssert.strict = strictAssert;
+`;

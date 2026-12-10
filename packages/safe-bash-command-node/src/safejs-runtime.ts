@@ -1,6 +1,6 @@
 export const DEFAULT_NODE_VERSION = "v22.0.0";
 
-/** Load the SafeJS engine only when the default Node command executes code. */
+/** Construct an explicit SafeJS adapter, loading its engine when requested. */
 export async function createDefaultSafeJsRuntime() {
   const { Budget, run, makeFsModule, declareHostOperation, parseSourceModule } = await import("@poe-code/safe-js/core");
   return {

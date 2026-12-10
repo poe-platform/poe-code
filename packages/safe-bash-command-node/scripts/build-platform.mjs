@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 const directory = new URL('../dist/platform/', import.meta.url);
 await mkdir(directory, { recursive: true });
+const wasm = await readFile(fileURLToPath(import.meta.resolve('@jitl/quickjs-ng-wasmfile-release-asyncify/wasm')));
+await writeFile(new URL('node.wasm', directory), wasm);
+await writeFile(new URL('wasm.js', directory), `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(wasm.toString('base64'))}), char => char.charCodeAt(0)));\n`);
+await writeFile(new URL('wasm.workerd.js', directory), `export { default } from './node.wasm';\n`);
 const result = await build({
   stdin: {
     contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); require('core-js/actual/atob'); require('core-js/actual/btoa'); Object.assign(globalThis, require('web-streams-polyfill'));`,
@@ -15,6 +19,7 @@ const result = await build({
 });
 await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);
 const notices = result.outputFiles.filter(file => file.path.endsWith('.LEGAL.txt')).map(file => file.text);
+notices.push(await readFile(new URL('./LICENSE', import.meta.resolve('@jitl/quickjs-ng-wasmfile-release-asyncify/package.json')), 'utf8'));
 const roots = new Set();
 for (const input of Object.keys(result.metafile.inputs)) {
   const parts = input.split('/'), index = parts.lastIndexOf('node_modules');

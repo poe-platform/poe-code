@@ -185,6 +185,29 @@ to a script labeled QA.
   is not requested or claimed. Full package is 12.5 MB compressed/45.2 MB unpacked;
   application bundling can omit unselected libraries, as covered separately.
 
+- Consumer packaging decision: an independently released `safe-bash-node-packages`
+  package owns the selected dependencies and publishes prepared guest bundles.
+  The worker pins that package, imports its bundle and registers it with Node;
+  guest programs keep ordinary npm import names. Package installation occurs only
+  during development/build/deployment, never inside a guest invocation. Follow
+  the consumer's standalone package/release pattern and publish the package before
+  bumping its worker dependency. The earlier local companion is a working
+  prototype of this boundary; final package placement and release wiring remain.
+- Default NG implementation now passes 55 Node unit tests, 53 public adapter
+  tests, and 21 library/shell integrations. Shared CLI parsing preserves preloads,
+  environment files and syntax checking. Basic crypto/os/util/url/assert helpers
+  cover the existing default command examples; full Node parity is not claimed.
+  Source maps still require the explicit SafeJS adapter. Help output was visually
+  inspected. Node lint/typecheck and scoped build pass.
+- A portable-bundle test reproduced an NG WASM lookup failure after bundling.
+  The build now supplies the engine artifact explicitly, including a static
+  workerd WASM import and upstream notices. The no-Node-globals execution and
+  four platform declaration checks pass. Broader root import checks are still
+  being completed while retired dependency artifacts are rebuilt.
+- ExcelJS import still reproduces memory corruption with 128 MiB heap, a small
+  host bridge, synchronous host callbacks, and multiple stack limits. No ExcelJS
+  compatibility claim. Temporary reducers remain under out/node-npm-baseline.
+
 Use failing behavior tests first. Commit each verified atomic improvement,
 push to main, and monitor CI. Record local commits, remote verification, and
 release status separately. No release requested. Do not claim all-library

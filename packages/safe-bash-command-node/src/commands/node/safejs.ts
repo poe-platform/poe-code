@@ -5,7 +5,7 @@ import { dirname, resolvePath } from "safe-bash-contracts/path";
 import type { CommandDefinition } from "safe-bash-contracts/command";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { onlyKeys, record } from "../../integrations/safejs/values.js";
-import { UsageError } from "safe-bash-io-engine/internal";
+import { nodeInvocation } from "./options.js";
 import { bufferBindings, bufferSource } from "./buffer.js";
 import { timerBindings, timerSource } from "./timers.js";
 import { nodeRequireSource } from "./preload.js";
@@ -15,19 +15,20 @@ import { nodeReadFile } from "./filesystem.js";
 import { createNodePathModule } from "./path.js";
 import { createSafeJsCommands } from "../safejs/runtime.js";
 import { commandLimits } from "../safejs/options.js";
-import type { Invocation } from "../safejs/options.js";
 import type { SafeJsHostFunction, SafeJsModule } from "../safejs/types.js";
 import type { NodeSafeJsCommandOptions } from "./types.js";
 import { nodeEnvironment } from "./environment.js";
 import { defaultNodeCommand } from "./default-runtime.js";
+import { createNodeCommand as createEmbeddedNodeCommand, type NodeCommandsOptions as EmbeddedNodeOptions } from "../../index.js";
 import { removeFusePath } from "@poe-code/safe-fs/runtime-core";
 
-export type SafeJsNodeCommandsOptions<Budget = unknown> = NodeSafeJsCommandOptions<Budget> & { readonly replace?: boolean };
+export type SafeJsNodeCommandsOptions<Budget = unknown> = (NodeSafeJsCommandOptions<Budget> | EmbeddedNodeOptions) & { readonly replace?: boolean };
+export type { NodeLibrary } from "../../index.js";
 
 export function createSafeJsNodeCommands<Budget = unknown>(options?: SafeJsNodeCommandsOptions<Budget>): readonly CommandDefinition[] {
   if (options === undefined) return Object.freeze([defaultNodeCommand]);
   const settings = record(options, "node options");
-  onlyKeys(settings, ["runtime", "limits", "replace"]);
+  onlyKeys(settings, ["runtime", "limits", "libraries", "replace"]);
   if (Object.hasOwn(settings, "replace") && typeof settings.replace !== "boolean") throw new TypeError("node replace must be boolean");
   delete settings.replace;
   return Object.freeze([createSafeJsNodeCommand(settings as unknown as NodeSafeJsCommandOptions<Budget>)]);
@@ -42,92 +43,17 @@ export function safeJsNodeCommands<Budget = unknown>(options?: SafeJsNodeCommand
   } };
 }
 
-function invocation(args: readonly string[], metadata: import("../safejs/types.js").SafeJsRuntime<unknown>["node"]): Invocation {
-  let source: string | undefined;
-  let print = false;
-  let check = false;
-  let sourceMaps = false;
-  const preloads: string[] = [];
-  const nodeOptions: string[] = [];
-  const envFiles: { path: string; optional: boolean }[] = [];
-  let inputType: "module" | "commonjs" | undefined;
-  let index = 0;
-  for (; index < args.length; index++) {
-    const argument = args[index]!;
-    if (argument === "--") { index++; break; }
-    if (argument === "-h" || argument === "--help") return { file: "-", args: [], print: false, help: true };
-    if (argument === "-v" || argument === "--version") {
-      if (!metadata?.version) throw new UsageError("inject runtime.node.version to report the actual runtime identity");
-      return { file: "-", args: [], print: false, help: false, output: metadata.version + "\n" };
-    }
-    if (argument === "--completion-bash") {
-      const flags = ["--help", "--version", "--completion-bash", "--check", "--eval", "--print", "--input-type", "--require", "--enable-source-maps", "--env-file", "--env-file-if-exists", ...Object.keys(metadata?.options ?? {})];
-      return { file: "-", args: [], print: false, help: false, output: `_node_complete() {\n  local cur_word="\${COMP_WORDS[COMP_CWORD]}"\n  COMPREPLY=( $(compgen -W '${flags.join(" ")}' -- "$cur_word") )\n}\ncomplete -F _node_complete node\n` };
-    }
-    const equal = argument.indexOf("=");
-    const flag = equal < 0 ? argument : argument.slice(0, equal);
-    if (flag === "--env-file" || flag === "--env-file-if-exists") {
-      const path = equal < 0 ? args[++index] : argument.slice(equal + 1);
-      if (!path) throw new UsageError(`${flag} requires a file operand`);
-      envFiles.push({ path, optional: flag === "--env-file-if-exists" });
-      continue;
-    }
-    if (Object.hasOwn(metadata?.options ?? {}, flag)) {
-      const kind = metadata!.options![flag];
-      if (kind === "boolean") {
-        if (equal >= 0) throw new UsageError(`${flag} does not accept a value`);
-        nodeOptions.push(flag);
-      } else {
-        const value = equal < 0 ? args[++index] : argument.slice(equal + 1);
-        if (!value || value.startsWith("--")) throw new UsageError(`${flag} requires a value`);
-        nodeOptions.push(flag + "=" + value);
-      }
-      continue;
-    }
-    if (argument === "--enable-source-maps") { sourceMaps = true; continue; }
-    if (argument === "--require" || argument.startsWith("--require=") || argument.startsWith("-r")) {
-      const name = argument === "--require" || argument === "-r" ? args[++index]
-        : argument.startsWith("--require=") ? argument.slice(10) : argument.slice(2);
-      if (!name) throw new UsageError(`${argument} requires a module operand`);
-      preloads.push(name);
-      continue;
-    }
-    if (argument === "--input-type" || argument.startsWith("--input-type=")) {
-      const value = argument === "--input-type" ? args[++index] : argument.slice(13);
-      if (value !== "module" && value !== "commonjs") throw new UsageError("SafeJS node supports --input-type=module or --input-type=commonjs");
-      inputType = value;
-      continue;
-    }
-    if (argument === "--check" || argument === "-c") {
-      if (source !== undefined) throw new UsageError("conflicting source selectors");
-      check = true;
-      continue;
-    }
-    const mode = argument === "--eval" || argument.startsWith("--eval=") || argument.startsWith("-e") ? "eval"
-      : argument === "--print" || argument.startsWith("--print=") || argument.startsWith("-p") ? "print" : undefined;
-    if (mode) {
-      if (source !== undefined || check) throw new UsageError("conflicting source selectors");
-      print = mode === "print";
-      const equal = argument.indexOf("=");
-      source = argument.startsWith("--") ? equal >= 0 ? argument.slice(equal + 1) : args[++index]
-        : argument.length > 2 ? argument.slice(2) : args[++index];
-      if (source === undefined) throw new UsageError(`${argument} requires JavaScript source`);
-      continue;
-    }
-    if (argument !== "-" && argument.startsWith("-")) throw new UsageError(`unsupported node option '${argument}'`);
-    break;
-  }
-  if (source !== undefined) return { source, file: print ? "<node -p>" : "<node -e>", args: args.slice(index), print, help: false, preloads, sourceMaps, nodeOptions, envFiles, ...(inputType ? { inputType } : {}) };
-  if (inputType === "commonjs" && args[index] !== undefined && args[index] !== "-") throw new UsageError("--input-type can only be used with eval, print or stdin source");
-  return { file: args[index] ?? "-", args: args.slice(index + 1), print: false, help: false, check, preloads, sourceMaps, nodeOptions, envFiles, ...(inputType ? { inputType } : {}) };
-}
 
-export function createSafeJsNodeCommand<Budget = unknown>(options?: NodeSafeJsCommandOptions<Budget>): CommandDefinition {
-  if (options === undefined) return defaultNodeCommand;
-  const settings = record(options, "node options");
+export function createSafeJsNodeCommand<Budget = unknown>(selectedOptions?: NodeSafeJsCommandOptions<Budget> | EmbeddedNodeOptions): CommandDefinition {
+  if (selectedOptions === undefined) return defaultNodeCommand;
+  const settings = record(selectedOptions, "node options");
+  if (!Object.hasOwn(settings, "runtime")) {
+    onlyKeys(settings, ["limits", "libraries"]);
+    return createEmbeddedNodeCommand(settings as EmbeddedNodeOptions);
+  }
   onlyKeys(settings, ["runtime", "limits"]);
   if (settings.runtime === undefined || settings.runtime === null) throw new TypeError("node requires an injected SafeJS runtime");
-  options = settings as unknown as NodeSafeJsCommandOptions<Budget>;
+  const options = settings as unknown as NodeSafeJsCommandOptions<Budget>;
   const limits = commandLimits(options.limits);
   const suppliedMetadata = options.runtime.node;
   const metadata = suppliedMetadata ? { ...(suppliedMetadata.version !== undefined ? { version: suppliedMetadata.version } : {}), options: Object.freeze({ ...suppliedMetadata.options }) } : undefined;
@@ -139,7 +65,7 @@ export function createSafeJsNodeCommand<Budget = unknown>(options?: NodeSafeJsCo
     name: "node",
     description: "Execute JavaScript with an injected SafeJS runtime and virtual I/O",
     help: NODE_HELP_TEXT,
-    invocation: args => invocation(args, metadata),
+    invocation: args => nodeInvocation(args, metadata),
     transformSource(source, selected) {
       if (source.startsWith("#!")) {
         const newline = source.indexOf("\n");

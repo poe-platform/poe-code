@@ -544,7 +544,7 @@ unqualified.
 | `ffprobe`, `sox`, `soxi` | `audioCommands()` from `/commands/audio`: local audio inspection, WAV effects and synthesis. Use individual `/commands/sox` and `/commands/soxi` plugins alongside an existing media `ffprobe`. [Flags and limits](../safe-bash-command-audio/README.md). |
 | `dos2unix`, `unix2dos` | `lineEndingCommands({ limits?, replace? })` from `/commands/line-endings`: byte and UTF-16 line-ending conversion. Use `-c mac` / `--convmode mac` for classic Mac CR line endings; existing CRLF pairs are preserved. Use `-e` / `--add-eol` to terminate the final line, `-O` / `--to-stdout` to convert without rewriting inputs, and `-i[FLAGS]` / `--info[=FLAGS]` to inspect line endings, BOM and text/binary status. `-v` prints conversion details. In-place conversion requires safe publication capabilities and preserves reported ownership; `--allow-chown` permits publication when ownership cannot be preserved, and `--no-allow-chown` restores the default. |
 | `curl`, `wget` | `networkCommands({ authorize, transport?, limits?, replace? })`: required authorization on every request, redirect, and retry. Curl's `-r/--range` requests byte ranges. Wget supports `--header 'NAME: VALUE'`, `--user-agent`, `--referer`, `--post-data`/`--post-file` and `--method` with `--body-data`/`--body-file`; body files come from the VFS and retain their bytes. Repeated wget headers replace earlier values by name; `--header=''` clears custom headers, and `NAME:` sends an empty value. Host, Connection, and Expect overrides are accepted; framing and proxy headers remain transport-controlled. Custom headers are dropped after crossing origins. Node uses the native HTTP transport and supports curl's `--connect-timeout` for DNS/TCP/TLS setup. Workers default to `createFetchTransport()`, which cannot enforce a separate connection timeout. Network registration without an authorizer denies requests. Quotas default to disabled in every runtime. `createOriginAuthorizer([...])` provides exact origin/hostname policy; its omitted allowlist is deliberately `*` (allow all). [Options and limits](src/commands/network/types.ts). |
-| `node` | Opt-in [QuickJS runtime](../safe-bash-command-node/README.md) via `commands/node/quickjs`, with safe-fs files and safe-bash child commands. The existing [injected runtime](src/commands/node/README.md) remains available. |
+| `node` | Default [QuickJS-NG runtime](../safe-bash-command-node/README.md) via `nodeCommands()`, with virtual files, shell child commands and consumer-selected libraries. Explicit injected runtimes remain available. |
 | `python`, `python3` | `pythonExecutorCommands({ createExecutor })` from `@poe-platform/safe-bash/commands/python/executor`: supply an explicit executor for invocation-local Python, filesystem I/O and shell streams. Open-file, directory, worker-capacity, input-fragment, package-download, cache, manifest-store and Docker frame-size quotas are unlimited by default; configure individual budgets when needed. [Executor and ownership contract](src/contracts/python-executor.md). Invocation capabilities include `createPythonLlmCapability(context, service)` for the same authorized model service and `createPythonShellCapability(context)` for enabled commands. The pinned [Python LLM package profile](docs/python-llm.md) runs the original `llm` distribution with ordinary prompts, sync/async responses, in-memory conversations, embeddings and bounded host input streams. It requires explicit static package assets; the calling profile excludes logs, saved history and provider installation. The separate legacy configuration interface and remaining transport limits are documented there. |
 | `llm` | `llmCommands({ providers, defaultModel?, replace? })` or `llmCommands({ service, replace? })`: opt-in model routing, sandbox attachments and streamed text/binary output. Includes injected-transport OpenAI and ElevenLabs reference providers. [Configuration and provider contract](src/commands/llm/README.md). |
 | `dot` | `/commands/dot`: `dotCommands({ limits?, replace? })` renders DOT to SVG, PDF, PNG, JPEG, WebP, JSON, DOT/canon or plain text with `-T`, `-o`, `-G/-N/-E` and `-Kdot|neato`. `/commands/graphviz`: `graphvizCommands()` also registers `neato` spring layout and `svgo` SVG optimization. `/graphviz` exports the same factories and DOT/SVG engine APIs. All use bounded VFS/stream I/O. |
@@ -632,71 +632,40 @@ with read-only wrappers, mounts, and overlays. Choose and configure it explicitl
 see the [filesystem guide](../safe-fs/README.md). The root export includes
 `createS3HttpTransport` in Node, browsers, and Workers; portable runtimes use fetch.
 
-### Run JavaScript with SafeJS
+### Run JavaScript with Node
 
-Register `nodeCommands()` to load SafeJS on first execution, or inject a runtime
-as below. No native Node.js subprocess is started. SafeJS is the execution engine,
-not a separate shell command.
+`nodeCommands()` runs QuickJS-NG with the shell's virtual filesystem and command
+registry. Select bundled libraries when constructing the command; guest scripts
+use ordinary npm import names without installing packages.
 
 ```ts
-import { Shell, agentCommands, createMemoryFileSystem, nodeCommands } from "@poe-platform/safe-bash";
-import { Budget, run, makeFsModule, declareHostOperation, parseSourceModule } from "@poe-platform/safe-js";
+import { Shell, createMemoryFuseFileSystem, nodeCommands } from "@poe-platform/safe-bash";
+import { pdfLib } from "@poe-platform/safe-bash-node-libraries";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/transform.js", new TextEncoder().encode(`
-  import { writeFile } from "fs";
-  const text = await process.stdin.readText();
-  await writeFile("/result.txt", text.toUpperCase());
-  console.log(process.argv[2]);
-`));
-
-const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(nodeCommands({
-  runtime: {
-    run, makeFsModule, declareHostOperation, parseSourceModule,
-    createBudget: options => new Budget(options),
-  },
-}));
-
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
+  .use(nodeCommands({ libraries: [pdfLib] }));
 try {
-  const result = await shell.exec("printf 'hello\\n' | node /transform.js done; cat /result.txt; node -p '1 + 2'");
+  const result = await shell.exec(`node --input-type=module -e '
+    import { PDFDocument } from "pdf-lib";
+    import fs from "node:fs";
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    fs.writeFileSync("/output.pdf", await pdf.save());
+    console.log(fs.statSync("/output.pdf").size);
+  '`);
   console.log(result.stdout);
 } finally {
   await shell.dispose();
 }
 ```
 
-Output: `done\nHELLO\n3\n`.
-
-`node -e SOURCE` evaluates a program; `node -p EXPRESSION` prints an expression.
-`node FILE`, `node -`, and bare `node` accept virtual-file or stdin source.
-`--env-file` loads virtual dotenv files; `--version` uses supplied runtime identity
-and `--completion-bash` lists supported options. Runtime flags require explicit
-adapter capabilities; see the [Node configuration](src/commands/node/README.md#configuration).
-Programs get `console`, virtual `process.argv`, `process.env`, `process.cwd()`,
-`process.exitCode`, guest-owned `Buffer` bytes with string encodings and shared
-views, and shell streams. Await `process.stdout.write(text)` and
-`process.stderr.write(text)`; read input with `process.stdin.readText()` or
-`readBytes(size?)`. These are bounded async helpers, not native Node streams.
-`setTimeout(callback, delay?, ...args)` and `clearTimeout(id)` support cancellable
-guest timers, including during top-level `await`. Pending callbacks finish before
-the command exits and share its deadline and interpreter budgets.
-`require("fs").readFileSync(path, "utf8")` reads text from the VFS before the next
-guest statement; `node:fs` and named/default/namespace imports work too. An encoding
-is required. Async helpers remain available through `fs.promises` and
-`fs/promises`.
-
-Import async filesystem functions from `"fs"` or `"node:fs/promises"`, or use
-`const fs = require("node:fs/promises")`. `require("./data.json")` loads virtual
-JSON relative to the entry file's directory, or virtual cwd for inline and stdin
-source. `node --require ./setup.cjs` / `node -r ./setup.cjs` preloads virtual
-CommonJS modules before the program; repeated flags run in order from virtual cwd.
-Explicit `.cjs`, `.js`, and `.json` module paths share an invocation-local cache,
-including nested relative dependencies, and retain source limits, interpreter
-budgets, and cancellation. Synchronous writes, append, mkdir, readdir, stat/lstat,
-exists, unlink, rm, rename, and copyFile also use the VFS. Package search,
-ESM loading, `process.exit()`, and native module fallback are unavailable.
-Pass `limits` for source/input/output bytes, timeout, and interpreter budgets;
-see [defaults and configuration](src/commands/node/README.md#configuration).
+The companion library package is a separate workspace and has not been published
+on npm yet. Core Node includes no document libraries. Builtin modules, files,
+ES modules, timers, preloads and environment files run through bounded virtual
+I/O. This is a partial Node API: native addons, general package installation,
+Node streams and full filesystem coverage are unavailable. See the
+[Node guide](../safe-bash-command-node/README.md) for supported calls, budgets and
+library limits. Explicit `{ runtime }` and `{ provider }` adapters remain available.
 
 ## Wire an individual MCP tool
 

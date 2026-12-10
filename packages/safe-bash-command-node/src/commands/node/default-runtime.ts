@@ -1,13 +1,13 @@
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { writeBytes, type CommandDefinition } from "safe-bash-contracts";
-import { createSafeJsNodeCommand, NODE_HELP_TEXT } from "./safejs.js";
-import { createDefaultSafeJsRuntime, DEFAULT_NODE_VERSION } from "../../safejs-runtime.js";
+import { createNodeCommand, NODE_HELP_TEXT } from "../../index.js";
+import { DEFAULT_NODE_VERSION } from "../../safejs-runtime.js";
 
 let cachedCommand: CommandDefinition | undefined;
 
 export const defaultNodeCommand: CommandDefinition = Object.freeze<CommandDefinition>({
   name: "node",
-  description: "Execute JavaScript with SafeJS and virtual I/O",
+  description: "Execute JavaScript with QuickJS-NG and virtual I/O",
   async execute(context) {
     context.signal.throwIfAborted();
     if (context.args.length === 1 && (context.args[0] === "-v" || context.args[0] === "--version")) {
@@ -33,7 +33,7 @@ export const defaultNodeCommand: CommandDefinition = Object.freeze<CommandDefini
       return { exitCode: 0 };
     }
     if (cachedCommand === undefined) {
-      cachedCommand = createSafeJsNodeCommand({ runtime: await createDefaultSafeJsRuntime() });
+      cachedCommand = createNodeCommand();
     }
     context.signal.throwIfAborted();
     return cachedCommand.execute(context);

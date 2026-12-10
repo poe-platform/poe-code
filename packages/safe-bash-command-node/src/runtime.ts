@@ -1,5 +1,6 @@
 import { bufferSource } from './commands/node/buffer.js';
 import { webPlatformSource } from './web-platform.js';
+import { builtinsSource } from './builtins.js';
 
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
@@ -132,7 +133,9 @@ function __setup(config) {
     extname: value => call('path', 'extname', value),
   };
   path.posix = path;
-  const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule };
+  ${builtinsSource}
+  const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
+    crypto, os, util, url, assert, 'assert/strict': strictAssert };
   const cache = new Map();
   const load = base => name => {
     if (typeof name !== 'string') throw new TypeError('Module name must be a string');

@@ -7,9 +7,8 @@ import { build, type Plugin } from "esbuild";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import * as nodeCommands from "../../src/commands/node/index.js";
-import * as root from "../../src/index.js";
 import { createSafeJsNodeCommand, createSafeJsNodeCommands, safeJsNodeCommands } from "../../src/commands/node/safejs.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 const nativeWasmModules: Plugin = {
   name: "native-wasm-test-modules",
@@ -24,12 +23,12 @@ test("default portable Node executes VFS operations and guest failures without N
   const bundled = await build({
     stdin: { resolveDir: fileURLToPath(new URL("../../", import.meta.url)), contents: `
       import { createNodeCommand } from "./src/commands/node/browser.ts";
-      import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+      import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
       export async function execute(source) {
         const stdout = [], stderr = [];
         const result = await createNodeCommand().execute({
           command: "node", args: ["-e", source], cwd: "/", env: {},
-          fs: new MemoryFileSystem().fuse, signal: new AbortController().signal,
+          fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(bytes) { stdout.push(new TextDecoder().decode(bytes)); } },
           stderr: { async write(bytes) { stderr.push(new TextDecoder().decode(bytes)); } },
@@ -37,7 +36,7 @@ test("default portable Node executes VFS operations and guest failures without N
         return { ...result, stdout: stdout.join(""), stderr: stderr.join("") };
       }
     ` },
-    bundle: true, write: false, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], platform: "neutral", conditions: ["workerd"],
+    bundle: true, write: false, tsconfigRaw: {}, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], platform: "neutral", conditions: ["workerd"],
     format: "esm", target: "es2022", logLevel: "silent",
   });
   const url = "data:text/javascript;base64," + Buffer.from(bundled.outputFiles[0]!.text).toString("base64");
@@ -53,7 +52,8 @@ test("default portable Node executes VFS operations and guest failures without N
   assert.equal(result.stdout, "é😀\n");
 });
 
-test("zero-argument Node factories execute using the default SafeJS runtime", async () => {
+test("zero-argument Node factories execute using the default QuickJS-NG runtime", async () => {
+  const root = await import("../../src/index.js");
   for (const [single, collection, plugin] of [
     [nodeCommands.createNodeCommand, nodeCommands.createNodeCommands, nodeCommands.nodeCommands],
     [createSafeJsNodeCommand, createSafeJsNodeCommands, safeJsNodeCommands],
@@ -61,11 +61,11 @@ test("zero-argument Node factories execute using the default SafeJS runtime", as
     assert.equal(single().name, "node");
     assert.deepEqual(collection().map(command => command.name), ["node"]);
     for (const factory of [single, collection, plugin]) {
-      for (const invalid of [null, {}, { runtime: undefined }]) {
+      for (const invalid of [null, { runtime: undefined }]) {
         assert.throws(() => Reflect.apply(factory, undefined, [invalid]), TypeError);
       }
     }
-    const shell = new root.Shell({ fs: (new MemoryFileSystem()).fuse! }).use(plugin());
+    const shell = new root.Shell({ fs: (createMemoryFuseFileSystem()) }).use(plugin());
     try {
       assert.throws(() => plugin().setup({
         commands: new root.CommandRegistry(collection()),
@@ -80,7 +80,8 @@ test("zero-argument Node factories execute using the default SafeJS runtime", as
   }
 });
 
-test("node command entry and root omit the host-only Worker provider", () => {
+test("node command entry and root omit the host-only Worker provider", async () => {
+  const root = await import("../../src/index.js");
   assert.equal(Object.hasOwn(nodeCommands, "createNodeWorkerProvider"), false);
   assert.equal(Object.hasOwn(root, "createNodeWorkerProvider"), false);
   assert.equal(typeof nodeCommands.nodeCommands, "function");
@@ -91,7 +92,7 @@ test("node command entry and root omit the host-only Worker provider", () => {
 test("node command module graph excludes worker_threads without replacing supported native modules", async () => {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../../../safe-bash-command-node/src/commands/node/index.ts", import.meta.url))],
-    bundle: true, write: false, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], metafile: true, platform: "neutral", format: "esm", target: "es2022",
+    bundle: true, write: false, tsconfigRaw: {}, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], metafile: true, platform: "neutral", format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], external: ["node:*"], logLevel: "silent",
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports.map(entry => entry.path));
@@ -119,9 +120,12 @@ test("host provider remains available exclusively through the explicit workspace
 for (const condition of ["node", "workerd", "worker", "browser"]) {
   test(`public Node factory declarations accept omitted options under ${condition}`, () => {
     assert.deepEqual(platformDiagnostics([
-      'import { nodeCommands, createNodeCommands, createNodeCommand } from "@poe-platform/safe-bash";',
+      'import { nodeCommands, createNodeCommands, createNodeCommand, type NodeLibrary } from "@poe-platform/safe-bash";',
       'import { nodeCommands as portableNode } from "@poe-platform/safe-bash/core";',
       'nodeCommands(); createNodeCommands(); createNodeCommand(); portableNode();',
+      'const library: NodeLibrary = { example: async () => ({ source: "module.exports = 42", names: [] }) };',
+      'nodeCommands({ libraries: [library], limits: { memoryBytes: 67108864 } });',
+      'portableNode({ libraries: [library] });',
     ].join("\n"), condition), []);
   });
 

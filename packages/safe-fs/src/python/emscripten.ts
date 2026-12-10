@@ -169,7 +169,10 @@ FS.open = function (inputPath: string, flags: number | string, mode = 438) {
     if (retainedStat.type === 'directory') throw new FS.ErrnoError(errno.EISDIR);
     const retainedNode = node(FS.root, absolute.slice(1), retainedStat);
     return FS.createStream({ node: retainedNode, path: absolute, flags: flags & ~(128 | 512), seekable, position: 0, stream_ops: streamOps, ungotten: [], error: false, handle, pythonCapabilities: capabilities, retained: { references: 1 } });
-  } catch (error) { rpc('close', handle); throw error; }
+  } catch (error) {
+    try { rpc('close', handle); } catch { /* Preserve the error that prevented opening the file. */ }
+    throw error;
+  }
 };
 
 // Pass application operands intact to the authoritative resolver. Emscripten's

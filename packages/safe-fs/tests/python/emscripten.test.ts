@@ -114,6 +114,42 @@ test('Python file open reports EISDIR and releases the acquired directory handle
  assert.deepEqual(request.mock.calls,[['open','/work',0,0o666],['fileInfo',7],['fstat',7],['close',7]]);
 });
 
+for (const failure of ['fileInfo', 'fstat', 'createStream', undefined]) {
+ for (const closeFails of [false, true]) {
+  test(`Python open preserves ${failure ?? 'successful acquisition'} when close ${closeFails ? 'fails' : 'succeeds'}`, () => {
+   const primary = Object.assign(new Error('open failed'), {errno:2});
+   const cleanup = Object.assign(new Error('close failed'), {errno:29});
+   const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},
+    createStream(stream:any) { if (failure === 'createStream') throw primary; return stream; }};
+   for (const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+   const request = vi.fn((operation:string) => {
+    if (operation === failure) throw primary;
+    if (operation === 'close' && closeFails) throw cleanup;
+    if (operation === 'realpath') return '/work';
+    if (operation === 'open') return 7;
+    if (operation === 'fileInfo') return {seekable:true};
+    return {type:'file',mode:0o644};
+   });
+   mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,
+    errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+   request.mockClear();
+   if (failure) {
+    assert.throws(() => FS.open('/work/file',0), error => error === primary);
+   } else {
+    const stream = FS.open('/work/file',0);
+    assert.equal(stream.handle,7);
+    assert.equal(request.mock.calls.some(([operation]) => operation === 'close'),false);
+    if (closeFails) assert.throws(() => stream.stream_ops.close(stream), error => error === cleanup);
+    else stream.stream_ops.close(stream);
+   }
+   assert.deepEqual(request.mock.calls,[
+    ['open','/work/file',0,0o666],['fileInfo',7],
+    ...(failure === 'fileInfo' ? [] : [['fstat',7]]),['close',7],
+   ]);
+  });
+ }
+}
+
 test('Node Python mappings fill short reads and flush bounded shared writes', () => {
  const bytes=new Uint8Array(65536);
  const content=Uint8Array.of(1,2,3,4);

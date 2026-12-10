@@ -1585,10 +1585,17 @@ private mode(mode: number | undefined, fallback: number, syscall: string, path: 
 private resizeNode(node: FileNode, length: number, syscall: string, path: string): void {
     this.admitSize(node, length, syscall, path);
     if (length !== node.byteLength) {
-      const data = this.allocate(length, syscall, path);
-      try { data.data.set(node.data.subarray(0, length)); }
-      catch (error) { data.release(); throw error; }
-      this.replaceData(node, data);
+      const allocation = length > node.byteLength
+        ? this.writableAllocation(node, length, syscall, path)
+        : this.allocate(length, syscall, path);
+      try {
+        if (allocation === node.allocation) allocation.data.fill(0, node.byteLength, length);
+        else allocation.data.set(node.data.subarray(0, length));
+      } catch (error) {
+        if (allocation !== node.allocation) allocation.release();
+        throw error;
+      }
+      this.replaceData(node, allocation, length);
     }
     this.changed(node);
   }
@@ -1699,7 +1706,7 @@ private replaceData(node: FileNode, allocation: MemoryAllocation, length = alloc
     node.byteLength = length;
     node.view = length === allocation.data.byteLength ? allocation.data : undefined;
     node.allocation = allocation;
-    previous.release();
+    if (previous !== allocation) previous.release();
   }
 private totalBytes = 0;
 symlinkCount = 0;
@@ -1742,13 +1749,8 @@ private terminalDot(path: string): boolean {
     return /(?:^|\/)\.{1,2}\/*$/.test(path);
   }
 mutationTick = 0;
-private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position: number, syscall: string, path: string, now: bigint): void {
-    if (dataLen === 0) return;
-    const end = position + dataLen;
-    this.ledger.fileSize(end, syscall, path);
+private writableAllocation(node: FileNode, length: number, syscall: string, path: string): MemoryAllocation {
     const curLen = node.byteLength;
-    const length = Math.max(curLen, end);
-    this.admitSize(node, length, syscall, path);
     let allocation = node.allocation;
     if (allocation.shared) allocation = this.allocate(length, syscall, path);
     else if (length > allocation.data.byteLength) {
@@ -1768,6 +1770,16 @@ private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position
       }
       allocation = this.allocate(capacity, syscall, path);
     }
+    return allocation;
+  }
+private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position: number, syscall: string, path: string, now: bigint): void {
+    if (dataLen === 0) return;
+    const end = position + dataLen;
+    this.ledger.fileSize(end, syscall, path);
+    const curLen = node.byteLength;
+    const length = Math.max(curLen, end);
+    this.admitSize(node, length, syscall, path);
+    const allocation = this.writableAllocation(node, length, syscall, path);
     try {
       const storage = allocation.data;
       if (allocation !== node.allocation && curLen > 0) {
@@ -1786,12 +1798,6 @@ private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position
       if (allocation !== node.allocation) allocation.release();
       throw error;
     }
-    if (allocation !== node.allocation) this.replaceData(node, allocation, length);
-    else {
-      this.totalBytes += length - curLen;
-      node.byteLength = length;
-      node.view = length === allocation.data.byteLength ? allocation.data : undefined;
-    }
-    node.sourceRef = undefined;
+    this.replaceData(node, allocation, length);
     this.changed(node, now);
   }}

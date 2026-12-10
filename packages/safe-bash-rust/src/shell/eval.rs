@@ -306,6 +306,11 @@ impl CommandCaller for DispatchFrame<'_, '_> {
 }
 
 impl CommandContext<'_> {
+    /// Limits for the current shell execution, including host overrides.
+    pub fn limits(&self) -> &crate::ShellLimits {
+        &self.budget.limits
+    }
+
     /// Continue the intercepted command in its original shell, at most once.
     pub fn proceed(&mut self, stdin: &mut String) -> Result<BuiltinOutcome, String> {
         let current = self.caller.state();

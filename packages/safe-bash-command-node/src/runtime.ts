@@ -319,6 +319,10 @@ function __setup(config, platformSource) {
   console.warn = console.error;
   console.info = console.log;
   const path = {sep:'/', delimiter:':',
+    isAbsolute(value) {
+      if (typeof value !== 'string') throw Object.assign(new TypeError('Expected a string path'), {code:'ERR_INVALID_ARG_TYPE'});
+      return value.startsWith('/');
+    },
     resolve: (...parts) => parts.reduce((base, part) => call('resolve', base, part), config.cwd),
     dirname: value => call('dirname', value),
     join: (...parts) => call('path', 'join', ...parts),

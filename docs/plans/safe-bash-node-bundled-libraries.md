@@ -890,3 +890,22 @@ support from import-only smoke tests or substitute APIs.
   and all prior optional probes: 21,160,374 JS bytes, 6,548,743 compressed bytes,
   five WASM modules. Package CI is pending; standalone PR 365 checks passed.
   No npm publication or deployed-worker acceptance is claimed.
+
+- Encrypted PDF workflows are verified on remote main as 5eb715d4d3. The next
+  concrete library failure was fast-glob 3.3.3 calling missing path.isAbsolute.
+  Added the POSIX API with Node input validation and named-import identity tests.
+  It does not grant Windows filesystem access or install any package at runtime.
+- Real fast-glob sync, promise and stream outputs match native fast-glob over
+  equivalent in-memory fixtures: exclusions, braces/extglobs, absolute paths,
+  hidden files, Unicode, literal metacharacters, symlinks and metadata. Provider
+  errors propagate or suppress as requested and directory handles close. Cyclic
+  traversal still terminates at fatal invocation limits despite suppressErrors.
+- Verification passes 306 units, 74 integrations, 18 public boundary cases,
+  scoped lint/typecheck and the maintained workspace build. Workerd passes all
+  previous probes plus fast-glob: 21,245,585 JS bytes, 6,575,105 compressed bytes,
+  five WASM modules. Standalone PR 365 remains open, mergeable, with passing checks.
+  Main Package CI was superseded/cancelled; newer main CI is pending. No release.
+- Removed a stale README statement that contradicted the verified full ExcelJS
+  Node support. Additional exploratory Node bundles pass PostCSS 8.5.23 CSS
+  transforms with chained source maps loaded from virtual files, and jpeg-js
+  0.4.4 JPEG encoding/decoding. These are probes, not baseline package additions.

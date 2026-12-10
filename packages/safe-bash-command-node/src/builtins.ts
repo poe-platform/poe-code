@@ -69,8 +69,28 @@ const debugMatches = (name, pattern) => {
   while (pattern[token] === '*') token++;
   return token === pattern.length;
 };
+const customPromisify = Symbol.for('nodejs.util.promisify.custom');
 const util = {
   TextEncoder, TextDecoder, inspect,
+  promisify(original) {
+    'use strict';
+    if (typeof original !== 'function') throw Object.assign(new TypeError('Expected a function to promisify'), {code:'ERR_INVALID_ARG_TYPE'});
+    const custom = customPromisify;
+    if (original[custom]) {
+      const fn = original[custom];
+      if (typeof fn !== 'function') throw Object.assign(new TypeError('Expected a function for util.promisify.custom'), {code:'ERR_INVALID_ARG_TYPE'});
+      return Object.defineProperty(fn, custom, {value:fn,enumerable:false,writable:false,configurable:true});
+    }
+    function promisified(...args) {
+      return new Promise((resolve,reject) => {
+        args.push((error,value) => error ? reject(error) : resolve(value));
+        Reflect.apply(original,this,args);
+      });
+    }
+    Object.setPrototypeOf(promisified,Object.getPrototypeOf(original));
+    Object.defineProperty(promisified,custom,{value:promisified,enumerable:false,writable:false,configurable:true});
+    return Object.defineProperties(promisified,Object.getOwnPropertyDescriptors(original));
+  },
   deprecate(fn, message, code) {
     if (typeof fn !== 'function') throw new TypeError('Expected a function to deprecate');
     if (code !== undefined && typeof code !== 'string') throw Object.assign(new TypeError('Deprecation code must be a string'),{code:'ERR_INVALID_ARG_TYPE'});
@@ -141,6 +161,7 @@ const util = {
     return output + args.slice(index).map(value => ' ' + inspect(value)).join('');
   },
 };
+Object.defineProperty(util.promisify,'custom',{value:customPromisify,enumerable:false,writable:false,configurable:true});
 const url = {
   get URL() { return globalThis.URL; }, get URLSearchParams() { return globalThis.URLSearchParams; },
   fileURLToPath,

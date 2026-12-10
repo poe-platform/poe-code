@@ -639,6 +639,10 @@ pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
             "ENOENT: no such file or directory"
         } else if reason.starts_with("EACCES:") {
             "EACCES: permission denied"
+        } else if reason.starts_with("EISDIR:") && !error.contains("; ") {
+            "EISDIR: illegal operation on a directory"
+        } else if reason.starts_with("ENOTDIR:") && !error.contains("; ") {
+            "ENOTDIR: not a directory"
         } else if reason.starts_with("EIO:") {
             "EIO: input/output error"
         } else {
@@ -14400,7 +14404,7 @@ fn write_retained_bytes(
 }
 
 fn read_split_input<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str, regular_only: bool,
 ) -> Result<(crate::vfs::fuse_runtime::FusePublicationTarget<'a>, Vec<u8>), String> {
     let resolution = budget.fuse_path_options(path)?;
     let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &stream_string_to_bytes(path), &resolution)?;
@@ -14408,7 +14412,7 @@ fn read_split_input<'a>(
     if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
         return Err(format!("EISDIR: illegal operation on a directory '{path}'"));
     }
-    if entry.stat.metadata.mode & 0o170000 != 0o100000 {
+    if regular_only && entry.stat.metadata.mode & 0o170000 != 0o100000 {
         return Err("input is not a regular file".into());
     }
     let bytes = super::read_retained_file(fs, budget, entry, &resolution.operation, entry.stat.revision.as_ref())?;
@@ -14742,7 +14746,7 @@ fn cmd_csplit(
         (None, stream_string_to_bytes(stdin))
     } else {
         let path = absolute_operand(cwd, input_file);
-        match read_split_input(fs, budget, &path) {
+        match read_split_input(fs, budget, &path, false) {
             Ok((target, bytes)) => (Some(target), bytes),
             Err(error) if error.starts_with("EISDIR:") => return err_out("csplit: read error: Is a directory\n", 1),
             Err(error) => return err_out(&format!("csplit: cannot open '{input_file}' for reading: {}\n", file_error_reason(&error)), 1),
@@ -19382,7 +19386,7 @@ fn cmd_split(
     };
     let (input, raw_bytes) = if parsed.input != "-" {
         let path = absolute_operand(cwd, &parsed.input);
-        match read_split_input(fs, budget, &path) {
+        match read_split_input(fs, budget, &path, true) {
             Ok((target, bytes)) => (Some(target), bytes),
             Err(e) if e.starts_with("ENOENT:") => return err_out(&format!("split: no such file or directory, stat '{path}'\n"), 1),
             Err(e) => return err_out(&format!("split: {}\n", e.strip_prefix("EISDIR: ").unwrap_or(&e)), 1),
@@ -24495,6 +24499,20 @@ mod tests {
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "8\n"));
         assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"one\ntwo\n");
+    }
+
+    #[test]
+    fn csplit_reads_named_character_devices_within_the_input_limit() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::default();
+        let result = cmd_csplit(&args(&["/dev/null", "1"]), "", "/", &BTreeMap::new(), &fs, &budget);
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+            (1, "0\n", "csplit: '1': line number out of range\n"));
+        let limit = ExecutionBudget::new(crate::ShellLimits { max_input_bytes: 8, ..Default::default() }, None);
+        let result = cmd_csplit(&args(&["/dev/zero", "1"]), "", "/", &BTreeMap::new(), &fs, &limit);
+        assert_eq!(result.exit_code, 1);
+        assert!(result.stderr.contains("maxInputBytes"), "{}", result.stderr);
     }
 
     #[test]

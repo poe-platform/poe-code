@@ -351,8 +351,8 @@ impl ExecutionBudget {
         use crate::vfs::fuse_runtime::ResolveFusePathOptions;
 
         self.check_cancelled()?;
-        self.limits.check_path(path)?;
         self.tick_fs_op()?;
+        self.limits.check_path(path)?;
         Ok(ResolveFusePathOptions {
             operation: FuseOptions { cancel: Some(&self.cancel_token), ..Default::default() },
             path_limits: Some(FusePathLimits {
@@ -391,12 +391,14 @@ mod tests {
     #[test]
     fn fuse_path_admission_charges_once_and_keeps_cancellation_live() {
         let budget = ExecutionBudget::new(ShellLimits {
-            max_filesystem_operations: 1,
+            max_filesystem_operations: 2,
             max_pathname_components: 2,
             ..Default::default()
         }, None);
         assert!(budget.fuse_path_options("/a/b/c").is_err());
+        assert_eq!(budget.remaining_fs_ops(), 1);
         let admitted = budget.fuse_path_options("/a/b").unwrap();
+        assert_eq!(budget.remaining_fs_ops(), 0);
         assert_eq!(admitted.path_limits.unwrap().max_path_components, 2);
         assert!(admitted.operation.check().is_ok());
         assert!(budget.fuse_path_options("/next").is_err());

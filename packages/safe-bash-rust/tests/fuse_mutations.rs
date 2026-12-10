@@ -671,7 +671,7 @@ fn raw_memory_depth_support_is_preserved_until_a_caller_supplies_limits() {
             &legacy.fuse(),
             (&path).as_bytes(),
             &FuseMkdirPathOptions {
-                mode: 0o700,
+                mode: Some(0o700),
                 ..Default::default()
             },
         ))

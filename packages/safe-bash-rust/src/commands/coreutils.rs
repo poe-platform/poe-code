@@ -14357,7 +14357,7 @@ fn publish_split_piece<'a>(
         };
     }
     let expected = target.expected_revision()?;
-    let guards = input.map(|p| p.entry_binding()).transpose()?;
+    let guards = input.map(source_content_binding).transpose()?.flatten();
     let mut ancestors = target.ancestors.clone();
     if let Some(input) = input { ancestors.extend_from_slice(&input.ancestors); }
     let options = FusePublicationOptions {
@@ -14380,6 +14380,21 @@ fn publish_split_piece<'a>(
         target,
         published: Some(published.entry),
     })
+}
+
+// The traversal bindings include the final entry, so even an unversioned
+// stream must still occupy the same parent and name when publication commits.
+fn source_content_binding(
+    source: &crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
+) -> Result<Option<crate::vfs::fuse::FuseEntryBinding>, String> {
+    use crate::vfs::VfsEntryKind::{Character, Fifo, Socket};
+    if source.entry.as_ref().is_some_and(|entry| {
+        matches!(entry.stat.metadata.kind, Character | Fifo | Socket) && entry.stat.revision.is_none()
+    }) {
+        Ok(None)
+    } else {
+        source.entry_binding().map(Some)
+    }
 }
 
 fn write_retained_bytes(
@@ -21171,11 +21186,11 @@ fn cmd_install(
             }
             let ordinary = backup.is_none() && !fs.getattr(target.parent, None, &resolution.operation)
                 .map_err(create_error)?.atomic_publication;
-            let bytes = if ordinary {
-                super::read_retained_file(fs, budget, src_entry, &src_options.operation, src_entry.stat.revision.as_ref())
-            } else {
-                super::read_observed_file(fs, budget, src_entry, &src_options.operation)
-            }.map_err(create_error)?;
+            let source_binding = if ordinary { None } else {
+                source_content_binding(&source).map_err(create_error)?
+            };
+            let bytes = super::read_retained_file(fs, budget, src_entry, &src_options.operation, src_entry.stat.revision.as_ref())
+                .map_err(create_error)?;
             budget.add_output_bytes(bytes.len()).map_err(create_error)?;
             let entry = if ordinary {
                 if let Some(entry) = &target.entry
@@ -21210,7 +21225,6 @@ fn cmd_install(
                 create_install_file(fs, budget, &target, &bytes, target_mode, preserve_ts.then_some(&src_entry.stat), &resolution.operation)
                     .map_err(create_error)?
             } else {
-                let source_binding = [source.entry_binding().map_err(create_error)?];
                 let mut ancestors = target.ancestors.clone();
                 ancestors.extend_from_slice(&source.ancestors);
                 let backup_options = match &backup {
@@ -21222,7 +21236,7 @@ fn cmd_install(
                     None => None,
                 };
                 let options = FusePublicationOptions {
-                    mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &ancestors, entries: &source_binding, ..Default::default() },
+                    mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &ancestors, entries: source_binding.as_slice(), ..Default::default() },
                     expected: target.expected_revision().map_err(create_error)?, mode: Some(target_mode),
                     atime_ns: preserve_ts.then_some(src_entry.stat.atime_ns).flatten(),
                     mtime_ns: preserve_ts.then_some(src_entry.stat.mtime_ns).flatten(),
@@ -24499,6 +24513,14 @@ mod tests {
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "8\n"));
         assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"one\ntwo\n");
+    }
+
+    #[test]
+    fn install_publishes_empty_contents_from_the_null_device() {
+        let storage = MemoryVfs::new();
+        let result = cmd_install(&args(&["/dev/null", "/empty"]), "/", &BTreeMap::new(), &storage.fuse(), &ExecutionBudget::default());
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(contents(&storage, "/empty").unwrap().is_empty());
     }
 
     #[test]

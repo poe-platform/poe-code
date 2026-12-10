@@ -814,6 +814,8 @@ it("ships the native OCR engine with scoped command artifacts", async () => {
   const { volume, options } = optionalLeftovers();
   const command = "/repo/packages/safe-bash-command-tesseract";
   const provider = "/repo/packages/tesseract-rust";
+  volume.writeFileSync("/repo/packages/safe-bash/dist/commands/tesseract/index.js", 'export * from "safe-bash-command-tesseract";');
+  volume.writeFileSync("/repo/packages/safe-bash/dist/commands/tesseract/index.d.ts", 'export * from "safe-bash-command-tesseract";');
   for (const directory of [command, provider]) volume.mkdirSync(directory + "/dist", { recursive: true });
   volume.writeFileSync(command + "/package.json", readFileSync(new URL("../packages/safe-bash-command-tesseract/package.json", import.meta.url), "utf8"));
   volume.writeFileSync(command + "/dist/index.js", 'export const load = () => import("@poe-platform/tesseract");');
@@ -837,8 +839,11 @@ it("ships the native OCR engine with scoped command artifacts", async () => {
   const root = "/output/safe-bash";
   const manifest = JSON.parse(volume.readFileSync(root + "/package.json", "utf8").toString());
   const entry = manifest.exports["./commands/tesseract"];
-  expect(volume.readFileSync(path.join(root, entry.import), "utf8")).toContain('import("../tesseract-rust/index.js")');
-  expect(volume.readFileSync(path.join(root, entry.types), "utf8")).toContain('import("../tesseract-rust/index.js")');
+  expect(volume.readFileSync(path.join(root, entry.import), "utf8")).toContain('#private/safe-bash-command-tesseract');
+  expect(volume.readFileSync(path.join(root, entry.types), "utf8")).toContain('#private/safe-bash-command-tesseract');
+  const commandEntry = manifest.imports["#private/safe-bash-command-tesseract"];
+  expect(volume.readFileSync(path.join(root, commandEntry.import), "utf8")).toContain('import("../tesseract-rust/index.js")');
+  expect(volume.readFileSync(path.join(root, commandEntry.types), "utf8")).toContain('import("../tesseract-rust/index.js")');
   expect(manifest.peerDependencies?.["@poe-platform/tesseract"]).toBeUndefined();
   expect(manifest.peerDependenciesMeta?.["@poe-platform/tesseract"]).toBeUndefined();
   expect(manifest.dependencies["@poe-platform/tesseract"]).toBeUndefined();

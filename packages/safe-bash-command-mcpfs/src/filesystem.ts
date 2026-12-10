@@ -391,7 +391,9 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (input.length > limits.maxInputBytes) fail("EFBIG");
       const execute = async (): Promise<Uint8Array> => {
         if (operation === "mcpfs/inspect") return json({ ...attrs(node), ...(node.data?.tool ? { tool: node.data.tool } : {}), ...(node.search ? { search: true } : {}) });
-        const params: unknown = JSON.parse(decoder.decode(input));
+        let params: unknown;
+        try { params = JSON.parse(decoder.decode(input)); }
+        catch { fail("EINVAL"); }
         if (!object(params)) fail("EINVAL");
         if (operation === "mcpfs/call" && node.data?.tool) {
           const data = node.data;

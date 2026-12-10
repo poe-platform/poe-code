@@ -71,6 +71,18 @@ it("invalidates cached reads after tool calls while retained handles keep their 
   await tool.release(); await original.release(); await fs.destroy();
 });
 
+it.each([encoder.encode("{"), Uint8Array.of(255), encoder.encode("null"), encoder.encode("[]")])("rejects malformed control input before contacting the server: %j", async input => {
+  const f = fixture(), fs = createMcpFileSystem({ servers: [server], fetch: f.fetch });
+  const tool = await openFuseFile(fs, "/a/tools/echo", { flag: "r" });
+  const calls = f.calls.length;
+  try {
+    await expect(fs.ioctl!(tool.ino, tool.fh, "mcpfs/call", input)).rejects.toMatchObject({ code: "EINVAL" });
+    expect(f.calls).toHaveLength(calls);
+    const output = await fs.ioctl!(tool.ino, tool.fh, "mcpfs/call", encoder.encode('{"value":"valid"}'));
+    expect(JSON.parse(decoder.decode(output))).toMatchObject({ content: [{ type: "text", text: "valid" }] });
+  } finally { await tool.release(); await fs.destroy(); }
+});
+
 it.each(["digest", "frontmatter"])("rejects a skill with mismatched %s on either alias", async mismatch => {
   const f = fixture();
   const fetch: HttpTransportFetch = async (url, init) => {

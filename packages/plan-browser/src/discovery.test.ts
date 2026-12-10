@@ -319,9 +319,9 @@ describe("discoverAllPlans", () => {
     let planReads = 0;
     const fs: FuseFileSystem = {
       ...baseFs,
-      open: async (ino, options) => {
+      openSnapshot: async (ino, options) => {
         if (ino === retained.ino) planReads++;
-        return baseFs.open(ino, options);
+        return baseFs.openSnapshot!(ino, options);
       }
     };
 

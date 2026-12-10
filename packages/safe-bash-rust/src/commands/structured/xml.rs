@@ -3,6 +3,32 @@ use super::JsonStrings;
 use std::collections::HashMap;
 pub use office_package_rust::xml::{Node, Element, Document, Parser, parse};
 
+pub(super) fn validate_utf8_declaration(bytes: &[u8]) -> Result<(), String> {
+    if !bytes.starts_with(b"<?xml") || !bytes.get(5).is_some_and(u8::is_ascii_whitespace) {
+        return Ok(());
+    }
+    let Some(end) = bytes.windows(2).position(|pair| pair == b"?>") else { return Ok(()) };
+    let mut attributes = &bytes[5..end];
+    while let Some(equals) = attributes.iter().position(|byte| *byte == b'=') {
+        let name = attributes[..equals].trim_ascii();
+        let value = attributes[equals + 1..].trim_ascii_start();
+        let Some((&quote, value)) = value.split_first() else { break };
+        if !matches!(quote, b'\'' | b'"') { break; }
+        let Some(end) = value.iter().position(|byte| *byte == quote) else { break };
+        if name == b"encoding" {
+            let declared = &value[..end];
+            if [b"UTF-16".as_slice(), b"UTF-16LE", b"UTF-16BE"].iter()
+                .any(|encoding| declared.eq_ignore_ascii_case(encoding))
+            {
+                return Err(format!("XML input must be valid {}", std::str::from_utf8(declared).unwrap()));
+            }
+            break;
+        }
+        attributes = &value[end + 1..];
+    }
+    Ok(())
+}
+
 pub(super) fn to_json(nodes: &[Node], plus: bool) -> String {
     enum Part<'a> { Element(&'a Element), Key(&'a str), Text(String), Punctuation(char) }
     let mut out = String::from("{");

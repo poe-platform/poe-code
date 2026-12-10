@@ -865,32 +865,14 @@ fn read_xml_operand(
                 for part in chunk.chunks(4096) {
                     bytes.extend_from_slice(part);
                     if encoding.is_none() {
-                        if b"<?xml".starts_with(&bytes) {
+                        let declaration_start = bytes.len().saturating_sub(part.len() + 1);
+                        if b"<?xml".starts_with(&bytes)
+                            || bytes.starts_with(b"<?xml") && bytes.get(5).is_some_and(u8::is_ascii_whitespace)
+                                && !bytes[declaration_start..].windows(2).any(|pair| pair == b"?>")
+                        {
                             continue;
                         }
-                        if bytes.starts_with(b"<?xml") && bytes.get(5).is_some_and(u8::is_ascii_whitespace) {
-                            let Some(end) = bytes.windows(2).position(|pair| pair == b"?>") else {
-                                continue;
-                            };
-                            let mut attributes = &bytes[5..end];
-                            while let Some(equals) = attributes.iter().position(|byte| *byte == b'=') {
-                                let name = attributes[..equals].trim_ascii();
-                                let value = attributes[equals + 1..].trim_ascii_start();
-                                let Some((&quote, value)) = value.split_first() else { break };
-                                if !matches!(quote, b'\'' | b'"') { break; }
-                                let Some(end) = value.iter().position(|byte| *byte == quote) else { break };
-                                if name == b"encoding" {
-                                    let declared = &value[..end];
-                                    if [b"UTF-16".as_slice(), b"UTF-16LE", b"UTF-16BE"].iter()
-                                        .any(|encoding| declared.eq_ignore_ascii_case(encoding))
-                                    {
-                                        return Err(format!("XML input must be valid {}", std::str::from_utf8(declared).unwrap()));
-                                    }
-                                    break;
-                                }
-                                attributes = &value[end + 1..];
-                            }
-                        }
+                        xml::validate_utf8_declaration(&bytes)?;
                         if bytes.len() == 1 && matches!(bytes[0], 0xff | 0xfe) {
                             continue;
                         }
@@ -6552,6 +6534,7 @@ fn parse_yq_input_docs_with_meta(
     let is_xml = matches!(fmt, Some("xml") | Some("x"))
         || filename.map(|f| f.ends_with(".xml")).unwrap_or(false);
     if is_xml {
+        xml::validate_utf8_declaration(input.as_bytes())?;
         return Ok(vec![(
             xml::to_json(
                 &xml::parse(input, None, None)
@@ -56722,13 +56705,43 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 );
                 assert_eq!(result.unwrap_err(), (1, format!("XML input must be valid {encoding}")));
             }
+            for (command, arguments) in [
+                ("xq", args(&["-c", ".", "/doc"])),
+                ("yq", args(&["-p", "xml", "-o", "json", "-I", "0", ".", "/doc"])),
+                ("xmllint", args(&["--noout", "/doc"])),
+            ] {
+                let result = try_run_structured_command(
+                    command, &arguments, "", "/", &BTreeMap::new(), &vfs, &budget,
+                ).unwrap();
+                assert_eq!(result.exit_code, 1, "{command}: {result:?}");
+                assert!(result.stderr.contains(&format!("XML input must be valid {encoding}")), "{command}: {result:?}");
+            }
         }
+        let input = "<?xml version='1.0' encoding='UTF-16'?><r>ok</r>";
+        let mut bytes = vec![0xff, 0xfe];
+        for unit in input.encode_utf16() { bytes.extend_from_slice(&unit.to_le_bytes()); }
+        write_operand(&vfs, &budget, "/doc", &bytes, FuseCreateFlag::Write).unwrap();
+        assert!(read_xml_operand(
+            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut usize::MAX,
+            xml::Parser::new(None, None, true), Err,
+        ).is_ok());
+
         write_operand(&vfs, &budget, "/doc", b"<?xml", FuseCreateFlag::Write).unwrap();
         let result = read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut usize::MAX,
             xml::Parser::new(None, None, true), Err,
         );
         assert!(result.unwrap_err().1.starts_with("Invalid XML:"));
+
+        let input = format!("<?xml {}", " ".repeat(8192));
+        write_operand(&vfs, &budget, "/doc", input.as_bytes(), FuseCreateFlag::Write).unwrap();
+        let mut remaining = 8;
+        let result = read_xml_operand(
+            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
+            xml::Parser::new(None, None, true), Err,
+        );
+        assert!(result.unwrap_err().1.contains("maxInputBytes"));
+        assert_eq!(remaining, 0);
     }
 
     #[test]

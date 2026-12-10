@@ -14,7 +14,6 @@ on:
       - packages/safe-bash-command-dot/**
       - packages/safe-bash-command-ffmpeg/**
       - packages/safe-bash-command-ffprobe/**
-      - packages/safe-bash-command-gh/**
       - packages/safe-bash-command-imagemagick/**
       - packages/safe-bash-command-neato/**
       - packages/safe-bash-command-node/**

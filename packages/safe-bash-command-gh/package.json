@@ -29,12 +29,12 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "safe-bash-query-engine": "*",
-    "safe-bash-command-git": "*",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-checksum-engine": "*",
-    "safe-bash-byte-codec-engine": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.1",
+    "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
   },
   "sideEffects": false
 }

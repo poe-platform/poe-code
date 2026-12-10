@@ -1,3 +1,4 @@
+import { constants } from "node:os";
 import { vi } from "vitest";
 import type { NativeRealBinding, NativeRealStat, NativeSeekBinding } from "../../src/native/loader.js";
 
@@ -11,12 +12,12 @@ export function nativeRealBinding() {
   return {
     seekEnd: vi.fn<NativeSeekBinding["seekEnd"]>(async () => ({ offset: 0n, errno: 0 })),
     realRoot: vi.fn<NativeRealBinding["realRoot"]>(async () => ({ errno: 0, fd: 10, stat: nativeRealStat() })),
-    realLookup: vi.fn<NativeRealBinding["realLookup"]>(async () => ({ errno: 2 })),
+    realLookup: vi.fn<NativeRealBinding["realLookup"]>(async () => ({ errno: constants.errno.ENOENT })),
     realGetattr: vi.fn<NativeRealBinding["realGetattr"]>(async () => ({ errno: 0, stat: nativeRealStat() })),
     realAccess: vi.fn<NativeRealBinding["realAccess"]>(async () => ({ errno: 0 })),
-    realOpen: vi.fn<NativeRealBinding["realOpen"]>(async () => ({ errno: 95 })),
-    realRead: vi.fn<NativeRealBinding["realRead"]>(async () => ({ errno: 9 })),
-    realReadlink: vi.fn<NativeRealBinding["realReadlink"]>(async () => ({ errno: 22 })),
+    realOpen: vi.fn<NativeRealBinding["realOpen"]>(async () => ({ errno: constants.errno.ENOTSUP })),
+    realRead: vi.fn<NativeRealBinding["realRead"]>(async () => ({ errno: constants.errno.EBADF })),
+    realReadlink: vi.fn<NativeRealBinding["realReadlink"]>(async () => ({ errno: constants.errno.EINVAL })),
     realClose: vi.fn<NativeRealBinding["realClose"]>(async () => ({ errno: 0 })),
     realOpendir: vi.fn<NativeRealBinding["realOpendir"]>(async () => ({ errno: 0, fd: 20 })),
     realReaddir: vi.fn<NativeRealBinding["realReaddir"]>(async () => ({ errno: 0, entries: [], eof: true })),

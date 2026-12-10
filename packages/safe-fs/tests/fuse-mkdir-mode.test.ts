@@ -1,3 +1,4 @@
+import { constants } from "node:os";
 import { expect, test, vi } from "vitest";
 import { mkdirFusePath } from "../src/fs/fuse-path-mutations.js";
 import { openRealFuseFileSystem } from "../src/fs/real/index.js";
@@ -32,7 +33,7 @@ test.each([0, 0o700, 0o755, 0o777])("Python mkdir preserves guest mode %s despit
 });
 
 test("exact mkdir refuses an unsupported mode restoration before native creation", async () => {
-  const binding = { ...nativeRealBinding(), realMkdir: vi.fn(async () => ({ errno: 95 })) };
+  const binding = { ...nativeRealBinding(), realMkdir: vi.fn(async () => ({ errno: constants.errno.ENOTSUP })) };
   vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
   const fs = await openRealFuseFileSystem("/machine");
   const python = new PythonFileSystem(fs, { cwd: "/" });

@@ -6,7 +6,7 @@ use awk_value::Scalar;
 type StagedPatchWrites = Vec<(String, Option<Vec<u8>>)>;
 use crate::commands::search::{ZeroRegex, replace_regex_in_text};
 use crate::shell::builtins::BuiltinOutcome;
-use crate::vfs::{SafeBashFs, path::absolute_operand, resolve_posix_path};
+use crate::vfs::{path::absolute_operand, resolve_posix_path};
 use crate::ExecutionBudget;
 use crate::vfs::fuse::{FuseCreateFlag, FuseFileSystem};
 use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, run_fuse_future};

@@ -23,7 +23,7 @@ pub mod text;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 pub(crate) struct FuseBytesSource<'a> {

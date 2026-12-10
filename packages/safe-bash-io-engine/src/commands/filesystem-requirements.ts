@@ -13,7 +13,9 @@ export const filesystemCommandRequirements = {
   ],
   cp: [
     { id: "parents", description: "Retain source paths (--parents)", operations: ["mkdir","lookup"], mutates: true },
-    { id: "backup", description: "Rename replaced entries to backup files", operations: ["rename"], mutates: true },
+    { id: "backup", description: "Publish a replacement and move the old entry to its backup", operations: ["publish"], mutates: true },
+    { id: "backup-link", description: "Install a hard link and move the old entry to its backup", operations: ["link"], mutates: true },
+    { id: "backup-symlink", description: "Publish a symlink and move the old entry to its backup", operations: ["publishSymlink"], mutates: true },
     { id: "attributes", description: "Leave existing file contents intact", operations: ["getattr","lookup","readlink"] },
     { id: "attributes-create", description: "Create an empty destination", operations: ["getattr","lookup","readlink","create"], mutates: true },
     { id: "attributes-recursive", description: "Copy directory structure without file contents", operations: ["getattr","lookup","readlink","opendir","readdir","releasedir","mkdir"], mutates: true },
@@ -54,7 +56,8 @@ export const filesystemCommandRequirements = {
     { id: "hard", description: "Create hard links", operations: ["getattr","link"], mutates: true },
     { id: "symbolic", description: "Create symbolic links (-s)", operations: ["getattr","symlink"], mutates: true },
     { id: "replace", description: "Remove existing destinations (-f)", operations: ["unlink"], mutates: true },
-    { id: "backup", description: "Rename existing destinations to backups", operations: ["rename"], mutates: true },
+    { id: "backup", description: "Install a hard link and move the old entry to its backup", operations: ["link"], mutates: true },
+    { id: "backup-symlink", description: "Publish a symlink and move the old entry to its backup", operations: ["publishSymlink"], mutates: true },
   ],
   readlink: [
     { id: "link", description: "Read symbolic link targets", operations: ["readlink"] },

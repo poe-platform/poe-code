@@ -4,7 +4,7 @@ import { preflightOperands, maybeStat, needCapability, destinations, childOperan
 import { createTouchCommand } from "./touch/index.js";
 import { createReadlinkCommand } from "./readlink/index.js";
 import { createRealpathCommand } from "./realpath/index.js";
-import { statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   basename, dirname, FsError, joinPath, normalizePath, relativePath,
   readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat,
@@ -20,7 +20,7 @@ import { PublicDiagnostic } from "../diagnostics.js";
 import { canonicalizeReadlinkMissing } from "./readlink-missing.js";
 import { modeChange } from "./metadata/chmod.js";
 import { creationUmask } from "../fs/creation-mask.js";
-import { matchBackupMode, normalizeBackupSuffix } from "safe-bash-io-engine/commands/copy-backup";
+import { matchBackupMode, normalizeBackupSuffix, prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 
 // Operand directories start at depth zero; files inside the last admitted
 // directory do not consume another directory-recursion level.
@@ -442,7 +442,8 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       await preflightOperands(context, operands.slice(0, -1), async operand => {
         const destination = directory ? joinPath(target, basename(operand)) : target;
         const replacing = (interactive || parsed.flags.has("f") || backupMode !== "none") && await maybeStat(context, destination, false);
-        await admitFilesystemModes(context, "ln", [symbolic ? "symbolic" : "hard", ...replacing ? [backupMode !== "none" ? "backup" : "replace"] : []]);
+        await admitFilesystemModes(context, "ln", replacing && backupMode !== "none" ? [symbolic ? "backup-symlink" : "backup"]
+          : [symbolic ? "symbolic" : "hard", ...replacing ? ["replace"] : []]);
       });
       const answers = lines(readBytes(context.stdin, context.signal));
       let declined = false;
@@ -458,7 +459,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             ) || "." : operand;
           if (!symbolic && source === destination) throw new FsError("EEXIST", { path: destination });
           const existing = await maybeStat(context, destination, false);
-          let backup: string | undefined;
+          let published = false;
           if (existing && (interactive || parsed.flags.has("f") || backupMode !== "none")) {
             if (symbolic) source = pathOf(context, operand);
             if (existing.type === "directory") throw new FsError("EISDIR", { path: destination });
@@ -477,33 +478,26 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               if (text[0] !== "y" && text[0] !== "Y") { declined = true; return; }
             }
             if (backupMode !== "none") {
-              let largest = 0n;
-              if (backupMode !== "simple") {
-                const prefix = basename(destination) + ".~";
-                for (const entry of await readDirectory(context, dirname(destination))) {
-                  if (!entry.name.startsWith(prefix) || !entry.name.endsWith("~")) continue;
-                  const digits = entry.name.slice(prefix.length, -1);
-                  if (!digits || digits[0] === "0" || !Array.from(digits).every(char => char >= "0" && char <= "9")) continue;
-                  const number = BigInt(digits);
-                  if (number > largest) largest = number;
-                }
-              }
-              backup = backupMode === "numbered" || largest > 0n ? `${destination}.~${largest + 1n}~` : destination + backupSuffix;
-              if (backup === source || backup === destination) throw new FsError("EINVAL", { path: backup, message: "backup would overwrite source or destination" });
-              const backupStat = await maybeStat(context, backup, false);
-              if (!symbolic && backupStat) {
-                if (await compareObservedEntries(context.fs, source, context.fs, backup, { followFinal: logical, signal: context.signal }) !== "distinct") throw new FsError("EINVAL", { path: backup, message: "backup would overwrite source" });
-              }
-              await admitFilesystemModes(context, "ln", ["backup"]);
-              await renameFusePath(context.fs, destination, backup, { signal: context.signal });
+              const current = await resolveFusePath(context.fs, destination, { followFinal: false, signal: context.signal });
+              try {
+                if (current.attr.revision !== existing.revision) throw new FsError("EAGAIN", { path: destination });
+                const from = symbolic ? undefined : await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
+                try {
+                  const plan = await prepareCopyBackup(context, destination, current, { mode: backupMode, suffix: backupSuffix }, readDirectory, from ? [from] : []);
+                  if (plan.path === source || plan.path === destination) throw new FsError("EINVAL", { path: plan.path, message: "backup would overwrite source or destination" });
+                  if (symbolic ? !context.fs.publishSymlink : !context.fs.link) throw new FsError("ENOTSUP", { path: destination });
+                  const entry = symbolic
+                    ? await context.fs.publishSymlink!(plan.parent, plan.name, new TextEncoder().encode(linkTarget), plan.options)
+                    : await context.fs.link!(from!.ino, plan.parent, plan.name, plan.options);
+                  await context.fs.forget(entry.ino, 1);
+                  published = true;
+                } finally { await from?.forget(); }
+              } finally { await current.forget(); }
             } else await removeFusePath(context.fs, destination, { signal: context.signal });
           }
-          try {
+          if (!published) {
             if (symbolic) await symlinkFusePath(context.fs, linkTarget, destination, { signal: context.signal });
             else await linkFusePath(context.fs, source, destination, { signal: context.signal });
-          } catch (error) {
-            if (backup) await renameFusePath(context.fs, backup, destination, { signal: context.signal });
-            throw error;
           }
           if (parsed.flags.has("v")) {
             const displayTarget = directory ? childOperand(operands.at(-1)!, basename(operand)) : operands.at(-1)!;

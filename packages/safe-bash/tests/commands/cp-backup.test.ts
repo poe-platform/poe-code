@@ -83,10 +83,10 @@ test("backup suffix cannot overwrite the source", async () => {
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "old");
 });
 
-test("backup rename refusal is admitted before modifying any destination", async () => {
+test("backup publication refusal is admitted before modifying any destination", async () => {
   const fs = await fixture({ input: "new", output: "old" });
   const restricted = { ...fs.fuse! };
-  delete restricted.rename;
+  delete restricted.publish;
   const shell = new Shell({ fs: restricted, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("cp -b input output")).exitCode, 1);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "old");

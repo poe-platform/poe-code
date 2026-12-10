@@ -1,4 +1,4 @@
-import { linkFusePath, mkdirFusePath, readFuseFile, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "../../safe-fs/src/runtime-core.js";
+import { linkFusePath, mkdirFusePath, readFuseFile, scopeFuseFileSystem, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "../../safe-fs/src/runtime-core.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -88,8 +88,10 @@ for (const backup of [false, true]) test(`publication backup=${backup} preserves
   } finally { await fs.destroy(); }
 });
 
-for (const destroying of [false, true]) test(`pending producer cancellation (destroy=${destroying})`, async () => {
-  const memory = createMemoryFuseFileSystem(), fs = memory;
+for (const destroying of [false, true]) test(`pending producer cancellation (destroy=${destroying})`, async t => {
+  const memory = createMemoryFuseFileSystem();
+  t.after(() => memory.destroy());
+  const fs = scopeFuseFileSystem(memory, () => {}, new AbortController().signal);
   const controller = new AbortController();
   let acquired!: () => void;
   const started = new Promise<void>(resolve => { acquired = resolve; });
@@ -126,8 +128,10 @@ test("producer failure precedes target conflict and source cleanup is not report
   await fs.destroy();
 });
 
-test("destruction cancels pending producer cleanup without repeating its read failure", async () => {
-  const memory = createMemoryFuseFileSystem(), fs = memory;
+test("destruction cancels pending producer cleanup without repeating its read failure", async t => {
+  const memory = createMemoryFuseFileSystem();
+  t.after(() => memory.destroy());
+  const fs = scopeFuseFileSystem(memory, () => {}, new AbortController().signal);
   let closing!: () => void;
   const started = new Promise<void>(resolve => { closing = resolve; });
   const source = { [Symbol.asyncIterator]() { return {

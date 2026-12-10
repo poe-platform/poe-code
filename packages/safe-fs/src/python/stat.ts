@@ -14,6 +14,7 @@ export interface PythonWireStat {
   readonly ctimeMs?: number;
   readonly dev: number;
   readonly ino: number;
+  readonly rdev?: number;
 }
 
 /** Guest ABI numbers are invocation-local; retained FUSE tokens never cross RPC. */
@@ -53,8 +54,16 @@ export class PythonStatTranslator {
       if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new FsError("EFBIG", { syscall: "stat" });
       return Number(value);
     };
+    let rdev: number | undefined;
+    if (attr.rdevMajor !== undefined && attr.rdevMinor !== undefined) {
+      const major = attr.rdevMajor, minor = attr.rdevMinor;
+      // Pinned wasm32 musl dev_t retains 12 major bits and 20 minor bits.
+      if (major < 0n || major > 0xfffn || minor < 0n || minor > 0xfffffn) throw new FsError("EFBIG", { syscall: "stat" });
+      rdev = Number((major << 8n) | (minor & 0xffn) | ((minor & 0xfff00n) << 12n));
+    }
     return {
       type: attr.type, size: exact(attr.size), dev: device, ino,
+      ...(rdev === undefined ? {} : { rdev }),
       ...(attr.mode === undefined ? {} : { mode: attr.mode }),
       ...(attr.uid === undefined ? {} : { uid: attr.uid }),
       ...(attr.gid === undefined ? {} : { gid: attr.gid }),

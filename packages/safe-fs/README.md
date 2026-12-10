@@ -104,7 +104,7 @@ Reads use bounded windows and distinguish seekable files from sequential inputs.
 
 `createDeviceFuseFileSystem(fs)` overlays `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom`. Without a backing core it represents the device directory itself. Generated reads use bounded chunks and cooperative cancellation. Null and zero accept discarded writes; random devices reject writes. Device I/O does not publish ordinary backing files.
 
-`PythonStatTranslator` supplies stable guest inode/device numbers from retained FUSE metadata. Python files and directory cursors share open-handle admission, retain access modes, and drain admitted work during release. Anonymous Python temporary files use `createAnonymous` without named staging.
+`PythonStatTranslator` supplies stable guest inode/device numbers from retained FUSE metadata and preserves reported character-device numbers for native libraries that inspect `/dev/urandom`. Python files and directory cursors share open-handle admission, retain access modes, and drain admitted work during release. Anonymous Python temporary files use `createAnonymous` without named staging.
 
 `createObjectPublicationFuseFileSystem(store)` supplies private writes over immutable generations. Optional `store.createStaging` spills working pages to backend storage. Flush and normal release publish conditionally; readers retain old generations. Discarded release and provider destruction retire unpublished changes. See the [object publication contract](src/contracts/object-publication.md) and [conditional publication contract](src/contracts/conditional-publication.md).
 

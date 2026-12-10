@@ -109,7 +109,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
   };
   const project = (value: Record<string, any>): Record<string, any> => {
     const type = value.type === 'directory' ? 0o40000 : value.type === 'symlink' ? 0o120000 : value.type === 'character' ? 0o20000 : 0o100000;
-    return { ...value, mode: value.mode | type, rdev: value.type === 'character' ? undefined : 0,
+    return { ...value, mode: value.mode | type, rdev: value.type === 'character' ? value.rdev : 0,
       blksize: value.ioBlockSize ?? value.preferredIoBlockSize,
       blocks: value.allocatedBytes === undefined ? undefined : Math.ceil(value.allocatedBytes / 512) };
   };

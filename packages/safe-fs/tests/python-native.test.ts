@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createPythonNativeSyscalls } from '../src/python/native.js';
 import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
+import { createDeviceFuseFileSystem } from '../src/fs/devices/index.js';
 import { PythonFileSystem, PythonStatTranslator } from '../src/python/index.js';
 
 function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise<unknown>, signal = new AbortController().signal, getUmask?: () => number, maxTransferBytes = 2) {
@@ -29,6 +30,33 @@ function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise
   function vector(pointer = 1024, length = 3) { new DataView(memory.buffer).setUint32(512, pointer, true); new DataView(memory.buffer).setUint32(516, length, true); }
   return { ...native, memory, text, vector, streams };
 }
+
+test('native device descriptors support fstat without inventing unknown device numbers', async () => {
+  const backend = createDeviceFuseFileSystem();
+  const filesystem = new PythonFileSystem(backend, {cwd:'/'});
+  const metadata = new PythonStatTranslator();
+  let omitDevice = false;
+  const native = fixture(async request => {
+    const value = await filesystem.dispatch(request);
+    if (request.op !== 'fstat') return value;
+    const translated = metadata.translate(value as Parameters<typeof metadata.translate>[0]);
+    return omitDevice ? {...translated, rdev:undefined} : translated;
+  });
+  try {
+    for (const [name, minor] of [['null',3],['zero',5],['random',8],['urandom',9]] as const) {
+      const fd = await native.invoke('__syscall_openat', [-100,native.text('/'+name),0,0]);
+      assert.ok(fd >= 3);
+      assert.equal(await native.invoke('__syscall_fstat64',[fd,1024]),0);
+      const view = new DataView(native.memory.buffer);
+      assert.equal(view.getUint32(1028,true) & 0o170000,0o020000);
+      assert.equal(view.getUint32(1044,true),256+minor);
+      omitDevice = true;
+      assert.equal(await native.invoke('__syscall_fstat64',[fd,1024]),-61);
+      omitDevice = false;
+      assert.equal(await native.invoke('fd_close',[fd]),0);
+    }
+  } finally { await native.close(); await filesystem.close(); await backend.destroy(); }
+});
 
 test('fcntl duplicates retain one open description and use the lowest available descriptor', async () => {
   const backend = createMemoryFuseFileSystem();

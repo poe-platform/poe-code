@@ -12,6 +12,7 @@ import { resolveFusePath } from "../fuse-runtime.js";
 import { createDeviceYield } from "./stream.js";
 const deviceOverlays = new WeakSet<FuseFileSystem>();
 const deviceNames = ["null", "zero", "random", "urandom"] as const;
+const deviceMinors = { null: 3n, zero: 5n, random: 8n, urandom: 9n };
 
 export interface FuseDescriptorSource {
   readonly identity: object;
@@ -75,7 +76,9 @@ function virtualStat(node: Node, identityDomain: object): FuseStat {
   return { type: directory ? "directory" : "character", size: 0n, allocatedBytes: 0n,
     identityDomain, dev: 0n, ino: node.kind === "directory" ? 1n : node.kind === "descriptors" ? 2n : BigInt(deviceNames.indexOf(node.kind as DeviceName) + 3),
     mode: directory ? 0o040755 : 0o020666, uid: 0, gid: 0, nlink: directory ? 2n : 1n,
-    atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, ...(directory ? {} : { preferredIoBlockSize: 4096n }) };
+    atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, ...(directory ? {} : {
+      rdevMajor: 1n, rdevMinor: deviceMinors[node.kind as DeviceName], preferredIoBlockSize: 4096n,
+    }) };
 }
 function fail(code: "EBADF" | "EINVAL" | "ENOTDIR" | "EISDIR" | "EACCES" | "ENOTSUP" | "ENAMETOOLONG" | "ENOENT" | "EAGAIN" | "ENOSPC" | "EIO"): never {
   throw new FsError(code);

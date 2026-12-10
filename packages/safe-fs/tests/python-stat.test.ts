@@ -50,3 +50,18 @@ it("keeps device metadata stable across forgotten lookups and distinguishes back
 it.each([0, -1, NaN, -Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])("rejects invalid identity limit %s", limit => {
   expect(() => new PythonStatTranslator(limit)).toThrowError(expect.objectContaining({ code: "EINVAL" }));
 });
+
+it("preserves supplied device numbers in the pinned wasm32 musl encoding", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const entry = await resolveFusePath(fs, "/");
+  const translator = new PythonStatTranslator();
+  try {
+    for (const [major, minor, rdev] of [[1n, 3n, 259], [1n, 257n, 1048833], [4095n, 1048575n, 0xffffffff]] as const) {
+      expect(translator.translate({ ...entry, attr: { ...entry.attr, type: "character", rdevMajor: major, rdevMinor: minor } })).toHaveProperty("rdev", rdev);
+    }
+    expect(translator.translate({ ...entry, attr: { ...entry.attr, type: "character" } })).not.toHaveProperty("rdev");
+    for (const [major, minor] of [[4096n, 0n], [0n, 1048576n], [-1n, 0n], [0n, -1n]] as const) {
+      expect(() => translator.translate({ ...entry, attr: { ...entry.attr, type: "character", rdevMajor: major, rdevMinor: minor } })).toThrowError(expect.objectContaining({ code: "EFBIG" }));
+    }
+  } finally { await entry.forget(); await fs.destroy(); }
+});

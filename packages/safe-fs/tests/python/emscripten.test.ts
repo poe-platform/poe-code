@@ -2,6 +2,18 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Node Python filesystem preserves supplied character-device numbers', () => {
+ const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount:()=>{}};
+ for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ const request=(op:string,path:string)=>op==='realpath'?path:{type:'character',dev:1,ino:3,mode:0o666,nlink:1,uid:0,gid:0,rdev:265,size:0,atimeMs:0,mtimeMs:0,ctimeMs:0};
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ const bytes=new Uint8Array(128);
+ const stat=FS.stat('/dev/urandom');
+ assert.equal(stat.rdev,265);
+ writePythonStat(bytes,0,stat);
+ assert.equal(new DataView(bytes.buffer).getUint32(20,true),265);
+});
+
 test('initial Python cwd uses authoritative symlink resolution before runtime normalization', () => {
  const chdir = vi.fn();
  const FS: Record<string, any> = {root:{}, chdir, createNode: () => ({}), mount: () => {}};

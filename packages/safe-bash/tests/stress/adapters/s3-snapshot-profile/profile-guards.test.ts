@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
-import { S3FileSystem } from "../../../../src/fs/s3/index.js";
+import type { FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { createS3FuseFileSystem } from "../../../../src/fs/s3/index.js";
 import type { MockS3Request } from "../../../../src/fs/s3/index.js";
 import { createS3HttpTransport } from "../../../../src/fs/s3/http/index.js";
 import { assertExactMarkerRemoval, assertSnapshotProfile } from "./assertions.js";
 import type { ObjectSnapshot } from "./assertions.js";
 
-const marker = { Bucket: "safe-workflows", Key: "work/scratch/nested/" };
+const marker = { Bucket: "safe-workflows", Key: "work/scratch/nested/", IfMatch: "nested" };
 
 function observation() {
   const before: ObjectSnapshot[] = [
@@ -23,33 +23,34 @@ function observation() {
 
 test("fixture guard accepts only the disclosed exact-marker observation", () => {
   const { before, after, mutations } = observation();
-  assertSnapshotProfile({ snapshotRmdir: true, atomicRename: false });
+  assertSnapshotProfile({ snapshotRmdir: true });
   assertExactMarkerRemoval(before, after, mutations, marker);
 });
 
-test("snapshot profile does not enable unverified HTTP conditions or issue requests", () => {
+test("snapshot profile does not enable unverified HTTP conditions or issue requests", async () => {
   let requests = 0;
   const transport = createS3HttpTransport({
     endpoint: "https://example.test", region: "us-east-1",
     credentials: { accessKeyId: "fixture", secretAccessKey: "fixture" },
     request() { requests++; throw new Error("network is forbidden in this construction-only control"); },
   });
-  const fs = new S3FileSystem({ transport, bucket: "safe-workflows" });
-  assertSnapshotProfile(fs.capabilities);
-  assert.equal(fs.capabilities.atomicRename, false);
+  const fs = createS3FuseFileSystem({ transport, bucket: "safe-workflows" });
+  assertSnapshotProfile(await fs.getattr(fs.root));
+
   assert.equal(transport.capabilities?.conditionalPut, false);
   assert.equal(transport.capabilities?.conditionalCopy, false);
   assert.equal(transport.capabilities?.conditionalDelete, false);
   assert.equal(requests, 0);
 });
 
-for (const capabilities of [{}, { snapshotRmdir: false }] satisfies FileSystemCapabilities[]) {
+for (const capabilities of [{}, { snapshotRmdir: false }] satisfies Pick<FuseStat, "snapshotRmdir">[]) {
   test(`fixture guard rejects ${capabilities.snapshotRmdir === false ? "false" : "omitted"} snapshot profile`, () => {
     assert.throws(() => assertSnapshotProfile(capabilities), { code: "ERR_ASSERTION" });
   });
 }
 
 const tampers: { name: string; change(value: ReturnType<typeof observation>): void }[] = [
+  { name: "wrong marker revision", change(value) { value.mutations[0] = { operation: "deleteObject", input: { ...marker, IfMatch: "other" } }; } },
   { name: "missing DELETE", change(value) { value.mutations.length = 0; } },
   { name: "wrong marker key", change(value) { value.mutations[0] = { operation: "deleteObject", input: { ...marker, Key: "work/" } }; } },
   { name: "wrong bucket", change(value) { value.mutations[0] = { operation: "deleteObject", input: { ...marker, Bucket: "other" } }; } },

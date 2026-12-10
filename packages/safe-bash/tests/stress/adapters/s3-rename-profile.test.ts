@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MockS3Client, S3FileSystem, S3RenameError, createS3Transport } from "../../../src/fs/s3/index.js";
+import { MockS3Client, createS3FuseFileSystem, S3RenameError, createS3Transport } from "../../../src/fs/s3/index.js";
 import { binary, errno } from "../../fs/conformance/fixtures.js";
 
 const bucket = "rename-profile";
@@ -13,14 +14,14 @@ for (const profile of ["conditional-copy", "buffered-put", "streamed-put"] as co
         conditionalCopy: profile === "conditional-copy", conditionalPut: true, conditionalDelete: true,
         streamingRead: profile === "streamed-put", streamingWrite: profile === "streamed-put",
       });
-      const fs = new S3FileSystem({ transport, bucket });
-      await fs.writeFile("/source", binary);
-      if (existing) await fs.writeFile("/dest", new Uint8Array([9, 0]));
-      await fs.writeFile("/sentinel", new Uint8Array([255, 7]));
+      const fs = createS3FuseFileSystem({ transport, bucket });
+      await writeFuseFile(fs, "/source", binary);
+      if (existing) await writeFuseFile(fs, "/dest", new Uint8Array([9, 0]));
+      await writeFuseFile(fs, "/sentinel", new Uint8Array([255, 7]));
       const source = await mock.headObject({ Bucket: bucket, Key: "source" });
       const target = existing ? await mock.headObject({ Bucket: bucket, Key: "dest" }) : undefined;
       const before = mock.requests.length;
-      await fs.rename("/source", "/dest");
+      await renameFusePath(fs, "/source", "/dest");
       const mutations = mock.requests.slice(before).filter(request => ["copyObject", "putObject", "deleteObject"].includes(request.operation));
       assert.deepEqual(mutations.map(request => request.operation), [profile === "conditional-copy" ? "copyObject" : "putObject", "deleteObject"]);
       const publication = mutations[0]!.input;
@@ -30,11 +31,11 @@ for (const profile of ["conditional-copy", "buffered-put", "streamed-put"] as co
       const deletion = mutations[1]!.input;
       assert.equal("Key" in deletion && deletion.Key, "source");
       assert.equal("IfMatch" in deletion && deletion.IfMatch, source.ETag);
-      assert.deepEqual(await fs.readFile("/dest"), binary);
-      assert.deepEqual(await fs.readFile("/sentinel"), new Uint8Array([255, 7]));
-      await assert.rejects(fs.stat("/source"), errno("ENOENT"));
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["dest", "sentinel"]);
-      assert.equal(fs.capabilities.atomicRename, false);
+      assert.deepEqual(await readFuseFile(fs, "/dest"), binary);
+      assert.deepEqual(await readFuseFile(fs, "/sentinel"), new Uint8Array([255, 7]));
+      await assert.rejects(statFusePath(fs, "/source"), errno("ENOENT"));
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["dest", "sentinel"]);
+
     });
   }
 }
@@ -44,13 +45,13 @@ for (const capabilities of [{}, { conditionalDelete: true }, { conditionalCopy: 
     const mock = new MockS3Client({ buckets: [bucket] });
     await mock.putObject({ Bucket: bucket, Key: "source", Body: binary });
     await mock.putObject({ Bucket: bucket, Key: "dest", Body: new Uint8Array([9, 0]) });
-    const fs = new S3FileSystem({ bucket, transport: createS3Transport(mock, capabilities) });
+    const fs = createS3FuseFileSystem({ bucket, transport: createS3Transport(mock, capabilities) });
     const before = mock.requests.length;
-    await assert.rejects(fs.rename("/source", "/dest"), errno("ENOTSUP"));
+    await assert.rejects(fs.rename!(fs.root, new TextEncoder().encode("source"), fs.root, new TextEncoder().encode("dest")), errno("ENOTSUP"));
     assert.equal(mock.requests.length, before);
-    assert.deepEqual(await fs.readFile("/source"), binary);
-    assert.deepEqual(await fs.readFile("/dest"), new Uint8Array([9, 0]));
-    assert.equal(fs.capabilities.atomicRename, false);
+    assert.deepEqual(await readFuseFile(fs, "/source"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/dest"), new Uint8Array([9, 0]));
+
   });
 }
 
@@ -64,10 +65,10 @@ for (const phase of ["copy", "delete"] as const) {
         await mock.putObject({ Bucket: bucket, Key: phase === "copy" ? "dest" : "source", Body: winner });
       }
     } });
-    const fs = new S3FileSystem({ transport: mock, bucket });
-    await fs.writeFile("/source", binary);
+    const fs = createS3FuseFileSystem({ transport: mock, bucket });
+    await writeFuseFile(fs, "/source", binary);
     armed = true;
-    await assert.rejects(fs.rename("/source", "/dest"), error => {
+    await assert.rejects(renameFusePath(fs, "/source", "/dest"), error => {
       assert.ok(error instanceof S3RenameError);
       assert.equal(error.code, "EAGAIN");
       assert.equal(error.phase, phase);
@@ -78,8 +79,8 @@ for (const phase of ["copy", "delete"] as const) {
       return true;
     });
     assert.equal(armed, false);
-    assert.deepEqual(await fs.readFile("/source"), phase === "copy" ? binary : winner);
-    assert.deepEqual(await fs.readFile("/dest"), phase === "copy" ? winner : binary);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["dest", "source"]);
+    assert.deepEqual(await readFuseFile(fs, "/source"), phase === "copy" ? binary : winner);
+    assert.deepEqual(await readFuseFile(fs, "/dest"), phase === "copy" ? winner : binary);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["dest", "source"]);
   });
 }

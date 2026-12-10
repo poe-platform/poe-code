@@ -447,6 +447,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const node = inode(ino), growth = controls.appendBytes;
       if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL');
       if (growth !== undefined && (typeof growth !== 'bigint' || growth < 0n || growth > 0xffffffffffffffffn)) throw new FsError('EINVAL');
+      if (mask & 1 && node.type === 'file') throw new FsError('EACCES');
       if (mask & 2) writable();
       await run(node, controls, async () => {
         if (mask & 2 && growth !== undefined && stat(node).size + growth > BigInt(Math.min(maximum, options.maxReadBytes ?? Infinity))) throw new FsError('EFBIG');
@@ -482,7 +483,15 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         const creation = prior ? controls.flag === 'w' ? 'truncated' as const : 'opened' as const : 'created' as const;
         const metadata = creation === 'opened' ? prior!.metadata : await put(key, new Uint8Array(), controls,
           controls.flag === 'wx' || controls.flag === 'ax' || controls.flag === 'a' ? null : client.capabilities?.conditionalPut ? prior?.metadata.ETag ?? null : undefined,
-          { ...(prior?.metadata.Metadata ?? {}), ...(controls.mode === undefined || prior ? {} : { 'virtual-bash-mode': String(controls.mode) }) });
+          { ...(prior?.metadata.Metadata ?? {}), ...(controls.mode === undefined || prior ? {} : { 'virtual-bash-mode': String(controls.mode) }) }).catch(error => {
+            controls.signal?.throwIfAborted();
+            const cause = error instanceof FsError ? error.cause as { name?: string; code?: string; $metadata?: { httpStatusCode?: number } } | undefined : undefined;
+            if ((controls.flag === 'wx' || controls.flag === 'ax') && error instanceof FsError && error.code === 'EAGAIN'
+              && (cause?.$metadata?.httpStatusCode === 412 || (cause?.code ?? cause?.name) === 'PreconditionFailed')) {
+              throw new FsError('EEXIST', { cause: error.cause });
+            }
+            throw error;
+          });
         const entry = retain({ key, type: 'file', metadata }, creation !== 'opened');
         try { return { ...entry, fh: await acquire(nodes.get(entry.ino)!, access, controls, creation === 'opened' ? undefined : new Uint8Array()), creation }; }
         catch (error) { const held = nodes.get(entry.ino)!; held.references--; retire(held); throw error; }
@@ -713,8 +722,9 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             if (conditionalCopy) {
               const copy = await request(controls, () => client.copyObject({ Bucket: bucket, Key: item.key, CopySource: encodeCopySource(bucket, item.source), CopySourceIfMatch: item.etag,
                 MetadataDirective: 'COPY', ...condition }, transportOptions(controls)));
-              copied.push(item.key); detach(item.key);
+              detach(item.key);
               nextEtag = copy.CopyObjectResult?.ETag;
+              if (typeof nextEtag === 'string' && nextEtag) copied.push(item.key);
             } else {
               const opened = await body({ key: item.source, linked: true, metadata: { ETag: item.etag, ContentLength: item.size } }, controls);
               const iterator = opened.source[Symbol.asyncIterator]();
@@ -863,11 +873,14 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
           // Copy the service page before any await or caller can mutate it.
           const candidates: { key: string; type: Node['type'] }[] = [];
           for (const item of page.Contents ?? []) {
-            if (typeof item.Key !== 'string' || !item.Key.startsWith(node.key)) throw new FsError('EIO');
+            if (typeof item.Key !== 'string' || !item.Key.startsWith(node.key)
+              || !Number.isSafeInteger(item.Size) || item.Size! < 0
+              || item.Key.slice(node.key.length).includes('/')) throw new FsError('EIO');
             if (item.Key !== node.key) candidates.push({ key: item.Key, type: 'file' });
           }
           for (const item of page.CommonPrefixes ?? []) {
-            if (typeof item.Prefix !== 'string' || !item.Prefix.startsWith(node.key) || !item.Prefix.endsWith('/')) throw new FsError('EIO');
+            if (typeof item.Prefix !== 'string' || !item.Prefix.startsWith(node.key) || !item.Prefix.endsWith('/')
+              || item.Prefix.slice(node.key.length, -1).includes('/')) throw new FsError('EIO');
             candidates.push({ key: item.Prefix.slice(0, -1), type: 'directory' });
           }
           const entries: FuseDirectoryEntry[] = [];
@@ -875,6 +888,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
           const base = held.base + BigInt(held.entries.length);
           for (const candidate of candidates) {
             const bytes = new TextEncoder().encode(candidate.key.slice(node.key.length));
+            if (!bytes.length || bytes.includes(0) || candidate.key.slice(node.key.length) === '.' || candidate.key.slice(node.key.length) === '..') throw new FsError('ENOTSUP');
             name(bytes);
             const previous = seen.get(candidate.key) ?? held.seen.get(candidate.key);
             if (previous !== undefined) {

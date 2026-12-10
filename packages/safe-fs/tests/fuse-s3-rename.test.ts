@@ -26,7 +26,7 @@ it.each(["cancel", "conflict", "scoped cancel"] as const)("reports settled renam
   } finally { await fs.destroy(); await backing.destroy(); }
 });
 
-it("reports a committed copy even when the transport omits its ETag", async () => {
+it("excludes unacknowledged copies and preserves the source when the transport omits its ETag", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   await client.putObject({ Bucket: "bucket", Key: "source", Body: name("source") });
   const copy = client.copyObject.bind(client);
@@ -34,9 +34,11 @@ it("reports a committed copy even when the transport omits its ETag", async () =
   const fs = createS3FuseFileSystem({ transport: client, bucket: "bucket" });
   try {
     await expect(fs.rename!(fs.root, name("source"), fs.root, name("target"))).rejects.toMatchObject({
-      code: "EIO", phase: "copy", copiedKeys: ["target"], deletedKeys: []
+      code: "EIO", phase: "copy", copiedKeys: [], deletedKeys: []
     });
     expect((await client.getObject({ Bucket: "bucket", Key: "target" })).Body).toEqual(name("source"));
+    expect((await client.getObject({ Bucket: "bucket", Key: "source" })).Body).toEqual(name("source"));
+    expect(client.requests.filter(request => request.operation === "deleteObject")).toEqual([]);
   } finally { await fs.destroy(); }
 });
 

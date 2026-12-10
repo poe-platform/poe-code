@@ -77,7 +77,7 @@ for (const profile of profiles) {
       const mutations = fixture.mutations();
       await rmdirFusePath(fs, nested);
       assertExactMarkerRemoval(before, await fixture.snapshot(), fixture.mutationRequests().slice(mutations), {
-        Bucket: fixture.bucket, Key: `${nested.slice(1)}/`,
+        Bucket: fixture.bucket, Key: `${nested.slice(1)}/`, IfMatch: before.find(entry => entry.key === `${nested.slice(1)}/`)!.etag!,
       });
       for (const path of ["/work", "/work/scratch"]) assert.equal((await statFusePath(fs, path)).type, "directory");
       await assert.rejects(statFusePath(fs, nested), errno("ENOENT"));

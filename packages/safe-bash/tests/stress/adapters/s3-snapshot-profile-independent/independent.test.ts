@@ -1,10 +1,10 @@
+import { mkdirFusePath, readFuseFile, removeFusePath, rmdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FsError } from "../../../../src/contracts/errors.js";
-import type { FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
-import { MockS3Client, S3FileSystem, S3ServiceError, createS3Transport } from "../../../../src/fs/s3/index.js";
+import { MockS3Client, createS3FuseFileSystem, S3ServiceError, createS3Transport } from "../../../../src/fs/s3/index.js";
 import type { MockS3Request, S3ListOutput, S3Transport } from "../../../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../../src/fs/webdav/index.js";
 import { MockDav } from "../../../fs/webdav/mock.js";
 
 const bucket = "safe-workflows";
@@ -50,13 +50,15 @@ async function fixture(override?: (base: S3Transport, backend: MockS3Client) => 
     copyObject: (input, options) => { mutations.push(structuredClone({ operation: "copyObject", input })); return base.copyObject(input, options); },
     deleteObject: (input, options) => { mutations.push(structuredClone({ operation: "deleteObject", input })); return base.deleteObject(input, options); },
   };
-  const fs = new S3FileSystem({ bucket, transport: { ...transport, ...override?.(transport, backend) }, pageSize: 1 });
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(`${directory}/owned-file`, payload);
-  await fs.writeFile("/sentinel", new Uint8Array([255, 3]));
-  await fs.writeFile("/work/scratch/sibling", payload);
-  await fs.writeFile("/work-neighbor", payload);
-  await fs.rm(`${directory}/owned-file`);
+  const fs = createS3FuseFileSystem({ bucket, transport: { ...transport, ...override?.(transport, backend) }, pageSize: 1 });
+  const setup = createS3FuseFileSystem({ bucket, transport: backend, pageSize: 1 });
+  await mkdirFusePath(setup, directory, { recursive: true });
+  await writeFuseFile(setup, `${directory}/owned-file`, payload);
+  await writeFuseFile(setup, "/sentinel", new Uint8Array([255, 3]));
+  await writeFuseFile(setup, "/work/scratch/sibling", payload);
+  await writeFuseFile(setup, "/work-neighbor", payload);
+  await removeFusePath(setup, `${directory}/owned-file`);
+  await setup.destroy();
   return { backend, fs, mutations };
 }
 
@@ -76,19 +78,19 @@ function exactDelete(mutations: MockS3Request[]): void {
 
 test("independent quiescent profile preserves every object except the exact marker", async () => {
   const { backend, fs, mutations } = await fixture();
-  assert.equal(fs.capabilities.snapshotRmdir, true);
-  assert.equal(fs.capabilities.atomicRename, false);
+  assert.equal((await fs.getattr(fs.root)).snapshotRmdir, true);
+
   const before = await inventory(backend);
   assert.ok(before.length > 1);
   assert.equal(before.filter(entry => entry.key === marker).length, 1);
   assert.deepEqual(before.find(entry => entry.key === marker)!.body, new Uint8Array());
   mutations.length = 0;
-  await fs.rmdir(directory);
+  await rmdirFusePath(fs, directory);
   exactDelete(mutations);
   assert.deepEqual(await inventory(backend), before.filter(entry => entry.key !== marker));
-  for (const parent of ["/work", "/work/scratch"]) assert.equal((await fs.stat(parent)).type, "directory");
-  await assert.rejects(fs.stat(directory), { code: "ENOENT" });
-  assert.deepEqual(await fs.readFile("/sentinel"), new Uint8Array([255, 3]));
+  for (const parent of ["/work", "/work/scratch"]) assert.equal((await statFusePath(fs, parent)).type, "directory");
+  await assert.rejects(statFusePath(fs, directory), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/sentinel"), new Uint8Array([255, 3]));
 });
 
 for (const child of ["bytes", "child/", "child/deep-bytes"]) {
@@ -97,7 +99,7 @@ for (const child of ["bytes", "child/", "child/deep-bytes"]) {
     await backend.putObject({ Bucket: bucket, Key: marker + child, Body: child.endsWith("/") ? new Uint8Array() : payload, Metadata: { preserve: "yes" } });
     const before = await inventory(backend);
     mutations.length = 0;
-    await assert.rejects(fs.rmdir(directory), rejection("ENOTEMPTY"));
+    await assert.rejects(rmdirFusePath(fs, directory), rejection("ENOTEMPTY"));
     assert.deepEqual(mutations, []);
     assert.deepEqual(await inventory(backend), before);
   });
@@ -121,13 +123,13 @@ test("independent late descendants survive successful marker removal and retain 
     },
   }));
   mutations.length = 0;
-  await fs.rmdir(directory);
+  await rmdirFusePath(fs, directory);
   assert.equal(injected, true);
   exactDelete(mutations);
   assert.deepEqual(await inventory(backend), afterInjection.filter(entry => entry.key !== marker));
-  assert.equal((await fs.stat(directory)).type, "directory");
-  assert.deepEqual(await fs.readFile(`${directory}/late`), payload);
-  assert.deepEqual(await fs.readFile(`${directory}/child/deep`), payload);
+  assert.equal((await statFusePath(fs, directory)).type, "directory");
+  assert.deepEqual(await readFuseFile(fs, `${directory}/late`), payload);
+  assert.deepEqual(await readFuseFile(fs, `${directory}/child/deep`), payload);
 });
 
 const incomplete: { name: string; pages: S3ListOutput[] }[] = [
@@ -145,7 +147,7 @@ for (const scenario of incomplete) {
     }));
     const before = await inventory(backend);
     mutations.length = 0;
-    await assert.rejects(fs.rmdir(directory), rejection("EIO"));
+    await assert.rejects(rmdirFusePath(fs, directory), rejection("EIO"));
     assert.equal(calls, scenario.pages.length);
     assert.deepEqual(mutations, []);
     assert.deepEqual(await inventory(backend), before);
@@ -164,7 +166,7 @@ test("independent failed final listing preserves all bytes and markers", async (
   }));
   const before = await inventory(backend);
   mutations.length = 0;
-  await assert.rejects(fs.rmdir(directory), rejection("EACCES"));
+  await assert.rejects(rmdirFusePath(fs, directory), rejection("EACCES"));
   assert.equal(calls, 2);
   assert.deepEqual(mutations, []);
   assert.deepEqual(await inventory(backend), before);
@@ -172,19 +174,19 @@ test("independent failed final listing preserves all bytes and markers", async (
 
 test("independent stock WebDAV exact ENOTSUP preserves all parents and bytes", async () => {
   const mock = new MockDav();
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(`${directory}/owned-file`, payload);
-  await fs.writeFile("/sentinel", new Uint8Array([255, 3]));
-  await fs.writeFile("/work/scratch/sibling", payload);
-  await fs.rm(`${directory}/owned-file`);
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  await mkdirFusePath(fs, directory, { recursive: true });
+  await writeFuseFile(fs, `${directory}/owned-file`, payload);
+  await writeFuseFile(fs, "/sentinel", new Uint8Array([255, 3]));
+  await writeFuseFile(fs, "/work/scratch/sibling", payload);
+  await removeFusePath(fs, `${directory}/owned-file`);
   const before = structuredClone(mock.files);
   const start = mock.requests.length;
-  const capabilities: FileSystemCapabilities = fs.capabilities;
+  const capabilities = await fs.getattr(fs.root);
   assert.notEqual(capabilities.snapshotRmdir, true);
-  await assert.rejects(fs.rmdir(directory), rejection("ENOTSUP"));
+  await assert.rejects(rmdirFusePath(fs, directory), rejection("ENOTSUP"));
   assert.deepEqual(mock.files, before);
   assert.deepEqual(mock.requests.slice(start).filter(request => !["PROPFIND", "GET", "HEAD"].includes(request.init.method!)), []);
-  for (const parent of ["/work", "/work/scratch", directory]) assert.equal((await fs.stat(parent)).type, "directory");
-  assert.deepEqual(await fs.readFile("/sentinel"), new Uint8Array([255, 3]));
+  for (const parent of ["/work", "/work/scratch", directory]) assert.equal((await statFusePath(fs, parent)).type, "directory");
+  assert.deepEqual(await readFuseFile(fs, "/sentinel"), new Uint8Array([255, 3]));
 });

@@ -446,7 +446,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
   } catch (error) {
     failed = true;
     const binding = file.ancestors.at(-1);
-    if (offset === 0n && error instanceof Error && "code" in error && error.code === "ENOSPC"
+    if (offset === 0n && error instanceof Error && Object.getOwnPropertyDescriptor(error, "code")?.value === "ENOSPC"
       && file.creation === "created" && file.attr.revision !== undefined && binding && fs.unlink) {
       // A refused first write owns only this still-empty creation. A concurrent
       // write or replacement invalidates the receipt and must survive cleanup.

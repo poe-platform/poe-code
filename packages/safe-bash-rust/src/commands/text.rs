@@ -7205,7 +7205,13 @@ fn convert_context_diff_to_unified(text: &str) -> String {
     out
 }
 
-fn cmd_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_patch(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut opts = PatchOpts {
         backup_if_mismatch: true,
         fuzz: 2,
@@ -7489,7 +7495,9 @@ fn cmd_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
     }
     if let Some(ref dir) = directory_opt {
         let resolved_dir = resolve_posix_path(cwd, dir);
-        if !fs.is_dir(&resolved_dir) {
+        if !super::operand_stat(fs, budget, &resolved_dir, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        {
             return err_out(&format!("patch: not a directory: {dir}\n"), 2);
         }
         opts.work_cwd = resolved_dir;
@@ -7521,10 +7529,12 @@ fn cmd_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
 
     let patch_bytes = if let Some(inf) = input_file.filter(|s| s != "-") {
         let full = resolve_posix_path(&opts.work_cwd, &inf);
-        if fs.is_dir(&full) {
+        if super::operand_stat(fs, budget, &full, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        {
             return err_out("patch: patch input must be a regular file\n", 2);
         }
-        match fs.read_file(&full) {
+        match super::collect_operand(fs, budget, &full) {
             Ok(b) => b,
             Err(_) => return err_out("patch: patch input must be a regular file\n", 2),
         }
@@ -7559,6 +7569,7 @@ fn cmd_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 opts.strip,
                 &opts.work_cwd,
                 fs,
+                budget,
             ));
         }
         if normal_diff_ranges(line).is_some() {
@@ -7593,6 +7604,7 @@ fn cmd_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         normal_index.as_deref(),
         &opts,
         fs,
+        budget,
         &mut stdout_patched,
     ) {
         Ok((status_msg, had_failure)) => {
@@ -7614,7 +7626,255 @@ fn cmd_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
     }
 }
 
-fn compute_backup_path(orig_full: &str, opts: &PatchOpts, fs: &dyn SafeBashFs) -> String {
+// A missing parent is retained at its first absent binding. Later directory
+// creation advances only that binding; it never reacquires a pathname.
+struct PatchTarget<'a> {
+    target: crate::vfs::fuse_runtime::FusePublicationTarget<'a>,
+    missing: Vec<Vec<u8>>,
+}
+
+fn observe_patch_target<'a>(
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow_final: bool,
+) -> Result<PatchTarget<'a>, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = follow_final;
+    let mut candidate = path.to_owned();
+    let mut missing = Vec::new();
+    loop {
+        match crate::vfs::fuse_runtime::resolve_fuse_publication_target(
+            fs,
+            &crate::vfs::stream_string_to_bytes(&candidate),
+            &options,
+        ) {
+            Ok(target) => {
+                target.expected_revision()?;
+                missing.reverse();
+                return Ok(PatchTarget { target, missing });
+            }
+            Err(error) if error.starts_with("ENOENT:") && candidate != "/" => {
+                let (parent, name) = candidate.rsplit_once('/').unwrap_or(("/", &candidate));
+                missing.push(crate::vfs::stream_string_to_bytes(name));
+                candidate = if parent.is_empty() {
+                    "/".into()
+                } else {
+                    parent.into()
+                };
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+struct PatchPublications<'a> {
+    fs: &'a dyn FuseFileSystem,
+    targets: BTreeMap<String, PatchTarget<'a>>,
+    acquired: Vec<crate::vfs::fuse::FuseInode>,
+}
+
+impl Drop for PatchPublications<'_> {
+    fn drop(&mut self) {
+        for ino in self.acquired.drain(..).rev() {
+            let _ = self.fs.forget(ino, 1);
+        }
+    }
+}
+
+impl<'a> PatchPublications<'a> {
+    fn observe(&mut self, budget: &ExecutionBudget, path: &str) -> Result<(), String> {
+        if !self.targets.contains_key(path) {
+            self.targets.insert(
+                path.to_owned(),
+                observe_patch_target(self.fs, budget, path, true)?,
+            );
+        }
+        Ok(())
+    }
+
+    fn forget(&mut self) -> Result<(), String> {
+        let mut errors = Vec::new();
+        for value in self.targets.values_mut() {
+            if let Err(error) = value.target.forget() {
+                errors.push(error);
+            }
+        }
+        for ino in self.acquired.drain(..).rev() {
+            if let Err(error) = self.fs.forget(ino, 1) {
+                errors.push(error);
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
+    }
+
+    fn commit(
+        &mut self,
+        budget: &ExecutionBudget,
+        path: &str,
+        bytes: Option<&[u8]>,
+        mode: Option<u32>,
+        unchanged: bool,
+    ) -> Result<(), String> {
+        use crate::vfs::fuse::{
+            FuseAncestorBinding, FuseExpected, FuseMkdirOptions, FuseMutationOptions,
+            FusePublicationOptions, FuseRemoveOptions,
+        };
+        let operation = budget.fuse_path_options(path)?.operation;
+        if let Some(bytes) = bytes {
+            budget.add_output_bytes(bytes.len())?;
+        }
+        let mut directories: Vec<(
+            crate::vfs::fuse::FuseInode,
+            Vec<u8>,
+            Vec<FuseAncestorBinding>,
+        )> = Vec::new();
+        let result = (|| {
+            loop {
+                let entries = self
+                    .targets
+                    .values()
+                    .map(|value| value.target.entry_binding())
+                    .collect::<Result<Vec<_>, _>>()?;
+                let ancestors: Vec<_> = self
+                    .targets
+                    .values()
+                    .flat_map(|value| value.target.ancestors.iter().cloned())
+                    .collect();
+                let mutation = FuseMutationOptions {
+                    operation: operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                    ..Default::default()
+                };
+                let value = &self.targets[path];
+                if unchanged {
+                    return self.fs.check_entries(&mutation);
+                }
+                if !value.missing.is_empty() {
+                    let parent = value.target.parent;
+                    let name = value.target.name.clone();
+                    budget.tick_fs_op()?;
+                    let created = run_fuse_future(self.fs.mkdir(
+                        parent,
+                        &name,
+                        0o777,
+                        &FuseMkdirOptions {
+                            mutation,
+                            expected: FuseExpected::Absent,
+                            ..Default::default()
+                        },
+                    ))?;
+                    self.acquired.push(created.entry.ino);
+                    let binding = FuseAncestorBinding {
+                        parent,
+                        name: name.clone(),
+                        ino: created.entry.ino,
+                    };
+                    let mut cleanup_ancestors = value.target.ancestors.clone();
+                    cleanup_ancestors.push(binding.clone());
+                    directories.push((parent, name.clone(), cleanup_ancestors));
+                    for value in self.targets.values_mut() {
+                        if value.target.parent == parent && value.target.name == name {
+                            if value.missing.is_empty() {
+                                return Err("EAGAIN: patch target became a parent directory".into());
+                            }
+                            value.target.ancestors.push(binding.clone());
+                            value.target.parent = created.entry.ino;
+                            value.target.name = value.missing.remove(0);
+                            value.target.entry = None;
+                        }
+                    }
+                    continue;
+                }
+                let parent = value.target.parent;
+                let name = value.target.name.clone();
+                let previous = value.target.entry.as_ref().map(|entry| entry.ino);
+                let expected = value.target.expected_revision()?;
+                budget.tick_fs_op()?;
+                let published = if let Some(bytes) = bytes {
+                    let published = run_fuse_future(self.fs.publish(
+                        parent,
+                        &name,
+                        Box::new(super::FuseBytesSource::new(bytes)),
+                        &FusePublicationOptions {
+                            mutation,
+                            expected,
+                            mode,
+                            preserve_identity: value.target.entry.is_some(),
+                            max_bytes: Some(bytes.len()),
+                            ..Default::default()
+                        },
+                    ))?;
+                    self.acquired.push(published.entry.ino);
+                    Some(published.entry)
+                } else {
+                    if expected.is_none() {
+                        return Err(format!("ENOENT: missing target: {path}"));
+                    }
+                    run_fuse_future(self.fs.unlink(
+                        parent,
+                        &name,
+                        &FuseRemoveOptions {
+                            mutation,
+                            expected,
+                            ..Default::default()
+                        },
+                    ))?;
+                    None
+                };
+                // Replace only receipts changed by this operation. Other observed
+                // files and ancestor bindings still guard every subsequent commit.
+                for value in self.targets.values_mut() {
+                    if value.target.parent == parent && value.target.name == name {
+                        value.target.entry = published.clone();
+                        if published.is_none() {
+                            value.target.ancestors.retain(|binding| {
+                                !(binding.parent == parent
+                                    && binding.name == name
+                                    && Some(binding.ino) == previous)
+                            });
+                        }
+                    }
+                }
+                return Ok(());
+            }
+        })();
+        if let Err(mut error) = result {
+            // Empty-directory removal cannot consume concurrent children. Cleanup
+            // ignores cancellation but keeps the retained identity/ancestor guards.
+            for (parent, name, ancestors) in directories.into_iter().rev() {
+                if let Err(cleanup) = run_fuse_future(self.fs.rmdir(
+                    parent,
+                    &name,
+                    &FuseRemoveOptions {
+                        mutation: FuseMutationOptions {
+                            ancestors: &ancestors,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                )) {
+                    error.push_str(&format!("; parent cleanup failed: {cleanup}"));
+                }
+            }
+            Err(error)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+fn compute_backup_path(
+    orig_full: &str,
+    opts: &PatchOpts,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> String {
     let cwd = &opts.work_cwd;
     if opts.backup_prefix.is_some() || opts.backup_basename_prefix.is_some() {
         let cwd_prefix = format!("{}/", cwd.trim_end_matches('/'));
@@ -7639,7 +7899,7 @@ fn compute_backup_path(orig_full: &str, opts: &PatchOpts, fs: &dyn SafeBashFs) -
         let base = orig_full.rsplit('/').next().unwrap_or(orig_full);
         let prefix = format!("{base}.~");
         let mut max_ver = 0usize;
-        for entry in fs.list_dir(&parent).unwrap_or_default() {
+        for entry in directory_names(fs, budget, &parent).unwrap_or_default() {
             if let Some(rest) = entry.strip_prefix(&prefix)
                 && let Some(num_s) = rest.strip_suffix('~')
                 && let Ok(n) = num_s.parse::<usize>()
@@ -7665,8 +7925,10 @@ fn flush_patched_file(
     created_from_dev_null: bool,
     should_backup: bool,
     opts: &PatchOpts,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     staged_writes: &mut Option<StagedPatchWrites>,
+    publications: &mut PatchPublications<'_>,
     stdout_patched: &mut String,
 ) -> Result<(), String> {
     let content = if file_lines.is_empty() {
@@ -7687,46 +7949,52 @@ fn flush_patched_file(
     let orig_full = resolve_posix_path(cwd, target);
     if should_backup
         && output_override.is_none()
-        && let Ok(orig_bytes) = fs.read_file(&orig_full)
+        && let Some(entry) = publications
+            .targets
+            .get(&orig_full)
+            .and_then(|value| value.target.entry.as_ref())
     {
-        let bak_path = compute_backup_path(&orig_full, opts, fs);
+        let operation = budget.fuse_path_options(&orig_full)?.operation;
+        let orig_bytes = super::read_observed_file(fs, budget, entry, &operation)?;
+        let bak_path = compute_backup_path(&orig_full, opts, fs, budget);
         if let Some(staged) = staged_writes {
+            publications.observe(budget, &bak_path)?;
             staged.push((bak_path, Some(orig_bytes)));
         } else {
-            let bak_parent = crate::vfs::dirname_posix_path(&bak_path);
-            if !bak_parent.is_empty() && bak_parent != "/" && !fs.exists(&bak_parent) {
-                let _ = fs.mkdir_all(&bak_parent);
+            let observed = publications.targets.contains_key(&bak_path);
+            let result = publications.observe(budget, &bak_path).and_then(|()| {
+                publications.commit(budget, &bak_path, Some(&orig_bytes), None, false)
+            });
+            if result.is_err() && !observed {
+                publications.targets.remove(&bak_path);
             }
-            let _ = fs.write_file(&bak_path, &orig_bytes);
         }
     }
     let write_target = output_override.unwrap_or(target);
     let full = resolve_posix_path(cwd, write_target);
-    if opts.ifdef_guard.is_none()
+    publications.observe(budget, &full)?;
+    let data = if opts.ifdef_guard.is_none()
         && (delete_to_dev_null || opts.remove_empty)
         && file_lines.is_empty()
     {
-        if let Some(staged) = staged_writes {
-            staged.push((full, None));
-        } else {
-            let _ = fs.remove(&full, false);
-        }
-        return Ok(());
-    }
+        None
+    } else {
+        Some(crate::vfs::stream_string_to_bytes(&content))
+    };
     if let Some(staged) = staged_writes {
-        staged.push((full, Some(crate::vfs::stream_string_to_bytes(&content))));
+        staged.push((full, data));
         return Ok(());
     }
-    let parent = crate::vfs::dirname_posix_path(&full);
-    if !parent.is_empty() && parent != "/" && !fs.exists(&parent) {
-        let _ = fs.mkdir_all(&parent);
-        let _ = fs.chmod(&parent, 0o777);
+    if data.is_none() && publications.targets[&full].target.entry.is_none() {
+        return Ok(());
     }
-    fs.write_file(&full, &crate::vfs::stream_string_to_bytes(&content))?;
-    if created_from_dev_null {
-        let _ = fs.chmod(&full, 0o644);
-    }
-    Ok(())
+    publications.commit(
+        budget,
+        &full,
+        data.as_deref(),
+        created_from_dev_null.then_some(0o644),
+        false,
+    )
 }
 
 fn normal_diff_ranges(line: &str) -> Option<(char, usize, usize, usize, usize)> {
@@ -7815,13 +8083,14 @@ fn resolve_patch_target_path(
     chosen_raw: &str,
     strip: Option<usize>,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> String {
     if let Some(s) = strip {
         return strip_path_components(chosen_raw, s);
     }
     let candidate_full = resolve_posix_path(cwd, chosen_raw);
-    if fs.exists(&candidate_full) {
+    if super::operand_stat(fs, budget, &candidate_full, true).is_ok() {
         return chosen_raw.to_string();
     }
     chosen_raw
@@ -7905,7 +8174,8 @@ fn apply_unified_diff(
     reject_file: Option<&str>,
     normal_index: Option<&str>,
     opts: &PatchOpts,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     stdout_patched: &mut String,
 ) -> Result<(String, bool), BuiltinOutcome> {
     let io_error = |e: String| err_out(&format!("patch: {e}\n"), 1);
@@ -7922,6 +8192,15 @@ fn apply_unified_diff(
     let mut staged_writes: Option<Vec<(String, Option<Vec<u8>>)>> =
         if opts.atomic { Some(Vec::new()) } else { None };
 
+    let mut publications = PatchPublications {
+        fs,
+        targets: BTreeMap::new(),
+        acquired: Vec::new(),
+    };
+    let operation = crate::vfs::fuse::FuseOptions {
+        cancel: Some(&budget.cancel_token),
+        ..Default::default()
+    };
     let mut current_target: Option<String> = None;
     let mut current_old_hdr = String::new();
     let mut current_new_hdr = String::new();
@@ -7953,6 +8232,7 @@ fn apply_unified_diff(
                          file_forward_skipped: bool,
                          file_rej_hunks: &[Vec<String>],
                          staged_writes: &mut Option<StagedPatchWrites>,
+                         publications: &mut PatchPublications<'_>,
                          stdout_patched: &mut String,
                          status_out: &mut String,
                          any_file_failed: &mut bool|
@@ -7968,7 +8248,9 @@ fn apply_unified_diff(
             should_backup,
             opts,
             fs,
+            budget,
             staged_writes,
+            publications,
             stdout_patched,
         )?;
         if file_failed_count > 0 {
@@ -8019,8 +8301,19 @@ fn apply_unified_diff(
                             }
                         }
                     }
-                    let _ =
-                        fs.write_file(&rej_full, &crate::vfs::stream_string_to_bytes(&rej_body));
+                    let observed = publications.targets.contains_key(&rej_full);
+                    let result = publications.observe(budget, &rej_full).and_then(|()| {
+                        publications.commit(
+                            budget,
+                            &rej_full,
+                            Some(&crate::vfs::stream_string_to_bytes(&rej_body)),
+                            None,
+                            false,
+                        )
+                    });
+                    if result.is_err() && !observed {
+                        publications.targets.remove(&rej_full);
+                    }
                 } else {
                     status_out.push_str(&format!(
                         "{file_failed_count} out of {} {hunk_word} FAILED\n",
@@ -8053,11 +8346,16 @@ fn apply_unified_diff(
                     file_forward_skipped,
                     &file_rej_hunks,
                     &mut staged_writes,
+                    &mut publications,
                     stdout_patched,
                     &mut status_out,
                     &mut any_file_failed,
                 )
                 .map_err(io_error)?;
+                if !opts.atomic {
+                    publications.forget().map_err(io_error)?;
+                    publications.targets.clear();
+                }
             }
             let (dec_minus, is_ep) = decode_patch_header_path(minus_path)?;
             pending_minus_raw = dec_minus;
@@ -8078,12 +8376,12 @@ fn apply_unified_diff(
             } else {
                 raw_plus
             };
-            let stripped = resolve_patch_target_path(chosen_raw, strip, cwd, fs);
+            let stripped = resolve_patch_target_path(chosen_raw, strip, cwd, fs, budget);
             let target = explicit_target.unwrap_or(&stripped).to_string();
             current_old_hdr = if pending_minus_raw == "/dev/null" {
                 "/dev/null".to_string()
             } else {
-                resolve_patch_target_path(&pending_minus_raw, strip, cwd, fs)
+                resolve_patch_target_path(&pending_minus_raw, strip, cwd, fs, budget)
             };
             current_new_hdr = if raw_plus == "/dev/null" {
                 "/dev/null".to_string()
@@ -8100,7 +8398,10 @@ fn apply_unified_diff(
             let full = resolve_posix_path(cwd, &target);
             no_trailing_newline = false;
             file_lines.clear();
-            if let Ok(bytes) = fs.read_file(&full) {
+            publications.observe(budget, &full).map_err(io_error)?;
+            if let Some(entry) = publications.targets[&full].target.entry.as_ref() {
+                let bytes =
+                    super::read_observed_file(fs, budget, entry, &operation).map_err(io_error)?;
                 let s = crate::vfs::bytes_to_stream_string(&bytes);
                 if !created_from_dev_null {
                     no_trailing_newline = !s.is_empty() && !s.ends_with('\n');
@@ -8123,7 +8424,9 @@ fn apply_unified_diff(
             if current_target.is_some() && file_lines.is_empty() && !created_from_dev_null {
                 if let Some(t) = &current_target {
                     let full = resolve_posix_path(cwd, t);
-                    if let Ok(bytes) = fs.read_file(&full) {
+                    if let Some(entry) = publications.targets[&full].target.entry.as_ref() {
+                        let bytes = super::read_observed_file(fs, budget, entry, &operation)
+                            .map_err(io_error)?;
                         let s = crate::vfs::bytes_to_stream_string(&bytes);
                         no_trailing_newline = !s.is_empty() && !s.ends_with('\n');
                         file_lines = s.split_terminator('\n').map(|l| l.to_string()).collect();
@@ -8446,6 +8749,7 @@ fn apply_unified_diff(
             file_forward_skipped,
             &file_rej_hunks,
             &mut staged_writes,
+            &mut publications,
             stdout_patched,
             &mut status_out,
             &mut any_file_failed,
@@ -8455,18 +8759,16 @@ fn apply_unified_diff(
             return Ok((status_out, true));
         }
         if let Some(staged) = staged_writes {
-            for (full, data_opt) in staged {
-                if let Some(bytes) = data_opt {
-                    let parent = crate::vfs::dirname_posix_path(&full);
-                    if !parent.is_empty() && parent != "/" && !fs.exists(&parent) {
-                        let _ = fs.mkdir_all(&parent);
-                    }
-                    fs.write_file(&full, &bytes).map_err(io_error)?;
-                } else {
-                    let _ = fs.remove(&full, false);
+            for (full, data) in staged {
+                if data.is_none() && publications.targets[&full].target.entry.is_none() {
+                    continue;
                 }
+                publications
+                    .commit(budget, &full, data.as_deref(), None, false)
+                    .map_err(io_error)?;
             }
         }
+        publications.forget().map_err(io_error)?;
         Ok((status_out, false))
     } else if patch_text.is_empty() {
         Ok((status_out, false))
@@ -8722,84 +9024,68 @@ fn validate_apply_patch_target_path(value: &str, cwd: &str) -> Result<String, Bu
     Ok(absolute)
 }
 
-fn inspect_apply_patch_path(
+fn inspect_apply_patch_path<'a>(
     path: &str,
-    fs: &dyn SafeBashFs,
-) -> Result<Option<crate::vfs::FileStat>, BuiltinOutcome> {
-    let parts: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    let root_st = fs
-        .lstat("/")
-        .map_err(|e| err_out(&format!("apply_patch: {e}\n"), 1))?;
-    if root_st.kind == crate::vfs::VfsEntryKind::Symlink {
-        return Err(err_out(
-            "apply_patch: symlink paths are unsupported: /\n",
-            1,
-        ));
-    }
-    if root_st.mode & 0o100 == 0 {
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> Result<PatchTarget<'a>, BuiltinOutcome> {
+    let error = |e: String| {
+        if e.starts_with("EACCES:") {
+            err_out(&format!("apply_patch: permission denied: {path}\n"), 1)
+        } else {
+            err_out(&format!("apply_patch: {e}\n"), 1)
+        }
+    };
+    let value = observe_patch_target(fs, budget, path, false).map_err(error)?;
+    let operation = budget.fuse_path_options(path).map_err(error)?.operation;
+    let root = fs.getattr(fs.root(), None, &operation).map_err(error)?;
+    if root.metadata.mode & 0o100 == 0 {
         return Err(err_out(
             &format!("apply_patch: permission denied: {path}\n"),
             1,
         ));
     }
-    let mut cur = String::new();
-    for (idx, seg) in parts.iter().enumerate() {
-        cur.push('/');
-        cur.push_str(seg);
-        let st = match fs.lstat(&cur) {
-            Ok(s) => s,
-            Err(e) if e.starts_with("ENOENT:") => return Ok(None),
-            Err(e) => return Err(err_out(&format!("apply_patch: {e}\n"), 1)),
-        };
-        if st.kind == crate::vfs::VfsEntryKind::Symlink {
+    let mut display = String::new();
+    for binding in &value.target.ancestors {
+        display.push('/');
+        display.push_str(&crate::vfs::bytes_to_stream_string(&binding.name));
+        let stat = fs.getattr(binding.ino, None, &operation).map_err(error)?;
+        if stat.metadata.kind == crate::vfs::VfsEntryKind::Symlink {
             return Err(err_out(
-                &format!("apply_patch: symlink paths are unsupported: {cur}\n"),
+                &format!("apply_patch: symlink paths are unsupported: {display}\n"),
                 1,
             ));
         }
-        if idx + 1 < parts.len() && st.kind != crate::vfs::VfsEntryKind::Directory {
-            return Err(err_out(
-                &format!("apply_patch: not a directory: {cur}\n"),
-                1,
-            ));
-        }
-        if idx + 1 < parts.len() && st.mode & 0o100 == 0 {
-            return Err(err_out(
-                &format!("apply_patch: permission denied: {path}\n"),
-                1,
-            ));
-        }
-        if idx + 1 == parts.len() {
-            return Ok(Some(st));
-        }
-    }
-    Ok(None)
-}
-
-fn require_patch_write(path: &str, fs: &dyn SafeBashFs) -> Result<(), BuiltinOutcome> {
-    let mut target = path;
-    loop {
-        match fs.lstat(target) {
-            Ok(st) if st.mode & 0o200 != 0 => return Ok(()),
-            Ok(_) => {
+        if value
+            .target
+            .entry
+            .as_ref()
+            .is_none_or(|entry| entry.ino != binding.ino)
+        {
+            if stat.metadata.kind != crate::vfs::VfsEntryKind::Directory {
                 return Err(err_out(
-                    &format!("apply_patch: permission denied: {target}\n"),
+                    &format!("apply_patch: not a directory: {display}\n"),
                     1,
                 ));
             }
-            Err(e) if e.starts_with("ENOENT:") && target != "/" => {
-                target = target
-                    .rsplit_once('/')
-                    .map(|(p, _)| p)
-                    .filter(|p| !p.is_empty())
-                    .unwrap_or("/");
+            if stat.metadata.mode & 0o100 == 0 {
+                return Err(err_out(
+                    &format!("apply_patch: permission denied: {path}\n"),
+                    1,
+                ));
             }
-            Err(e) => return Err(err_out(&format!("apply_patch: {e}\n"), 1)),
         }
     }
+    Ok(value)
 }
 
-fn cmd_apply_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_apply_patch(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     if args.len() > 1 {
         return err_out(
             "apply_patch: expected stdin or one literal patch argument\n",
@@ -9016,27 +9302,31 @@ fn cmd_apply_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs)
             return err_out("apply_patch: duplicate or conflicting patch paths\n", 2);
         }
     }
-    let mut scopes = BTreeMap::new();
-    let mut revisions = BTreeMap::new();
-    for (path, ordinal) in paths {
-        let (scope, stamp) = match fs.observe_patch(&path) {
-            Ok(v) => v,
-            Err(e) => return err_out(&format!("apply_patch: {e}\n"), 1),
+    let mut publications = PatchPublications {
+        fs,
+        targets: BTreeMap::new(),
+        acquired: Vec::new(),
+    };
+    for path in paths.keys() {
+        let value = match inspect_apply_patch_path(path, fs, budget) {
+            Ok(value) => value,
+            Err(error) => return error,
         };
-        revisions.entry(scope).or_insert(stamp.version);
-        scopes.insert(path, (scope, ordinal, stamp));
+        publications.targets.insert(path.clone(), value);
     }
-    let mut identities = std::collections::BTreeSet::new();
+    let mut identities = Vec::new();
     let mut unreadable = None;
     let mut staged_ops = StagedPatchWrites::new();
     let mut summary_lines: Vec<String> = Vec::new();
+    let operation = crate::vfs::fuse::FuseOptions {
+        cancel: Some(&budget.cancel_token),
+        ..Default::default()
+    };
 
     for f in &parsed_files {
-        let stat = match inspect_apply_patch_path(&f.path, fs) {
-            Ok(st) => st,
-            Err(e) => return e,
-        };
-        if let Some(ref st) = stat
+        let entry = publications.targets[&f.path].target.entry.as_ref();
+        let stat = entry.map(|entry| &entry.stat.metadata);
+        if let Some(st) = stat
             && (st.kind != crate::vfs::VfsEntryKind::File || (st.mode & 0o170000) == 0o020000)
         {
             return err_out(
@@ -9044,50 +9334,62 @@ fn cmd_apply_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs)
                 1,
             );
         }
-        if let Some(st) = &stat {
-            if let Some(id) = &st.identity
-                && !identities.insert(id.clone())
-            {
-                return err_out(
-                    "apply_patch: patch operations refer to the same backing entry\n",
-                    1,
-                );
+        if let Some(entry) = entry {
+            for &ino in &identities {
+                match fs.same_inode(entry.ino, ino, &operation) {
+                    Ok(Some(true)) => {
+                        return err_out(
+                            "apply_patch: patch operations refer to the same backing entry\n",
+                            1,
+                        );
+                    }
+                    Ok(_) => (),
+                    Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
+                }
             }
-            if st.mode & 0o400 == 0 && unreadable.is_none() {
+            identities.push(entry.ino);
+            if entry.stat.metadata.mode & 0o400 == 0 && unreadable.is_none() {
                 unreadable = Some(&f.path);
             }
         }
         if stat.is_none() && !matches!(f.kind, ApplyPatchFileKind::Add) {
             return err_out(&format!("apply_patch: missing target: {}\n", f.label), 1);
         }
-        if let Some(ref dest) = f.destination {
-            let dest_stat = match inspect_apply_patch_path(dest, fs) {
-                Ok(st) => st,
-                Err(e) => return e,
-            };
-            if dest_stat.is_some() {
-                let dl = f.destination_label.as_deref().unwrap_or("");
-                return err_out(
-                    &format!("apply_patch: Move destination already exists: {dl}\n"),
-                    1,
-                );
-            }
+        if let Some(dest) = &f.destination
+            && publications.targets[dest].target.entry.is_some()
+        {
+            return err_out(
+                &format!(
+                    "apply_patch: Move destination already exists: {}\n",
+                    f.destination_label.as_deref().unwrap_or("")
+                ),
+                1,
+            );
         }
     }
-
     for f in &parsed_files {
-        let target = if f.destination.is_some() || matches!(f.kind, ApplyPatchFileKind::Delete) {
-            crate::vfs::dirname_posix_path(&f.path)
-        } else {
-            f.path.clone()
-        };
-        if let Err(e) = require_patch_write(&target, fs) {
-            return e;
-        }
-        if let Some(dest) = &f.destination
-            && let Err(e) = require_patch_write(dest, fs)
-        {
-            return e;
+        for path in std::iter::once(&f.path).chain(f.destination.iter()) {
+            let value = &publications.targets[path];
+            let parent = path == &f.path
+                && (f.destination.is_some() || matches!(f.kind, ApplyPatchFileKind::Delete));
+            let (stat, display) = if !parent && value.target.entry.is_some() {
+                (
+                    value.target.entry.as_ref().unwrap().stat.clone(),
+                    path.clone(),
+                )
+            } else {
+                let stat = match fs.getattr(value.target.parent, None, &operation) {
+                    Ok(stat) => stat,
+                    Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
+                };
+                let display = crate::vfs::dirname_posix_path(&crate::vfs::bytes_to_stream_string(
+                    &value.target.canonical_path,
+                ));
+                (stat, display)
+            };
+            if stat.metadata.mode & 0o200 == 0 {
+                return err_out(&format!("apply_patch: permission denied: {display}\n"), 1);
+            }
         }
     }
     if let Some(path) = unreadable {
@@ -9110,7 +9412,12 @@ fn cmd_apply_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs)
                 summary_lines.push(format!("D {}", f.label));
             }
             ApplyPatchFileKind::Update => {
-                let orig_bytes = match fs.read_file(&f.path) {
+                let orig_bytes = match super::read_observed_file(
+                    fs,
+                    budget,
+                    publications.targets[&f.path].target.entry.as_ref().unwrap(),
+                    &operation,
+                ) {
                     Ok(b) => b,
                     Err(e) => return err_out(&format!("apply_patch: {e}\n"), 1),
                 };
@@ -9278,25 +9585,33 @@ fn cmd_apply_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs)
     }
 
     for (path, data) in staged_ops {
-        let (scope, ordinal, _) = scopes[&path];
-        let revision = revisions.get_mut(&scope).unwrap();
-        match fs.patch_file(&path, data.as_deref(), (scope, *revision)) {
-            Ok(new) => *revision = new,
-            Err(e) => {
-                let detail = match e.split_once(':').map(|(code, _)| code) {
-                    Some("ENOSPC") => format!("no space left on device: {path}"),
-                    Some("EFBIG") => format!("file too large: {path}"),
-                    Some("EACCES") => format!("permission denied: {path}"),
-                    _ => e,
-                };
-                return err_out(
-                    &format!(
-                        "apply_patch: operation {ordinal}; prior changes may remain: {detail}\n"
-                    ),
-                    1,
-                );
+        let ordinal = paths[&path];
+        let unchanged = if let (Some(bytes), Some(entry)) = (
+            data.as_deref(),
+            publications.targets[&path].target.entry.as_ref(),
+        ) {
+            match super::read_observed_file(fs, budget, entry, &operation) {
+                Ok(original) => original == bytes,
+                Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
             }
+        } else {
+            false
+        };
+        if let Err(e) = publications.commit(budget, &path, data.as_deref(), None, unchanged) {
+            let detail = match e.split_once(':').map(|(code, _)| code) {
+                Some("ENOSPC") => format!("no space left on device: {path}"),
+                Some("EFBIG") => format!("file too large: {path}"),
+                Some("EACCES") => format!("permission denied: {path}"),
+                _ => e,
+            };
+            return err_out(
+                &format!("apply_patch: operation {ordinal}; prior changes may remain: {detail}\n"),
+                1,
+            );
         }
+    }
+    if let Err(error) = publications.forget() {
+        return err_out(&format!("apply_patch: {error}\n"), 1);
     }
 
     let mut out = String::from("Success. Updated the following files:\n");
@@ -9305,6 +9620,7 @@ fn cmd_apply_patch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs)
     }
     ok_out(&out)
 }
+
 fn parse_cmp_byte_count(raw: &str, opt_name: &str, max_val: u128) -> Result<usize, String> {
     let err = || format!("invalid {opt_name} value '{raw}'");
     if raw.is_empty() {
@@ -11316,49 +11632,323 @@ mod tests {
     }
 
     #[test]
+    fn patch_publication_rejects_stale_content_and_parent_bindings() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(
+            &fs,
+            b"/dir",
+            &crate::vfs::fuse_runtime::FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options("/dir").unwrap(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        super::super::write_operand(&fs, &budget, "/dir/file", b"old", FuseCreateFlag::Write)
+            .unwrap();
+        let mut publications = PatchPublications {
+            fs: &fs,
+            targets: BTreeMap::new(),
+            acquired: Vec::new(),
+        };
+        publications.observe(&budget, "/dir/file").unwrap();
+        super::super::write_operand(
+            &fs,
+            &budget,
+            "/dir/file",
+            b"concurrent",
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
+        assert!(
+            publications
+                .commit(&budget, "/dir/file", Some(b"lost"), None, false)
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/dir/file").unwrap(),
+            b"concurrent"
+        );
+        publications.forget().unwrap();
+        publications.targets.clear();
+        publications.observe(&budget, "/dir/new").unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::rename_fuse_path(
+            &fs,
+            b"/dir",
+            b"/moved",
+            false,
+            &budget.fuse_path_options("/dir").unwrap(),
+        ))
+        .unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(
+            &fs,
+            b"/dir",
+            &crate::vfs::fuse_runtime::FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options("/dir").unwrap(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert!(
+            publications
+                .commit(&budget, "/dir/new", Some(b"lost"), None, false)
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+        assert!(super::super::operand_stat(&fs, &budget, "/dir/new", false).is_err());
+        assert!(super::super::operand_stat(&fs, &budget, "/moved/new", false).is_err());
+    }
+
+    #[test]
+    fn patch_atomic_stages_hunks_but_keeps_prior_publications_on_io_failure() {
+        let storage = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
+            max_file_bytes: 4,
+            ..Default::default()
+        })
+        .unwrap();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        for path in ["/one", "/two"] {
+            super::super::write_operand(&fs, &budget, path, b"old\n", FuseCreateFlag::Write)
+                .unwrap();
+        }
+        let rejected = cmd_patch(
+            &args(&["--atomic"]),
+            "--- one\n+++ one\n@@ -1 +1 @@\n-old\n+new\n--- two\n+++ two\n@@ -1 +1 @@\n-missing\n+bad\n",
+            "/",
+            &fs,
+            &budget,
+        );
+        assert_eq!(rejected.exit_code, 1);
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/one").unwrap(),
+            b"old\n"
+        );
+        let failed = cmd_patch(
+            &args(&["--atomic"]),
+            "--- one\n+++ one\n@@ -1 +1 @@\n-old\n+new\n--- two\n+++ two\n@@ -1 +1 @@\n-old\n+oversized\n",
+            "/",
+            &fs,
+            &budget,
+        );
+        assert_eq!(failed.exit_code, 1);
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/one").unwrap(),
+            b"new\n"
+        );
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/two").unwrap(),
+            b"old\n"
+        );
+    }
+
+    #[test]
+    fn apply_patch_failed_nested_add_cleans_created_parents() {
+        let storage = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
+            max_file_bytes: 4,
+            ..Default::default()
+        })
+        .unwrap();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        let result = cmd_apply_patch(
+            &[],
+            "*** Begin Patch\n*** Add File: a/b/file\n+oversized\n*** End Patch",
+            "/",
+            &fs,
+            &budget,
+        );
+        assert_eq!(result.exit_code, 1);
+        assert!(super::super::operand_stat(&fs, &budget, "/a", false).is_err());
+    }
+
+    #[test]
+    fn apply_patch_shares_created_parents_and_preserves_hard_links() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        let result = cmd_apply_patch(
+            &[],
+            "*** Begin Patch\n*** Add File: a/one\n+one\n*** Add File: a/two\n+two\n*** End Patch",
+            "/",
+            &fs,
+            &budget,
+        );
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        run_fuse_future(crate::vfs::fuse_runtime::link_fuse_path(
+            &fs,
+            b"/a/one",
+            b"/alias",
+            true,
+            &budget.fuse_path_options("/alias").unwrap(),
+        ))
+        .unwrap();
+        let before = super::super::operand_stat(&fs, &budget, "/a/one", true).unwrap();
+        let result = cmd_apply_patch(
+            &[],
+            "*** Begin Patch\n*** Add File: a/one\n+changed\n*** End Patch",
+            "/",
+            &fs,
+            &budget,
+        );
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/alias").unwrap(),
+            b"changed\n"
+        );
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/a/two").unwrap(),
+            b"two\n"
+        );
+        assert_eq!(
+            super::super::operand_stat(&fs, &budget, "/a/one", true)
+                .unwrap()
+                .metadata
+                .identity,
+            before.metadata.identity
+        );
+    }
+
+    #[test]
     fn apply_patch_creates_new_modes_and_preserves_existing_entries() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work").unwrap();
-        fs.chmod("/work", 0o750).unwrap();
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(
+            &fs,
+            b"/work",
+            &crate::vfs::fuse_runtime::FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options("/work").unwrap(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &fs,
+            b"/work",
+            &crate::vfs::fuse::FuseAttributes {
+                mode: Some(0o750),
+                ..Default::default()
+            },
+            &budget.fuse_path_options("/work").unwrap(),
+        ))
+        .unwrap();
         let patch = |body: &str| {
             cmd_apply_patch(
                 &[],
                 &format!("*** Begin Patch\n{body}\n*** End Patch"),
                 "/work",
                 &fs,
+                &budget,
             )
         };
         assert_eq!(patch("*** Add File: a/b/new\n+one").exit_code, 0);
         for path in ["/work/a", "/work/a/b"] {
-            assert_eq!(fs.stat(path).unwrap().mode, 0o40777);
+            assert_eq!(
+                super::super::operand_stat(&fs, &budget, path, true)
+                    .unwrap()
+                    .metadata
+                    .mode,
+                0o40777
+            );
         }
-        assert_eq!(fs.stat("/work").unwrap().mode, 0o40750);
-        assert_eq!(fs.stat("/work/a/b/new").unwrap().mode, 0o100666);
-        fs.chmod("/work/a/b/new", 0o751).unwrap();
-        fs.set_mtime("/work/a/b/new", 42).unwrap();
+        assert_eq!(
+            super::super::operand_stat(&fs, &budget, "/work", true)
+                .unwrap()
+                .metadata
+                .mode,
+            0o40750
+        );
+        assert_eq!(
+            super::super::operand_stat(&fs, &budget, "/work/a/b/new", true)
+                .unwrap()
+                .metadata
+                .mode,
+            0o100666
+        );
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &fs,
+            b"/work/a/b/new",
+            &crate::vfs::fuse::FuseAttributes {
+                mode: Some(0o751),
+                ..Default::default()
+            },
+            &budget.fuse_path_options("/work/a/b/new").unwrap(),
+        ))
+        .unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &fs,
+            b"/work/a/b/new",
+            &crate::vfs::fuse::FuseAttributes {
+                mtime_ns: Some(42_000_000),
+                ..Default::default()
+            },
+            &budget.fuse_path_options("/work/a/b/new").unwrap(),
+        ))
+        .unwrap();
         assert_eq!(patch("*** Add File: a/b/new\n+one").exit_code, 0);
-        assert_eq!(fs.stat("/work/a/b/new").unwrap().mtime_ms, 42.0);
+        assert_eq!(
+            super::super::operand_stat(&fs, &budget, "/work/a/b/new", true)
+                .unwrap()
+                .metadata
+                .mtime_ms,
+            42.0
+        );
         assert_eq!(patch("*** Add File: a/b/new\n+two").exit_code, 0);
-        assert_eq!(fs.stat("/work/a/b/new").unwrap().mode, 0o100751);
+        assert_eq!(
+            super::super::operand_stat(&fs, &budget, "/work/a/b/new", true)
+                .unwrap()
+                .metadata
+                .mode,
+            0o100751
+        );
         assert_eq!(
             patch("*** Update File: a/b/new\n*** Move to: dest").exit_code,
             0
         );
-        assert_eq!(fs.stat("/work/dest").unwrap().mode, 0o100666);
-        assert!(!fs.exists("/work/a/b/new"));
+        assert_eq!(
+            super::super::operand_stat(&fs, &budget, "/work/dest", true)
+                .unwrap()
+                .metadata
+                .mode,
+            0o100666
+        );
+        assert!(!super::super::operand_stat(&fs, &budget, "/work/a/b/new", true).is_ok());
     }
 
     #[test]
     fn apply_patch_preflights_backing_entries_and_owner_permissions() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/d/file", b"old\n").unwrap();
-        fs.hard_link("/d/file", "/alias").unwrap();
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(
+            &fs,
+            b"/d",
+            &crate::vfs::fuse_runtime::FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options("/d").unwrap(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        super::super::write_operand(&fs, &budget, "/d/file", b"old\n", FuseCreateFlag::Write)
+            .unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::link_fuse_path(
+            &fs,
+            b"/d/file",
+            b"/alias",
+            true,
+            &budget.fuse_path_options("/alias").unwrap(),
+        ))
+        .unwrap();
         let patch = |body: &str| {
             cmd_apply_patch(
                 &[],
                 &format!("*** Begin Patch\n{body}\n*** End Patch"),
                 "/",
                 &fs,
+                &budget,
             )
         };
         let r = patch("*** Add File: d/file\n+new\n*** Delete File: alias");
@@ -11366,21 +11956,57 @@ mod tests {
             r.stderr,
             "apply_patch: patch operations refer to the same backing entry\n"
         );
-        assert_eq!(fs.read_file("/alias").unwrap(), b"old\n");
-        fs.chmod("/d/file", 0o460).unwrap();
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/alias").unwrap(),
+            b"old\n"
+        );
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &fs,
+            b"/d/file",
+            &crate::vfs::fuse::FuseAttributes {
+                mode: Some(0o460),
+                ..Default::default()
+            },
+            &budget.fuse_path_options("/d/file").unwrap(),
+        ))
+        .unwrap();
         let r = patch("*** Add File: first\n+one\n*** Add File: d/file\n+two");
         assert_eq!(r.stderr, "apply_patch: permission denied: /d/file\n");
-        assert!(!fs.exists("/first"));
-        fs.chmod("/d/file", 0o644).unwrap();
-        fs.chmod("/d", 0o555).unwrap();
+        assert!(!super::super::operand_stat(&fs, &budget, "/first", true).is_ok());
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &fs,
+            b"/d/file",
+            &crate::vfs::fuse::FuseAttributes {
+                mode: Some(0o644),
+                ..Default::default()
+            },
+            &budget.fuse_path_options("/d/file").unwrap(),
+        ))
+        .unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &fs,
+            b"/d",
+            &crate::vfs::fuse::FuseAttributes {
+                mode: Some(0o555),
+                ..Default::default()
+            },
+            &budget.fuse_path_options("/d").unwrap(),
+        ))
+        .unwrap();
         assert_eq!(patch("*** Add File: d/file\n+old").exit_code, 0);
         let r = patch("*** Add File: first\n+one\n*** Add File: d/file\n+changed");
         assert_eq!(
             r.stderr,
             "apply_patch: operation 2; prior changes may remain: permission denied: /d/file\n"
         );
-        assert_eq!(fs.read_file("/first").unwrap(), b"one\n");
-        assert_eq!(fs.read_file("/d/file").unwrap(), b"old\n");
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/first").unwrap(),
+            b"one\n"
+        );
+        assert_eq!(
+            super::super::collect_operand(&fs, &budget, "/d/file").unwrap(),
+            b"old\n"
+        );
         assert_eq!(
             patch("*** Delete File: d/file").stderr,
             "apply_patch: permission denied: /d\n"
@@ -11389,51 +12015,80 @@ mod tests {
 
     #[test]
     fn apply_patch_failed_move_keeps_the_source() {
-        let vfs = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
+        let storage = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
             max_file_bytes: 4,
             ..Default::default()
-        }).unwrap();
-        vfs.write_file("/src", b"old\n").unwrap();
+        })
+        .unwrap();
+        let vfs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        super::super::write_operand(&vfs, &budget, "/src", b"old\n", FuseCreateFlag::Write)
+            .unwrap();
         let patch = "*** Begin Patch\n*** Update File: src\n*** Move to: dest\n@@\n-old\n+oversized\n*** End Patch";
-        let result = cmd_apply_patch(&[], patch, "/", &vfs);
+        let result = cmd_apply_patch(&[], patch, "/", &vfs, &budget);
         assert_eq!(result.exit_code, 1);
-        assert_eq!(vfs.read_file("/src").unwrap(), b"old\n");
-        assert!(!vfs.exists("/dest"));
+        assert_eq!(
+            super::super::collect_operand(&vfs, &budget, "/src").unwrap(),
+            b"old\n"
+        );
+        assert!(!super::super::operand_stat(&vfs, &budget, "/dest", true).is_ok());
     }
 
     #[test]
     fn unit_apply_patch_anchors_binary_move_and_validation_match_typescript() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let storage = MemoryVfs::new();
+        let vfs = storage.fuse();
+        let budget = ExecutionBudget::new(Default::default(), None);
+        vrun_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(
+            &fs,
+            b"/work",
+            &crate::vfs::fuse_runtime::FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options("/work").unwrap(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let env = BTreeMap::new();
 
-        vfs.write_file("/work/bin.dat", &[0xff, 0x00, 0x80])
-            .unwrap();
+        super::super::write_operand(
+            &vfs,
+            &budget,
+            "/work/bin.dat",
+            &[0xff, 0x00, 0x80],
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
         let pure_move = try_run_text_command(
             "apply_patch",
             &[],
             "*** Begin Patch\n*** Update File: bin.dat\n*** Move to: sub/moved.dat\n*** End Patch\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &budget,
         )
         .unwrap();
         assert_eq!(pure_move.exit_code, 0);
         assert_eq!(
-            vfs.read_file("/work/sub/moved.dat").unwrap(),
+            super::super::collect_operand(&vfs, &budget, "/work/sub/moved.dat").unwrap(),
             vec![0xff, 0x00, 0x80]
         );
-        assert!(!vfs.exists("/work/bin.dat"));
+        assert!(!super::super::operand_stat(&vfs, &budget, "/work/bin.dat", true).is_ok());
 
-        vfs.write_file("/work/file.txt", b"first\nsecond\nthird\n")
-            .unwrap();
+        super::super::write_operand(
+            &vfs,
+            &budget,
+            "/work/file.txt",
+            b"first\nsecond\nthird\n",
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
         let bad_anchor = try_run_text_command(
             "apply_patch",
             &[],
             "*** Begin Patch\n*** Update File: file.txt\n@@ missing_anchor\n-second\n+changed\n*** End Patch\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &budget,
         )
         .unwrap();
         assert_eq!(bad_anchor.exit_code, 1);
@@ -11448,7 +12103,7 @@ mod tests {
             "*** Begin Patch\n*** Update File: file.txt\n@@\n-third\n+3rd\n*** End of File\n@@\n-first\n+1st\n*** End Patch\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &budget,
         )
         .unwrap();
         assert_eq!(eof_after.exit_code, 2);

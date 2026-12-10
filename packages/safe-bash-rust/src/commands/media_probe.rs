@@ -892,7 +892,19 @@ impl Clip {
                     0,
                 ) =>
             {
-                Box::new(std::iter::once(self.info().stream(0, counts)))
+                let mut row = self.info().stream(0, counts);
+                if matches!(self.track, Track::Video { packets: VideoPackets::Y4m { .. }, .. }) {
+                    let (mut divisor, mut remainder) = (self.ticks, u64::from(self.timescale));
+                    while remainder != 0 { (divisor, remainder) = (remainder, divisor % remainder); }
+                    for (key, value) in &mut row {
+                        match *key {
+                            "time_base" => *value = Str(format!("{}/{}", self.ticks / divisor, u64::from(self.timescale) / divisor)),
+                            "duration_ts" => *value = Number(self.count as f64, None),
+                            _ => {}
+                        }
+                    }
+                }
+                Box::new(std::iter::once(row))
             }
             "format" => Box::new(std::iter::once(self.format(filename, bytes))),
             _ => Box::new(std::iter::empty()),

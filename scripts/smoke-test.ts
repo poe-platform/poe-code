@@ -1,11 +1,12 @@
 import { execSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
 import ts from "typescript";
+import { packageSafeLibraries } from "./package-safe.mjs";
 
 // ── Smoke test commands ──────────────────────────────────────
 // Each entry is a command that must exit 0.
@@ -46,29 +47,41 @@ type InstallContext = {
   sdkProjectDir: string;
 };
 
-function install(): InstallContext {
-  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "poe-smoke-"));
-  console.log("Packing and installing in a temporary consumer...");
-  execSync(
-    `npm pack --pack-destination "${tmpDir}" --silent${program.opts().prebuilt ? " --ignore-scripts" : ""}`,
-    {
-      stdio: "pipe"
+async function install(): Promise<InstallContext> {
+  const rootDir = fileURLToPath(new URL("../", import.meta.url));
+  const outDir = path.join(rootDir, "out");
+  mkdirSync(outDir, { recursive: true });
+  const tmpDir = mkdtempSync(path.join(outDir, "poe-smoke-"));
+  const sdkProjectDir = mkdtempSync(path.join(outDir, "poe-smoke-sdk-"));
+  const context = { packageDir: tmpDir, sdkProjectDir };
+  try {
+    console.log("Packing and installing in a temporary consumer...");
+    execSync(
+      `npm pack --pack-destination "${tmpDir}" --silent${program.opts().prebuilt ? " --ignore-scripts" : ""}`,
+      {
+        stdio: "pipe"
+      }
+    );
+    const version = JSON.parse(readFileSync(path.join(rootDir, "packages/safe-bash/package.json"), "utf8")).version;
+    for (const peer of await packageSafeLibraries({ rootDir, outDir: path.join(tmpDir, "safe"), version })) {
+      execSync(`npm pack "${peer.directory}" --pack-destination "${tmpDir}" --silent --ignore-scripts`, { stdio: "pipe" });
     }
-  );
-  const tgz = readdirSync(tmpDir).find((f) => f.endsWith(".tgz"));
-  if (!tgz) {
-    throw new Error("Failed to locate packed tarball.");
+    const tarballs = readdirSync(tmpDir).filter((f) => f.endsWith(".tgz"));
+    if (!tarballs.length) {
+      throw new Error("Failed to locate packed tarball.");
+    }
+
+    execSync("npm init -y", { cwd: sdkProjectDir, stdio: "pipe" });
+    execSync(`npm install ${tarballs.map(name => `"${path.join(tmpDir, name)}"`).join(" ")} "typescript@${ts.version}" --loglevel=error`, {
+      cwd: sdkProjectDir,
+      stdio: "pipe"
+    });
+
+    return context;
+  } catch (error) {
+    cleanup(context);
+    throw error;
   }
-
-  const packagePath = path.join(tmpDir, tgz);
-  const sdkProjectDir = mkdtempSync(path.join(os.tmpdir(), "poe-smoke-sdk-"));
-  execSync("npm init -y", { cwd: sdkProjectDir, stdio: "pipe" });
-  execSync(`npm install "${packagePath}" "typescript@${ts.version}" --loglevel=error`, {
-    cwd: sdkProjectDir,
-    stdio: "pipe"
-  });
-
-  return { packageDir: tmpDir, sdkProjectDir };
 }
 
 function cleanup(context: InstallContext) {
@@ -236,7 +249,7 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
   return passed;
 }
 
-const installContext = install();
+const installContext = await install();
 try {
   const ok =
     run(installContext.sdkProjectDir) &&

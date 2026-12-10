@@ -1133,8 +1133,6 @@
     "simple-git": "^3.36.0",
     "smol-toml": "^1.7.1",
     "tiktoken": "^1.0.22",
-    "tiny-stdio-mcp-server": "^0.1.0",
-    "toolcraft": "^1.0.0",
     "ts-morph": "^27.0.2",
     "turndown": "^7.2.4",
     "yaml": "2.9.0",

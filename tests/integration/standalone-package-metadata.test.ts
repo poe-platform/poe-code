@@ -70,9 +70,10 @@ describe("standalone package publish metadata", () => {
     expect(yaml.inBundle).toBe(true);
   });
 
-  it("does not pin poe-code to one 0.0.x Toolcraft release", () => {
+  it("does not install workspace packages already included in the root bundle", () => {
     const dependencies = readPackageJson("package.json").dependencies;
-    expect(dependencies?.toolcraft).toBe(">=0.0.51 <0.1.0");
+    expect(dependencies).not.toHaveProperty("toolcraft");
+    expect(dependencies).not.toHaveProperty("tiny-stdio-mcp-server");
     expect(dependencies).not.toHaveProperty("poe-code");
   });
 

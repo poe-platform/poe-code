@@ -59,7 +59,7 @@ test("symlink publication validation and unsupported flags have no effect", asyn
   await writeFuseFile(memory, "/entry", encode("original"));
   try {
     const entry = await fs.lookup(fs.root, encode("entry"));
-    for (const options of [{ mode: 0o10000 }, { atimeNs: 1796770000000000001n }, { maxBytes: 2 }, { ownCleanup: true }]) {
+    for (const options of [{ mode: 0o10000 }, { maxBytes: 2 }, { ownCleanup: true }]) {
       await assert.rejects(fs.publishSymlink!(fs.root, encode("entry"), encode("target"), { expected: entry.attr.revision!, ...options }));
       assert.deepEqual(await readFuseFile(memory, "/entry"), encode("original"));
     }
@@ -67,5 +67,18 @@ test("symlink publication validation and unsupported flags have no effect", asyn
       await assert.rejects(fs.publishSymlink!(fs.root, encode("entry"), target, { expected: entry.attr.revision! }));
       assert.deepEqual(await readFuseFile(memory, "/entry"), encode("original"));
     }
+  } finally { await fs.destroy(); }
+});
+
+test("TypeScript memory symlink publication preserves exact nanosecond timestamps", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/entry", encode("original"));
+    const entry = await fs.lookup(fs.root, encode("entry"));
+    const atimeNs = 1796770000000000001n;
+    const published = await fs.publishSymlink!(fs.root, encode("entry"), encode("target"), { expected: entry.attr.revision!, atimeNs });
+    assert.equal(published.attr.atimeNs, atimeNs);
+    assert.equal((await fs.getattr(published.ino)).atimeNs, atimeNs);
+    assert.equal(await readlinkFusePath(fs, "/entry"), "target");
   } finally { await fs.destroy(); }
 });

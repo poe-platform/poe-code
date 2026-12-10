@@ -104,6 +104,15 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     const [a, b] = await Promise.all([fs.lookup(fs.root, Uint8Array.of(102,105,108,101)), fs.lookup(fs.root, Uint8Array.of(102,105,108,101))]);
     assert.equal(a.ino, b.ino);
     assert.equal(a.attr.size, 3n);
+    const snapshot = await fs.openSnapshot(a.ino);
+    await writeFuseFile(backing, "/file", Uint8Array.of(9, 8, 7, 6));
+    assert.deepEqual(await fs.read(a.ino, snapshot, 0n, 10), Uint8Array.of(255, 0, 42));
+    assert.equal((await fs.getattr(a.ino, snapshot)).size, 3n);
+    assert.equal(await fs.seekEnd(a.ino, snapshot), 3n);
+    await fs.release(a.ino, snapshot);
+    await assert.rejects(fs.read(a.ino, snapshot, 0n, 1), error => error.code === "EBADF");
+    assert.ok(called.includes("openSnapshot"));
+    await writeFuseFile(backing, "/file", Uint8Array.of(255, 0, 42));
     const fh = await fs.open(a.ino);
     const directory = await fs.opendir(fs.root);
     await fs.fsyncdir(fs.root, directory, false);
@@ -179,4 +188,37 @@ test("the supplied device view routes the whole batch before any file source ope
     assert.equal(requests, 1);
     assert.equal(pulls, 0);
   } finally { await view.forget(dev.ino, 1); await view.destroy(); await memory.destroy(); }
+});
+
+test("snapshot wire references retain their inode until the existing release", async () => {
+  const refs = fuseReferences(false);
+  const ino = refs.token("inode", 1n, 2n), handle = refs.token("file", 1n, 3n);
+  refs.acquire("lookup", [], { ino, attr: {} });
+  refs.acquire("openSnapshot", [ino], handle);
+  refs.retire("forget", [ino, 1]);
+  assert.equal(refs.key("inode", ino).id, 2n);
+  assert.equal(refs.key("file", handle).id, 3n);
+  refs.retire("release", [ino, handle]);
+  assert.throws(() => refs.key("file", handle), error => error.code === "EBADF");
+  assert.throws(() => refs.key("inode", ino), error => error.code === "EBADF");
+  await refs.close();
+});
+
+test("snapshot bridge refusal does not fall back to open or acquire a handle", async () => {
+  const called = [];
+  const fs = await createFuseFileSystem(async (frame) => {
+    const op = new Reader(frame).string();
+    called.push(op);
+    const result = new Writer();
+    if (op === "root") { result.u64(1n); result.u64(1n); }
+    else if (op === "pathLimits") { result.u32(0xffffffff); result.u32(0xffffffff); }
+    else { assert.equal(op, "openSnapshot"); throw new FsError("ENOTSUP"); }
+    return result.finish();
+  });
+  try {
+    await assert.rejects(fs.openSnapshot(fs.root), error => error.code === "ENOTSUP");
+    const reason = new Error("cancelled snapshot");
+    await assert.rejects(fs.openSnapshot(fs.root, { signal: AbortSignal.abort(reason) }), error => error === reason);
+  } finally { await fs.destroy(); }
+  assert.deepEqual(called, ["root", "pathLimits", "openSnapshot"]);
 });

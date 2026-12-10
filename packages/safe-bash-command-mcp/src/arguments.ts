@@ -16,8 +16,8 @@ export interface ToolParameter {
   readonly description?: string;
 }
 export interface ToolArgumentParseOptions {
-  readonly yes?: boolean;
-  readonly maxInputBytes?: number;
+  readonly yes?: boolean | undefined;
+  readonly maxInputBytes?: number | undefined;
 }
 export interface ToolArgumentParser {
   readonly toolName: string;
@@ -62,16 +62,16 @@ function parameterValue(property: JsonSchemaProperty, tokens: readonly ValueToke
       return { parsed: false, value: token.raw };
     }
   });
-  const raw = tokens.map((token, index) => token.typed ? decoded[index].value : token.raw);
+  const raw = tokens.map((token, index) => token.typed ? decoded[index]!.value : token.raw);
   const parsed = decoded.map(value => value.value);
   const candidates: unknown[] = [];
   if (tokens.length === 1) {
-    if (!tokens[0].typed && stringLike(property.schemas)) candidates.push(raw[0]);
-    if (decoded[0].parsed) candidates.push(parsed[0]);
-    if (!tokens[0].typed) {
-      if (decoded[0].parsed && typeof parsed[0] === "string") candidates.push(parsed);
-      if (!decoded[0].parsed) {
-        try { candidates.push(parseArgumentJson(`[${tokens[0].raw}]`)); }
+    if (!tokens[0]!.typed && stringLike(property.schemas)) candidates.push(raw[0]);
+    if (decoded[0]!.parsed) candidates.push(parsed[0]);
+    if (!tokens[0]!.typed) {
+      if (decoded[0]!.parsed && typeof parsed[0] === "string") candidates.push(parsed);
+      if (!decoded[0]!.parsed) {
+        try { candidates.push(parseArgumentJson(`[${tokens[0]!.raw}]`)); }
         catch { /* Bare string array elements remain literal, including commas. */ }
       }
       candidates.push(raw[0], raw, parsed);
@@ -127,7 +127,7 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
       let rawInput: Record<string, unknown> | undefined;
       let yes = parseOptions.yes === true;
       for (let index = 0; index < args.length; index++) {
-        const arg = args[index];
+        const arg = args[index]!;
         if (arg === "--yes") { yes = true; continue; }
         const equal = arg.indexOf("=");
         const long = arg.startsWith("--");
@@ -169,7 +169,7 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
         for (const property of properties) {
           if (Object.hasOwn(result, property.name)) continue;
           const defaults = property.schemas.filter(schema => object(schema) && Object.hasOwn(schema, "default")) as Record<string, unknown>[];
-          if (defaults.length === 1) result[property.name] = structuredClone(defaults[0].default);
+          if (defaults.length === 1) result[property.name] = structuredClone(defaults[0]!.default);
         }
       }
       const validation = validator.validate(result);

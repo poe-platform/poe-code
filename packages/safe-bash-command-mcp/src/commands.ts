@@ -12,10 +12,10 @@ import { callCommandTool, type RemoteMcpToolLifecycleOptions } from "./command-l
 import { resolveRemoteMcpSchemas, snapshotRemoteMcpServer, type RemoteMcpServer, type SchemaFetchOptions } from "./schema.js";
 
 export interface RemoteMcpCommandOptions extends SchemaFetchOptions, ToolArgumentParseOptions, RemoteMcpToolLifecycleOptions {
-  readonly maxOutputBytes?: number;
+  readonly maxOutputBytes?: number | undefined;
   readonly schemaValidation?: CompileJsonSchemaOptions;
   /** Replace the parsed result before stdout serialization, e.g. save binary blocks as host files. */
-  readonly transformToolResult?: (result: RemoteMcpToolResult, context: RemoteMcpToolResultContext) => RemoteMcpToolResult | Promise<RemoteMcpToolResult>;
+  readonly transformToolResult?: ((result: RemoteMcpToolResult, context: RemoteMcpToolResultContext) => RemoteMcpToolResult | Promise<RemoteMcpToolResult>) | undefined;
 }
 
 export type RemoteMcpToolResult = CallToolResult;
@@ -65,7 +65,7 @@ function executionArguments(args: readonly string[]): { index: number; policy: E
   const policy: ExecutionPolicy = {};
   let index = 0;
   for (; index < args.length; index++) {
-    const arg = args[index], flag = arg.split("=", 1)[0];
+    const arg = args[index]!, flag = arg.split("=", 1)[0]!;
     if (!Object.hasOwn(executionFlags, flag)) break;
     const key = executionFlags[flag as keyof typeof executionFlags];
     if (policy[key] !== undefined) throw new Error(`${flag} can only be supplied once`);
@@ -114,7 +114,7 @@ function toolHelp(name: string, parser: ToolArgumentParser, description?: string
 interface PreparedTool {
   readonly tool: Tool;
   readonly parser: ToolArgumentParser;
-  readonly output?: CompiledJsonSchema;
+  readonly output?: CompiledJsonSchema | undefined;
 }
 
 function toolInspection(args: readonly string[]): "help" | "schema" | undefined {
@@ -245,7 +245,7 @@ export async function createRemoteMcpCommands(
   const snapshots = servers.map(snapshotRemoteMcpServer);
   const schemas = await resolveRemoteMcpSchemas(snapshots, settings);
   return schemas.map((schema, index) => {
-    const server: RemoteMcpServer = { ...snapshots[index], tools: schema.tools };
+    const server: RemoteMcpServer = { ...snapshots[index]!, tools: schema.tools };
     const tools = new Map<string, PreparedTool>(schema.tools.map(tool => [tool.name, {
       tool, parser: compileToolArguments(tool, settings.schemaValidation),
       output: tool.outputSchema === undefined ? undefined : compileJsonSchema(structuredClone(tool.outputSchema), settings.schemaValidation)
@@ -259,7 +259,7 @@ export async function createRemoteMcpCommands(
       runtimeIdentity: commandRuntimeIdentity,
       async execute(context) {
         const signal = settings.signal === undefined ? context.signal : AbortSignal.any([context.signal, settings.signal]);
-        const operation = createOutputOperation({ signal, registerCleanup: context.registerCleanup }, context.stdout);
+        const operation = createOutputOperation({ signal, ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }) }, context.stdout);
         const errors = operation.child(context.stderr);
         let outputLimit = maxOutputBytes;
         try {
@@ -282,7 +282,7 @@ export async function createRemoteMcpCommands(
             } else {
               const literal = args[execution.index] === "--";
               const name = args[execution.index + (literal ? 1 : 0)];
-              const selected = tools.get(name);
+              const selected = tools.get(name!);
               if (!selected) throw new Error(`Unknown MCP tool '${name ?? ""}'`);
               entry = selected;
               const inputs = args.slice(execution.index + (literal ? 2 : 1));
@@ -309,7 +309,7 @@ export async function createRemoteMcpCommands(
           const selected = entry!;
           let result: CallToolResult;
           try {
-            result = await callCommandTool(server, { name: selected.tool.name, arguments: argumentsValue }, { ...settings,
+            result = await callCommandTool(server, { name: selected.tool.name, ...(argumentsValue === undefined ? {} : { arguments: argumentsValue }) }, { ...settings,
               requestTimeoutMs: callerLimit(policy.requestTimeoutMs, settings.requestTimeoutMs, "requestTimeoutMs"),
               maxResponseBytes: callerLimit(policy.maxResponseBytes, settings.maxResponseBytes, "maxResponseBytes"),
               signal: operation.signal });

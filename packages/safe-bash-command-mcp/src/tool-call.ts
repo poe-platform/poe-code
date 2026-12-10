@@ -33,7 +33,7 @@ export async function callRemoteMcpTool(
   const signal = limits.requestTimeoutMs === Infinity ? options.signal
     : options.signal === undefined ? AbortSignal.timeout(limits.requestTimeoutMs) : AbortSignal.any([options.signal, AbortSignal.timeout(limits.requestTimeoutMs)]);
   return withRemoteMcpClient(owned, { ...options, signal }, async client => {
-    const result = await client.callTool(request, { signal });
+    const result = await client.callTool(request, signal === undefined ? {} : { signal });
     signal?.throwIfAborted();
     return structuredClone(result);
   });

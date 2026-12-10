@@ -46,9 +46,9 @@ export async function accessRemoteMcpResources(
   const signal = limits.requestTimeoutMs === Infinity ? options.signal
     : options.signal === undefined ? AbortSignal.timeout(limits.requestTimeoutMs) : AbortSignal.any([options.signal, AbortSignal.timeout(limits.requestTimeoutMs)]);
   return withRemoteMcpClient(owned, { ...snapshotRemoteMcpSchemaOptions(options), signal }, async client => {
-    const result = snapshot.operation === "read" ? await client.readResource({ uri: snapshot.uri }, { signal })
-      : snapshot.operation === "templates" ? await client.listResourceTemplates(snapshot.cursor === undefined ? {} : { cursor: snapshot.cursor }, { signal })
-        : await client.listResources(snapshot.cursor === undefined ? {} : { cursor: snapshot.cursor }, { signal });
+    const result = snapshot.operation === "read" ? await client.readResource({ uri: snapshot.uri }, signal === undefined ? {} : { signal })
+      : snapshot.operation === "templates" ? await client.listResourceTemplates(snapshot.cursor === undefined ? {} : { cursor: snapshot.cursor }, signal === undefined ? {} : { signal })
+        : await client.listResources(snapshot.cursor === undefined ? {} : { cursor: snapshot.cursor }, signal === undefined ? {} : { signal });
     return structuredClone(result);
   });
 }

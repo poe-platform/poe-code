@@ -11,15 +11,15 @@ import type { ConfigurationBindingOptions } from "./runtime-configuration.js";
 import type { SchemaFetchOptions } from "./schema.js";
 
 export interface RemoteMcpCredentialImportOptions extends ConfigurationOptions {
-  readonly binding?: ConfigurationBindingOptions;
+  readonly binding?: ConfigurationBindingOptions | undefined;
   readonly signal?: AbortSignal;
   readonly fetch?: SchemaFetchOptions["fetch"];
   readonly oauthDiscoveryCache?: SchemaFetchOptions["oauthDiscoveryCache"];
   /** Bounds discovery and the complete persistence operation. Default Infinity. */
-  readonly requestTimeoutMs?: number;
+  readonly requestTimeoutMs?: number | undefined;
   /** Maximum native transaction lock wait. Default Infinity. */
-  readonly timeoutMs?: number;
-  readonly maxImportBytes?: number;
+  readonly timeoutMs?: number | undefined;
+  readonly maxImportBytes?: number | undefined;
 }
 export interface RemoteMcpCredentialImportResult {
   readonly name: string;
@@ -35,7 +35,7 @@ export async function importRemoteMcpAuthentication(
 ): Promise<RemoteMcpCredentialImportResult> {
   options = snapshotRemoteMcpCredentialOptions(options);
   options.signal?.throwIfAborted();
-  const [server] = parseRemoteMcpConfiguration({ version: 1, servers: [value] }, options).servers;
+  const server = parseRemoteMcpConfiguration({ version: 1, servers: [value] }, options).servers[0]!;
   const { name, url } = server;
   if (server.auth?.type !== "oauth") throw new Error("Credential import requires managed OAuth");
   const binding = options.binding ?? { env: {} }, oauth = binding.oauth;
@@ -64,7 +64,7 @@ export async function importRemoteMcpAuthentication(
   const read = credentialEnvironmentReader(binding), refs = server.auth.credentials;
   for (const reference of [refs.clientId, refs.clientSecret, refs.scope]) read(reference);
   const authStore = importSession === undefined ? snapshotOAuthPersistenceOptions(oauth?.authStore ?? {}) : undefined;
-  const tokens = parseOAuthTokenGrant(input.tokens, { now, issuedAt: input.issuedAt as OAuthTokenGrantImportOptions["issuedAt"] });
+  const tokens = parseOAuthTokenGrant(input.tokens, { ...(now === undefined ? {} : { now }), ...(input.issuedAt === undefined ? {} : { issuedAt: input.issuedAt as NonNullable<OAuthTokenGrantImportOptions["issuedAt"]> }) });
   const registration = Object.hasOwn(input, "clientInfo") ? parseOAuthClientRegistration(input.clientInfo) : undefined;
   const id = read(refs.clientId, server.auth.clientMode === "static")?.trim();
   const secret = read(refs.clientSecret)?.trim();
@@ -84,7 +84,7 @@ export async function importRemoteMcpAuthentication(
     ? createResourceBoundOAuthStores(authStore!, server.auth.persistenceNamespace, server.name) : undefined;
   const signal = requestTimeoutMs === Infinity ? options.signal ?? new AbortController().signal
     : options.signal === undefined ? AbortSignal.timeout(requestTimeoutMs) : AbortSignal.any([options.signal, AbortSignal.timeout(requestTimeoutMs)]);
-  const discovery = await discoverOAuthMetadata(server.url, { fetch: options.fetch, cache: options.oauthDiscoveryCache, signal });
+  const discovery = await discoverOAuthMetadata(server.url, { ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.oauthDiscoveryCache === undefined ? {} : { cache: options.oauthDiscoveryCache }), signal });
   signal.throwIfAborted();
   if ((input.issuer !== undefined && input.issuer !== discovery.authorizationServer) ||
     (client.registration?.issuer !== undefined && client.registration.issuer !== null && client.registration.issuer !== discovery.authorizationServer))

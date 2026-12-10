@@ -41,9 +41,9 @@ function resourceArguments(args: readonly string[], maxInputBytes: number): { na
   const policy: Partial<Record<"requestTimeoutMs" | "maxInputBytes" | "maxResponseBytes", number>> = {};
   let literal = false;
   for (let index = 1; index < args.length; index++) {
-    const arg = args[index];
+    const arg = args[index]!;
     if (!literal && arg === "--") { literal = true; continue; }
-    const flag = arg.split("=", 1)[0];
+    const flag = arg.split("=", 1)[0]!;
     if (!literal && ["--timeout-ms", "--max-input-bytes", "--max-response-bytes"].includes(flag)) {
       const key = flag === "--timeout-ms" ? "requestTimeoutMs" : flag === "--max-input-bytes" ? "maxInputBytes" : "maxResponseBytes";
       if (policy[key] !== undefined) throw new Error(`${flag} can only be supplied once`);
@@ -69,7 +69,7 @@ function resourceArguments(args: readonly string[], maxInputBytes: number): { na
   return { name, request: snapshotRemoteMcpResourceRequest(request, Math.min(maxInputBytes, policy.maxInputBytes ?? maxInputBytes)), ...policy };
 }
 
-function credentialArguments(args: readonly string[]): { name: string; json: boolean; reset: boolean; noBrowser?: boolean; requestTimeoutMs?: number; maxResponseBytes?: number; file?: string; maxImportBytes?: number; timeoutMs?: number } {
+function credentialArguments(args: readonly string[]): { name: string; json: boolean; reset: boolean; noBrowser: boolean | undefined; requestTimeoutMs: number | undefined; maxResponseBytes: number | undefined; file: string | undefined; maxImportBytes: number | undefined; timeoutMs: number | undefined } {
   const command = args[0];
   let name: string | undefined;
   let json = false;
@@ -81,7 +81,7 @@ function credentialArguments(args: readonly string[]): { name: string; json: boo
   let maxImportBytes: number | undefined;
   let timeoutMs: number | undefined;
   for (let index = 1; index < args.length; index++) {
-    const arg = args[index];
+    const arg = args[index]!;
     if (arg === "--json") {
       if (json) throw new Error("--json can only be supplied once");
       json = true;
@@ -227,7 +227,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context) {
       const signal = factorySignal === undefined ? context.signal : AbortSignal.any([context.signal, factorySignal]);
-      const operation = createOutputOperation({ signal, registerCleanup: context.registerCleanup }, context.stdout);
+      const operation = createOutputOperation({ signal, ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }) }, context.stdout);
       const errors = operation.child(context.stderr);
       try {
         operation.signal.throwIfAborted();
@@ -244,7 +244,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
           else if (args.length === 2 && args[0] === "import" && args[1] === "--help") output = importHelp;
           else if (args.length === 2 && args[0] === "reset" && args[1] === "--help") output = resetHelp;
           else if (args.length === 2 && args[0] === "resource" && args[1] === "--help") output = resourceHelp;
-          else if (args.length === 0 || (args.length === 1 && args[0] === "--help") || (args.length === 2 && ["init", "generate"].includes(args[0]) && args[1] === "--help")) output = help;
+          else if (args.length === 0 || (args.length === 1 && args[0] === "--help") || (args.length === 2 && ["init", "generate"].includes(args[0]!) && args[1] === "--help")) output = help;
           else if (args[0] === "resource") {
             const selected = resourceArguments(args, maxInputBytes);
             if (!initialization.configuration.servers.some(server => server.name === selected.name)) throw new Error(`Unknown remote MCP server '${selected.name}'`);
@@ -265,8 +265,8 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             const formats = command === "init" ? ["json", "config", "env"] : ["json", "config", "module"];
             let format: string | undefined;
             for (let index = 1; index < args.length; index++) {
-              const arg = args[index];
-              const flag = arg.split("=", 1)[0];
+              const arg = args[index]!;
+              const flag = arg.split("=", 1)[0]!;
               if (command === "generate" && Object.hasOwn(generationFlags, flag)) {
                 const key = generationFlags[flag as keyof typeof generationFlags];
                 if (generationPolicy[key] !== undefined) throw new Error(`${flag} can only be supplied once`);
@@ -304,7 +304,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             const request = snapshotRemoteMcpResourceRequest(selected.request, maxResourceInputBytes);
             const server = initialization.configuration.servers.find(server => server.name === selected.name)!;
             const [bound] = bindRemoteMcpConfiguration({ version: 1, servers: [server] }, settings?.binding ?? { env: context.env });
-            const result = await accessRemoteMcpResources(bound, request, { ...settings,
+            const result = await accessRemoteMcpResources(bound!, request, { ...settings,
               requestTimeoutMs: callerLimit(selected.requestTimeoutMs, settings?.requestTimeoutMs, "requestTimeoutMs"),
               maxResponseBytes: callerLimit(selected.maxResponseBytes, settings?.maxResponseBytes, "maxResponseBytes"),
               maxInputBytes: maxResourceInputBytes, signal });

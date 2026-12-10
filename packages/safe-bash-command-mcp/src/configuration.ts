@@ -43,8 +43,8 @@ export interface InitRemoteMcpServer extends Omit<RemoteMcpServerConfiguration, 
         readonly scope?: string; readonly redirectUri?: string };
 }
 export interface ConfigurationOptions {
-  readonly maxConfigurationBytes?: number;
-  readonly maxTools?: number;
+  readonly maxConfigurationBytes?: number | undefined;
+  readonly maxTools?: number | undefined;
 }
 export interface RemoteMcpInitialization {
   readonly configuration: RemoteMcpConfiguration;
@@ -105,7 +105,7 @@ function configurationData(value: unknown, options: ConfigurationOptions): unkno
 
 function assertEnvironment(name: string): void {
   const letter = (char: string): boolean => (char >= "A" && char <= "Z") || (char >= "a" && char <= "z") || char === "_";
-  if (!name || !letter(name[0]) || [...name].some(char => !letter(char) && !(char >= "0" && char <= "9")))
+  if (!name || !letter(name[0]!) || [...name].some(char => !letter(char) && !(char >= "0" && char <= "9")))
     throw new Error("Invalid environment variable name in MCP configuration");
 }
 

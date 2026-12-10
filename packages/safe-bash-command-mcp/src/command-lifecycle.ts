@@ -16,10 +16,10 @@ export type RemoteMcpToolProgress = Omit<ProgressParams, "progressToken">;
 /** Each callback is bounded separately by requestTimeoutMs; the caller signal bounds the invocation. */
 export interface RemoteMcpToolLifecycleOptions {
   /** Runs after input validation and connection setup, before invoking tools/call. */
-  readonly onToolStart?: (invocation: RemoteMcpToolInvocation) => void | Promise<void>;
-  readonly onToolProgress?: (progress: RemoteMcpToolProgress, invocation: RemoteMcpToolInvocation) => void | Promise<void>;
-  readonly maxProgressEvents?: number;
-  readonly maxProgressMessageBytes?: number;
+  readonly onToolStart?: ((invocation: RemoteMcpToolInvocation) => void | Promise<void>) | undefined;
+  readonly onToolProgress?: ((progress: RemoteMcpToolProgress, invocation: RemoteMcpToolInvocation) => void | Promise<void>) | undefined;
+  readonly maxProgressEvents?: number | undefined;
+  readonly maxProgressMessageBytes?: number | undefined;
 }
 
 /** Observer failures cancel this invocation; a dispatched operation is never retried. */
@@ -63,7 +63,7 @@ export async function callCommandTool(
       ...(params.message === undefined ? {} : { message: params.message }) }, invocation));
   };
   try {
-    return await withRemoteMcpClient(server, { ...options, signal, onProgress }, async client => {
+    return await withRemoteMcpClient(server, { ...options, signal, ...(onProgress === undefined ? {} : { onProgress }) }, async client => {
       if (options.onToolStart !== undefined) await observe(() => options.onToolStart!(invocation));
       signal.throwIfAborted();
       const result = await client.callTool(params, { signal,

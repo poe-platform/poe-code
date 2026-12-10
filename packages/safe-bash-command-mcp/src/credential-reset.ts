@@ -4,9 +4,9 @@ import { parseRemoteMcpConfiguration, type ConfigurationOptions, type RemoteMcpS
 import type { ConfigurationBindingOptions } from "./runtime-configuration.js";
 
 export interface RemoteMcpCredentialResetOptions extends ConfigurationOptions {
-  readonly binding?: Pick<ConfigurationBindingOptions, "oauth"> & { readonly env?: ConfigurationBindingOptions["env"] };
+  readonly binding?: Pick<ConfigurationBindingOptions, "oauth"> & { readonly env?: ConfigurationBindingOptions["env"] } | undefined;
   readonly signal?: AbortSignal;
-  readonly timeoutMs?: number;
+  readonly timeoutMs?: number | undefined;
 }
 export interface RemoteMcpCredentialResetResult {
   readonly name: string;
@@ -21,7 +21,7 @@ export async function resetRemoteMcpAuthentication(
 ): Promise<RemoteMcpCredentialResetResult> {
   options = snapshotRemoteMcpCredentialOptions(options);
   options.signal?.throwIfAborted();
-  const [server] = parseRemoteMcpConfiguration({ version: 1, servers: [value] }, options).servers;
+  const server = parseRemoteMcpConfiguration({ version: 1, servers: [value] }, options).servers[0]!;
   const { name, url } = server;
   if (server.auth?.type !== "oauth") throw new Error("Only managed OAuth credentials can be reset; update bearer/header environment values at the host");
   const oauth = options.binding?.oauth;
@@ -32,7 +32,7 @@ export async function resetRemoteMcpAuthentication(
   else {
     if (oauth?.sessionStore !== undefined) throw new Error("Host-owned OAuth persistence requires an explicit reset hook");
     await createResourceBoundOAuthStores(oauth?.authStore ?? {}, server.auth.persistenceNamespace, server.name)
-      .reset(server.url, { signal: options.signal, timeoutMs });
+      .reset(server.url, { ...(options.signal === undefined ? {} : { signal: options.signal }), timeoutMs });
   }
   options.signal?.throwIfAborted();
   return { name, url, reset: true };

@@ -9,8 +9,15 @@ export function snapshotOAuthBindingOptions(oauth: NonNullable<ConfigurationBind
 }
 
 export function snapshotOAuthBrowserOptions(browser: DefaultOAuthClientProviderOptions["browser"]): DefaultOAuthClientProviderOptions["browser"] {
-  return { ...browser, openBrowser: browser.openBrowser?.bind(browser), readLine: browser.readLine?.bind(browser), waitForCallback: browser.waitForCallback?.bind(browser), createServer: browser.createServer?.bind(browser),
-    redirectUri: browser.redirectUri, signal: browser.signal, timeoutMs: browser.timeoutMs,
+  const { openBrowser, readLine, waitForCallback, createServer, redirectUri, signal, timeoutMs } = browser;
+  return { ...browser,
+    ...(openBrowser === undefined ? {} : { openBrowser: openBrowser.bind(browser) }),
+    ...(readLine === undefined ? {} : { readLine: readLine.bind(browser) }),
+    ...(waitForCallback === undefined ? {} : { waitForCallback: waitForCallback.bind(browser) }),
+    ...(createServer === undefined ? {} : { createServer: createServer.bind(browser) }),
+    ...(redirectUri === undefined ? {} : { redirectUri }),
+    ...(signal === undefined ? {} : { signal }),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(browser.landingPage === undefined ? {} : { landingPage: { ...browser.landingPage, title: browser.landingPage.title, body: browser.landingPage.body } }) };
 }
 

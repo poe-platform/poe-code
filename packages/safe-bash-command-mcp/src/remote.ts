@@ -34,9 +34,9 @@ export async function withRemoteMcpClient<T>(
   const identity = { name: server.name, url: server.url };
   const client = new McpClient({
     clientInfo: { name: "safe-bash-mcp", version: "0.0.1" },
-    protocolVersion: server.protocolVersion,
+    ...(server.protocolVersion === undefined ? {} : { protocolVersion: server.protocolVersion }),
     requestTimeoutMs: limits.requestTimeoutMs,
-    onProgress: options.onProgress,
+    ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
     capabilities: { elicitation: { form: {}, url: {} } },
     onElicitationRequest: (params, context) => {
       if (options.onElicitationRequest !== undefined)
@@ -46,16 +46,16 @@ export async function withRemoteMcpClient<T>(
     }
   });
   const transport = new HttpTransport({
-    url: server.url, mode, headers: server.headers, oauth: server.oauth,
-    fetch: options.fetch, oauthDiscoveryCache: options.oauthDiscoveryCache,
-    onWarning: options.onWarning, maxResponseBytes: limits.maxResponseBytes
+    url: server.url, mode, headers: server.headers, ...(server.oauth === undefined ? {} : { oauth: server.oauth }),
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.oauthDiscoveryCache === undefined ? {} : { oauthDiscoveryCache: options.oauthDiscoveryCache }),
+    ...(options.onWarning === undefined ? {} : { onWarning: options.onWarning }), maxResponseBytes: limits.maxResponseBytes
   });
   try {
     let connection: ConnectResult;
     if (server.tools !== undefined && transport.filterTools([...server.tools]).length !== server.tools.length)
       throw new Error("Unsupported MCP parameter header metadata in supplied schemas");
     try {
-      connection = await client.connect(transport, { signal: options.signal });
+      connection = await client.connect(transport, options.signal === undefined ? {} : { signal: options.signal });
     } catch (primaryError) {
       options.signal?.throwIfAborted();
       if (server.transport !== undefined || server.protocolVersion === "2026-07-28" || mode !== "streamable-http" ||

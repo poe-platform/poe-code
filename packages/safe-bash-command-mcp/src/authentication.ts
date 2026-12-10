@@ -13,10 +13,10 @@ export interface RemoteMcpAuthorizationRequest {
 export interface RemoteMcpAuthenticationOptions extends SchemaFetchOptions {
   readonly binding: ConfigurationBindingOptions;
   /** Defaults to headless URL delivery. Browser launch requires an explicit false. */
-  readonly noBrowser?: boolean;
+  readonly noBrowser?: boolean | undefined;
   /** Explicitly retire old credentials before establishing access again. */
-  readonly reset?: boolean;
-  readonly onAuthorizationUrl?: (request: RemoteMcpAuthorizationRequest) => void | Promise<void>;
+  readonly reset?: boolean | undefined;
+  readonly onAuthorizationUrl?: ((request: RemoteMcpAuthorizationRequest) => void | Promise<void>) | undefined;
 }
 export interface RemoteMcpAuthenticationResult {
   readonly name: string;
@@ -63,9 +63,9 @@ export async function authenticateRemoteMcpServer(
       }
     }
   });
-  const { tools: ignoredTools, ...server } = bound;
+  const { tools: ignoredTools, ...server } = bound!;
   const settings = { ...options, requestTimeoutMs: limits.requestTimeoutMs, signal };
-  if (options.reset === true) await resetRemoteMcpAuthentication(configuration.servers[0], { ...options, signal });
+  if (options.reset === true) await resetRemoteMcpAuthentication(configuration.servers[0]!, { ...options, signal });
   const provider = server.oauth?.provider;
   const requestUrl = new URL(server.url);
   const fetch = options.fetch ?? globalThis.fetch;
@@ -83,7 +83,7 @@ export async function authenticateRemoteMcpServer(
       if (tokens === undefined) {
         if (provider.authenticate === undefined) throw new Error("OAuth provider does not support explicit authentication");
         const authenticated = await provider.authenticate({ requestUrl, fetch, signal,
-          discover: () => discoverOAuthMetadata(requestUrl, { fetch, cache: options.oauthDiscoveryCache, signal }) });
+          discover: () => discoverOAuthMetadata(requestUrl, { fetch, ...(options.oauthDiscoveryCache === undefined ? {} : { cache: options.oauthDiscoveryCache }), signal }) });
         if (authenticated === undefined) throw new Error("OAuth authentication did not establish a usable grant");
         establishedGrant = true;
       }

@@ -15,12 +15,12 @@ export interface RemoteMcpArtifact {
   readonly schemaRegistry?: Readonly<Record<string, unknown>>;
   readonly digest: string;
 }
-export interface ArtifactOptions extends ConfigurationOptions { readonly maxArtifactBytes?: number }
+export interface ArtifactOptions extends ConfigurationOptions { readonly maxArtifactBytes?: number | undefined }
 export interface ArtifactGenerationOptions extends ArtifactOptions {
-  readonly binding?: ConfigurationBindingOptions;
+  readonly binding?: ConfigurationBindingOptions | undefined;
   readonly schema?: SchemaFetchOptions;
   /** JSON-only external schema documents captured with the artifact. */
-  readonly schemaRegistry?: Readonly<Record<string, unknown>>;
+  readonly schemaRegistry?: Readonly<Record<string, unknown>> | undefined;
 }
 export interface GeneratedRemoteMcpArtifact {
   readonly artifact: RemoteMcpArtifact;
@@ -89,7 +89,7 @@ export async function generateRemoteMcpArtifact(value: unknown, options: Artifac
   options.schema?.signal?.throwIfAborted();
   const schemaRegistry = snapshotRegistry(options.schemaRegistry, limit);
   const configuration = parseRemoteMcpConfiguration(value, options);
-  for (const server of configuration.servers) validateToolSchemas(server.tools ?? [], { registry: schemaRegistry });
+  for (const server of configuration.servers) validateToolSchemas(server.tools ?? [], schemaRegistry === undefined ? {} : { registry: schemaRegistry });
   const absent = configuration.servers.filter(server => server.tools === undefined);
   const credentials = new Set<string>();
   const captureEnvironmentCredentials = (): void => {
@@ -131,7 +131,7 @@ export async function generateRemoteMcpArtifact(value: unknown, options: Artifac
     else if (value !== null && typeof value === "object") for (const [key, item] of Object.entries(value)) { assertNoCredential(key); assertNoCredential(item); }
   };
   if (credentials.size > 0) { assertNoCredential(schemas); assertNoCredential(schemaRegistry); }
-  for (const schema of schemas) validateToolSchemas(schema.tools, { registry: schemaRegistry });
+  for (const schema of schemas) validateToolSchemas(schema.tools, schemaRegistry === undefined ? {} : { registry: schemaRegistry });
   options.schema?.signal?.throwIfAborted();
   const resolved = new Map(schemas.map(schema => [schema.name, schema]));
   const payload = { version: 1 as const, configuration: { version: 1 as const, servers: configuration.servers.map(server => ({ ...server, tools: resolved.get(server.name)!.tools,

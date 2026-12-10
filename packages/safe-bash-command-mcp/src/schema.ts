@@ -18,12 +18,12 @@ import { remoteLimits, withRemoteMcpClient } from "./remote.js";
 export interface RemoteMcpServer {
   readonly name: string;
   readonly url: string;
-  readonly transport?: "http" | "sse";
+  readonly transport?: "http" | "sse" | undefined;
   readonly tools?: readonly Tool[];
-  readonly instructions?: string;
+  readonly instructions?: string | undefined;
   readonly headers?: HttpTransportOptions["headers"];
   readonly oauth?: HttpTransportOptions["oauth"];
-  readonly protocolVersion?: McpProtocolVersion;
+  readonly protocolVersion?: McpProtocolVersion | undefined;
 }
 
 export interface RemoteMcpSchema {
@@ -33,19 +33,19 @@ export interface RemoteMcpSchema {
   readonly tools: Tool[];
   readonly serverInfo?: Implementation;
   readonly capabilities?: ServerCapabilities;
-  readonly instructions?: string;
+  readonly instructions?: string | undefined;
 }
 
 export interface SchemaFetchOptions {
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
   readonly fetch?: HttpTransportOptions["fetch"];
   readonly oauthDiscoveryCache?: HttpTransportOptions["oauthDiscoveryCache"];
   readonly onWarning?: HttpTransportOptions["onWarning"];
-  readonly maxPages?: number;
-  readonly maxTools?: number;
+  readonly maxPages?: number | undefined;
+  readonly maxTools?: number | undefined;
   /** Bounds each complete JSON response body or individual SSE event. */
-  readonly maxResponseBytes?: number;
-  readonly requestTimeoutMs?: number;
+  readonly maxResponseBytes?: number | undefined;
+  readonly requestTimeoutMs?: number | undefined;
   /** Handle server input explicitly. Without a hook, input is declined. */
   readonly onElicitationRequest?: RemoteMcpElicitationHandler;
 }
@@ -109,21 +109,30 @@ function snapshotOAuthOptions(oauth: NonNullable<RemoteMcpServer["oauth"]>): Non
     (["expiresAt", "expiresIn", "issuedAt"] as const).filter(field => Object.hasOwn(initialGrant.tokens, field))
       .map(field => [field, initialGrant.tokens[field]])
   );
+  const { allowInteractive, sessionLockTimeoutMs, persistenceNamespace, resourceIdentity, sessionStore, now } = oauth;
+  const { mode, clientId, clientSecret, tokenEndpointAuthMethod } = oauth.client;
+  const metadata = oauth.client.metadata;
+  const browser = snapshotOAuthBrowserOptions(oauth.browser);
   return {
     ...oauth,
-    allowInteractive: oauth.allowInteractive,
-    sessionLockTimeoutMs: oauth.sessionLockTimeoutMs,
-    persistenceNamespace: oauth.persistenceNamespace,
-    resourceIdentity: oauth.resourceIdentity,
-    sessionStore: oauth.sessionStore,
-    now: oauth.now?.bind(oauth),
-    client: Object.assign({ ...oauth.client }, { mode: oauth.client.mode, clientId: oauth.client.clientId,
-      clientSecret: oauth.client.clientSecret, tokenEndpointAuthMethod: oauth.client.tokenEndpointAuthMethod,
-      ...(oauth.client.metadata === undefined ? {} : { metadata: { ...oauth.client.metadata,
-        clientName: oauth.client.metadata.clientName, scope: oauth.client.metadata.scope,
-        softwareId: oauth.client.metadata.softwareId, softwareVersion: oauth.client.metadata.softwareVersion } }),
-      ...(oauth.client.registration === undefined ? {} : { registration: structuredClone(oauth.client.registration) }) }),
-    browser: snapshotOAuthBrowserOptions(oauth.browser),
+    ...(allowInteractive === undefined ? {} : { allowInteractive }),
+    ...(sessionLockTimeoutMs === undefined ? {} : { sessionLockTimeoutMs }),
+    ...(persistenceNamespace === undefined ? {} : { persistenceNamespace }),
+    ...(resourceIdentity === undefined ? {} : { resourceIdentity }),
+    ...(sessionStore === undefined ? {} : { sessionStore }),
+    ...(now === undefined ? {} : { now: now.bind(oauth) }),
+    client: {
+      ...oauth.client,
+      ...(mode === "static" ? { mode, clientId: clientId! } : { mode, ...(clientId === undefined ? {} : { clientId }) }),
+      ...(clientSecret === undefined ? {} : { clientSecret }),
+      ...(tokenEndpointAuthMethod === undefined ? {} : { tokenEndpointAuthMethod }),
+      ...(metadata === undefined ? {} : { metadata: { ...metadata,
+        ...(metadata.clientName === undefined ? {} : { clientName: metadata.clientName }),
+        ...(metadata.scope === undefined ? {} : { scope: metadata.scope }),
+        ...(metadata.softwareId === undefined ? {} : { softwareId: metadata.softwareId }),
+        ...(metadata.softwareVersion === undefined ? {} : { softwareVersion: metadata.softwareVersion }) } }),
+      ...(oauth.client.registration === undefined ? {} : { registration: structuredClone(oauth.client.registration) }) },
+    browser,
     ...(initialGrant === undefined ? {} : { initialGrant: { ...initialGrant, tokens: { ...initialGrant.tokens, ...timing } } }),
     ...(oauth.authStore === undefined ? {} : { authStore: snapshotOAuthPersistenceOptions(oauth.authStore) })
   };
@@ -151,7 +160,7 @@ export async function fetchRemoteMcpSchema(
     let cursor: string | undefined;
     for (let page = 0; page < limits.maxPages; page++) {
       options.signal?.throwIfAborted();
-      const result = await client.listTools(cursor === undefined ? {} : { cursor }, { signal: options.signal });
+      const result = await client.listTools(cursor === undefined ? {} : { cursor }, options.signal === undefined ? {} : { signal: options.signal });
       appendTools(tools, result.tools, names, limits.maxTools);
       if (result.nextCursor === undefined) {
         return {

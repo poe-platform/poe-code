@@ -3,7 +3,7 @@ export function parseArgumentJson(input: string): unknown {
   const value: unknown = JSON.parse(input);
   let quoted = false;
   for (let index = 0; index < input.length; index++) {
-    const char = input[index];
+    const char = input[index]!;
     if (quoted) {
       if (char === "\\") index++;
       else if (char === '"') quoted = false;
@@ -13,7 +13,7 @@ export function parseArgumentJson(input: string): unknown {
     if (char !== "-" && (char < "0" || char > "9")) continue;
     const start = index;
     while (index + 1 < input.length) {
-      const next = input[index + 1];
+      const next = input[index + 1]!;
       if ((next >= "0" && next <= "9") || ".eE+-".includes(next)) index++;
       else break;
     }

@@ -8,18 +8,18 @@ import type { RemoteMcpServer } from "./schema.js";
 
 export interface ConfigurationBindingOptions extends ConfigurationOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly maxCredentialBytes?: number;
+  readonly maxCredentialBytes?: number | undefined;
   readonly oauth?: {
-    readonly allowInteractive?: boolean;
-    readonly sessionLockTimeoutMs?: number;
+    readonly allowInteractive?: boolean | undefined;
+    readonly sessionLockTimeoutMs?: number | undefined;
     readonly browser?: Omit<DefaultOAuthClientProviderOptions["browser"], "redirectUri">;
-    readonly sessionStore?: (server: RemoteMcpServerConfiguration) => OAuthSessionStore;
+    readonly sessionStore?: ((server: RemoteMcpServerConfiguration) => OAuthSessionStore) | undefined;
     /** Host-owned reset must retire credentials and suppress stale initial imports durably. */
-    readonly reset?: (server: RemoteMcpServerConfiguration, options: { signal?: AbortSignal; timeoutMs: number }) => Promise<void>;
+    readonly reset?: ((server: RemoteMcpServerConfiguration, options: { signal?: AbortSignal | undefined; timeoutMs: number }) => Promise<void>) | undefined;
     /** Atomically install a grant/client and suppress stale automatic imports durably. */
-    readonly importSession?: (server: RemoteMcpServerConfiguration, session: import("mcp-oauth").StoredOAuthSession, options: { signal?: AbortSignal; timeoutMs: number }) => Promise<void>;
+    readonly importSession?: ((server: RemoteMcpServerConfiguration, session: import("mcp-oauth").StoredOAuthSession, options: { signal?: AbortSignal | undefined; timeoutMs: number }) => Promise<void>) | undefined;
     readonly authStore?: DefaultOAuthClientProviderOptions["authStore"];
-    readonly now?: () => number;
+    readonly now?: (() => number) | undefined;
   };
 }
 export interface BoundRemoteMcpServer extends Omit<RemoteMcpServer, "oauth"> {
@@ -98,21 +98,24 @@ export function bindRemoteMcpConfiguration(value: unknown, options: Configuratio
       if (accessToken !== undefined && (clientId === undefined || clientId.trim() === ""))
         throw new Error(`Imported OAuth grant requires the original client ID in ${refs.clientId.env}`);
       oauthOptions = {
-        persistenceNamespace: auth.persistenceNamespace,
-        resourceIdentity: options.oauth?.sessionStore === undefined ? server.name : undefined,
+        ...(auth.persistenceNamespace === undefined ? {} : { persistenceNamespace: auth.persistenceNamespace }),
+        ...(options.oauth?.sessionStore === undefined ? { resourceIdentity: server.name } : {}),
         client: auth.clientMode === "static"
-          ? { mode: "static", clientId: clientId!, clientSecret, metadata: { clientName: auth.clientName, scope }, tokenEndpointAuthMethod: auth.tokenEndpointAuthMethod }
-          : { mode: "dynamic", clientId, clientSecret, metadata: { clientName: auth.clientName, scope }, tokenEndpointAuthMethod: auth.tokenEndpointAuthMethod },
+          ? { mode: "static", clientId: clientId!, ...(clientSecret === undefined ? {} : { clientSecret }), metadata: { ...(auth.clientName === undefined ? {} : { clientName: auth.clientName }), ...(scope === undefined ? {} : { scope }) }, ...(auth.tokenEndpointAuthMethod === undefined ? {} : { tokenEndpointAuthMethod: auth.tokenEndpointAuthMethod }) }
+          : { mode: "dynamic", ...(clientId === undefined ? {} : { clientId }), ...(clientSecret === undefined ? {} : { clientSecret }), metadata: { ...(auth.clientName === undefined ? {} : { clientName: auth.clientName }), ...(scope === undefined ? {} : { scope }) }, ...(auth.tokenEndpointAuthMethod === undefined ? {} : { tokenEndpointAuthMethod: auth.tokenEndpointAuthMethod }) },
         allowInteractive: options.oauth?.allowInteractive ?? false,
-        sessionLockTimeoutMs: options.oauth?.sessionLockTimeoutMs,
-        browser: { ...options.oauth?.browser, redirectUri }, authStore: options.oauth?.authStore, now: options.oauth?.now,
+        ...(options.oauth?.sessionLockTimeoutMs === undefined ? {} : { sessionLockTimeoutMs: options.oauth.sessionLockTimeoutMs }),
+        browser: { ...options.oauth?.browser, ...(redirectUri === undefined ? {} : { redirectUri }) }, ...(options.oauth?.authStore === undefined ? {} : { authStore: options.oauth.authStore }), ...(options.oauth?.now === undefined ? {} : { now: options.oauth.now }),
         ...(accessToken === undefined ? {} : { initialGrant: { resource: server.url,
-          tokens: { accessToken, refreshToken, expiresAt, tokenType: "Bearer" as const, scope } } })
+          tokens: { accessToken, ...(refreshToken === undefined ? {} : { refreshToken }), expiresAt, tokenType: "Bearer" as const, ...(scope === undefined ? {} : { scope }) } } })
       };
     }
     return { server: { ...server, ...(headers.keys().next().done ? {} : { headers }) }, configuration, oauthOptions };
   });
-  return prepared.map(({ server, configuration, oauthOptions }) => oauthOptions === undefined ? server : {
-    ...server, oauth: { provider: createDefaultOAuthClientProvider({ ...oauthOptions, sessionStore: options.oauth?.sessionStore?.(configuration) }) }
+  return prepared.map(({ server, configuration, oauthOptions }) => {
+    if (oauthOptions === undefined) return server;
+    const sessionStore = options.oauth?.sessionStore?.(configuration);
+    return { ...server, oauth: { provider: createDefaultOAuthClientProvider({ ...oauthOptions,
+      ...(sessionStore === undefined ? {} : { sessionStore }) }) } };
   });
 }

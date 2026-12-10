@@ -334,10 +334,10 @@ mod tests {
     }
     #[test]
     fn dropped_destruction_preserves_handles_until_restoration_finishes() {
-        use crate::SafeBashFs;
-        let storage = crate::MemoryVfs::new();
-        storage.set_max_total_bytes(4);
-        storage.write_file("/file", b"data").unwrap();
+        use crate::vfs::fuse_runtime::{remove_fuse_path, write_fuse_file};
+        let storage = crate::MemoryVfs::with_limits(crate::MemoryVfsLimits { max_total_bytes: 4, ..Default::default() }).unwrap();
+        let writer = storage.fuse();
+        fuse_async::block_on(write_fuse_file(&writer, b"/file", b"data", &Default::default())).unwrap();
         let fs = Arc::new(
             MountFuse::new(vec![FuseMount {
                 path: "/".into(),
@@ -359,7 +359,7 @@ mod tests {
         ))
         .unwrap();
         fs.forget(file.ino, 1).unwrap();
-        storage.remove_path("/file").unwrap();
+        fuse_async::block_on(remove_fuse_path(&writer, b"/file", &Default::default())).unwrap();
         let backing = Arc::new(PendingRestore {
             ready: crate::CancellationToken::new(),
             attempts: std::sync::atomic::AtomicUsize::new(0),
@@ -371,14 +371,13 @@ mod tests {
         assert!(first.as_mut().poll(&mut cx).is_pending());
         drop(first);
         assert!(
-            storage
-                .write_file("/new", b"data")
+            fuse_async::block_on(write_fuse_file(&writer, b"/new", b"data", &Default::default()))
                 .unwrap_err()
                 .starts_with("ENOSPC:")
         );
         backing.ready.cancel();
         fuse_async::block_on(fs.destroy()).unwrap();
         assert_eq!(backing.attempts.load(Ordering::Relaxed), 2);
-        storage.write_file("/new", b"data").unwrap();
+        fuse_async::block_on(write_fuse_file(&writer, b"/new", b"data", &Default::default())).unwrap();
     }
 }

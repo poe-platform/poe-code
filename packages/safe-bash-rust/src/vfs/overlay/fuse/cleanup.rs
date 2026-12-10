@@ -307,7 +307,7 @@ impl OverlayFuse {
 mod tests {
     use super::*;
     use crate::vfs::fuse_async::block_on;
-    use crate::vfs::SafeBashFs;
+    use crate::vfs::fuse_runtime::{read_fuse_file, stat_fuse_path, write_fuse_file};
     use std::task::{Context, Waker};
 
     struct GatedCleanup {
@@ -419,9 +419,9 @@ mod tests {
             let upper = Arc::new(upper_storage.fuse());
             let lower_storage = crate::MemoryVfs::new();
             let lower = Arc::new(lower_storage.fuse());
-            if present { lower_storage.write_file("/owned", b"old").unwrap(); }
+            if present { block_on(write_fuse_file(lower.as_ref(), b"/owned", b"old", &Default::default())).unwrap(); }
             let created = block_on(upper.mkdir(upper.root(), b"owned", Some(0o755), &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
-            let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+            let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
             let entry = fs.lookup(fs.root(), b"owned", &Default::default()).unwrap();
             let id = fs.shared.state.lock().unwrap().allocate().unwrap();
             let gate = CancellationToken::new();
@@ -430,15 +430,15 @@ mod tests {
             let options = FuseCleanupOptions::default();
             let mut pending = lease.remove(&options);
             assert!(pending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
-            if insert { lower_storage.write_file("/owned", b"concurrent").unwrap(); }
+            if insert { block_on(write_fuse_file(lower.as_ref(), b"/owned", b"concurrent", &Default::default())).unwrap(); }
             gate.cancel();
             let result = block_on(pending);
             if insert && !present {
                 assert!(result.unwrap_err().starts_with("EAGAIN:"));
-                assert!(upper_storage.exists("/owned"));
-                assert_eq!(lower_storage.read_file("/owned").unwrap(), b"concurrent");
+                assert!(stat_fuse_path(upper.as_ref(), b"/owned", &Default::default()).is_ok());
+                assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/owned", &Default::default())).unwrap(), b"concurrent");
             } else {
-                result.unwrap(); assert!(!upper_storage.exists("/owned"));
+                result.unwrap(); assert!(stat_fuse_path(upper.as_ref(), b"/owned", &Default::default()).unwrap_err().starts_with("ENOENT:"));
             }
             let state = fs.shared.state.lock().unwrap();
             assert_eq!(state.whiteouts.is_empty(), !present);

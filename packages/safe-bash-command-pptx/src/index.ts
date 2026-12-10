@@ -131,7 +131,8 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
             if (publication.inPlace) {
               const original = inputs.snapshot(input!);
               if (!original || original.attr.type !== "file" || !destination || original.attr.revision === undefined
-                || original.attr.revision !== destination.attr.revision || !sameRetainedIdentity(original, destination)) throw new FsError("EAGAIN");
+                || !sameRetainedIdentity(original, destination)) throw new FsError("EAGAIN");
+              await fs.getattr(destination.ino, undefined, { signal, expected: original.attr.revision });
               await verifyOriginalInput(fs, input!, publication.originalBytes, signal);
               destination = original;
             }

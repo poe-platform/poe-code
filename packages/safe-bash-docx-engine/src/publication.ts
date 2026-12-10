@@ -1,6 +1,6 @@
 import { parseMediaType } from "./media-type.js";
 import { documentPartRole, signatureContentTypes, signatureRelationshipTypes } from "./document-part-roles.js";
-import { resolveFusePublicationTarget, statFusePath, toByteSource, type FusePublicationTarget, type FuseStat, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { resolveFusePublicationTarget, resolveFusePath, statFusePath, toByteSource, type FusePublicationTarget, type FuseStat, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { documentSession, archiveSettings, CancellationError, InputTypeError, ResourceLimitError, type ArchiveContext, type DocumentArchive } from "./archive.js";
 import type { ArchiveSink, ArchiveWriteOptions } from "./archive-write.js";
 import { DocumentPackage } from "./package.js";
@@ -154,24 +154,27 @@ async function destination(fs: FuseFileSystem, path: string, options: Publicatio
       pathValue(options.input.path);
       if(path===options.input.path)throw new PublicationError('conflict','Input replacement requires in-place intent.');
       if(expected){
-        const admitted=options.input.stat,current=await statFusePath(fs,options.input.path,{signal,followFinal:false});
-        if(admitted.type!=='file'||!admitted.revision){
-          if(current.type==='symlink'&&comparePublicationIdentity(expected,await statFusePath(fs,options.input.path,{signal}))==='same')
-            throw new PublicationError('conflict','Input replacement requires in-place intent.');
-          throw new PublicationError('unsupported-publication','Input requires an admitted regular-file revision.');
-        }
-        if(current.revision!==admitted.revision)throw new PublicationError('conflict','Input changed since admission.');
-        const comparison=comparePublicationIdentity(expected,admitted);
-        if(comparison==='same')throw new PublicationError('conflict','Input replacement requires in-place intent.');
-        if(comparison!=='distinct')throw new PublicationError('unsupported-publication','Input alias identity is unknown.');
+        const admitted=options.input.stat,current=await resolveFusePath(fs,options.input.path,{signal,followFinal:false});
+        try{
+          if(admitted.type!=='file'||!admitted.revision){
+            if(current.attr.type==='symlink'&&comparePublicationIdentity(expected,await statFusePath(fs,options.input.path,{signal}))==='same')
+              throw new PublicationError('conflict','Input replacement requires in-place intent.');
+            throw new PublicationError('unsupported-publication','Input requires an admitted regular-file revision.');
+          }
+          await fs.getattr(current.ino,undefined,{signal,expected:admitted.revision});
+          const comparison=comparePublicationIdentity(expected,admitted);
+          if(comparison==='same')throw new PublicationError('conflict','Input replacement requires in-place intent.');
+          if(comparison!=='distinct')throw new PublicationError('unsupported-publication','Input alias identity is unknown.');
+        }finally{await current.forget();}
       }
     }
     if(options.inPlace){
       const input=options.input!;
       if(input.stat.type!=='file'||!input.stat.revision)throw new PublicationError('unsupported-publication','In-place input requires a regular-file revision.');
-      if(!expected||(['type','revision','size','mode','nlink','mtimeNs','ctimeNs'] as const).some(field=>expected[field]!==input.stat[field]))throw new PublicationError('conflict','Input changed since admission.');
+      if(!expected||(['type','size','mode','nlink','mtimeNs','ctimeNs'] as const).some(field=>expected[field]!==input.stat[field]))throw new PublicationError('conflict','Input changed since admission.');
+      await fs.getattr(target.entry!.ino,undefined,{signal,expected:input.stat.revision});
     }
-    cancelled(signal); return {...target,path,expected};
+    cancelled(signal); return {...target,path,expected:options.inPlace?options.input!.stat:expected};
   }catch(error){await target.forget();throw error;}
 }
 async function publish(fs:FuseFileSystem,target:Destination,bytes:Uint8Array,signal:AbortSignal,published:PublishedFile[],guard?:()=>()=>void):Promise<void>{

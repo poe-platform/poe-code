@@ -55,8 +55,8 @@ export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal,
      result={metadata,size:source.size,...(stats?{stats}:{}),...(properties?{properties:await readPropertiesFromSource(source,metadata.format,signal)}:{})};
     }
    }catch(error){signal.throwIfAborted();if(error instanceof ReadFailure)throw error.reason;if(error instanceof FsError)throw error;result={error:error instanceof UnsupportedStoredResource?new Error("Input buffer contains unsupported image format"):error};}
-   const final=await fs.getattr(handle.ino,handle.fh,{signal});signal.throwIfAborted();
-   if(initial.revision!==final.revision||initial.size!==final.size)throw new FsError("EAGAIN",{path,message:"Image source changed while inspecting"});
+   const final=await fs.getattr(handle.ino,handle.fh,{signal,expected:initial.revision});signal.throwIfAborted();
+   if(initial.size!==final.size)throw new FsError("EAGAIN",{path,message:"Image source changed while inspecting"});
   }catch(error){failure={error};}
   finally{
    try{await storage?.close();}catch(error){failure??={error};}

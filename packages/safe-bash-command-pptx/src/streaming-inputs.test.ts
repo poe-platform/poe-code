@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, type FuseRevision, type FuseStat } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, FsError } from "safe-bash-contracts";
 import { createPptxCommand, type PptxCommandEngine, type PptxRetainedInput } from "./index.js";
 
@@ -95,12 +95,13 @@ for (const mode of ["cancel", "changed", "limit"] as const) it(`closes retained 
   if (mode === "limit") expect(reads).toBe(0);
 });
 
-for (const changed of [false, true]) it(`admits opaque retained identities and detects version changes: ${changed}`, async () => {
+for (const changed of [false, true]) it(`admits opaque retained identities with fresh receipts and detects version changes: ${changed}`, async () => {
   const owner = createMemoryFuseFileSystem();
   await writeFuseFile(owner, "/deck", new Uint8Array([1, 2, 3]));
-  const fs={...owner},lookup=fs.lookup.bind(fs),getattr=fs.getattr.bind(fs),read=fs.read.bind(fs);
-  vi.spyOn(fs,'lookup').mockImplementation(async(...args)=>{const entry=await lookup(...args);const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=entry.attr;return {...entry,attr};});
-  vi.spyOn(fs,'getattr').mockImplementation(async(...args)=>{const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=await getattr(...args);return attr;});
+  const fs={...owner},read=fs.read.bind(fs),receipts=new WeakMap<FuseRevision,FuseRevision>();
+  const fresh=(stat:FuseStat):FuseStat=>{const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=stat;if(attr.revision===undefined)return attr;const revision={} as FuseRevision;receipts.set(revision,attr.revision);return {...attr,revision};};
+  vi.spyOn(fs,'lookup').mockImplementation(async(...args)=>{const entry=await owner.lookup(...args);return {...entry,attr:fresh(entry.attr)};});
+  vi.spyOn(fs,'getattr').mockImplementation(async(ino,fh,options)=>{const expected=options?.expected;return fresh(await owner.getattr(ino,fh,expected===undefined?options:{...options,expected:receipts.get(expected)??expected}));});
   let changedOnce=false;
   vi.spyOn(fs,'read').mockImplementation(async(...args)=>{const bytes=await read(...args);if(changed&&!changedOnce){changedOnce=true;await writeFuseFile(owner, '/deck',new Uint8Array([4,5,6]));}return bytes;});
   const engine: PptxCommandEngine = { async execute(request) {

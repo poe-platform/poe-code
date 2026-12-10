@@ -94,9 +94,9 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
     const format=imageOutputFormat(image.format,encoding.format);
     if(!isStoredOutputFormat(format)) {failed=false;return undefined;}
     if(handle && initial && inputFile!==undefined){
-    const final=await fs.getattr(handle.ino,handle.fh,io);
+    const final=await fs.getattr(handle.ino,handle.fh,{...io,expected:initial.revision});
     signal.throwIfAborted();
-    if (initial.revision!==final.revision || initial.size!==final.size) throw new FsError("EAGAIN",{path:inputFile,message:"Image source changed while decoding"});
+    if (initial.size!==final.size) throw new FsError("EAGAIN",{path:inputFile,message:"Image source changed while decoding"});
     handleClosed=true; await handle.release();
     }
     const resources={readImage:(input:Uint8Array|string|undefined,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(typeof input==="string"?loadedFiles?.get(input)??input:input,resourceOptions,fs,storage!,resourceSignal)};

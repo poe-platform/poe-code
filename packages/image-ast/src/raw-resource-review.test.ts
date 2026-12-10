@@ -130,7 +130,7 @@ it.each(["version","read","abort"])("closes raw retained resource after %s failu
 await writeFuseFile(fs, "/raw", bytes);const {storage}=backing(),controller=new AbortController(),reason={cancel:"raw"};let closed=0;
  let stats=0;
  const filesystem:FuseFileSystem=new Proxy(fs,{get(target,key){
-  if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++stats>2 && phase==="version"?{...attr,revision:{} as NonNullable<typeof attr.revision>}:attr;};
+  if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{if(args[1] && ++stats===3 && phase==="version")await writeFuseFile(fs,"/raw",new Uint8Array(bytes.length).fill(42));return target.getattr(...args);};
   if(key==="read")return async(...[ino,fh,position,length,options]:Parameters<typeof target.read>)=>{if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():target.read(ino,fh,position,Math.min(7,length),options);};
   if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);throw new Error("secondary close");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;

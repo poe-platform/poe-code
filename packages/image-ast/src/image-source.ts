@@ -25,8 +25,8 @@ export async function withImageSource<T>(input:Uint8Array|string|RetainedImageIn
    }
    return result;
   }};
-  const image=await read(source),final=await fs.getattr(handle.ino,handle.fh,{signal});signal.throwIfAborted();
-  if(initial.revision!==final.revision || initial.size!==final.size) throw new FsError("EAGAIN",{...(path===undefined?{}:{path}),message:"Image source changed while decoding"});
+  const image=await read(source),final=await fs.getattr(handle.ino,handle.fh,{signal,expected:initial.revision});signal.throwIfAborted();
+  if(initial.size!==final.size) throw new FsError("EAGAIN",{...(path===undefined?{}:{path}),message:"Image source changed while decoding"});
   result=image;
  } catch(error) {failure={error};}
  try {await handle.release();} catch(error) {if(!failure || failure.error instanceof UnsupportedStoredResource) throw error;}

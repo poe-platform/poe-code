@@ -3,6 +3,8 @@ import { makeChunk } from "./codecs/png-chunks.js";
 import { onTestFinished, expect, it, vi } from "vitest";
 
 import type {FuseFileSystem, FuseRevision} from "@poe-code/safe-fs/contracts";
+import {openFuseFile} from "@poe-code/safe-fs/runtime-core";
+import {withImageSource} from "./image-source.js";
 import sharp from "./index.js";
 
 const original = Uint8Array.of(111, 108, 100);
@@ -80,15 +82,38 @@ it("preserves the destination on malformed PNG input and releases its source han
   expect(await readFuseFile(fs, "/output.png")).toEqual(original);
 });
 
-it("rejects source revision drift before publishing", async () => {
-  const {fs} = await fixture();
+it.each([false, true])("validates image contents with fresh revision receipts: changed=%s", async changed => {
+  const {fs, bytes} = await fixture(), receipts = new WeakMap<FuseRevision, FuseRevision>();
   let stats = 0;
   const filesystem = injected(fs, { async getattr(ino, fh, options) {
-    const stat = await fs.getattr(ino, fh, options);
-    return fh && ++stats > 2 ? {...stat, revision: {} as FuseRevision} : stat;
+    if (fh && ++stats === 3 && changed) await writeFuseFile(fs, "/input.png", new Uint8Array(bytes.length).fill(42));
+    const expected = options?.expected;
+    const stat = await fs.getattr(ino, fh, expected === undefined ? options : {...options, expected: receipts.get(expected) ?? expected});
+    if (stat.revision === undefined) return stat;
+    const receipt = {} as FuseRevision; receipts.set(receipt, stat.revision);
+    return {...stat, revision: receipt};
   } });
-  await expect(sharp("/input.png", {filesystem}).png().toFile("/output.png")).rejects.toMatchObject({code: "EAGAIN"});
-  expect(await readFuseFile(fs, "/output.png")).toEqual(original);
+  const result = sharp("/input.png", {filesystem}).png().toFile("/output.png");
+  if (changed) {
+    await expect(result).rejects.toMatchObject({code: "EAGAIN"});
+    expect(await readFuseFile(fs, "/output.png")).toEqual(original);
+  } else expect(await result).toMatchObject({width: 7, height: 3});
+});
+
+it.each([false, true])("validates an unlinked retained image handle after decoding: changed=%s", async changed => {
+  const {fs, bytes} = await fixture();
+  const handle = await openFuseFile(fs, "/input.png", {flag: "r"});
+  const writer = await fs.open(handle.ino, {access: "readwrite"});
+  await removeFusePath(fs, "/input.png");
+  try {
+    const result = withImageSource(handle, fs, new AbortController().signal, async source => {
+      const data = await source.read(0, bytes.length);
+      if (changed) await fs.write!(handle.ino, writer, 0n, Uint8Array.of(bytes[0]! ^ 1));
+      return data;
+    });
+    if (changed) await expect(result).rejects.toMatchObject({code: "EAGAIN"});
+    else expect(await result).toEqual(bytes);
+  } finally { await fs.release(handle.ino, writer); }
 });
 
 it("preserves cancellation after native acquisition and releases the acquired handle", async () => {

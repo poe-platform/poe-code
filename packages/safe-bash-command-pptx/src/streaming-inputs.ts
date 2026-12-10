@@ -115,8 +115,8 @@ export function createPptxInputSession(context: CommandContext) {
                 await storage.write(start + offset, bytes);
                 offset += bytes.length;
               }
-              const after = await fs.getattr(identity.ino, fh, { signal });
-              if (after.revision !== observed.revision || after.size !== observed.size) throw new FsError("EAGAIN");
+              const after = await fs.getattr(identity.ino, fh, { signal, expected: observed.revision });
+              if (after.size !== observed.size) throw new FsError("EAGAIN");
               observations.set(resolved, { entry, identity });
               sourceStart = start; retained = source(start, size);
             } catch (error) { failed = true; throw error; }

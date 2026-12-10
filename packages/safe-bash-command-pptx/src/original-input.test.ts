@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createPptxCommand, type PptxCommandEngine } from "./index.js";
 import { test, expect, vi } from "vitest";
-import { FsError } from "@poe-code/safe-fs/core";
+import { FsError, type FuseRevision, type FuseStat } from "@poe-code/safe-fs/core";
 import { verifyOriginalInput } from "./original-input.js";
 
 const size = 1024 * 1024 + 17;
@@ -41,10 +41,15 @@ for(const late of [false,true])test(`native unsupported reads never fall back to
 
 for (const changed of [false, true]) test(`in-place publication verifies the native source revision: changed=${changed}`, async () => {
   const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, '/deck.pptx',original);
-  const fs=memory,published=vi.spyOn(fs,'publish');
+  const receipts=new WeakMap<FuseRevision,FuseRevision>();
+  const fresh=(stat:FuseStat):FuseStat=>{if(stat.revision===undefined)return stat;const receipt={} as FuseRevision;receipts.set(receipt,stat.revision);return {...stat,revision:receipt};};
+  const fs={...memory};let admitted:FuseRevision|undefined;
+  fs.lookup=async(...args)=>{const entry=await memory.lookup(...args),attr=fresh(entry.attr);admitted??=attr.type==='file'?attr.revision:undefined;return {...entry,attr};};
+  fs.getattr=async(ino,fh,options)=>{const expected=options?.expected;return fresh(await memory.getattr(ino,fh,expected===undefined?options:{...options,expected:receipts.get(expected)??expected}));};
+  const published=vi.spyOn(fs,'publish').mockImplementation((parent,name,source,options)=>{expect(options?.expected).toBe(admitted);return memory.publish!(parent,name,source,{...options,expected:options?.expected?receipts.get(options.expected)??options.expected:options?.expected});});
   const engine:PptxCommandEngine={async execute(request){
     const before=await request.readInput('deck.pptx',Infinity);
-    if(changed)await writeFuseFile(memory, '/deck.pptx',new Uint8Array([43]));
+    if(changed)await writeFuseFile(memory, '/deck.pptx',new Uint8Array(original.length).fill(43));
     await request.publishOutput!({inputPath:'deck.pptx',outputPath:'deck.pptx',bytes:new Uint8Array([1,2,3]),originalBytes:before,inPlace:true,force:false,dryRun:false});
     return {exitCode:0};
   }};

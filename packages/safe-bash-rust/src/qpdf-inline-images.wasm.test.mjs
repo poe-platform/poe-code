@@ -31,7 +31,7 @@ test("qpdf JSON page reports include externalized images in direct and inherited
       const output=PdfDocument.load(await readFuseFile(bash.fs, "/out.pdf"));
       for(let index=0;index<2;index++)assert.equal(output.cos.resolveDict(dictGet(output.getPage(index).getResourcesDict(),"XObject")).entries.length,2,layout);
       assert.deepEqual(await readFuseFile(bash.fs, "/in"),input);
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -81,7 +81,7 @@ test("qpdf externalization preserves each page's pixels and existing shared XObj
       }
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), input);
     } finally {
-      bash.dispose();
+      await bash.dispose();
     }
   }
 });

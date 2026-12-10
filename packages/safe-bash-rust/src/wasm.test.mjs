@@ -618,7 +618,7 @@ test("output budgets count the bytes written by each command and pipeline stage"
           await assert.rejects(bash.exec(script, { limits: { maxOutputBytes: limit - 1 } }), /maxOutputBytes/);
         }
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -643,7 +643,7 @@ test("tail and negative head retain the requested suffix across chunks until EOF
     await assert.rejects(bash.exec("head -c-1 /dev/zero", {
       limits: { maxInputBytes: 65536, maxOutputBytes: 5 },
     }), /maxOutputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -658,7 +658,7 @@ test("head and tail accept safe counts larger than Wasm memory", async () => {
       const r = await bash.exec(cmd, { stdin: "xy" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -676,7 +676,7 @@ test("join reads only the selected input and keeps emitted rows on failure", asy
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], script);
     }
     await assert.rejects(bash.exec("join /g /g", { limits: { maxInputBytes: 3 } }), /maxInputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -686,7 +686,7 @@ test("join stops at its output limit before fetching the next input chunk", asyn
     await assert.rejects(bash.exec("join --header -a1 --nocheck-order /left /right", {
       limits: { maxOutputBytes: 2, maxInputBytes: 65546 },
     }), /maxOutputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -704,7 +704,7 @@ test("comm merges readers in order and preserves complete rows on a later read e
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, stderr], script);
     }
     await assert.rejects(bash.exec("comm /g /g", { limits: { maxInputBytes: 3 } }), /maxInputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -725,7 +725,7 @@ test("paste shares a reader for repeated stdin and opens named columns before re
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], script);
     }
     await assert.rejects(bash.exec("paste /g /g /g", { limits }), /maxInputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -744,7 +744,7 @@ test("date reads batch lines from the selected source and preserves output befor
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], script);
     }
     await assert.rejects(bash.exec("date -f /dates +%s", { limits }), /maxInputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -759,7 +759,7 @@ test("date rejects conflicting input sources before consuming stdin", async () =
       const r = await bash.exec("date " + args + "; echo $?; cat", { stdin: "@4\n" });
       assert.deepEqual([r.stdout, r.stderr], ["1\n@4\n", "date: " + diagnostic + " are mutually exclusive\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -781,7 +781,7 @@ test("redirected devices read on demand and share the input quota across descrip
     const eof = await bash.exec("cat </dev/zero", { limits });
     assert.deepEqual([eof.exitCode, [...eof.stdoutBytes], eof.stderr],
       [1, [0, 0, 0, 0], "cat: EFBIG: file too large, read '/dev/zero'\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -797,7 +797,7 @@ test("tail starting at a record skips across device chunks and reads to EOF or a
     });
     await assert.rejects(bash.exec("tail -n+3 /dev/random", { limits: { maxOutputBytes: 8 } }), /maxOutputBytes/);
     assert.equal(random.mock.callCount(), 2);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -812,7 +812,7 @@ test("cat enforces its input quota per regular file, including later chunks", as
     const r = await bash.exec("cat /one /secret /two", { limits: { maxInputBytes: 3 } });
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "abcdef", "cat: EACCES: permission denied, readStream '/secret'\n"]);
     assert.equal((await bash.exec("cat /long", { limits: { maxInputBytes: 65537 } })).stdoutBytes.length, 65537);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -826,7 +826,7 @@ test("noclobber checks the final name without replacing files or following dangl
       }
       const r = await bash.exec("set -C; printf new >/alias/new; cat /dir/new /dir/file; test ! -e /absent");
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "neworiginal", ""]);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -847,7 +847,7 @@ test("cat checks access before reading aliases and preserves each filesystem's p
         "cat: ENOENT: no such file or directory, " + (overlay ? "overlay" : "readStream") + " '/missing'",
         "",
       ].join("\n")]);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -865,7 +865,7 @@ test("head and tail check every path component before emitting a file header", a
         assert.equal(r.stdout, "==> /ok <==\n" + (cmd === "head" ? "s" : "n"));
         assert.equal(r.stderr, denied.map(at => cmd + ": EACCES: permission denied, " + at + "\n").join(""));
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -899,7 +899,7 @@ test("head reads device chunks until its byte or record count is satisfied", asy
       1, "==> /dev/random <==\n", "head: EIO: input/output error, readStream '/dev/random'\n"
     ]);
     await assert.rejects(bash.exec("head -n1 /dev/zero", { limits: { maxInputBytes: 65536 } }), /maxInputBytes/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -922,7 +922,7 @@ test("reentrant host commands have independent SECONDS, deadlines and elapsed ti
     finally { wasm.safe_bash_destroy_session(untouched); }
     bash.execSync(":");
     assert.equal(wasm.safe_bash_last_elapsed_ms(bash.sessionId), 0);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -993,7 +993,7 @@ test("a host callback can inspect the parent session while a child is executing"
   try {
     const result = await bash.exec("head -c1 /dev/random");
     assert.deepEqual([result.exitCode, result.stdout, snapshot?.cwd], [0, "a", "/workspace"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1015,13 +1015,14 @@ test("random device reads allow the entropy source to access the shared filesyst
       assert.equal(bytes.length, 3);
       assert.deepEqual([...bytes], [97, 97, 97]);
       assert.equal(await observed, "ok");
-      assert.equal((await bash.fs.fileInfo(fd.ino, fd.fh)).seekable, false);
+      assert.equal((await bash.fs.fileInfo(fd.ino, fd.fh)).seekable,true);
+      assert.equal(await bash.fs.seekEnd(fd.ino,fd.fh),0n);
     } finally { await fd.release(); }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("entropy reads survive WASM memory growth inside the host callback", t => {
+test("entropy reads survive WASM memory growth inside the host callback", async t => {
   const bash = new RustWasmBash({ deviceView: "provided" });
   bash.mountDevices();
   t.mock.method(globalThis.crypto, "getRandomValues", view => {
@@ -1031,7 +1032,7 @@ test("entropy reads survive WASM memory growth inside the host callback", t => {
   try {
     const result = bash.execSync("head -c3 /dev/urandom");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "aaa", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1048,7 +1049,7 @@ test("find -exec children inherit the caller's stdin in both execution modes", a
       const r = await bash.exec("find /x /y -exec sh -c 'head -c1' " + action + "; echo; cat", { stdin: "abc" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], action);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1063,7 +1064,7 @@ test("xargs shares inherited stdin across batches only with an argument file", a
       const r = await bash.exec(script, { stdin: "abcd" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], script);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1082,7 +1083,7 @@ test("disabling capture still delivers bytes to sinks and hides them from result
     assert.deepEqual(writes, [["out", 0, 255], ["err", 101, 114, 114, 10]]);
     assert.deepEqual(observed, ["", ""]);
     assert.deepEqual([r.exitCode, r.stdout, r.stderr, r.stdoutBytes.length, r.stderrBytes.length], [0, "", "", 0, 0]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1093,7 +1094,7 @@ test("env and timeout leave the child's unread stdin for the caller", async () =
       const r = await bash.exec(wrapper + " head -c2; echo; cat", { stdin: "abcd" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "ab\ncd", ""], wrapper);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1110,7 +1111,7 @@ test("text utilities consume stdin once across operands and shell commands", asy
       const r = await bash.exec(cmd + "; cat", { stdin: "b\na\n" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1124,7 +1125,7 @@ test("utilities leave redirected input for the next command when operands supply
       const r = await bash.exec(`{ ${cmd}; head -c1; } </large`, { limits: { maxInputBytes: 4 } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected + "a", ""], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1145,7 +1146,7 @@ test("tsort charges streamed graph input and leaves unselected stdin unread", {s
         assert.deepEqual([r.exitCode, r.stdout, r.stderr, pulls], [0, "x\ny\n", "", 0]);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1160,7 +1161,7 @@ test("factor, envsubst and numfmt consume their shared stdin once", async () => 
         assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], script);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1173,7 +1174,7 @@ test("factor reads byte tokens and quotes invalid values from stdin and argv", a
     const arg = await bash.exec("factor 'é' '  +6'");
     assert.deepEqual([arg.exitCode, arg.stdout, arg.stderr], [1, "6: 2 3\n",
       "factor: '\\303\\251' is not a valid positive integer\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1190,7 +1191,7 @@ test("numfmt preserves completed fields, header terminators and blank separators
       const r = await bash.exec("numfmt " + cmd, { stdin });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1204,7 +1205,7 @@ test("numfmt stops pulling on conversion failure and keeps records split across 
     assert.deepEqual([r.stdout, r.stderr], ["2\nZ", "numfmt: invalid number: 'wrong'\n"]);
     const split = await bash.exec("numfmt </split");
     assert.deepEqual([split.exitCode, split.stdout, split.stderr], [0, "14\n12", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1221,7 +1222,7 @@ test("text utilities report redirected input errors after the bytes already read
       const r = await bash.exec(`true\n{ ${cmd}; head -c1; } </large`, { limits: { maxInputBytes: 4 } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, error + "\n"], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1239,7 +1240,7 @@ test("shuf stops unbounded output at the sink and keeps records written before r
     }
     const empty = await bash.exec("shuf -r -e -o /o");
     assert.deepEqual([empty.exitCode,empty.stderr,Buffer.from(await readFuseFile(bash.fs, "/o")).toString()], [1,"shuf: no lines to repeat\n",""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1254,7 +1255,7 @@ test("shuf draws from host entropy in the same byte order as a named random sour
     });
     const r = await bash.exec("shuf -r -n4 -e A B");
     assert.deepEqual([r.exitCode,r.stdout,r.stderr,draws], [0,"A\nB\nA\nA\n","",[4096]]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1280,7 +1281,7 @@ test("shuf samples a stream using the random source and charges only the selecte
       else { const r = await run; assert.deepEqual([r.exitCode,r.stdout,r.stderr], [code,expected,err], args); }
       assert.equal(seen,pulls,args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1296,7 +1297,7 @@ test("dd reads the opened input one record at a time when the output aliases it"
     try {
       const r = await bash.exec("ln /i /o; dd if=/i of=/o status=noxfer " + args);
       assert.deepEqual([r.exitCode, r.stderr.split("\n").find(line => line.endsWith(" records in")), Buffer.from(await readFuseFile(bash.fs, "/i")).toString()], [0, records + " records in", expected], args);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -1314,7 +1315,7 @@ test("dd opens named output before stdin and publishes completed records accordi
       seen.length = 0;
       const failed = await bash.exec("dd of=/missing/o status=none", {stdin});
       assert.deepEqual([failed.exitCode,failed.stderr,seen], [1,"dd: failed to open '/missing/o': No such file or directory\n",[]]);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -1329,7 +1330,7 @@ test("dd charges open, descriptor inspection and each named output record in ord
       }};
       await assert.rejects(bash.exec("dd bs=1 of=/o status=none", {stdin,limits:{maxFileSystemOperations:limit}}), {limit:"maxFileSystemOperations"});
       assert.deepEqual([seen,Buffer.from(await readFuseFile(bash.fs, "/o")).toString()], [pulls,content]);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -1346,7 +1347,7 @@ test("dd keeps writing the opened inode after its name is replaced", {skip: !Web
     }};
     const r = await bash.exec("dd bs=2 seek=1 of=/o conv=notrunc status=none", {stdin});
     assert.deepEqual([r.exitCode,r.stderr,Buffer.from(await readFuseFile(bash.fs, "/o")).toString(),Buffer.from(await readFuseFile(bash.fs, "/moved")).toString()], [0,"","replacement","ab123f"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1368,7 +1369,7 @@ test("dd rejects unsupported flags at open time before copying or truncating", {
       assert.deepEqual([r.exitCode, r.stdout, r.stderr, pulls, Buffer.from(await readFuseFile(bash.fs, "/target")).toString()],
         [1, "", "dd: " + message + "\n", 0, "keep"], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1387,7 +1388,7 @@ test("dd stops pulling input when a converted output record exceeds the limit", 
       await assert.rejects(bash.exec(`dd ${args} status=none`, {stdin,limits:{maxOutputBytes:6}}), {limit:"maxOutputBytes"});
       assert.equal(pulls, pullsAtLimit, args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1411,7 +1412,7 @@ test("dd honors count, charges the producer chunk, and leaves its unread suffix 
       else { const r = await run; assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,expected,""], cmd); }
       assert.equal(pulls,expectedPulls,cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1433,7 +1434,7 @@ test("od accepts safe integer ranges, including hexadecimal quantities with suff
       const result = await bash.exec("od " + args, {stdin:Uint8Array.of(65,0)});
       assert.deepEqual([result.exitCode,result.stdout,result.stderr], [code,stdout,stderr], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1452,7 +1453,7 @@ test("od formats single and double precision at fixed and exponential boundaries
       const r = await bash.exec("od -An -v -w" + size + " -tf" + size, {stdin:bytes});
       assert.deepEqual([r.exitCode, r.stdout.trimEnd().split("\n").map(line => line.trim())], [0,expected]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1475,7 +1476,7 @@ test("od admits whole chunks but stops reading as soon as its range or output en
       else assert.equal((await run).stdout, outcome);
       assert.deepEqual([pulls,closes], [count,Number(count > 0)], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1491,7 +1492,7 @@ test("od checks only the operands its range needs and emits diagnostics in read 
       const r = await bash.exec(cmd + " 2>&1");
       assert.deepEqual([r.exitCode,r.stdout], [code,output], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1507,7 +1508,7 @@ test("fold stops at the producer chunk that exhausts output", {skip: !WebAssembl
       await assert.rejects(bash.exec(cmd, {stdin, limits:{maxOutputBytes:6}}), {limit:"maxOutputBytes"});
       assert.deepEqual([pulls, closes], [count, Number(count > 0)], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1516,7 +1517,7 @@ test("fold reports operand errors before wrapping later input", async () => {
   try {
     const r = await bash.exec("fold -w2 /missing - 2>&1", {stdin:"abcd"});
     assert.deepEqual([r.exitCode,r.stdout], [1,"fold: ENOENT: no such file or directory, stat '/missing'\nab\ncd"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1535,7 +1536,7 @@ test("nl validates the last option values in production order, independently of 
       const r = await bash.exec("nl " + args, {stdin:input});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [stderr ? 1 : 0,stdout,stderr], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1555,7 +1556,7 @@ test("nl stops pulling stdin on output failure and closes it on line number over
       }
       assert.deepEqual([pulls, closes], [expectedPulls, 1]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1564,7 +1565,7 @@ test("nl writes diagnostics in operand order and carries blank groups across pag
   try {
     const r = await bash.exec("nl -ba -l2 /missing - 2>&1", {stdin:"\n\\:\\:\n\n"});
     assert.deepEqual([r.exitCode, r.stdout], [1, "nl: ENOENT: no such file or directory, stat '/missing'\n       \n\n     1\t\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1585,7 +1586,7 @@ test("tee admits targets before reading and keeps each accepted chunk on quota f
       else assert.equal((await run).exitCode, 1);
       assert.deepEqual([seen, Buffer.from(await readFuseFile(bash.fs, "/t")).toString()], [seenExpected, final], cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1601,7 +1602,7 @@ test("tee keeps writing the open inode after a rename, including an append-only 
     await setattrFusePath(bash.fs, "/renamed", {mode:0o644});
     assert.deepEqual([r.exitCode, [...r.stdoutBytes], r.stderr, Buffer.from(await readFuseFile(bash.fs, "/t")).toString(), [...await readFuseFile(bash.fs, "/renamed")]],
       [0, [0,255,65], "", "replacement", [111,108,100,0,255,65]]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1618,7 +1619,7 @@ test("tee leaves an overlay destination intact until the stream succeeds", {skip
       else assert.equal((await run).stdout, "abcdefghi");
       assert.deepEqual([seen, Buffer.from(await readFuseFile(bash.fs, "/t")).toString()], limit === 7 ? [["old","old"],"old"] : [["old","old","old"],"abcdefghi"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1634,7 +1635,7 @@ test("tee reports overlay errors against the failing entry", async () => {
       const r = await bash.exec("tee " + path + " 2>&1", {stdin:"input"});
       assert.deepEqual([r.exitCode, r.stdout], [1, "tee: " + error + "\ninput"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1648,7 +1649,7 @@ test("xxd negative seeks stat the requested path before a zero-length range", as
       const r = await bash.exec("xxd -s-1 -l0 " + path);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, "", "xxd: " + message + "\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1668,7 +1669,7 @@ test("xxd traverses output parents before resolving .. and honors file permissio
       const written = await bash.exec("umask 077; xxd " + flags + " - /link/../" + denied + "; stat -c %a /real/" + denied, {stdin:"41"});
       assert.deepEqual([written.exitCode, written.stdout, written.stderr], [0, "600\n", ""]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1689,7 +1690,7 @@ test("xxd reverse patches the opened file without truncating or reopening it", {
     assert.deepEqual([w.stderr, Buffer.from(await readFuseFile(bash.fs, "/target")).toString()], ["", "rXplacement"]);
     const empty = await bash.exec("umask 077; xxd -rp -s8 - /new; stat -c %a /new");
     assert.deepEqual([empty.stdout, Buffer.from(await readFuseFile(bash.fs, "/new")).toString()], ["600\n", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1700,7 +1701,7 @@ test("xxd reads named input in 8192-byte blocks when its output aliases the same
     const r = await bash.exec("ln /src /alias; xxd -r /src /alias");
     assert.deepEqual([r.exitCode, r.stderr, Buffer.from(await readFuseFile(bash.fs, "/src")).toString()], [1,
       "xxd: invalid input: expected hexadecimal address and colon\n", input.slice(0, 8192) + "ff: 58"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1716,7 +1717,7 @@ test("xxd reverse retains emitted rows and padding on invalid input", async () =
       const r = await bash.exec("xxd " + args, {stdin:input});
       assert.deepEqual([r.exitCode, [...r.stdoutBytes], r.stderr], [error ? 1 : 0, bytes, error ? "xxd: " + error + "\n" : ""]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1732,7 +1733,7 @@ test("xxd reverse charges streamed writes before pulling more input", {skip: !We
       assert.equal(pulls, expectedPulls, args);
     }
     assert.deepEqual([Buffer.from(await readFuseFile(bash.fs, "/pad")).toString(), Buffer.from(await readFuseFile(bash.fs, "/target")).toString()], ["\0".repeat(8192), "abXdef"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1749,7 +1750,7 @@ test("xxd validates all numeric options after opening named output and uses wide
       const r = await bash.exec("xxd " + args, { stdin: "x" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr, Buffer.from(await readFuseFile(bash.fs, "/out")).toString()], [code, stdout, stderr, ""], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1768,7 +1769,7 @@ test("xxd opens only the input needed by the selected range", {skip: !WebAssembl
       const r = await bash.exec("xxd " + args, { stdin });
       assert.deepEqual([r.exitCode, r.stdout, n], [code, stdout, pulls], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1790,7 +1791,7 @@ test("xxd publishes complete rows before pulling stdin and preserves them on fai
     }
     const invalid = await bash.exec("xxd -pb - /out");
     assert.deepEqual([invalid.exitCode, Buffer.from(await readFuseFile(bash.fs, "/out")).toString()], [2, ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1813,7 +1814,7 @@ test("tab conversion commits each input chunk and stops reading on output failur
     }
     await assert.rejects(bash.exec("expand -t65536 >/out", { stdin: "\t", limits: { maxOutputBytes: 17000 } }), { limit: "maxOutputBytes" });
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out")).toString(), " ".repeat(16384));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1825,7 +1826,7 @@ test("tab conversion maintains columns across named inputs and interleaves file 
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1,
         `ab${cmd}: ENOENT: no such file or directory, stat '/missing'\n${tail}`, ""]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1844,7 +1845,7 @@ test("rev publishes completed lines before pulling stdin and stops on quota fail
     }};
     await assert.rejects(bash.exec("rev >/out", { stdin, limits: { maxOutputBytes: 6 } }), { limit: "maxOutputBytes" });
     assert.deepEqual([seen, closed, Buffer.from(await readFuseFile(bash.fs, "/out")).toString()], [["", "ba\n", "ba\ndc\n"], 1, "ba\ndc\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1854,7 +1855,7 @@ test("rev retains diagnostic order for invalid UTF-8 and continues to the next f
     const r = await bash.exec("LC_ALL=UTF-8 rev /missing /bad /ok 2>&1");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1,
       "rev: ENOENT: no such file or directory, stat '/missing'\nrev: /bad: Illegal byte sequence\na\ncb\n21", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1868,7 +1869,7 @@ test("rev requires a complete UTF-8 encoding name before reading input", async (
       assert.deepEqual([r.stdout, r.stderr], valid ? ["éa", ""] :
         ["aé", `rev: unsupported character encoding locale: '${locale}'\n`], locale);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1884,7 +1885,7 @@ test("rev reports named file errors and continues with later files", async () =>
       "rev: ELOOP: too many symbolic links encountered '/loop'\n" +
       "rev: ENOTDIR: not a directory, stat '/ok/sub'\n" +
       "rev: ENOENT: no such file or directory ''\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1899,7 +1900,7 @@ test("rev stops reading a shared descriptor after an invalid UTF-8 record", asyn
     assert.deepEqual([valid.exitCode, valid.stdout, valid.stderr], [0, "é" + prefix + "\nba", ""]);
     const r = await bash.exec("{ rev; head -c1; } </bad");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "cb\nZ", "rev: stdin: Illegal byte sequence\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1920,7 +1921,7 @@ test("cat, head and tail advance the shared stdin cursor only when they read", a
     }
     const split = await bash.exec("head -c1; echo; cat", { stdin: "é" });
     assert.deepEqual([...split.stdoutBytes], [0xc3, 10, 0xa9]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1929,7 +1930,7 @@ test("cat reads only the original bytes when appending a named file to itself", 
   try {
     const result = await bash.exec("cat /f >>/f", { limits: { maxOutputBytes: 32 } });
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(await readFuseFile(bash.fs, "/f")).toString()], [0, "", "ab\nab\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1953,7 +1954,7 @@ test("cat and tr publish each chunk before pulling more stdin", {skip: !WebAssem
       assert.equal(seen.length, cmd === "cat -E" ? 2 : 3, cmd);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/copy")).toString(), seen.at(-1), cmd);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1977,7 +1978,7 @@ test("base encoders admit stdin chunks before writing and stop decoding invalid 
       const invalid = await bash.exec(cmd + " -d", { stdin: input(encoded, "!".repeat(encoded.length), "unread") });
       assert.deepEqual([invalid.stdout, invalid.stderr, invalid.exitCode, pulls], ["f", cmd + ": invalid input\n", 1, 2]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -1993,7 +1994,7 @@ test("pagers share one input allowance across files and stdin", {skip: !WebAssem
       assert.equal(pulls, 2);
       assert.deepEqual([...await readFuseFile(bash.fs, "/o")], flag ? [] : [120, 0xc3]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2008,7 +2009,7 @@ test("pagers report missing operands in order and decode formatted input per ope
       const text = await bash.exec(cmd + " -N /lead -", {stdin:Uint8Array.of(0xa9,10)});
       assert.equal(text.stdout, "     1  ��\n");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2023,7 +2024,7 @@ test("pager searches validate extended expressions and preserve quoted operators
     const r = await bash.exec("more '+/a\\(b\\)' /lines");
     assert.deepEqual([r.exitCode, r.stdout], [0, "a(b)\nabab\n"]);
     assert.equal((await bash.exec("less -p '[' </dev/null")).exitCode, 0);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2086,7 +2087,7 @@ test("checksum commands charge operands together and publish results before pull
       assert.equal((await bash.exec(cmd + " --invalid", {stdin})).exitCode, 2);
       assert.equal(pulls, 2);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2104,7 +2105,7 @@ test("checksum verification publishes each report before reading the next manife
       await assert.rejects(bash.exec(cmd + " >/o 2>&1", {stdin,limits:{maxOutputBytes:8}}), {limit:"maxOutputBytes"});
       assert.deepEqual([pulls,Buffer.from(await readFuseFile(bash.fs, "/o")).toString()], [3,"/f: OK\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2120,7 +2121,7 @@ test("checksum verification uses the last reporting option and validates records
       assert.deepEqual([r.exitCode,r.stdout],[0,name + ": /m: 1: improperly formatted md5 checksum line\n/f: OK\n" +
         name + ": WARNING: 1 improperly formatted checksum line(s)\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2136,7 +2137,7 @@ test("SHA3 combines the suffix and final padding bit in the last byte of a block
         assert.deepEqual(Buffer.from(r.stdoutBytes), createHash("sha3-" + bits).update(data).digest());
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2151,7 +2152,7 @@ test("checksum working memory stays bounded as the stdin stream grows", {skip: !
       assert.equal((await bash.exec(cmd, {stdin:stdin(128)})).exitCode, 0);
       assert.ok(bash.exports.memory.buffer.byteLength - warm < block.length * 16, algo);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2166,7 +2167,7 @@ test("wc enforces input byte limits and counts UTF-8 across chunks", async () =>
     const r = await bash.exec("LC_ALL=C.UTF-8 wc -lwmcL - -",{stdin});
     assert.deepEqual([r.exitCode,r.stderr,r.stdout.trim().split(/\s+/)],
       [0,"",["1","2","4","7","2","-","0","0","0","0","0","-","1","2","4","7","2","total"]]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2177,7 +2178,7 @@ test("a rejected beforeExec hook leaves stdin untouched", async () => {
   try {
     await assert.rejects(bash.exec("cat", { stdin, hooks: { async beforeExec() { throw reason; } } }), e => e === reason);
     assert.equal(opened, 0);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -2213,7 +2214,7 @@ test("async Rust commands pull stdin on demand and resume independently", {skip:
     };}};
     const invalid = await bash.exec("cat",{stdin:malformed});
     assert.deepEqual([invalid.exitCode,invalid.stderr],[1,"cat: internal error\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -3953,7 +3954,7 @@ test("native readlink resolves parent components and charges before filtering li
       ]) {
         await compare(script, limits);
       }
-    } finally { await js.dispose(); rust.dispose(); }
+    } finally { await js.dispose(); await rust.dispose(); }
   }
 });
 
@@ -3971,7 +3972,7 @@ test("native du exclusions match UTF-16 units and literal extended-glob syntax",
       const expected = await js.exec(cmd), got = await rust.exec(cmd);
       assert.deepEqual([got.exitCode,got.stdout,got.stderr], [expected.exitCode,expected.stdout,expected.stderr], pat);
     }
-  } finally { await js.dispose(); rust.dispose(); }
+  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 
@@ -3989,7 +3990,7 @@ test("native du validates a whole directory before reporting sorted children", a
       const expected = await js.exec(script), actual = await rust.exec(script);
       assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr], [expected.exitCode,expected.stdout,expected.stderr], operand);
     }
-  } finally { await js.dispose(); rust.dispose(); }
+  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 
@@ -4268,11 +4269,11 @@ test("Wasm host commands inherit exported bindings and preserve bytes in native 
     const invalid = await bash.exec("exec -a bad-status probe");
     assert.equal(invalid.exitCode, 1);
     assert.match(invalid.stderr, /Exit status must be an integer between 0 and 255/);
-  } finally { bash._freeBytes(name); bash.dispose(); }
+  } finally { bash._freeBytes(name); await bash.dispose(); }
 });
 
 
-test("Wasm host stdin pulls after earlier writes, preserves chunks and shares fd offsets", () => {
+test("Wasm host stdin pulls after earlier writes, preserves chunks and shares fd offsets", async () => {
   const bash = new RustWasmBash();
   const x = bash.exports, root = bash.sessionId;
   // (import "" "next" (func (param i32 i32 i32) (result i32))) (export "next" (func 0))
@@ -4325,11 +4326,11 @@ test("Wasm host stdin pulls after earlier writes, preserves chunks and shares fd
         if (source.includes("/flag")) assert.equal(observed, "ready\n");
       } finally { bash._freeBytes(script); x.safe_bash_destroy_session(id); }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("repeated Wasm executions reuse input and script allocations on success and limit errors", () => {
+test("repeated Wasm executions reuse input and script allocations on success and limit errors", async () => {
   const bash = new RustWasmBash(), stdin = new Uint8Array(128 * 1024);
   const script = ": #" + "a".repeat(stdin.length);
   try {
@@ -4343,7 +4344,7 @@ test("repeated Wasm executions reuse input and script allocations on success and
       }
       assert.equal(bash.exports.memory.buffer.byteLength, warm);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4366,7 +4367,7 @@ test("abort closes held async stdin once without waiting for the producer", asyn
   } finally {
     release.resolve({ done: true });
     await result;
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -4396,7 +4397,7 @@ test("async stdin preserves borrowed bytes and stops pulling after cancellation"
     } };
     await assert.rejects(bash.exec("cat", { stdin: cancelled, signal: controller.signal }), e => e === reason);
     assert.deepEqual([reads, closes], [2, 1]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4416,11 +4417,11 @@ test("jq repeats strings and splits each separator value with Unicode and empty-
     }
     const tooBig = await bash.exec(`jq -n 'try ("π"*5) catch 0'`, { limits: { maxMemoryBytes: 9 } });
     assert.deepEqual([tooBig.exitCode, tooBig.stdout, tooBig.stderr], [5, "", "jq: maxValueBytes limit exceeded\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("jq numeric remainder uses signed 64-bit operands and operators describe errors", () => {
+test("jq numeric remainder uses signed 64-bit operands and operators describe errors", async () => {
   const bash = new RustWasmBash();
   try {
     const r = bash.execSync("jq -nc '[5.9%2.5,(-5.9)%2.5,18446744073709551616%3,-9223372036854775808 % -1,nan%0]'");
@@ -4435,11 +4436,11 @@ test("jq numeric remainder uses signed 64-bit operands and operators describe er
       const err = bash.execSync("jq -nr 'try (" + expr + ") catch .'");
       assert.deepEqual([err.exitCode, err.stdout], [0, message + "\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("jq recurse emits each node before requesting children and preserves suspended sibling streams", () => {
+test("jq recurse emits each node before requesting children and preserves suspended sibling streams", async () => {
   const bash = new RustWasmBash();
   try {
     for (const [filter, expected] of [
@@ -4454,31 +4455,31 @@ test("jq recurse emits each node before requesting children and preserves suspen
       const r = bash.execSync("jq -nc '" + filter + "'", "1 2 3");
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected + "\n", ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("jq accepts leading decimal points in numeric filters and arithmetic operands", () => {
+test("jq accepts leading decimal points in numeric filters and arithmetic operands", async () => {
   const bash = new RustWasmBash();
   try {
     const r = bash.execSync("jq -nc '[.5, -.25, .125e+2, 1+.5+.25, {x: 2}.x]'");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "[0.5,-0.25,12.5,1.75,2]\n", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("jq reports exhaustion in nested generator expressions before losing its session", () => {
+test("jq reports exhaustion in nested generator expressions before losing its session", async () => {
   const bash = new RustWasmBash();
   try {
     const filter = Array(2500).fill("first(range(1; 2))").join("+");
     const r = bash.execSync("jq -n '" + filter + "'");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", "jq: maxDepth limit exceeded\n"]);
     assert.equal(bash.execSync("echo ok").stdout, "ok\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("a long jq operator chain cannot exhaust the shell stack", () => {
+test("a long jq operator chain cannot exhaust the shell stack", async () => {
   const bash = new RustWasmBash();
   try {
     const r = bash.execSync("jq -n '" + Array(2500).fill("inputs").join("+") + "'");
@@ -4490,7 +4491,7 @@ test("a long jq operator chain cannot exhaust the shell stack", () => {
     const early = bash.execSync(`jq -nc 'first((1,error("late"))+2+3)'`);
     assert.deepEqual([early.exitCode, early.stdout], [0, "6\n"]);
     assert.equal(bash.execSync("echo ok").stdout, "ok\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4505,7 +4506,7 @@ test("jq accepts if as an unquoted object key beside conditional values", async 
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4532,7 +4533,7 @@ test("jq field access visits every base and respects optional and quoted keys", 
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [status, stdout, stderr], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4562,7 +4563,7 @@ test("jq evaluates bracket indexes and slice bounds before each base", async () 
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [status, stdout, stderr], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4589,7 +4590,7 @@ test("jq halt exits the program across catches and preserves prior output", asyn
     }
     const stopped = await bash.exec("jq -c '.,halt' <<< $'1\\n2'");
     assert.deepEqual([stopped.exitCode, stopped.stdout, stopped.stderr], [0, "1\n", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4611,7 +4612,7 @@ test("jq searches byte offsets and overlapping subsequences for every pattern", 
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [error ? 5 : 0, stdout, error ? `jq: error (at <unknown>): ${error}\n` : ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4630,7 +4631,7 @@ test("jq iteration emits each object or array item until an error or early stop"
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [error ? 5 : 0, stdout, error ? `jq: error (at <unknown>): ${error}\n` : ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4648,7 +4649,7 @@ test("jq binds function value parameters as nested streams in the caller's scope
       const r = await bash.exec(`jq -nc '${filter}'`, { stdin: "7\n8\n" });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [error ? 5 : 0, stdout, error ? `jq: error (at <unknown>): ${error}\n` : ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4673,7 +4674,7 @@ test("jq getpath and setpath visit each candidate and validate it against the in
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [error ? 5 : 0, stdout, error ? `jq: error (at <unknown>): ${error}\n` : ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4692,7 +4693,7 @@ test("jq select, negation and optional filters preserve intermediate results", a
       const r = await bash.exec(`jq -nc -- '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [error ? 5 : 0, stdout, error ? `jq: error (at <unknown>): ${error}\n` : ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4701,7 +4702,7 @@ test("yq properties retain numeric path components as keys and replace scalar pa
   try {
     const r = await bash.exec("yq -p props -o json -I0 . app.properties");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, '{"0":"root","a":{"0":"x","1":"b"}}\n', ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4721,7 +4722,7 @@ test("jq validates array indexes and slice replacements before growing a path", 
     }
     const limit = await bash.exec("jq -nc 'try setpath([1e100];42) catch 5'");
     assert.deepEqual([limit.exitCode, limit.stdout, limit.stderr], [5, "", "jq: maxCollectionSize limit exceeded\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4742,7 +4743,7 @@ test("jq assignments use one right-hand value for every path and delete empty up
       const r = await bash.exec(`jq -nc '${filter}' <<< '1 2 3'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, values.map(v => JSON.stringify(v) + "\n").join(""), ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4763,7 +4764,7 @@ test("jq labels stop the right generator and expose the break value to catch", a
     }
     const err = await bash.exec(`jq -nc 'label $x | 1,error("bad")'`);
     assert.deepEqual([err.exitCode, err.stdout, err.stderr], [5, "1\n", "jq: error (at <unknown>): bad\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4785,7 +4786,7 @@ test("jq reduce and foreach interleave their initial, source and update streams"
     }
     const r = await bash.exec(`jq -nc 'foreach (1,error("bad")) as $x (0; $x)'`);
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "1\n", "jq: error (at <unknown>): bad\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4808,7 +4809,7 @@ test("jq binary operators visit every operand in order and short-circuit unused 
       const r = await bash.exec(`jq -nc '${filter}' <<< '1 2 3'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, ""], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4829,7 +4830,7 @@ test("jq parses arguments, file variables and string conversions with its input 
       const r = await bash.exec(`jq ${args}`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4847,7 +4848,7 @@ test("jq preserves numeric literals independently when their doubles are equal",
       const r = await bash.exec(command);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, ""], command);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4873,7 +4874,7 @@ test("jq selects stream results for each nth argument and returns null for last(
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", `jq: error (at <unknown>): ${message}\n`], filter);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4894,7 +4895,7 @@ test("jq emits every combination of object fields in order and replaces duplicat
     }
     const r = await bash.exec("jq -nc '{(1):2}'");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", "jq: error (at <unknown>): object keys must be strings\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4919,7 +4920,7 @@ test("jq ranges and limits stream numeric arguments and stop when their consumer
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", `jq: error (at <unknown>): ${message}\n`]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -4939,7 +4940,7 @@ test("jq pulls stdin only for selected operands and stops after the last request
     const stdin = {async *[Symbol.asyncIterator]() { yield Uint8Array.of(0xc3); yield Uint8Array.of(0xa9,10,120); }};
     const r = await sh.exec("jq -Rr . - /f -", {stdin});
     assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"é\nx42\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -4962,7 +4963,7 @@ test("jq publishes values and ready diagnostics before the next producer pull", 
       else assert.equal((await run).exitCode,0,args);
       assert.deepEqual([observed,Buffer.from(await readFuseFile(sh.fs, "/out")).toString()],[seen,final],args);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -4981,7 +4982,7 @@ test("jq retains published bytes but reports a failed stdin producer at the shel
       const r = await sh.exec("\njq " + args);
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[1,"",stderr], args);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -5004,7 +5005,7 @@ test("jq stops input generators after producing enough output and preserves resu
     assert.deepEqual([error.exitCode, error.stdout, error.stderr], [5, "1\n", "jq: error (at <unknown>): bad\n"]);
     const missing = await bash.exec("jq -nc inputs good missing");
     assert.deepEqual([missing.exitCode, missing.stdout, missing.stderr], [2, "7\n", "jq: ENOENT: no such file or directory, readStream '/workspace/missing'\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5025,7 +5026,7 @@ test("jq reports runtime errors at the input record and resumes at the next valu
       const r = await bash.exec(`jq ${args}`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5045,7 +5046,7 @@ test("jq resynchronizes JSON sequences at record separators and preserves warnin
       const r = await bash.exec(`jq -c --seq ${flags} . data`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, stderr], text);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5069,7 +5070,7 @@ test("jq emits JSON stream events before a container closes and reports parse er
       const r = await bash.exec(`jq -c ${flags} . data`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], text);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5101,7 +5102,7 @@ test("jq opens input files on demand and shares a cursor with inputs", async () 
       const r = await bash.exec(`jq ${args}`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [2, stdout, "jq: ENOENT: no such file or directory, readStream '/workspace/missing'\n"], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5118,7 +5119,7 @@ test("jq evaluates each condition result and emits nothing for an empty conditio
       const r = await bash.exec(`jq -nc '${filter}' <<< '1 2 3'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, ""]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5135,7 +5136,7 @@ test("jq keeps the first named argument and skips duplicate file operands", asyn
     }
     const r = await bash.exec("jq -nc --arg x first --argjson x nope '$x'");
     assert.deepEqual([r.exitCode, r.stderr], [2, "jq: invalid JSON for --argjson x\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5156,7 +5157,7 @@ test("jq escapes control characters and truncates command errors before writing 
       const r = await sh.exec(script);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, "", "jq: " + message + "\n"]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -5165,7 +5166,7 @@ test("jq rejects invalid UTF-8 in program files before opening data files", asyn
   try {
     const r = await bash.exec("jq -f filter.jq missing");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [3, "", "jq: program file is not valid UTF-8\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5185,7 +5186,7 @@ test("jq emits exact JSON bytes for ASCII, indentation, color, and sequence opti
       const r = await bash.exec(`jq ${args}`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], args);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5208,7 +5209,7 @@ test("jq reports undefined function signatures in unused definitions and branche
     }
     const r = await bash.exec(`jq -nc 'def f: 1; def apply(f): f; [f(), apply(f)]'`);
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "[1,1]\n", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5227,7 +5228,7 @@ test("jq reads each module as a program file and only skips missing candidates",
       const r = await sh.exec(script(name), { limits: { maxFileSystemOperations: 2 } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], expected, name);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -5241,7 +5242,7 @@ test("jq resolves literal and escaped Unicode module names to the same file", as
       const r = await sh.exec(`jq -L/lib -nc 'include "${name}"; value'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, name === "a�" ? "99\n" : "42\n", ""]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -5266,7 +5267,7 @@ test("jq compiles nested modules in their own scope before opening inputs", asyn
       const r = await bash.exec(`jq -Llib '${filter}' /missing`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [3, "", `jq: ${diagnostic}\n`]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5287,7 +5288,7 @@ test("jq validates complete string segments and decodes paired Unicode escapes",
     const result = await bash.exec(String.raw`jq -nc '["\ud83d\ude00","x\(2)\ud83d\ude00\b\f"]'`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), ["😀", "x2😀\b\f"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5304,7 +5305,7 @@ test("jq checks variable scope before reading input or evaluating branches", asy
     }
     const scoped = await bash.exec(`jq -nc --arg x outer '[$x,(1 as $x | $x),$x,(reduce [2,3][] as $n (1; . * $n))]'`);
     assert.equal(scoped.stdout, '["outer",1,"outer",6]\n');
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5321,7 +5322,7 @@ test("jq resolves definitions by arity and evaluates filter arguments in their c
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), value);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5339,7 +5340,7 @@ test("jq env and $ENV read exported variables independently of jq arguments", as
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), expected);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5360,7 +5361,7 @@ test("commands receive exported scalar values without array elements or shell bo
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.equal((await bash.exec(init + "envsubst <<< '$items/$hidden/$__shown'")).stdout, "//ok\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5381,7 +5382,7 @@ test("double underscore variables survive exports, shell options and cold checkp
     assert.equal(Object.keys(state.variables).some(name => name.includes("\0")), false);
     const next = await bash.createSession(state).exec(`echo "$__cwd:$tag:\${__items[4]}"; bash -c 'printenv __project'`);
     assert.equal(next.stdout, "cwd-value:two:four\ndemo\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5402,7 +5403,7 @@ test("JSON session checkpoints restore bindings without repeating filesystem wri
     assert.deepEqual(checkpoint.readonlyVariables, ["BASHOPTS", "SHELLOPTS", "fixed"]);
     assert.equal(checkpoint.umask, 0o27);
     assert.ok(!("rawHistory" in checkpoint));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5429,7 +5430,7 @@ test("JavaScript and Rust can exchange supported cold session state", async () =
       for (const s of snapshots) s[key].sort();
     }
     assert.deepEqual(snapshots[1],snapshots[0]);
-  } finally { await js.dispose(); rust.dispose(); }
+  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 
@@ -5445,7 +5446,7 @@ test("session checkpoints retain associative key order and distinguish unassigne
     assert.equal((await s.exec('echo "${!kv[@]}"; vacant=(); scalar=yes')).stdout, "z a\n");
     assert.equal(s.state.arrays.vacant.assigned, true);
     assert.deepEqual(s.state.arrays.scalar.elements, {0: "yes"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5460,7 +5461,7 @@ test("restored positional arguments and aliases honor the expansion byte limit",
     }
     const state = {cwd: "/", positionalParams: ["a", "😀"], aliases: {foo: "ok"}};
     assert.equal((await bash.exec(":", {state, limits})).exitCode, 0);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5471,7 +5472,7 @@ test("session restore only parses function definitions and never runs legacy his
     assert.equal((await session.exec("command -v bad; test ! -e /bad")).exitCode, 0);
     assert.throws(() => bash.createSession({rawHistory: ["echo wrong > /bad"]}), /history/i);
     assert.equal((await bash.exec("test ! -e /bad")).exitCode, 0);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5495,7 +5496,7 @@ test("session hooks can supply a checkpoint and observe the committed turn", asy
     assert.deepEqual(seen, [['echo "$FROM_HOOK"', "/workspace"], ["state", true], ["after", true]]);
     session.state = undefined;
     assert.equal((await session.exec('echo "${FROM_HOOK-unset}"')).stdout, "unset\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5520,7 +5521,7 @@ test("session turns run in order across async hooks and recover after rejection"
     await second;
     assert.equal(beforeRelease, "first\n");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/order")).toString(), "first\nsecond\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5533,7 +5534,7 @@ test("ordinary calls isolate shell state while sharing filesystem changes", asyn
     const next = await bash.exec('pwd; echo "$BASE/${EXTRA-unset}"; cat sub/file; command -v f');
     assert.equal(next.stdout, "/work\ninitial/unset\noverride");
     assert.equal(next.exitCode, 1);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5546,7 +5547,7 @@ test("explicit sessions share files but start with separate shell state", async 
     assert.equal((await b.exec('echo "$BASE"; cat shared')).stdout, "initial\nfile");
     assert.equal((await bash.exec('echo "$BASE"')).stdout, "initial\n");
     assert.equal((await a.exec('echo "$BASE"')).stdout, "first\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5557,7 +5558,7 @@ test("explicit sessions retain the working directory and environment resulting f
     await session.exec("cd sub; export EXISTING=updated", { cwd: "/work", env: { EXISTING: "override", ADDED: "value" } });
     const next = await session.exec('pwd; echo "$EXISTING/$ADDED"');
     assert.equal(next.stdout, "/work/sub\nupdated/value\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5576,7 +5577,7 @@ test("symbolic links validate the parent before mutation and report the failing 
     await assert.rejects(symlinkFusePath(fs, "x", "/bad", {signal}), /cancelled/);
     await assert.rejects(readlinkFusePath(fs, "/seed/link", {signal}), /cancelled/);
     await assert.rejects(statFusePath(fs, "/bad", {followFinal:false}), {code: "ENOENT"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5597,7 +5598,7 @@ test("symbolic links check protected device paths before link text, including do
       });
     }
     await assert.rejects(statFusePath(bash.fs, "/new", {followFinal:false}), { code: "ENOENT" });
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5607,11 +5608,11 @@ test("an empty overlay link target reports the original destination before trave
     for (const path of ["/dir/../link", "/dir/", "bad\0name"]) {
       await assert.rejects(symlinkFusePath(bash.fs, "", path), {code: "ENOENT", syscall: "overlay", path});
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("gzip compresses repeated bytes and interoperates with an independent decoder", () => {
+test("gzip compresses repeated bytes and interoperates with an independent decoder", async () => {
   const payload = Buffer.from("a repeatable log message\n".repeat(4096));
   const bash = new RustWasmBash({ files: { "/input": payload } });
   try {
@@ -5623,7 +5624,7 @@ test("gzip compresses repeated bytes and interoperates with an independent decod
       assert.equal(result.stdoutBytes[8], level === 1 ? 4 : level === 9 ? 2 : 0);
     }
   } finally {
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -5823,7 +5824,7 @@ test("WASM Bash forceNative executes tar compressed archives, jq, csvpy, bc, sed
 });
 
 
-test("in2csv admits JSON table storage under the shell memory limit", () => {
+test("in2csv admits JSON table storage under the shell memory limit", async () => {
   const bash = new RustWasmBash({
     limits: { maxMemoryBytes: 4096 },
     files: { "/input.json": JSON.stringify(Array.from({ length: 128 }, (_, n) => ({ n }))) },
@@ -5835,7 +5836,7 @@ test("in2csv admits JSON table storage under the shell memory limit", () => {
     assert.equal(r.stdout, "");
     assert.equal(bash.execSync("echo ok").stdout, "ok\n");
   } finally {
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -5949,7 +5950,7 @@ test("Wasm filesystem removes only entries admitted by rm, unlink and rmdir", as
     await rmdirFusePath(fs, "/empty");
     await assert.rejects(statFusePath(fs, "/empty"), { code: "ENOENT" });
   } finally {
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -5966,8 +5967,8 @@ test("the default device directory merges null with backing files and is counted
       assert.match(usage.stdout, /\b6\s+20\s*$/);
       const absent = await empty.exec("test -e /dev/random");
       assert.equal(absent.exitCode, 1);
-    } finally { empty.dispose(); }
-  } finally { bash.dispose(); }
+    } finally { await empty.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -5980,7 +5981,7 @@ test("provided devices preserve backing files and the mounted test devices remai
     assert.equal(result.stdout, "keptupdated");
     const devices = await mounted.exec("ls /dev; head -c 2 /dev/zero | xxd -p");
     assert.equal(devices.stdout, "null\nrandom\nurandom\nzero\n0000\n");
-  } finally { provided.dispose(); mounted.dispose(); }
+  } finally { await provided.dispose(); await mounted.dispose(); }
 });
 
 
@@ -6013,7 +6014,7 @@ test("mktemp retries occupied names without following links, and propagates crea
     assert.equal(failed.exitCode, 1);
     assert.equal(failed.stdout, "");
     assert.match(failed.stderr, /entropy/);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -6321,7 +6322,7 @@ test("mktemp creates private entries on a supplied filesystem and retries a conc
       assert.deepEqual([failed.exitCode, failed.stdout], [1, ""]);
     }
     assert.ok(!(await readFuseDirectory(fs, "/")).some(e => Buffer.from(e.name).toString().startsWith("denied.")));
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -6342,7 +6343,7 @@ test("ssh-keygen fails before publishing a key when entropy or private permissio
       assert.equal((await sh.exec(cmd, { fs })).exitCode, 1);
       assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -6359,7 +6360,7 @@ test("random devices use the host entropy source and fail if it is unavailable",
     const failed = await bash.exec("head -c 16 /dev/random");
     assert.notEqual(failed.exitCode, 0);
     assert.equal(failed.stdoutBytes.length, 0);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6376,13 +6377,13 @@ test("Wasm fs.link retains inode identity and reports the failing operand", asyn
     assert.equal(await readlinkFusePath(fs, "/alias-sym"), "absent");
     await assert.rejects(linkFusePath(fs, "/missing", "/new"), {code:"ENOENT",syscall:"fuse",path:"/missing"});
     await assert.rejects(linkFusePath(fs, "/src/f", "/missing/new"), {code:"ENOENT",syscall:"fuse",path:undefined});
-    await assert.rejects(linkFusePath(fs, "/src/f", "/keep"), {code:"EEXIST", path:"/src/f", dest:"/keep"});
+    await assert.rejects(linkFusePath(fs, "/src/f", "/keep"), {code:"EEXIST",syscall:"fuse",path:undefined,dest:undefined});
     await assert.rejects(linkFusePath(fs, "/keep", "/new", {signal:AbortSignal.abort()}), {name:"AbortError"});
     await assert.rejects(linkFusePath(fs, "/keep", "/" + "é".repeat(128)), {code:"ENAMETOOLONG"});
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep")).toString(), "original");
     await removeFusePath(fs, "/alias");
     assert.equal((await statFusePath(fs, "/src/f")).nlink, 1n);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6396,7 +6397,7 @@ test("fs.link protects the default device view, rejects overlays and respects mo
     await assert.rejects(linkFusePath(bash.fs, "/dev/null", "/new"), {code:"EXDEV", dest:"/new"});
     await assert.rejects(linkFusePath(bash.fs, "/file", "/dev"), {code:"EBUSY", dest:"/dev"});
     await assert.rejects(linkFusePath(bash.fs, "/dev/null", "/dev/new"), {code:"ENOTSUP", dest:"/dev/new"});
-  } finally { overlay.dispose(); bash.dispose(); }
+  } finally { await overlay.dispose(); await bash.dispose(); }
 });
 
 
@@ -6419,7 +6420,7 @@ test("Wasm rename moves entries and preserves both paths on failure", async () =
     assert.equal(await readlinkFusePath(fs, "/other"), "missing");
     await assert.rejects(statFusePath(fs, "/src", {followFinal:false}), { code: "ENOENT" });
   } finally {
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -6444,7 +6445,7 @@ test("overlay rename moves the merged tree without resurrecting hidden children"
       await assert.rejects(statFusePath(fs, path, {followFinal:false}), { code: "ENOENT" });
     }
   } finally {
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -6465,7 +6466,7 @@ test("rename preserves hard links and rejects moves across a mount", async () =>
     await renameFusePath(fs, "/other", "/renamed");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias")).toString(), "source");
   } finally {
-    bash.dispose();
+    await bash.dispose();
   }
 });
 
@@ -6485,7 +6486,7 @@ test("realpath walks links before parent components and stays inside a mount", a
     await symlinkFusePath(bash.fs, "/dev", "/through");
     await assert.rejects(realpathFusePath(bash.fs, "/through/null"), {code:"EACCES"});
     assert.equal(await realpathFusePath(bash.fs, "/dev/."), "/dev");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6573,7 +6574,7 @@ test("cp preserves destinations on failed copies and applies the source mode wit
       assert.equal(denied.exitCode,1);
       assert.match(denied.stderr,/EACCES|Permission denied/);
     } finally {
-      bash.dispose();
+      await bash.dispose();
     }
   }
 });
@@ -6613,7 +6614,7 @@ test("writeFile honors exclusive creation, append, permissions and cancellation"
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep")).toString(), "old!");
       await writeFuseFile(fs, "/plain", Buffer.from("created"));
       assert.equal((await statFusePath(fs, "/plain")).mode & 0o777, 0o666);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -6629,7 +6630,7 @@ test("a memory file write publishes its mode and timestamps together", async t =
       assert.equal(mode & 0o777, 0o620);
       assert.equal(ctimeNs, mtimeNs);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6643,7 +6644,7 @@ test("companion replay uses the original working directory after exec options ch
     await realpathFusePath(bash.fs, "/");
     assert.equal((await statFusePath(companion.fs, "/workspace/created")).type, "directory");
     await assert.rejects(statFusePath(companion.fs, "/other/created"), { code: "ENOENT" });
-  } finally { bash.dispose(); companion.dispose(); }
+  } finally { await bash.dispose(); await companion.dispose(); }
 });
 
 
@@ -6654,7 +6655,7 @@ test("failed chmod does not poison the next companion call", async () => {
     await assert.rejects(setattrFusePath(bash.fs, "/missing", {mode:0o644}), {code:"ENOENT"});
     await writeFuseFile(bash.fs, "/after", Buffer.from("ok"));
     assert.equal(await realpathFusePath(bash.fs, "/after"), "/after");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6678,7 +6679,7 @@ test("companion replay keeps admitted removal flags and file timestamps", async 
     const stat = await statFusePath(companion.fs, "/keep");
     assert.equal(stat.atimeNs, 12345000000n);
     assert.equal(stat.mtimeNs, 12345000000n);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6702,7 +6703,7 @@ test("companion replay retains only completed writes and their original bytes an
     await writeFuseFile(bash.fs, "/created", Buffer.from("?"), {flag:"a"});
     assert.equal(Buffer.from(await readFuseFile(companion.fs, "/created")).toString(), "original!?");
     assert.equal((await statFusePath(companion.fs, "/created")).mode & 0o777, 0o600);
-  } finally { bash.dispose(); companion.dispose(); }
+  } finally { await bash.dispose(); await companion.dispose(); }
 });
 
 
@@ -6716,7 +6717,7 @@ test("constructor seeds use the ordinary FUSE file creation mode", async () => {
       assert.equal((await statFusePath(bash.fs, path)).mode & 0o777, 0o666, path);
     }
     assert.equal((await statFusePath(bash.fs, "/private")).mode & 0o777, 0o600);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6739,7 +6740,7 @@ test("readFile enforces read and directory search permissions, byte caps, and ab
       }
       await setattrFusePath(fs, "/dir", {mode:0o600});
       await assert.rejects(readFuseFile(fs, "/dir/file"), {code:"EACCES"});
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -6754,7 +6755,7 @@ test("mounted streams without EOF cannot be read as whole files", async () => {
     }
     assert.deepEqual(await readFuseFile(bash.fs, "/dev/null", {maxBytes:0}), new Uint8Array());
     await assert.rejects(readFuseFile(bash.fs, "/dev/null", {maxBytes:Infinity}), {code:"EINVAL"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6765,7 +6766,7 @@ test("the strict budget profile mounts the virtual devices used by production", 
     await writeFuseFile(bash.fs, "/dev/null", Buffer.from("discard"));
     assert.equal((await readFuseFile(bash.fs, "/dev/null")).length, 0);
     await assert.rejects(writeFuseFile(bash.fs, "/dev/urandom", Buffer.from("denied")), {code:"EPERM"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6808,7 +6809,7 @@ test("overlay reads verify each followed link against the layer that owns it", a
     await assert.rejects(statFusePath(fs, alias + "/file", {followFinal:false}), {code:"ENOENT", syscall:"realpath", path:alias});
     await writeFuseFile(fs, "/lower/file", Buffer.from("upper"));
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, alias + "/file")), "upper");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6831,7 +6832,7 @@ test("memory overlay directory scopes distinguish siblings and keep symlink alia
     await renameFusePath(bash.fs, "/src", "/moved");
     assert.notEqual((await statFusePath(bash.fs, "/moved")).identityDomain, parent.identityDomain);
 
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6851,7 +6852,7 @@ test("stat and lstat resolve parents before '..' and report inaccessible entries
     bash.mountDevices();
     assert.equal((await statFusePath(bash.fs, "/dev/zero")).type, "character");
     await assert.rejects(statFusePath(bash.fs, "missing"), {code:"ENOENT",syscall:"fuse",path:"missing"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6910,7 +6911,7 @@ test("retained append receipts, sparse writes, cancellation and release preserve
 });
 
 
-test("mounted retained handles distinguish seekable files from streams and refuse unsupported creation", async () => {
+test("mounted devices support positioned reads and refuse unsupported creation", async () => {
   const bash = new RustWasmBash({profile:"strict-budgets-mount-dev"});
   const overlay = new RustWasmBash({profile:"overlay-cow-fs"});
   const fs = bash.fs;
@@ -6924,7 +6925,10 @@ test("mounted retained handles distinguish seekable files from streams and refus
     assert.ok(first.every(byte => byte === 0));
     assert.deepEqual(next, Uint8Array.of(0));
     assert.equal(await fs.probeRead(fd.ino, fd.fh), "ready");
-    assert.equal((await fs.fileInfo(fd.ino, fd.fh)).seekable, false);
+    const info=await fs.fileInfo(fd.ino,fd.fh);
+    assert.equal(info.seekable,true);
+    assert.notEqual(info.wholeFile,true);
+    assert.equal(await fs.seekEnd(fd.ino,fd.fh),0n);
     await fd.release();
     const random = await openFuseFile(fs, "/dev/urandom", {flag:"r",access:"write"});
     await assert.rejects(fs.write(random.ino, random.fh, 0n, new Uint8Array()), {code:"EPERM"});
@@ -6962,7 +6966,7 @@ test("mv unlinks the source only after a successful cross-device write", async (
     assert.equal(buf.length, 4);
     assert.equal(Buffer.from(buf).toString(), "keep");
     await reader.release();
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6973,7 +6977,7 @@ test("seed directories and implicit parents use the production memory filesystem
     for (const dir of ["/workspace", "/project", "/project/work", "/seed", "/seed/deep", "/nested", "/nested/files"]) {
       assert.equal((await statFusePath(bash.fs, dir)).mode & 0o7777, 0o777, dir);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6985,7 +6989,7 @@ test("mkdir -p applies the shell umask to new parents and -m to the final direct
     assert.equal((await statFusePath(bash.fs, "/existing/private")).mode & 0o7777, 0o700);
     assert.equal((await statFusePath(bash.fs, "/existing/private/leaf")).mode & 0o7777, 0o750);
     assert.equal((await statFusePath(bash.fs, "/existing")).mode & 0o7777, 0o777);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7018,10 +7022,11 @@ test("fs.mkdir creates only requested entries, respects search permissions and p
       } else if (profile === "overlay-cow-fs") {
         await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}), {code:"ENOTSUP"});
       } else {
-        await mkdirFusePath(fs, "/dang", {recursive:true});
-        assert.equal((await statFusePath(fs, "/missing/dir")).type, "directory");
+        await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}),{code:"EEXIST"});
+        assert.equal(await readlinkFusePath(fs,"/dang"),"missing/dir");
+        await assert.rejects(statFusePath(fs,"/missing/dir"),{code:"ENOENT"});
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7038,7 +7043,7 @@ test("mkdir checks routed creation capabilities before publishing a missing dire
       const result = await bash.exec("mkdir " + args);
       assert.deepEqual([result.exitCode, result.stderr], [1, "mkdir: " + error + "\n"]);
       await assert.rejects(statFusePath(bash.fs, absent), {code:"ENOENT"});
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7050,7 +7055,7 @@ test("link-free mkdir uses backing memory only when the shell has no explicit op
       const result = await bash.exec("mkdir -p /new/..");
       assert.equal(result.exitCode, limits ? 1 : 0);
       assert.equal(await statFusePath(bash.fs, "/new").then(() => true, () => false), !limits);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7064,7 +7069,7 @@ test("mkdir checks all operands against the operation limit before creating dire
         else await assert.rejects(bash.exec("mkdir -v /x /y"), /maxFileSystemOperations/);
         assert.equal(await statFusePath(bash.fs, "/x").then(() => true, () => false), limit > 1);
         assert.equal(await statFusePath(bash.fs, "/y").then(() => true, () => false), limit === ops);
-      } finally { bash.dispose(); }
+      } finally { await bash.dispose(); }
     }
   }
 });
@@ -7082,7 +7087,7 @@ test("mkdir reports which device lookup failed before creating a directory", asy
       await assert.rejects(mkdirFusePath(bash.fs, path, {recursive}), {code, syscall, path:failed});
       await assert.rejects(statFusePath(bash.fs, "/missing"), {code:"ENOENT"});
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7094,19 +7099,22 @@ test("mkdir replay retains parents created before a recursive failure", async ()
     assert.equal((await statFusePath(bash.fs, "/unsearchable")).mode & 0o777, 0);
     await realpathFusePath(bash.fs, "/");
     assert.equal((await statFusePath(companion.fs, "/unsearchable")).mode & 0o777, 0);
-  } finally { bash.dispose(); companion.dispose(); }
+  } finally { await bash.dispose(); await companion.dispose(); }
 });
 
 
-test("async readdir returns typed entries in JavaScript order and admits bounded listings", async () => {
+test("Wasm readdir returns typed byte names in byte order and admits bounded listings", async () => {
   for (const profile of [undefined, "overlay-cow-fs", "strict-budgets-mount-dev"]) {
     const bash = new RustWasmBash({profile, directories:["/dir/𐀀"], files:{"/dir/":"data"}, symlinks:{"/dir/link":"missing"}});
     try {
       const entries = await readFuseDirectory(bash.fs, "/dir", {maxEntries:3});
-      assert.deepEqual(entries.map(({name,type}) => ({name:Buffer.from(name).toString(), type})).sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), [
-        {name:"link", type:"symlink"}, {name:"𐀀", type:"directory"}, {name:"", type:"file"},
+      assert.deepEqual(entries.map(({name,type})=>[name,type]), [
+        [Uint8Array.of(108,105,110,107),"symlink"],
+        [Uint8Array.of(0xee,0x80,0x80),"file"],
+        [Uint8Array.of(0xf0,0x90,0x80,0x80),"directory"],
       ]);
-      assert.ok(entries.every(entry => entry.name instanceof Uint8Array && typeof entry.nextOffset === "bigint"));
+      assert.ok(entries.every(entry=>typeof entry.nextOffset==="bigint"));
+      assert.equal(new Set(entries.map(entry=>entry.nextOffset)).size,3);
       await assert.rejects(readFuseDirectory(bash.fs, "/dir", {maxEntries:2}), {code:"EFBIG",syscall:"readdir",path:undefined});
       await assert.rejects(readFuseDirectory(bash.fs, "/missing", {maxEntries:-1}), {code:"EINVAL", syscall:"readdir"});
       assert.deepEqual(await readFuseDirectory(bash.fs, "/dir/𐀀", {maxEntries:0}), []);
@@ -7120,7 +7128,7 @@ test("async readdir returns typed entries in JavaScript order and admits bounded
         await writeFuseFile(bash.fs, "/dir/link", Buffer.from("upper"));
         assert.equal((await readFuseDirectory(bash.fs, "/dir", {maxEntries:3}))[0].type, "file");
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7141,7 +7149,7 @@ test("readdir refuses unreadable directories and resolves ancestors before '..'"
       await assert.rejects(readFuseDirectory(bash.fs, "/readable/file"), {code:"ENOTDIR"});
       await assert.rejects(readFuseDirectory(bash.fs, "/missing/../readable"), {code:"ENOENT"});
       await assert.rejects(readFuseDirectory(bash.fs, "/readable", {signal:AbortSignal.abort()}), {name:"AbortError"});
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7170,7 +7178,7 @@ test("ls checks search permission before following children, links or '..'", asy
     await setattrFusePath(bash.fs, "/guard", {mode:0o700});
     assert.equal((await bash.exec("ls /alias")).stdout, "secret\n");
     assert.equal((await bash.exec("ls -F /alias /dang")).stdout, "/alias@\n/dang@\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7183,7 +7191,7 @@ test("ls reports the original directory operand when access through an alias fai
       await setattrFusePath(bash.fs, "/parent", {mode:0});
       const detail = profile ? "capabilitiesFor '/link'" : "lstat '/parent/private'";
       assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: permission denied, " + detail + "\n");
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7196,7 +7204,7 @@ test("single-entry removal preserves unseen descendants", async () => {
       await setattrFusePath(bash.fs, "/g", {mode:0o700});
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/g/sub/data")).toString(), "KEEP", cmd);
       assert.deepEqual([result.exitCode, result.stderr], [1, cmd.split(" ")[0] + ": ENOTEMPTY: directory not empty, rmdir '/g'\n"]);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7217,7 +7225,7 @@ test("device metadata follows virtual traversal without granting access to backi
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /ENOTSUP/);
     assert.equal((await statFusePath(bash.fs, "/keep")).type, "directory");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7228,7 +7236,7 @@ test("memory rmdir reports a missing entry without the trailing slash", async ()
       const r = await bash.exec("rmdir /dir/missing///");
       assert.equal(r.stderr, "rmdir: ENOENT: no such file or directory, rmdir '/dir/missing'\n");
       await assert.rejects(rmdirFusePath(bash.fs, "/dir/missing///"), {code:"ENOENT", syscall:"rmdir", path:"/dir/missing"});
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7240,7 +7248,7 @@ test("a missing prefix cannot select a mounted device's directory removal capabi
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "rmdir: removing directory, '/empty'\n");
     assert.equal(result.stderr, "rmdir: ENOENT: no such file or directory, rmdir '/missing/../dev'\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7255,7 +7263,7 @@ test("rmdir checks whether an unsupported mounted directory is actually nonempty
     const run = n => bash.exec("rmdir /dev/absent", {limits:{maxFileSystemOperations:n}});
     await assert.rejects(run(7), {limit:"maxFileSystemOperations"});
     assert.equal((await run(8)).exitCode, 1);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7275,7 +7283,7 @@ test("mounted removal requires a searchable directory before crossing a trailing
     await removeFusePath(bash.fs, "/missing/", {force:true});
     await removeFusePath(bash.fs, "/missing/", {force:true, recursive:true});
     await rmdirFusePath(bash.fs, "/locked");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7296,7 +7304,7 @@ test("removal checks device traversal and mounted roots before rejecting a termi
       assert.ok(refused.stderr.includes(failed),refused.stderr);
       if(syscall)assert.ok(refused.stderr.includes(syscall),refused.stderr);
       assert.equal((await statFusePath(bash.fs, "/empty")).type, "directory");
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7311,7 +7319,7 @@ test("rmdir charges parent capability retries when device traversal crosses a mi
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /ENOENT/);
       assert.equal((await statFusePath(bash.fs, "/a")).type, "directory");
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7328,7 +7336,7 @@ test("rmdir checks every operand's removal capability before deleting earlier di
       assert.equal(r.stdout, removed ? "rmdir: removing directory, '/empty'\n" : "");
       assert.equal(r.stderr, code ? "rmdir: " + code + (code === "ENOTSUP" ? ": operation not supported" : ": directory not empty") + ", rmdir '/dev'\n" : "");
       assert.equal(await statFusePath(bash.fs, "/empty").then(() => false, () => true), removed);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7344,7 +7352,7 @@ test("rmdir checks the parent and removes empty unreadable directories", async (
     await setattrFusePath(bash.fs, "/guard", {mode:0o700});
     await rmdirFusePath(bash.fs, "/guard/empty");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/guard/keep")).toString(), "data");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7368,7 +7376,7 @@ test("find does not run depth-first actions when directory traversal fails", asy
     await setattrFusePath(bash.fs, "/g", {mode:0o700});
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/g/sub/data")).toString(), "KEEP");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/open/data")).toString(), "OTHER");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7390,7 +7398,7 @@ test("recursive removal checks all nonempty directories before deleting anything
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/open/file")).toString(), "C");
       await removeFusePath(bash.fs, "/tree", {recursive:true});
       await assert.rejects(statFusePath(bash.fs, "/tree"), {code:"ENOENT"});
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -7408,7 +7416,7 @@ test("overlay removal resolves every ancestor before changing either layer", asy
     await assert.rejects(statFusePath(bash.fs, "/g/sub/new", {followFinal:false}), {code:"ENOENT"});
     await assert.rejects(statFusePath(bash.fs, "/g/sub/data", {followFinal:false}), {code:"ENOENT"});
     assert.equal((await statFusePath(bash.fs, "/link", {followFinal:false})).type, "symlink");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7425,7 +7433,7 @@ test("fs.utimes preserves both timestamps on the inode and propagates failures",
     await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:1000000n, mtimeNs:2000000n}), {code:"ENOENT", syscall:"utimes", path:"/missing"});
     await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:1000000n, mtimeNs:2000000n}, {signal:AbortSignal.abort()}), {name:"AbortError"});
     assert.equal((await statFusePath(bash.fs, "/file")).mtimeNs, mtimeNs);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7450,7 +7458,7 @@ test("memory file timestamps use the host clock when created, read, written and 
     now += 1000;
     assert.equal(bash.execSync("touch /file").exitCode, 0);
     assert.deepEqual(await times(), [now, now].map(ms => BigInt(ms)*1000000n));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7464,7 +7472,7 @@ test("date uses the host clock and prefers an existing numeric reference over ep
     assert.equal(result.stdout, "2208988800.123000000\n2208902400.123000000\n-1.998750000\n6.000000000\n");
     assert.equal(bash.execSync("date -r '5.' +%s").stderr, "date: ENOENT: no such file or directory, stat '/w/5.'\n");
     assert.equal(bash.execSync("date -r 999999999999999999999999 +%s").stderr, "date: date is outside the supported range\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7481,7 +7489,7 @@ test("chmod changes inode status time without changing modification or birth tim
     assert.deepEqual([st.birthtimeNs, st.mtimeNs, st.ctimeNs], [birth, birth, now].map(ms => BigInt(ms)*1000000n));
     assert.equal(bash.execSync("stat -c '%W %Y %Z' /g").stdout, "2208988800 2208988800 2209075200\n");
     assert.match(bash.execSync("ls -lc /f").stdout, /2040-01-02 00:00 \/f\n$/);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7506,7 +7514,7 @@ test("find compares the requested inode time at exact minute and day boundaries"
       const result = bash.execSync("find /f " + predicate);
       assert.deepEqual([result.exitCode, result.stderr], [2, "find: " + diagnostic + "\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7524,7 +7532,7 @@ test("mounted devices retain their creation time while the default null device u
       const st = await statFusePath(bash.fs, path);
       assert.deepEqual([st.birthtimeNs, st.ctimeNs, st.atimeNs, st.mtimeNs], Array(4).fill(BigInt(mounted)*1000000n));
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7536,7 +7544,7 @@ test("chmod reports why a change was denied and leaves permissions intact", asyn
     assert.equal((await statFusePath(bash.fs, "/w/f")).mode & 0o7777, 0o200);
     bash.mountDevices();
     await assert.rejects(setattrFusePath(bash.fs, "/dev/null", {mode:0o600}), { code: "ENOTSUP", syscall: "chmod", path: "/dev/null" });
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7549,7 +7557,7 @@ test("writeFile reports overlay failures at the resolved operand and prioritizes
     bash.mountDevices();
     await assert.rejects(writeFuseFile(bash.fs, "/dev", Buffer.from("bad"), { flag: "invalid" }), { code: "EBUSY", syscall: "writeFile", path: "/dev" });
     await assert.rejects(writeFuseFile(bash.fs, "/dev/absent", Buffer.from("bad")), { code: "ENOENT", syscall: "writeFile", path: "/dev/absent" });
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7574,7 +7582,7 @@ test("stat distinguishes absent fields, a zero allocation, and a real inode", as
       assert.equal(Object.hasOwn(mounted, field), false, field);
     }
     assert.equal(bash.execSync("stat -c %u /dev/null").stderr, "stat: ENOTSUP: filesystem does not expose u, stat\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7589,7 +7597,7 @@ test("invalid environment entries reject construction and execution before hooks
     }
     assert.equal(calls, 0);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "original");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7598,7 +7606,7 @@ test("fd accepts safe integer depth limits and bundled exec flags in Wasm", asyn
   try {
     const result = await bash.exec("fd --max-depth=4294967296 -e ä -Ix echo '{}' ';'");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "./a.Ä\n./sub/b.ä\n", ""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7618,7 +7626,7 @@ test("filesystem factory registration preserves the live native filesystem with 
     assert.notEqual(await bash.createFileSystem("existing"), bash.fs);
     assert.equal(new TextDecoder().decode(await readFuseFile(bash.fs, "/native")), "kept\n");
     assert.equal((await bash.exec("cat /native")).stdout, "kept\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -7639,7 +7647,7 @@ test("standalone filesystem factories validate schemes and preserve factory inpu
     assert.equal(await bash.createFileSystem("mem+v1.0-x"), filesystem);
     assert.equal(inputs[0], options);
     assert.deepEqual(inputs[1], {});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
   assert.throws(() => bash.registerFileSystem("mem", () => bash.fs), /Shell is disposed/);
   await assert.rejects(bash.createFileSystem("mem+v1.0-x"), /Shell is disposed/);
 });
@@ -7657,7 +7665,7 @@ test("per-call filesystems never redirect writes into the default Wasm filesyste
     }
     assert.equal(Buffer.from(await readFuseFile(main.fs, "/file")).toString(), "original");
     assert.equal(Buffer.from(await readFuseFile(other.fs, "/file")).toString(), WebAssembly.Suspending ? "changed\n" : "other");
-  } finally { main.dispose(); other.dispose(); }
+  } finally { await main.dispose(); await other.dispose(); }
 });
 
 
@@ -7857,7 +7865,7 @@ test("host retained reads keep the opened object, bound each range and close aft
     assert.deepEqual([calls,closed],[1,1]);assert.ok(max>0 && max<=65536);
     bad=true;
     const failed=await sh.exec("shuf /input",{fs});
-    assert.notEqual(failed.exitCode,0);assert.deepEqual([calls,closed],[2,2]);
+    assert.notEqual(failed.exitCode,0);assert.deepEqual([calls,closed,oversized],[2,2,1]);
     const device=await sh.exec("dd if=/dev/null bs=1 count=1 status=none",{fs});
     assert.deepEqual([device.exitCode,device.stdout,device.stderr],[0,"",""]);assert.equal(calls,2);
   }finally{await sh.dispose();}
@@ -7897,7 +7905,7 @@ test("split elides unused chunks without allocating a bucket per requested outpu
       assert.deepEqual(names, parts.map((_, i) => prefix + String(i).padStart(9, "0")));
       for (const [i, name] of names.entries()) assert.deepEqual(Buffer.from(await readFuseFile(sh.fs, name)), Buffer.from(parts[i]));
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -9053,7 +9061,7 @@ test("explicitly selecting the native filesystem uses the current Wasm files", a
   try {
     const result = await bash.exec("cat /file", { fs: bash.fs });
     assert.equal(result.stdout, "original");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -9070,7 +9078,7 @@ test("delegating an external filesystem call preserves the active native filesys
     assert.equal(new TextDecoder().decode(await readFuseFile(external, "/file")), "external\n");
     assert.equal((await bash.exec("cat /file")).stdout, "original");
     assert.equal(new TextDecoder().decode(await readFuseFile(bash.fs, "/file")), "original");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -9090,7 +9098,7 @@ test("sort applies locale ordering to records, selected keys and merge inputs", 
     assert.equal(invalid.exitCode, 2);
     assert.equal(invalid.stderr, "sort: unsupported collation locale 'zz-ZZ'\n");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out")).toString(), "keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -9108,7 +9116,7 @@ test("conditional string ordering uses the locale's default case order", async (
       assert.equal(result.exitCode, expected, script);
       assert.equal(result.stderr, expected === 2 ? "shell: line 1: [[ collation locale: unsupported conditional profile\n" : "");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -9126,7 +9134,7 @@ test("the production shell can list files and check permissions on a Wasm filesy
     await assert.rejects(accessFusePath(wasm.fs, "/dev/null/x", 8), {code:"ENOTDIR", path:"/dev/null/x", syscall:undefined});
     const controller = new AbortController(); controller.abort();
     await assert.rejects(accessFusePath(wasm.fs, "/dir", 0, {signal:controller.signal}), {name:"AbortError"});
-  } finally { await shell.dispose(); wasm.dispose(); }
+  } finally { await shell.dispose(); await wasm.dispose(); }
 });
 
 
@@ -9157,7 +9165,7 @@ test("cat reads Wasm file operands and retained reads survive pathname replaceme
         await h.release();
         await h.release();
         await assert.rejects(bash.fs.read(h.ino, h.fh, 0n, 1), {code:"EBADF"});
-      } finally { bash.dispose(); }
+      } finally { await bash.dispose(); }
     }
   } finally { await shell.dispose(); }
 });
@@ -9193,7 +9201,7 @@ test("retained directory metadata survives moves, unlink and overlay copy-up", a
         assert.equal(removed.mode,profile === "overlay-cow-fs" ? original.mode : 0o40700);
         assert.equal(removed.ino,original.ino);
       } finally { await b.fs.releasedir(h.ino, dh); await b.fs.forget(h.ino, 1); }
-    } finally { b.dispose(); }
+    } finally { await b.dispose(); }
   }
 });
 
@@ -9216,7 +9224,7 @@ test("the production shell redirects and appends bytes on a Wasm filesystem", as
     assert.deepEqual(await readFuseFile(wasm.fs, "/binary"), Uint8Array.of(0, 255));
     await writeFuseFile(wasm.fs, "/dev/null", Buffer.from("discard"), {flag:"a",  mode: -1 });
     await assert.rejects(writeFuseFile(wasm.fs, "/dev", Buffer.from(""), {flag:"a",  mode: -1 }), { code: "EISDIR", syscall: undefined });
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9250,7 +9258,7 @@ test("memory inode revisions match TypeScript through writes, links and chmod", 
     const expected = await exercise(createMemoryFuseFileSystem());
     assert.ok(expected.every(stamp => typeof stamp === "bigint"));
     assert.deepEqual(await exercise(wasm.fs), expected);
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9353,7 +9361,7 @@ test("chmod forwards the original guard to the active companion", async () => {
       expected, parent, ancestors: [{ path: "/", stat: parent }], commitGuard() { throw refused; },
     }), e => e === refused);
     assert.equal((await statFusePath(fs, "/private")).mode & 0o777, 0o600);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -9368,7 +9376,7 @@ test("yes selects GNU long options and diagnoses the first invalid option byte",
       assert.deepEqual([actual.exitCode, actual.stdoutBytes, actual.stderrBytes],
         [expected.exitCode, expected.stdoutBytes, expected.stderrBytes], script);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9398,7 +9406,7 @@ test("chmod follows only operand symlinks, protects root, and defers restrictive
       for (const path of ["/", "/tree", "/tree/file", "/outside"]) {
         assert.equal((await statFusePath(wasm.fs, path)).mode, (await statFusePath(fs, path)).mode, script + ": " + path);
       }
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9418,7 +9426,7 @@ test("du validates options before traversal and formats explicit block sizes lik
       const expected = await shell.exec(script), actual = await wasm.exec(script);
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9431,7 +9439,7 @@ test("truncate uses the preferred block size when the default null device has no
     const result = await bash.exec("truncate -os2 /alias");
     assert.equal(result.exitCode, 1);
     assert.equal(result.stderr, "truncate: failed to truncate '/alias' at 8192 bytes: Invalid argument\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -9459,7 +9467,7 @@ test("install validates modes, accounts and host operations before changing file
       assert.deepEqual(await readFuseFile(wasm.fs, "/dst"), await readFuseFile(fs, "/dst"), script);
       assert.equal(await statFusePath(wasm.fs, "/new").then(() => true, () => false),
         await statFusePath(fs, "/new").then(() => true, () => false), script);
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9499,7 +9507,7 @@ test("install replaces directory entries without writing through destination or 
         return entries;
       };
       assert.deepEqual(await snapshot(wasm.fs), await snapshot(fs), label);
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9530,7 +9538,7 @@ test("install directory failures and symbolic mode masks match production", asyn
         const mode = backend => statFusePath(backend, path).then(st => st.mode, () => undefined);
         assert.equal(await mode(wasm.fs), await mode(fs), script + ": " + path);
       }
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9564,7 +9572,7 @@ test("pdfdetach consumes option values in order and extracts only the selected a
       for (const path of ["/one", "/two", "/selected", "/--help"]) {
         assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), script + ": " + path);
       }
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9591,7 +9599,7 @@ test("pdftohtml selects stdin, page ranges and zoom like production", async () =
         assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), script + ": " + path);
       }
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9616,7 +9624,7 @@ test("exiftool rejects invalid metadata options before creating a backup or chan
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
       assert.deepEqual(await readFuseFile(wasm.fs, "/f.pdf"), bytes, script);
       await assert.rejects(statFusePath(wasm.fs, "/f.pdf_original"), undefined, script);
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9641,7 +9649,7 @@ test("exiftool templates substitute each original tag once for both files and st
         assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
       }
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9675,7 +9683,7 @@ test("exiftool refuses link operands and unsupported writers without changing th
       for (const backend of [fs, wasm.fs]) await setattrFusePath(backend, "/f.pdf", {mode:0o644});
       for (const path of ["/f.pdf", "/text", "/data.docx", "/f.pdf_original", "/link_original", "/text_original", "/data.docx_original"])
         assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), path);
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9718,7 +9726,7 @@ test("exiftool creates named outputs and backups without overwriting occupied na
         };
         assert.deepEqual(await snapshot(wasm.fs), await snapshot(fs), label + " " + path);
       }
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9748,7 +9756,7 @@ test("exiftool replaces the inode on normal edits and retains it for explicit in
           assert.equal(PdfDocument.load(await readFuseFile(backend, "/source.pdf")).getMetadata().title, "new");
         } finally { await handle.release(); }
       }
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9777,7 +9785,7 @@ test("exiftool expands physical argument-file lines and carries option state thr
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
     }
     for (const backend of [fs, wasm.fs]) assert.equal(PdfDocument.load(await readFuseFile(backend, "/f.pdf")).getMetadata().title, " spaced  ");
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9800,7 +9808,7 @@ test("exiftool binary and text rendering preserve selected PDF tag order and val
         assert.deepEqual([actual.exitCode, actual.stdoutBytes, actual.stderr], [expected.exitCode, expected.stdoutBytes, expected.stderr], script);
       }
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9817,7 +9825,7 @@ test("exiftool preserves native file-size units and rounding", async () => {
       assert.equal(actual.stdout, expected.stdout, String(size));
       assert.equal(actual.exitCode, 0);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9863,7 +9871,7 @@ test("exiftool reads and edits standard PNG chunks without altering image data",
         assert.deepEqual(await read(wasm.fs), await read(fs), flags + ": " + path);
       }
       await compare("exiftool -s3 -Title -Author -ModifyDate f.png");
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -9884,7 +9892,7 @@ test("magick writes pixel and alpha streams into a standard PDF from files and c
       const digest = bytes => createHash("sha256").update(bytes).digest("hex");
       assert.equal(digest(await readFuseFile(wasm.fs, "/f.pdf")), digest(await readFuseFile(fs, "/f.pdf")), script);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9952,7 +9960,7 @@ test("pdftoppm paints embedded RGB and alpha pixels at page coordinates", async 
       assert.equal(r.exitCode, 0, r.stderr);
       assert.equal(createHash("sha256").update(await readFuseFile(wasm.fs, "/out.ppm")).digest("hex"), expected, options);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -9983,7 +9991,7 @@ test("pdftoppm scales the soft mask at its own resolution and interpolation sett
       assert.equal(r.exitCode, 0, r.stderr);
       assert.equal(createHash("sha256").update(await readFuseFile(wasm.fs, "/out.ppm")).digest("hex"), digest);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -10013,7 +10021,7 @@ test("pdftocairo downsamples the color image and soft mask independently", async
       const png = decodePng(await readFuseFile(wasm.fs, "/out.png"));
       assert.equal(createHash("sha256").update(png.data).digest("hex"), digest);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -10058,7 +10066,7 @@ test("pdfimages writes both bytes of each 16-bit RGB PNG and TIFF sample", async
       // Poppler 24.02 on little-endian Linux writes the same sample bytes to both containers.
       assert.equal(createHash("sha256").update(samples).digest("hex"), "39b8424773180a05a472b1124f63473db8b78e523c13066077b55cd1cc811c60");
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -10075,7 +10083,7 @@ test("pdfimages lists effective PPI with Poppler precision and ties to even", as
     assert.deepEqual(r.stdout.trimEnd().split("\n").slice(2).map(row => row.trim().split(/\s+/).slice(12,14)), [
       ["0.062","4"],["0.188","2"],["inf","9"],["0.281","14"],["144000000","27"],
     ]);
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -10115,7 +10123,7 @@ test("pdfimages extracts the base image and its soft mask separately like Popple
     assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/copy-001-001.ppm")), Buffer.concat([
       Buffer.from("P6\n2 1\n255\n"), Buffer.from([255,255,255,64,64,64]),
     ]));
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -10144,7 +10152,7 @@ test("qpdf inspects embedded name trees, associated files and attachment annotat
       const script = "qpdf in.pdf "+opts, a = await shell.exec(script), b = await wasm.exec(script);
       assert.deepEqual([b.exitCode,b.stdoutBytes,b.stderr],[a.exitCode,a.stdoutBytes,a.stderr], script);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -10208,7 +10216,7 @@ test("qpdf adds, replaces and removes attachments without losing the PDF object 
       assert.deepEqual(await readFuseFile(wasm.fs, "/copied.pdf"),await readFuseFile(fs, "/copied.pdf"),cmd);
     }
     for (const backend of [fs,wasm.fs]) await assert.rejects(readFuseFile(backend, "/bad.pdf"));
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10236,7 +10244,7 @@ test("qpdf displays actual PDF objects, stream bytes and nested form image refer
       assert.equal(want.exitCode,0,want.stderr);
       assert.deepEqual([got.exitCode,got.stdoutBytes,got.stderr],[want.exitCode,want.stdoutBytes,want.stderr],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10265,7 +10273,7 @@ test("qpdf copies the complete graph and materializes inherited page attributes"
       assert.deepEqual([got.exitCode,got.stdoutBytes,got.stderr],[want.exitCode,want.stdoutBytes,want.stderr],script);
       if (file) assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, file)),Buffer.from(await readFuseFile(fs, file)),script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10288,7 +10296,7 @@ test("qpdf replaces only the destination entry and respects directory permission
       const got=await wasm.exec(script), want=await shell.exec(script);
       assert.deepEqual([got.exitCode,got.stdout,got.stderr],[want.exitCode,want.stdout,want.stderr],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10317,7 +10325,7 @@ test("qpdf removes selected catalog and information entries without rewriting un
         assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],flags);
       }
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10353,7 +10361,7 @@ test("qpdf rotates selected real pages in order, retaining inherited geometry an
       if (code) assert.deepEqual(written, before);
       assert.deepEqual(await readFuseFile(wasm.fs, "/out.pdf"), written);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10403,7 +10411,7 @@ test("qpdf splits real page objects with their resources, rotations and document
     const same="qpdf in.pdf --split-pages in.pdf", want=await js.exec(same), got=await wasm.exec(same);
     assert.equal(want.exitCode,2);
     assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr]);
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10445,7 +10453,7 @@ test("qpdf selects repeated and collated pages with their streams, resources, an
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
       assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/result.pdf")),Buffer.from(await readFuseFile(fs, "/result.pdf")),script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10471,7 +10479,7 @@ test("qpdf counts, inspects and rewrites inline pages in traversal order", async
       if(flags==="--show-npages")assert.equal(want.stdout,"3\n");
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10495,7 +10503,7 @@ test("qpdf inspection validates encoded streams and reports linearization withou
       const want=await js.exec(script),got=await wasm.exec(script);assert.equal(want.exitCode,0,want.stderr);
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10532,7 +10540,7 @@ test("qpdf recovers a wrong stream length and writes the recovered bytes with a 
         assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
       }
     }
-  } finally{wasm.dispose();}
+  } finally{await wasm.dispose();}
 });
 
 
@@ -10574,7 +10582,7 @@ test("qpdf reads the last row of overlapping xref subsections and stops at a vis
         assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
       }
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 test("qpdf inspects and copies pages indexed by binary cross-reference streams", async () => {
@@ -10618,7 +10626,7 @@ test("qpdf inspects and copies pages indexed by binary cross-reference streams",
         assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
       }
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10656,7 +10664,7 @@ test("qpdf decodes chained PDF byte filters, abbreviations and indirect filter a
       assert.deepEqual(Buffer.from(want.stdoutBytes),expected,script);
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10690,7 +10698,7 @@ test("qpdf reverses PNG and TIFF row predictors in filtered streams", async () =
       assert.equal(want.stdoutBytes.length,length);
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10725,7 +10733,7 @@ test("qpdf decodes LZW phrase references, width changes and row predictors", asy
       assert.equal(want.exitCode,0,want.stderr);assert.deepEqual(Buffer.from(want.stdoutBytes),expected);
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10754,7 +10762,7 @@ test("qpdf reads and copies pages stored inside compressed PDF object streams", 
       if(script.endsWith("--show-npages"))assert.equal(want.stdout,"2\n");
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10787,7 +10795,7 @@ test("qpdf writes generated object streams and binary indexes with production by
       assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
       if(script.endsWith(" packed.pdf"))assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/packed.pdf")),Buffer.from(await readFuseFile(fs, "/packed.pdf")));
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10812,7 +10820,7 @@ test("qpdf stream and normalization options preserve real PDF objects and contro
       assert.equal(want.exitCode,code,want.stderr);assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr],script);
       assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/dest.pdf")),Buffer.from(await readFuseFile(fs, "/dest.pdf")),script);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10831,7 +10839,7 @@ test("qpdf validates JSON options before publishing output", async () => {
       assert.equal(want.exitCode,2,script);assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],script);
       assert.equal(Buffer.from(await readFuseFile(wasm.fs, "/out")).toString(),"unchanged");
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10869,7 +10877,7 @@ test("qpdf exports indexed objects, decoded streams and page references in both 
       if(script.endsWith("dest.json"))for(const name of ["/dest.json","/data-"+stream.objectNumber])
         assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, name)),Buffer.from(await readFuseFile(fs, name)));
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10893,7 +10901,7 @@ test("qpdf JSON preserves prior files after a late stream decode failure", async
       assert.deepEqual([got.exitCode,got.stdout,got.stderr],[want.exitCode,want.stdout,want.stderr]);
       for(const name of Object.keys(files).slice(1))assert.equal(Buffer.from(await readFuseFile(wasm.fs, name)).toString(),files[name]);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10917,7 +10925,7 @@ test("qpdf counts the final JSON destination once when a stream has the same fil
     assert.equal(want.exitCode,0,want.stderr);
     assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout]);
     assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/"+name)),Buffer.from(expected));
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10943,7 +10951,7 @@ test("qpdf JSON validates the input before report options, including stdin and p
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/out")),files["/out"]);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -10987,7 +10995,7 @@ test("qpdf recovers missing cross-references from object bodies, including packe
       if(invalidRoot)assert.equal(want.stdout,"");
       assert.deepEqual([got.exitCode,got.stderr,Buffer.from(got.stdoutBytes)],[want.exitCode,want.stderr,Buffer.from(want.stdoutBytes)],cmd);
     }
-  } finally {await js.dispose();wasm.dispose();}
+  } finally {await js.dispose();await wasm.dispose();}
 });
 
 
@@ -11017,7 +11025,7 @@ test("qpdf inspects and saves catalogs without an indirect page tree",async()=>{
         assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/part-1.pdf")),Buffer.from(await readFuseFile(fs, "/part-1.pdf")));
       }
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11038,7 +11046,7 @@ test("qpdf refuses to replace output when a damaged PDF has no recoverable catal
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout]);
       assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/out.json")),files["/out.json"]);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -11058,7 +11066,7 @@ test("qpdf encryption predicates inspect the input bytes before parsing the docu
       const want=await js.exec(cmd),got=await wasm.exec(cmd);
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],cmd);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -11084,7 +11092,7 @@ test("qpdf authenticates standard PDF passwords and decrypts strings and streams
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/out")),Buffer.from(await readFuseFile(fs, "/out")));
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -11110,7 +11118,7 @@ test("qpdf rewrites, decrypts and selects pages with each input's password",asyn
         assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, path)).toString("latin1"),Buffer.from(await readFuseFile(fs, path)).toString("latin1"),cmd);
       }
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -11131,7 +11139,7 @@ test("qpdf opens AES-256 PDFs with user and owner passwords and preserves output
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs, "/out")).toString("latin1"),Buffer.from(await readFuseFile(fs, "/out")).toString("latin1"),cmd);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -11186,7 +11194,7 @@ test("qpdf consumes explicit Crypt filters in order and retains the remaining fi
         assert.deepEqual(await readFuseFile(rust.fs, "/out"), await readFuseFile(fs, "/out"), cmd);
       }
     }
-  } finally { await js.dispose();rust.dispose(); }
+  } finally { await js.dispose();await rust.dispose(); }
 });
 
 
@@ -11211,7 +11219,7 @@ test("qpdf accepts Unicode passwords from independent revision 5 and 6 writers",
       assert.equal(expected.exitCode, 0, expected.stderr);
       assert.deepEqual([got.exitCode, got.stderr, got.stdout], [0, expected.stderr, expected.stdout], file ?? "combining characters");
     }
-  } finally { rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 
@@ -11244,7 +11252,7 @@ test("qpdf inspects encryption without disclosing unauthenticated linearized PDF
         }
       }
     }
-  } finally { await js.dispose(); rust.dispose(); }
+  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 
@@ -11300,7 +11308,7 @@ test("qpdf writes interoperable AES-256 files with separate passwords and permis
     const failed = await rust.exec("qpdf in --encrypt user owner 256 -- out");
     assert.notEqual(failed.exitCode,0);
     assert.deepEqual(await readFuseFile(rust.fs, "/out"),prior);
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11320,7 +11328,7 @@ test("wkhtmltopdf writes heading fonts, nested outlines and page destinations as
       const a=Buffer.from(await readFuseFile(rust.fs, "/out")), b=Buffer.from(await readFuseFile(fs, "/out"));
       assert.ok(a.equals(b),cmd+" byte "+b.findIndex((v,i)=>v!==a[i]));
     }
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11350,7 +11358,7 @@ test("qpdf writes and repairs fixed-width linearization offsets across edits",as
       assert.deepEqual([result.exitCode,result.stdout,result.stderr],[2,"","qpdf: old: invalid password\n"]);
     }
     for(const backend of [fs,rust.fs]) assert.deepEqual(Buffer.from(await readFuseFile(backend, "/out")),original);
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11378,7 +11386,7 @@ test("pdftk cat and shuffle copy selected objects, bookmarks and attachments int
       const dump="pdftk out dump_data_utf8";
       assert.equal((await rust.exec(dump)).stdout,(await js.exec(dump)).stdout);
     }
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11410,7 +11418,7 @@ test("pdftk protects copied PDFs with distinct credentials and honors allow perm
     const refused=await rust.exec("pdftk in update_info missing output out user_pw secret");
     assert.notEqual(refused.exitCode,0);
     assert.deepEqual(await readFuseFile(rust.fs, "/out"),prior);
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11431,7 +11439,7 @@ test("pdftk burst writes standalone page graphs and the source document report",
       for(const name of [...outputs,"doc_data.txt"])assert.deepEqual(await readFuseFile(rust.fs, "/"+name),await readFuseFile(fs, "/"+name),name);
       if(pattern==="-")assert.equal((await rust.exec("test -f /-")).exitCode,1);
     }
-  }finally{rust.dispose();}
+  }finally{await rust.dispose();}
 });
 
 
@@ -11458,7 +11466,7 @@ test("pdftk unpacks authenticated attachments using only the last payload for ea
     const rejected=await rust.exec("pdftk invalid unpack_files output out");
     assert.notEqual(rejected.exitCode,0);
     assert.equal((await rust.exec("test -f /out/first.bin")).exitCode,1);
-  }finally{rust.dispose();}
+  }finally{await rust.dispose();}
 });
 
 
@@ -11487,7 +11495,7 @@ test("pdftk update_info edits existing PDF objects and preserves unrelated metad
       assert.equal(dictGet(parsed.getPage(1).pageDict,"MediaBox").items[0].value,10);
       if(!password)assert.ok(Buffer.from(a).equals(b),"first different byte "+b.findIndex((v,i)=>v!==a[i]));
     }
-  }finally{rust.dispose();}
+  }finally{await rust.dispose();}
 });
 
 
@@ -11508,7 +11516,7 @@ test("pdftk rotate applies only the final matching rotation and keeps every orig
       const a=await readFuseFile(rust.fs, "/result"),b=await readFuseFile(fs, "/result");
       assert.ok(Buffer.from(a).equals(b),cmd+" byte "+b.findIndex((v,i)=>a[i]!==v));
     }
-  }finally{rust.dispose();}
+  }finally{await rust.dispose();}
 });
 
 
@@ -11541,7 +11549,7 @@ test("pdftk reads inherited form values, widget states and choice options from e
       const actual=await fdf(rust.fs,rr),expected=await fdf(fs,jr);
       assert.match(expected,/\/Kids \[ << \/T \(name\)/);assert.equal(actual,expected);
     }
-  } finally{rust.dispose();}
+  } finally{await rust.dispose();}
 });
 
 
@@ -11564,7 +11572,7 @@ test("pdftk annotation reports retain destinations, action order, and text encod
       assert.equal((await rust.exec(cmd+" output report")).exitCode,0);
       assert.equal(Buffer.from(await readFuseFile(rust.fs, "/report")).toString(),expected.stdout);
     }
-  }finally{rust.dispose();}
+  }finally{await rust.dispose();}
 });
 
 
@@ -11602,7 +11610,7 @@ test("pdftk appends attachments to existing name trees and selected page annotat
     await writeFuseFile(rust.fs, "/out",Buffer.from("original"));
     assert.notEqual((await rust.exec(cmd,{limits:{maxOutputBytes:expected.length-1}})).exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(rust.fs, "/out")).toString(),"original");
-  } finally { rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 
@@ -11627,7 +11635,7 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
         assert.ok(Buffer.from(actual).equals(expected),cmd+" (direct="+direct+"), first different byte "+expected.findIndex((b,i)=>actual[i]!==b));
       }
     }
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11647,7 +11655,7 @@ test("pdftk separates output options from operands and defaults to binary stdout
       assert.ok(b.length>0);assert.ok(Buffer.from(a).equals(b),cmd);
     }
     await assert.rejects(statFusePath(rust.fs, "/old"),{code:"ENOENT"});
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -11670,7 +11678,7 @@ test("pdftk keeps the selected input trailer ID across assembly and metadata edi
       const a=await readFuseFile(rs.fs, "/result"),b=await readFuseFile(fs, "/result");
       assert.ok(Buffer.from(a).equals(b),cmd+" first different byte "+b.findIndex((v,i)=>v!==a[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11706,7 +11714,7 @@ test("pdftk composites stamp and background streams, resources and page transfor
       assert.notEqual(expected.exitCode,0);assert.deepEqual([r.exitCode,r.stderr],[expected.exitCode,expected.stderr]);
       assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(),"prior output");
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11738,7 +11746,7 @@ test("qpdf flattens rotations into content and maps page boxes and annotation re
         assert.ok(Buffer.from(v).equals(b),cmd+" "+name+" first different byte "+b.findIndex((x,i)=>x!==v[i]));
       }
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11773,7 +11781,7 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
       assert.deepEqual([actual.exitCode,actual.stderr],[expected.exitCode,expected.stderr],cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/out")),Buffer.from(await readFuseFile(fs, "/out")),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11792,7 +11800,7 @@ test("pdfunite flattens nested bookmarks and remaps destinations in repeated inp
     for(const sh of [js,rs]){const r=await sh.exec("pdfunite in in merged");assert.equal(r.exitCode,0,r.stderr);}
     const expected=await readFuseFile(fs, "/merged"),actual=await readFuseFile(rs.fs, "/merged");
     assert.ok(Buffer.from(actual).equals(expected),"first different byte "+expected.findIndex((b,i)=>b!==actual[i]));
-  } finally {rs.dispose();}
+  } finally {await rs.dispose();}
 });
 
 
@@ -11829,7 +11837,7 @@ test("qpdf replaces page labels while retaining the existing document",async()=>
       assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,want.stdout,want.stderr],cmd);
       for (const backend of [fs,rs.fs]) assert.deepEqual(Buffer.from(await readFuseFile(backend, "/out")),Buffer.from("original"));
     }
-  } finally { await js.dispose(); rs.dispose();}
+  } finally { await js.dispose(); await rs.dispose();}
 });
 
 
@@ -11854,7 +11862,7 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
       const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rs.fs, "/out");
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11880,7 +11888,7 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
       const expected=await readFuseFile(fs, "/"+target),actual=await readFuseFile(rs.fs, "/"+target);
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11905,7 +11913,7 @@ test("qpdf generates missing form appearances and respects existing or forced ap
       const expected=await readFuseFile(fs, path),actual=await readFuseFile(rs.fs, path);
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11930,7 +11938,7 @@ test("qpdf flattens annotations with shared content, appearance resources and vi
       const e=await readFuseFile(fs, path),r=await readFuseFile(rs.fs, path);
       assert.ok(Buffer.from(r).equals(e),cmd+" first different byte "+e.findIndex((v,i)=>v!==r[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11953,7 +11961,7 @@ test("qpdf prunes unused resources and follows names in patterns, forms and anno
       const expected=await readFuseFile(fs, path),actual=await readFuseFile(rs.fs, path);
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -11988,7 +11996,7 @@ test("qpdf externalizes inline images above the size threshold without splitting
       assert.equal(r.stdout,e.stdout,cmd);
       if(flags.includes("=file"))for(const p of Object.values(JSON.parse(e.stdout).qpdf[1]).map(o=>o.stream?.datafile).filter(Boolean))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/"+p)),Buffer.from(await readFuseFile(fs, "/"+p)));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12011,7 +12019,7 @@ test("qpdf imports and updates JSON object graphs without losing streams or unre
       const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rs.fs, "/out");
       assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((b,i)=>b!==actual[i]));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12025,7 +12033,7 @@ test("qpdf JSON errors preserve the output and report native JSON positions",asy
       assert.deepEqual([r.exitCode,r.stderr],[2,"qpdf: in: "+message+"\n"],source);
       assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(),"original");
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12050,7 +12058,7 @@ test("qpdf reads each argument-file line literally, once, before parsing options
       const e=await js.exec(cmd,opts),r=await rs.exec(cmd,opts);
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],String(maxInputBytes));
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12068,7 +12076,7 @@ test("wkhtmltopdf applies page dimensions, margins and DPI to PDF layout",async(
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
       assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12090,7 +12098,7 @@ test("wkhtmltopdf writes URI annotations for visible links in headings and parag
       assert.equal(r.exitCode,1);assert.match(r.stderr,/output exceeds resource limits/);
       assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(),"prior");
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12114,7 +12122,7 @@ test("PDF URL inspection follows actions; text and HTML use the annotation recta
       const e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12131,7 +12139,7 @@ test("pdftotext orders logical lines, preserves block boundaries and optionally 
       const cmd="pdftotext "+flags+" in -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12147,7 +12155,7 @@ test("wkhtmltopdf draws code blocks, quote bars and horizontal rules on physical
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
       assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12163,7 +12171,7 @@ test("wkhtmltopdf preserves nested list order, continuation indentation and defi
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
       assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12181,7 +12189,7 @@ test("wkhtmltopdf draws table rows, column spans and multiline cells across page
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
       assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12196,7 +12204,7 @@ test("HTML table parsing closes cells and inserts implicit row groups in source 
       const e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12211,7 +12219,7 @@ test("wkhtmltopdf draws inline SVG rectangles and labels in order and reserves t
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12244,7 +12252,7 @@ test("wkhtmltopdf embeds opaque and transparent PNG pixels with per-page image r
       const e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout]);assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(),"prior");
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12262,7 +12270,7 @@ test("pdftohtml publishes painted PDF images and inlines the same pixels in HTML
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.equal(r.stdout,e.stdout,cmd);
       if(files)for(const path of ["/doc.html",...["page1_1","page1_2","page2_1"].map(f=>"/"+f+"."+args.slice(-3))])assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, path)),Buffer.from(await readFuseFile(fs, path)),path);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12276,7 +12284,7 @@ test("pdftohtml preserves nested outline destinations and sibling order in HTML 
   const rs=new RustWasmBash({cwd:"/",files:{"/in":await readFuseFile(fs, "/in")}});
   try{for(const args of ["-stdout","-xml -stdout","-f 2 -stdout"]){
     const cmd="pdftohtml "+args+" in",e=await js.exec(cmd),r=await rs.exec(cmd);assert.equal(e.exitCode,0,e.stderr);assert.deepEqual([r.stdout,r.stderr,r.exitCode],[e.stdout,e.stderr,e.exitCode],cmd);
-  }}finally{rs.dispose();}
+  }}finally{await rs.dispose();}
 });
 
 
@@ -12298,7 +12306,7 @@ test("wkhtmltopdf paginates at block page breaks and preserves intentional blank
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
     }
-  }finally{rs.dispose();}
+  }finally{await rs.dispose();}
 });
 
 
@@ -12327,7 +12335,7 @@ test("wkhtmltopdf numbers headers and footers after laying out physical sheets",
       assert.equal(actual.exitCode, 0, actual.stderr);
       assert.ok(Buffer.from(expected.stdoutBytes).equals(actual.stdoutBytes), cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12360,7 +12368,7 @@ test("tar writes interoperable PAX metadata and refuses unrepresentable USTAR en
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12385,7 +12393,7 @@ test("tar leaves archives untouched when a source cannot be read", async () => {
       assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/out")), Buffer.from(seed.stdoutBytes), cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12415,7 +12423,7 @@ test("tar refuses explicit archive aliases and omits them from recursive inputs"
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/dir/out")), Buffer.from(await readFuseFile(fs, "/dir/out")), cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/alias")), Buffer.from(seed.stdoutBytes), cmd);
       assert.equal((await statFusePath(rs.fs, "/dir/out")).mode, (await statFusePath(fs, "/dir/out")).mode, cmd);
-    } finally { rs.dispose(); }
+    } finally { await rs.dispose(); }
   }
 });
 
@@ -12444,7 +12452,7 @@ test("tar never rewrites a compressed archive during mutation", async () => {
         assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/plain")), Buffer.from(plain.stdoutBytes), cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12518,7 +12526,7 @@ test("tar validates raw mutation records and preserves untouched member bytes", 
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/out")), Buffer.from(await readFuseFile(fs, "/out")));
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12547,7 +12555,7 @@ test("tar update uses the newest archived mtime and preserves a no-op archive", 
       assert.equal(result.equals(input), mtime <= 3000);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/out")), result);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12573,7 +12581,7 @@ test("tar append and update apply creation metadata to new entries and list only
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/out")), Buffer.from(await readFuseFile(fs, "/out")), cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12610,7 +12618,7 @@ test("tar reads valid members up to the first damaged header, body, or end recor
         for (const name of ["a","b"]) assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/dest/" + name)), Buffer.from(await readFuseFile(fs, "/dest/" + name)), name);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12647,7 +12655,7 @@ test("tar reads global and local PAX fields and GNU long names in member order",
       }
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12690,7 +12698,7 @@ test("tar confines member paths to real extraction directories", async () => {
       if (name === "in") assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/in")), input);
       if (name.startsWith("/")) assert.equal(Buffer.from(await readFuseFile(rs.fs, "/dest/outside/f")).toString(), "member");
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12721,7 +12729,7 @@ test("tar verifies symlink targets against the extraction root before changing t
         if (allowed) assert.equal(await readlinkFusePath(f, "/dest/sub/link"), target);
         else assert.equal(Buffer.from(await readFuseFile(f, "/dest/sub/link")).toString(), "original");
       }
-    } finally { rs.dispose(); }
+    } finally { await rs.dispose(); }
   }
 });
 
@@ -12776,7 +12784,7 @@ test("tar recreates hard links only to files published earlier in this extractio
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
       assert.equal(Buffer.from(await readFuseFile(rs.fs, "/extract/src/b")).toString(), "keep");
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12820,7 +12828,7 @@ test("tar creation binds hard links to the earliest still-live archive name", as
         assert.equal((await statFusePath(rs.fs, "/dest/a")).ino, (await statFusePath(rs.fs, "/dest/c")).ino);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12847,7 +12855,7 @@ test("tar refuses hard-linked symlinks unless dereferenced, while ZIP stores eac
     }
     const zip = await rs.exec("zip -q separate.zip f alias && unzip -p separate.zip f && unzip -p separate.zip alias");
     assert.deepEqual([zip.exitCode, zip.stderr, zip.stdout], [0, "", "payloadpayload"]);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12879,7 +12887,7 @@ test("tar stores relative member names while reading the original operand path",
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
       assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")), cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12909,7 +12917,7 @@ test("tar --exclude-caches skips contents only for directories bearing the cache
       assert.equal((await rs.exec("tar tf out")).stdout, listing);
       assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")));
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12941,7 +12949,7 @@ test("tar pads newly written archives to the requested record size before compre
     const before = Buffer.from(await readFuseFile(rs.fs, "/out"));
     await assert.rejects(rs.exec("tar --record-size=1G -cf out f", {limits: {maxMemoryBytes: 65536}}), /maxMemoryBytes/);
     assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(before));
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -12977,7 +12985,7 @@ test("tar compares filesystem metadata and hard-link identity as well as file co
       if (operand === "d/a") assert.match(a.stdout, /Uid differs\nd\/a: Gid differs/);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13007,7 +13015,7 @@ test("tar restores file permissions and PAX times, honoring touch and permission
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13043,7 +13051,7 @@ test("tar restores directory metadata at archive end or when leaving a subtree",
         assert.deepEqual(snapshot(await statFusePath(rs.fs, path)), snapshot(await statFusePath(fs, path)), cmd + ": " + dir);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13066,7 +13074,7 @@ test("tar honors the last overwrite policy and finishes extracting after kept co
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
       for (const p of ["/a", "/b"]) assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, dest+p)), Buffer.from(await readFuseFile(fs, dest+p)));
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13100,7 +13108,7 @@ test("tar parses substitution expressions before publishing and preserves escape
       assert.deepEqual([a.exitCode, a.stderr, a.stdout], [0, "", name + "\n"], cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13138,7 +13146,7 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
     const cmd = "echo 'aa' | sed -n '/a+/p'";
     assert.equal((await js.exec(cmd)).stdout, "");
     assert.equal((await rs.exec(cmd)).stdout, "");
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13169,7 +13177,7 @@ test("tar rejects empty intermediate transformed member and link names", async (
         assert.deepEqual(await readFuseDirectory(f, "/out"), []);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13205,7 +13213,7 @@ test("whole-line searches honor anchors and preserve them as text in fixed-strin
       assert.deepEqual([a.exitCode, a.stderr, a.stdout], [0, "", expected], cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13231,7 +13239,7 @@ test("C locale regex character classes select punctuation, controls, and complem
       assert.equal(a.exitCode, 0, a.stderr);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13247,7 +13255,7 @@ test("rg dotall matches digits as well as newlines", async () => {
       assert.deepEqual([a.exitCode,a.stderr,a.stdout], [0,"",expected],cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13267,7 +13275,7 @@ test("regex groups treat parentheses and alternatives inside brackets as charact
       assert.deepEqual([a.exitCode,a.stderr,a.stdout], [0,"","[" + line + "]\n"],cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13294,7 +13302,7 @@ test("grep, rg, and sed choose nonoverlapping alternatives in their dialect orde
       assert.deepEqual([a.exitCode,a.stderr,a.stdout], [0,"",expected],cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13310,7 +13318,7 @@ test("grep handles overlapping repetitions when the required suffix is absent", 
     assert.equal(a.stdout, line + "z\n");
     const b = await rs.exec(cmd);
     assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout]);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13331,7 +13339,7 @@ test("substitutions use original capture boundaries and count eligible empty mat
       assert.deepEqual([a.exitCode,a.stderr,a.stdout], [0,"",expected],cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13358,7 +13366,7 @@ test("rg replacements use the captures selected in the original input", async ()
         assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13384,7 +13392,7 @@ test("rg multiline replacement renders each selected block once", async () => {
         assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13415,7 +13423,7 @@ test("jq regex filters use original capture slots and preserve missing values", 
         assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0,"",JSON.stringify(values) + "\n"], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13437,7 +13445,7 @@ test("jq nonempty matching retries alternatives and empty patterns count UTF-8 b
         assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0,"",JSON.stringify(values) + "\n"], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13464,7 +13472,7 @@ test("jq regex generators consume patterns and flags only as requested", async (
           [error ? 5 : 0, error ? "jq: error (at <stdin>:1): " + error + "\n" : "", stdout], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13494,7 +13502,7 @@ test("jq regex modifiers preserve literal characters and select multiline dot be
           [0,"",JSON.stringify(expected)+"\n"], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13520,7 +13528,7 @@ test("jq lookaround preserves assertion captures without consuming input", async
         assert.deepEqual([r.exitCode,r.stderr,r.stdout], [0,"",JSON.stringify(expected)+"\n"], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13554,7 +13562,7 @@ test("jq regex filters reject malformed patterns and report parser errors throug
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13577,7 +13585,7 @@ test("jq bracket ranges decode escaped endpoints before comparing them", async (
         assert.deepEqual([r.exitCode,r.stderr,r.stdout],[0,"",JSON.stringify(expected)+"\n"],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13605,7 +13613,7 @@ test("jq inline regex flags apply to the enclosing group and restore outer modes
         assert.deepEqual([r.exitCode,r.stderr,r.stdout],[0,"",JSON.stringify(expected)+"\n"],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13625,7 +13633,7 @@ test("deep jq regex groups compile and discard invalid patterns without exhausti
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,JSON.stringify(expected)+"\n",""]);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13644,7 +13652,7 @@ test("jq character classes use UTF-16 range order across the surrogate interval"
         assert.deepEqual([r.exitCode,r.stderr,r.stdout],[0,"",JSON.stringify(expected)+"\n"],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13671,7 +13679,7 @@ test("awk uses extended regex escapes consistently in rules, fields and function
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,expected,""],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13696,7 +13704,7 @@ test("rg multiline counts, inverts and limits the selected records", async () =>
         assert.deepEqual([result.exitCode, result.stderr, result.stdout], [code, "", expected], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13722,7 +13730,7 @@ test("rg multiline anchors and inline flags follow the scope of each group", asy
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [code, expected, stderr], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13748,7 +13756,7 @@ test("rg keeps selection, columns and replacement spans through the last context
         assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,expected,""],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13773,7 +13781,7 @@ test("rg visits UTF-8 byte offsets for empty matches and preserves split replace
         assert.deepEqual(r.stdoutBytes, typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes,cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13795,7 +13803,7 @@ test("rg null-data keeps record delimiters independent of count and filename out
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,expected,""],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13817,7 +13825,7 @@ test("rg chooses record anchors for ordinary ASCII searches in NUL-delimited bat
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[expected ? 0 : 1,expected,""],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13843,7 +13851,7 @@ test("rg file listing status and quiet diagnostics follow target order", async (
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[code,stdout,stderr],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13868,7 +13876,7 @@ test("rg distinguishes text, explicit binary inputs and discovered binary files"
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[code,stdout,""],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13899,7 +13907,7 @@ test("rg searches invalid UTF-8 at its original byte offsets and writes original
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13919,7 +13927,7 @@ test("rg preserves carriage returns in records and applies CRLF to match and omi
         assert.deepEqual([r.exitCode,r.stdout,r.stderr],[expected ? 0 : 1,expected,""],cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -13934,7 +13942,7 @@ test("awk retains filename spelling when opening and closing redirected streams"
     }
     const r = await sh.exec(`awk 'BEGIN{print 1 > "./f";print 2 > "f";print close("/./f"),close("/f")}'`);
     assert.deepEqual([r.stdout,Buffer.from(await readFuseFile(sh.fs, "/f")).toString()], ["0 0\n","2\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -13948,7 +13956,7 @@ test("awk named getline keeps a byte cursor across separator changes and exposes
     const script = `awk 'BEGIN{getline x < "/f";print length(x)}'`;
     await assert.rejects(sh.exec(script, {limits:{maxFileSystemOperations:1}}), {limit:"maxFileSystemOperations"});
     assert.equal((await sh.exec(script, {limits:{maxInputBytes:0, maxFileSystemOperations:2}})).stdout, "2\n");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -13959,7 +13967,7 @@ test("awk file and descriptor redirections preserve bytes and close releases the
     assert.deepEqual([r.exitCode,r.stdout,[...r.stderrBytes],[...await readFuseFile(sh.fs, "/f")]], [0,"0\n0\n",[255,10,128,10],[128,10]]);
     const missing = await sh.exec(`awk 'BEGIN{print "before";print 1 > "/missing/f"; print "after"}'`);
     assert.deepEqual([missing.exitCode,missing.stdout,missing.stderr], [1,"before\n","awk: ENOENT: no such file or directory, writeFile '/missing/f'\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -13970,7 +13978,7 @@ test("awk string functions address input bytes and change only ASCII case", asyn
     const result = await sh.exec("awk '{c=substr($0,2,1); print length($0),index($0,c),index($0,\"b\"),c,tolower($0),toupper($0)}'", {stdin});
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes).toString("hex")],
       [0, "", "342032203420ff2061ff80622041ff80420a3320322030208920c3896120c389410a"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -13985,7 +13993,7 @@ test("awk splits fields on AWK whitespace or individual bytes for an empty separ
       const r = await sh.exec("awk '" + program + "'", {stdin});
       assert.deepEqual([r.exitCode, r.stderr, Buffer.from(r.stdoutBytes).toString("hex")], [0, "", expected]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -13995,7 +14003,7 @@ test("awk integer formats retain big signed values and use 64-bit unsigned conve
     const r = await sh.exec(`awk '{printf "%+d %u %#x %#o %X\\n",$0,$0,$0,$0,$0}'`, {stdin:"-1\n18446744073709551616\n4294967297\n-0.25\n"});
     assert.deepEqual([r.exitCode,r.stderr,r.stdout], [0,"",
       "-1 18446744073709551615 0xffffffffffffffff 01777777777777777777777 FFFFFFFFFFFFFFFF\n+18446744073709551616 1.84467e+19 1.84467e+19 1.84467e+19 1.84467e+19\n+4294967297 4294967297 0x100000001 040000000001 100000001\n+0 0 0x0 0 0\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14007,7 +14015,7 @@ test("awk printf and sprintf measure string width and precision in input bytes",
     const expected = "5b2020c3a95d5bc32020205d5bc3a9615d0a5b20c3a9615d0a"
       + "5b2020ff805d5bff2020205d5bff80615d0a5b20ff80615d0a";
     assert.deepEqual([r.exitCode,r.stderr,Buffer.from(r.stdoutBytes).toString("hex")], [0,"",expected]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14030,7 +14038,7 @@ test("awk validates the entire program before actions or file writes", async () 
     const good = await sh.exec(`awk 'BEGIN { n1e999 = 2; # ignored } / " 1e999
       print n1e999, "1e999", "x" ~ /[a/#]1e999/, 1e-999 }'`);
     assert.deepEqual([good.exitCode,good.stdout,good.stderr], [0,"2 1e999 0 0\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14064,7 +14072,7 @@ test("awk resolves function names and arity before executing the program", async
       const r = await sh.exec(cmd);
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,output,""], cmd);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14076,7 +14084,7 @@ test("awk ordchr reads and writes bytes, including through redirection", async (
     assert.deepEqual([...await readFuseFile(sh.fs, "/out")], [255,65,0,254]);
     const bad = await sh.exec(`awk -lordchr 'BEGIN {print chr("1e999"); print "unreachable"}'`);
     assert.deepEqual([bad.exitCode,bad.stdout,bad.stderr], [2,"","awk: invalid numeric argument in 'chr'\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14094,7 +14102,7 @@ test("awk calendar uses the shell zone, UTC override and formatter flags", async
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], expected === null
         ? [1,"1\n","awk: internal error\n"] : [0,"1\n" + expected + "\n",""], expr);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14108,7 +14116,7 @@ test("awk systime returns whole seconds on either side of the Unix epoch", async
       const r = await sh.exec(`awk 'BEGIN { printf "%.0f",systime() }'`);
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,String(seconds),""]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14131,7 +14139,7 @@ test("awk validates array targets in function calls and resolves grouped names",
       match("abc",/(b)/,(m)); print b[1],s[1],c[2],m[1]
     }'`);
     assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,"a , 2 b\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14152,7 +14160,7 @@ test("awk keeps source-file bytes and parses the program before opening debugger
         assert.deepEqual([r.exitCode,r.stdout,r.stderr], [2,"","awk: "+error+"\n"],source);
       }
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14167,7 +14175,7 @@ test("awk preserves non-finite arithmetic and math function results", async () =
       const r=await sh.exec("awk 'BEGIN{print 1;print "+expr+";print 2}END{print 3}'");
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\n"+value+"\n2\n3\n",""],expr);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14176,7 +14184,7 @@ test("awk distinguishes signed exponents and prefix operators from binary arithm
   try {
     const r = await sh.exec("awk 'BEGIN{v1e=9;i=2; print 1e-2*2,2*1e+2,001,v1e-2; print -2^2,2^-2,2^3^2,3*-2,(3)- -2; print 20/5%3,20%6/2,++i*2,2*i++,i}'");
     assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"0.02 200 1 7\n-4 0.25 512 -6 5\n1 1 6 6 4\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14185,7 +14193,7 @@ test("awk coerces decimal exponents and excludes hexadecimal input prefixes", as
   try {
     const result = await sh.exec("awk '{print $0+0}'", {stdin:"1.5e2units\n-.25E+2\n+.5e-1end\n2e+\n2.3.4\n-0X20rest\n0x\n"});
     assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,"150\n-25\n0.05\n2\n2.3\n0\n0\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14194,7 +14202,7 @@ test("awk evaluates numeric rule patterns once and retains zero-pattern input pr
   try {
     const r = await sh.exec("awk 'BEGIN{v=0} 0e-2;0e+2;1e-2;v{print NR}{v=1} END{print NR}'", {stdin:"one\ntwo\n"});
     assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"one\ntwo\n2\n2\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14218,7 +14226,7 @@ test("awk charges each streamed memory operand once and flushes before getline o
       const r = await sh.exec("awk 1 - /o >/o",{limits,stdin});
       assert.equal(r.exitCode,0); assert.equal(Buffer.from(await readFuseFile(sh.fs, "/o")).toString(),output);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14235,7 +14243,7 @@ test("awk admits a direct memory operand before charging the read at the start o
     }
     const r = await sh.exec("awk 1 /dev/stdin",{stdin:"from stdin\n"});
     assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"from stdin\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14261,7 +14269,7 @@ test("awk publishes completed output before pulling stdin and keeps it on failur
       for(let i=0;i<5;i++){pulls++;yield Buffer.from("abc\n");}
     }}}), /maxOutputBytes/);
     assert.equal(pulls,2);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14286,7 +14294,7 @@ test("awk reads only selected operands and shares the main reader with getline a
     let touched = false;
     const help = await sh.exec("awk --help", {stdin:{[Symbol.asyncIterator]() { return {async next() { touched = true; throw Error(); }}; }}});
     assert.equal(help.exitCode,0); assert.equal(touched,false);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14303,7 +14311,7 @@ test("a filesystem quota rejects descriptor setup before truncation or the next 
       else assert.equal((await run).exitCode, 0);
       assert.deepEqual([Buffer.from(await readFuseFile(sh.fs, "/out")).toString(), pulls], [expected, reads]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14322,7 +14330,7 @@ test("redirected output preserves each accepted 64 KiB descriptor write", {skip:
       }), {limit});
       assert.deepEqual([pulls, (await readFuseFile(sh.fs, "/out")).length], [1, expected], redirect);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14339,7 +14347,7 @@ test("rg publishes matches and read errors in operand order", {skip: !WebAssembl
     }}});
     assert.deepEqual(seen, ["/f:hit file\n", "/f:hit file\n<stdin>:hit stdin\n"]);
     assert.deepEqual([result.exitCode,await contents()], [2,seen[1]+"rg: internal error\n/f:hit file\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14358,7 +14366,7 @@ test("rg publishes multiline output at diagnostics and whole-match boundaries", 
       }}});
       assert.deepEqual([seen,r.exitCode,await contents()], [before,2,after+"rg: internal error\n"+after],flags);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14367,7 +14375,7 @@ test("rg multiline keeps a published heading when the next output write exceeds 
   try {
     await assert.rejects(sh.exec("rg --heading -H -U 'b\\nb' /f >/out", {limits:{maxOutputBytes:65535}}), {limit:"maxOutputBytes"});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(), "/f\n");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14379,7 +14387,7 @@ test("rg reports the ancestor that denied a path lookup", async () => {
       const r = await sh.exec("rg "+args);
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [2,"","rg: EACCES: permission denied, lstat '/locked/sub'\n"],args);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14393,7 +14401,7 @@ test("overlay redirections share file contents but keep independent offsets", as
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(),"XXcz");
     const r = await sh.exec("exec 3>/out; printf abc >&3; mv /out /old; printf z >&3");
     assert.deepEqual([r.exitCode,Buffer.from(await readFuseFile(sh.fs, "/old")).toString(),Buffer.from(await readFuseFile(sh.fs, "/out")).toString()],[0,"abc","abcz"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14409,7 +14417,7 @@ test("overlay output redirection charges access before it creates, appends or tr
     }
     await assert.rejects(sh.exec(": >/readonly",{limits:{maxFileSystemOperations:2}}),{limit:"maxFileSystemOperations"});
     assert.match((await sh.exec(": >/readonly",{limits:{maxFileSystemOperations:3}})).stderr,/Permission denied/);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14424,7 +14432,7 @@ test("rg selects files by the built-in type globs in argument order", async () =
       const r = await sh.exec("rg --files "+args+" /d");
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[names.length ? 0 : 1,names.map(name=>"/d/"+name+"\n").join(""),""],args);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14438,7 +14446,7 @@ test("rg stops at a denied operand on mounted and overlay filesystems", async ()
         const r = await sh.exec("rg "+args+" /ok /locked/f /ok >/out 2>&1");
         assert.deepEqual([r.exitCode,Buffer.from(await readFuseFile(sh.fs, "/out")).toString()],[2,prior+denied],profile+" "+args);
       }
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -14451,7 +14459,7 @@ test("rg charges metadata and read capability lookups on mounted and overlay fil
         await assert.rejects(sh.exec("rg "+args+" /f", {limits:{maxFileSystemOperations:operations-1}}), {limit:"maxFileSystemOperations"});
         assert.equal((await sh.exec("rg "+args+" /f", {limits:{maxFileSystemOperations:operations}})).exitCode,0);
       }
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -14471,7 +14479,7 @@ test("rg admits explicit memory files once and charges the complete input in cou
     await symlinkFusePath(sh.fs, "/f","/link");
     await assert.rejects(sh.exec("rg -c a /link >/out 2>&1",{limits:{maxFileSystemOperations:6}}),{limit:"maxFileSystemOperations"});
     assert.equal(await read(),"");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14480,7 +14488,7 @@ test("rg keeps earlier directory matches when a later file chunk contains a NUL"
   try {
     const result = await sh.exec("rg a /d");
     assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,"/d/f:a\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14495,7 +14503,7 @@ test("rg JSON preserves Unicode and uses compact JSON escapes in lines and subma
       submatches:[{match:{text:line}, start:0, end:Buffer.byteLength(line)}]};
     assert.equal(match, JSON.stringify({type:"match", data}));
     assert.equal(JSON.parse(end).data.stats.bytes_printed, Buffer.byteLength(begin + "\n" + match + "\n"));
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14517,7 +14525,7 @@ test("rg JSON publishes complete batches, reports binary lines, and keeps failed
     assert.equal(records[2].data.absolute_offset, 2);
     assert.equal(records[3].data.stats.bytes_printed, 0);
     assert.equal(records[3].data.stats.searches, 0);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14536,7 +14544,7 @@ test("rg streams matches with statistics and discards the totals of a failed inp
     const limited = await sh.exec("rg --stats -m1 a >/out", {limits:{maxFileSystemOperations:5}, stdin:"a\na\n"});
     assert.equal(limited.exitCode, 0);
     assert.match(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(), /^a\n\n1 matches\n1 matched lines\n/);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14559,7 +14567,7 @@ test("rg publishes line and context batches and closes stdin when output stops",
       try { for (const chunk of ["a\n","b\n","a\n"]) { pulls++; yield Buffer.from(chunk); } } finally { closed++; }
     }}}), {limit:"maxOutputBytes"});
     assert.deepEqual([pulls,closed], [1,1]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14573,7 +14581,7 @@ test("grep accounts for named input setup even when max-count is zero", async ()
     assert.equal((await sh.exec(cmd, {limits})).exitCode, 1);
     assert.equal((await sh.exec("grep -m0 x ''", {limits})).exitCode, 1);
     await assert.rejects(sh.exec("grep -n x /missing", {limits}), {limit:"maxFileSystemOperations"});
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14595,7 +14603,7 @@ test("grep publishes context before the next pull and closes stdin on output fai
       }}}), {limit:"maxOutputBytes"});
       assert.deepEqual([pulls,closed],[1,1],args);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14618,7 +14626,7 @@ test("grep publishes literal matches before the next stdin pull and stops on wri
       for (let i = 0; i < 5; ++i) { pulls++; yield Buffer.from("abc\n"); }
     }}}), /maxOutputBytes/);
     assert.equal(pulls, 2);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -14638,7 +14646,7 @@ test("grep charges one direct memory file read before checking its input bytes",
     }
     const missing = await sh.exec("grep a /missing", {limits: {maxFileSystemOperations:1}});
     assert.deepEqual([missing.exitCode,missing.stderr], [2,"grep: ENOENT: no such file or directory, readFile '/missing'\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14658,7 +14666,7 @@ test("grep with an option after the pattern validates batches at stdin chunk bou
       }}});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr,pulled], [2,output,error,pulls], args);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -14681,7 +14689,7 @@ test("grep validates plain ASCII searches record by record and preserves earlier
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14696,7 +14704,7 @@ test("rg JSON end and summary records account for each input and emitted byte", 
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout],[a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14716,7 +14724,7 @@ test("rg rejects malformed regexes before searching and treats fixed patterns li
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14735,7 +14743,7 @@ test("rg whole-word matching follows the matcher selected for each record batch"
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd+" on "+JSON.stringify(data));
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14755,7 +14763,7 @@ test("grep validates bounded regex batches before emitting matches, counts or fi
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdoutBytes,b.stderr],[a.exitCode,a.stdoutBytes,a.stderr],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14773,7 +14781,7 @@ test("grep -o selects empty matches without printing them or inverted records", 
       const r=await sh.exec(cmd);
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"--\n",""],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14791,7 +14799,7 @@ test("grep preserves bytes and precedence of pattern files and argument patterns
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdoutBytes,b.stderr],[a.exitCode,a.stdoutBytes,a.stderr],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14807,7 +14815,7 @@ test("grep reports out-of-profile pattern bytes before opening the target", asyn
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14826,7 +14834,7 @@ test("grep and rg apply stacked repetitions only in profiles that execute them",
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14839,7 +14847,7 @@ test("grep bounded whole-word regexes report byte-sized matches inside UTF-8", a
       const cmd="grep "+opts+" f"; const a=await js.exec(cmd),b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdoutBytes],[a.exitCode,a.stderr,a.stdoutBytes],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14860,7 +14868,7 @@ test("grep option spelling and arguments match production for short and long for
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14885,7 +14893,7 @@ test("grep walks directories, applies basename filters in order and reports file
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14909,7 +14917,7 @@ test("rg file listing and searching use the same traversal and symlink rules", a
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14928,7 +14936,7 @@ test("rg statistics count searched records and printed matches in each output mo
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14947,7 +14955,7 @@ test("rg groups output records across operands and only prints each heading once
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14966,7 +14974,7 @@ test("rg numeric options keep their spelling, size units and safe integer bounds
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -14985,7 +14993,7 @@ test("op validates root flags before selecting help or version", async () => {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout], [a.exitCode,a.stderr,a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15010,7 +15018,7 @@ test("op resolves help for catalog commands, groups and aliases without executin
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15026,7 +15034,7 @@ test("op read rejects non-ASCII scheme prefixes and op run stops on unresolved r
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15048,7 +15056,7 @@ test("op masks the longest original byte match in run and snapshot child output"
         assert.deepEqual([b.exitCode, [...b.stdoutBytes], [...b.stderrBytes]], [a.exitCode, [...a.stdoutBytes], [...a.stderrBytes]], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15064,7 +15072,7 @@ test("op only sees exported variables and command assignments", async () => {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15087,7 +15095,7 @@ test("op rejects explicit account and session selectors before accessing the def
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15110,7 +15118,7 @@ test("op resolves global and command flags against the selected catalog command"
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15133,7 +15141,7 @@ test("op item hides sensitive field values unless the parsed output flags allow 
       assert.deepEqual(visible(b), visible(a), cmd);
       if (args.includes("--fields") || args.startsWith("read ")) assert.equal(b.stdout, a.stdout, cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15161,7 +15169,7 @@ test("op confines item and document operations to the selected vault", async () 
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout],[a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15179,7 +15187,7 @@ test("op requires an unambiguous vault for reference reads and vault mutations",
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout],[a.exitCode,a.stderr,a.stdout],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15224,7 +15232,7 @@ test("op computes OTPs for the stored field and clock using RFC 6238", async (t)
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdout],[a.exitCode,a.stderr,a.stdout],value);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15243,7 +15251,7 @@ test("cal and ncal select the current UTC month or the supplied epoch", async (t
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], source);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15264,7 +15272,7 @@ test("compression commands charge only their selected inputs and stop pulling at
     }
     const twice = await bash.exec("gzip -c - - | gunzip -c", {stdin:"once"});
     assert.deepEqual([twice.exitCode,twice.stdout,twice.stderr],[0,"once",""]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -15300,7 +15308,7 @@ test("named compression preserves aliased inputs and atomically replaces only th
       await run("printf keep > /src; mkdir /src.gz");
       assert.equal((await run("gzip -f /src")).exitCode, 1);
       assert.equal((await run("cat /src")).stdout, "keep");
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -15317,7 +15325,7 @@ test("compression rejects overlapping plans before changing files", async () => 
     assert.equal(pulled, !WebAssembly.Suspending);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/a")).toString(), "original");
     await assert.rejects(statFusePath(bash.fs, "/a.gz"), {code: "ENOENT"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -15331,7 +15339,7 @@ test("failed compression publication retains the source and previous destination
       assert.notEqual(result.exitCode, 0, command);
       assert.deepEqual([Buffer.from(await readFuseFile(bash.fs, "/a")).toString(), Buffer.from(await readFuseFile(bash.fs, "/a.gz")).toString()], ["raw", "old"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -15349,7 +15357,7 @@ test("compression retains files changed while an earlier operand is suspended", 
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/a")).toString(), path === "/a" ? "new" : "before");
       if (path === "/a.gz") assert.equal(Buffer.from(await readFuseFile(bash.fs, path)).toString(), "new");
       else await assert.rejects(statFusePath(bash.fs, "/a.gz"), {code: "ENOENT"});
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -15372,7 +15380,7 @@ test("gunzip checks each member's optional header and trailer", async () => {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stderr], [a.exitCode, a.stderr], data.toString("hex"));
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15394,7 +15402,7 @@ test("gzip and bzip2 only pass unrecognized input through in supported force mod
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15423,7 +15431,7 @@ test("pr writes completed rows before pulling more input and stops at output and
     assert.deepEqual(Buffer.from(r.stdoutBytes), Buffer.concat([
       Buffer.from("pr: /absent: No such file or directory\nfile\n"), Buffer.from([255,0,10]), Buffer.from("pr: /: Is a directory\n"),
     ]));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -15435,7 +15443,7 @@ test("pr commits complete rows at named-file read boundaries", async () => {
       await writeFuseFile(bash.fs, "/rows", Buffer.from(line.repeat(10000)));
       await assert.rejects(bash.exec("pr -t /rows >/out", {limits:{maxOutputBytes:16384}}), {limit:"maxOutputBytes"});
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out")).toString(), line.repeat(Math.floor(16384 / line.length)));
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -15445,7 +15453,7 @@ test("pr reads its original input when output appends through a hard link", asyn
   try {
     const r = await bash.exec("ln /f /alias && pr -t /f >>/alias", {limits:{maxOutputBytes:20}});
     assert.deepEqual([r.exitCode,r.stderr,Buffer.from(await readFuseFile(bash.fs, "/f")).toString()], [0,"","abc\nabc\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -15454,7 +15462,7 @@ test("pr keeps the completed prefix and reports redirected input errors in order
   try {
     const r = await bash.exec("pr -t < /f 2>&1", {limits:{maxInputBytes:4}});
     assert.deepEqual([r.exitCode, r.stdout], [1, "abc\npr: 'standard input': EFBIG: file too large, read '/f'\n"]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -15471,7 +15479,7 @@ test("pr measures headers in bytes and checks the locale and timezone only for p
       const a = await js.exec(cmd,{stdin}), b = await rs.exec(cmd,{stdin});
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15496,7 +15504,7 @@ test("pr timestamps stdin and merged pages from the clock and files from their m
       assert.equal(a.stdout.trimStart().split(" ")[0], stamp);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15516,7 +15524,7 @@ test("bzip2 blocks with equal rotations and long shared prefixes decode in produ
       assert.equal(unpacked.exitCode, 0, unpacked.stderr);
       assert.deepEqual(Buffer.from(unpacked.stdoutBytes), bytes);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15542,7 +15550,7 @@ test("bzip2 splits blocks by encoded run length before the level's block limit",
       assert.equal(unpacked.exitCode, 0, unpacked.stderr);
       assert.deepEqual(Buffer.from(unpacked.stdoutBytes), bytes);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15557,7 +15565,7 @@ test("unzstd switches codecs after each gzip member in a mixed stream", async ()
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "onetwothreefourfive");
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15577,7 +15585,7 @@ test("zstd probes the frame header before passing through unknown input", async 
         assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], cmd + ": " + hex);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15597,7 +15605,7 @@ test("xz and lzma distinguish truncated headers, bad data and forced plaintext",
         assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], cmd + ": " + hex);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15614,7 +15622,7 @@ test("xz integrity checks distinguish incomplete production blocks, indexes and 
       const a = await js.exec("xz -t /xz"), b = await rs.exec("xz -t /xz");
       assert.deepEqual([b.exitCode, b.stderr], [a.exitCode, a.stderr], "cut at byte " + i);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15638,7 +15646,7 @@ test("lzma encodes preset dictionaries, repeated matches and a streaming end mar
       assert.equal(decoded.exitCode, 0, decoded.stderr);
       assert.deepEqual(Buffer.from(decoded.stdoutBytes), bytes);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15669,7 +15677,7 @@ test("xz emits compressed LZMA2 blocks and stores incompressible chunks", async 
         assert.equal(Buffer.from(decoded.stdoutBytes).equals(bytes), true);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15689,7 +15697,7 @@ test("unxz reverses delta filters in block order before checking the output", as
       assert.equal(read.exitCode, 0, read.stderr);
       assert.ok(Buffer.from(read.stdoutBytes).equals(bytes), flags);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15715,7 +15723,7 @@ test("unxz decodes x86 and ARM64 branches at the block's declared start offset",
         assert.ok(Buffer.from(decoded.stdoutBytes).equals(bytes), cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15740,7 +15748,7 @@ test("unxz reads PowerPC, ARM, Thumb, SPARC and IA-64 executable filters", async
         assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from(pattern.repeat(4) + "aaff", "hex"), name);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15753,7 +15761,7 @@ test("unxz restores RISC-V jumps and AUIPC pairs", async () => {
     assert.equal(result.exitCode, 0, result.stderr);
     // Decoded independently by the production liblzma runtime.
     assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), "ef70b006eff24fa017710e280000000097c2bbaa138012cd1710000000000000ef001234");
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15775,7 +15783,7 @@ test("unxz checks optional block sizes even when the index and checksums are val
         assert.equal(r.stdout, valid ? "example" : "");
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15798,7 +15806,7 @@ test("expr counts and slices bytes or characters using LC_CTYPE, and orders stri
       const a = await js.exec(script), b = await rs.exec(script);
       assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], script);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15823,7 +15831,7 @@ test("expr uses anchored basic regular expressions for match and colon", async (
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], script);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15839,7 +15847,7 @@ test("mdq keeps the document root distinct from a list of selected blocks", asyn
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15854,7 +15862,7 @@ test("mdq builds sections from ATX and Setext headings, including empty titles",
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15875,7 +15883,7 @@ test("mdq preserves indented and fenced code without selecting headings inside i
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15893,7 +15901,7 @@ test("mdq plain output normalizes blank lines and preserves literal block text",
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], text + flags);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15912,7 +15920,7 @@ test("mdq retains ragged tables and normalizes column widths only for selection"
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15930,7 +15938,7 @@ test("mdq distinguishes thematic breaks from underlined headings and front matte
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + text);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15948,7 +15956,7 @@ test("mdq recognizes tables by their delimiter row and respects escaped pipes", 
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + text);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15968,7 +15976,7 @@ test("mdq decodes escaped punctuation in text and preserves it inside code spans
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + text);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -15983,7 +15991,7 @@ test("mdq item selectors distinguish ordinary items from checked and unchecked t
       const cmd = "mdq -o json '" + sel + "' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16003,7 +16011,7 @@ test("mdq groups list items by marker, numbers from the first item, and selects 
         }
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16018,7 +16026,7 @@ test("mdq keeps a matched subtree once and still searches its siblings", async (
       const cmd = "mdq -o json '" + selector + "' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16036,7 +16044,7 @@ test("mdq selects inline links from body content and can filter the selected lin
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16057,7 +16065,7 @@ test("mdq keeps raw HTML blocks through their CommonMark terminators", async () 
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + text);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16078,7 +16086,7 @@ test("mdq selects HTML nodes in document order and skips literal markup", async 
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16097,7 +16105,7 @@ test("mdq wraps words at the requested width inside paragraphs, quotes and list 
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + text);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16112,7 +16120,7 @@ test("mdq quote selection rewrites matched children and skips code blocks", asyn
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16131,7 +16139,7 @@ test("mdq decodes Markdown character references in text and fence info, once", a
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16142,7 +16150,7 @@ test("mdq serializes controls with JavaScript JSON string escaping", async () =>
     const result = await rs.exec("mdq -o json </input");
     assert.equal(result.stdout, JSON.stringify({ items: [{ document: [{ paragraph }] }] }));
     assert.equal(result.exitCode, 0, result.stderr);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16161,7 +16169,7 @@ test("mdq parses link destinations and titles before matching or rendering them"
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16177,7 +16185,7 @@ test("mdq numbers rendered links in order and emits their definitions at the sel
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16196,7 +16204,7 @@ test("mdq resolves document references before selection and preserves their sour
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16219,7 +16227,7 @@ test("mdq keeps production definition order for mixed numeric and named referenc
       assert.equal(b.exitCode, 0, b.stderr);
       assert.deepEqual(b.stdout.split("\n"), a.stdout.split("\n"));
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16238,7 +16246,7 @@ test("mdq selects and renders bracketed URLs, bare URLs, domains and email addre
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16256,7 +16264,7 @@ test("mdq resolves emphasis delimiters around inline atoms and retains literal m
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16272,7 +16280,7 @@ test("mdq preserves source whitespace inside multiline code and HTML and consume
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16289,7 +16297,7 @@ test("mdq pairs Markdown brackets after recognizing code, HTML and inner links",
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16307,7 +16315,7 @@ test("mdq flattens image descriptions and renders or selects images inside links
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16324,7 +16332,7 @@ test("mdq tracks open list items and quotes when lines continue, nest or leave a
       const cmd = "mdq " + flags + " </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16334,7 +16342,7 @@ test("mdq treats caret labels with spaces as ordinary reference links", async ()
     const r = await rs.exec("mdq -o json </input");
     assert.deepEqual(JSON.parse(r.stdout), {items:[{document:[{paragraph:"A[^x y]."}]}], links:{"^x y":{url:"note"}}});
     assert.equal((await rs.exec("mdq -o plain </input")).stdout, "A^x y.\n");
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16354,7 +16362,7 @@ test("mdq follows reachable footnotes once, resolves their bodies and places def
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16375,7 +16383,7 @@ test("mdq maps replacements on visible text back to nested emphasis ranges", asy
       const cmd = "mdq '" + selector + "' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16392,7 +16400,7 @@ test("mdq unquoted literals use Unicode simple case folding", async () => {
       assert.deepEqual([result.exitCode, result.stdout, result.stderr],
         matches ? [0, src, ""] : [1, "", ""], selector + " on " + heading);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 test("mdq retains parsed matcher values and delimiters inside selectors", async () => {
@@ -16414,7 +16422,7 @@ test("mdq retains parsed matcher values and delimiters inside selectors", async 
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], query);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16433,7 +16441,7 @@ test("mdq replacements respect the visible byte ranges of inline code", async ()
       const cmd = "mdq '" + selector + "' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + " on " + src);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16453,7 +16461,7 @@ test("mdq takes the first regex alternative and expands its actual captures", as
       const cmd = "mdq '" + selector + "' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], selector);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16472,7 +16480,7 @@ test("mdq lookaround assertions preserve their captures without consuming their 
       const cmd = "mdq '" + selector + "' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], selector);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16491,7 +16499,7 @@ test("mdq Unicode regex shorthands agree inside classes and at word boundaries",
       const cmd = "mdq 'P: /" + pattern + "/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern + " on " + input);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16509,7 +16517,7 @@ test("mdq reports regex group, class and repetition errors at their query positi
       const cmd = "printf 'aba\\n' | mdq '" + query + "'", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], query);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16528,7 +16536,7 @@ test("mdq atomic groups and possessive repeats discard only their own alternativ
       const cmd = "mdq 'P: !s/" + pattern + "/[$0:$1]/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16548,7 +16556,7 @@ test("mdq scoped regex flags control case, anchors, whitespace and greed", async
       const cmd = "mdq 'P: !s/" + pattern + "/X/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16569,7 +16577,7 @@ test("mdq resolves and validates named, numbered and relative regex references",
       const cmd = "mdq 'P: /" + pattern.replaceAll("'", "'\\''") + "/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16588,7 +16596,7 @@ test("mdq distinguishes match start, search continuation and end-of-input anchor
       const cmd = "mdq '```* !s/" + pattern + "/[$0:$1:$2]/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16607,7 +16615,7 @@ test("mdq decodes regex character escapes and pinpoints invalid escapes", async 
       const cmd = "mdq 'P: /" + pattern + "/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16627,7 +16635,7 @@ test("mdq resolves Unicode binary properties, categories and script aliases", as
       const cmd = "mdq 'P: /" + pattern + "/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16647,7 +16655,7 @@ test("mdq regex conditionals select one branch and retain captures from the cond
       const cmd = "mdq 'P: !s/" + pattern + "/[$0:$1:$2]/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16665,7 +16673,7 @@ test("mdq evaluates nested regex class unions, intersections and differences", a
       const cmd = "mdq 'P: !s/" + pattern + "/X/' </in", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16677,7 +16685,7 @@ test("mdq ignores inline regex comments and reports unfinished or repeated ones"
       const cmd = "printf 'ab\\n' | mdq 'P: /" + pattern + "/'", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], pattern);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16705,7 +16713,7 @@ test("mdq preserves inline objects across replacements and chained selectors", a
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], input + " / " + query + " / " + format);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16727,7 +16735,7 @@ test("mdq rejects invalid UTF-8 at the input being read and preserves valid Unic
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, [...b.stdoutBytes], b.stderr], [a.exitCode, [...a.stdoutBytes], a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16748,7 +16756,7 @@ test("mdq shares the input byte limit across file operands and stdin", async () 
         assert.ok(r.stdout.includes("😀") && r.stdout.includes("é"));
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16759,7 +16767,7 @@ test("mdq reports invalid Markdown before compiling the selector", async () => {
       const r = await bash.exec("mdq '" + query + "' /doc");
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "", "Markdown parse error:\nfound multiple definitions for link/image/footnote: a\n\n"]);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -16773,7 +16781,7 @@ test("xq compiles jq functions and rejects unknown names before reading XML", as
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16797,7 +16805,7 @@ test("xq converts XML when jq requests the next source", async () => {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16823,7 +16831,7 @@ test("XML commands share strict parsing and preserve their own JSON mapping", as
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + xml);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16840,7 +16848,7 @@ test("xmllint recovery reports repairs and rejects malformed attributes and DTDs
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + xml);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16871,7 +16879,7 @@ test("xmllint processes each operand and reads stdin only once", async () => {
       await assert.rejects(sh.exec("xmllint --noout /a - </b", { limits: { maxInputBytes: 24 } }), /maxInputBytes/);
       assert.equal((await sh.exec("xmllint --noout /a - </b", { limits: { maxInputBytes: 25 } })).exitCode, 0);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16896,7 +16904,7 @@ test("xmllint writes the requested document encoding and keeps XPath and canonic
     }
     assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/result")), Buffer.from(await readFuseFile(fs, "/result")));
     assert.equal(rs._companion, null);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16919,7 +16927,7 @@ test("xmllint preserves comments, processing instructions, and CDATA through ser
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + xml);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16934,7 +16942,7 @@ test("xmllint returns distinct XPath nodes in document order", async () => {
       const cmd = "xmllint --xpath '" + q + "' doc", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], q);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16948,7 +16956,7 @@ test("XPath descendant predicates use sibling positions at each parent", async (
       const cmd = "xmllint --xpath '" + q + "' doc", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], q);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16969,7 +16977,7 @@ test("xmllint compiles XPath paths and predicates before opening XML operands", 
         assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -16988,7 +16996,7 @@ test("XPath keeps query prefixes separate and preserves expanded names at each n
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], q);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17006,7 +17014,7 @@ test("XPath comparisons preserve operand types and compare every node value", as
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], q);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17022,7 +17030,7 @@ test("XPath scalar output rounds to six digits while string() keeps full precisi
       const result = await rs.exec("xmllint --xpath '" + q + "' /doc");
       assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected + "\n"], q);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17037,7 +17045,7 @@ test("XPath substring rounds character positions before clipping them to the str
       const result = await rs.exec("xmllint --xpath 'substring(\"a🌻b\"," + bounds + ")' /doc");
       assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected + "\n"], bounds);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17046,7 +17054,7 @@ test("XPath translate uses the first mapping for each code point and drops unmap
   try {
     const result = await rs.exec(`xmllint --xpath 'translate("a🌻abcz", "aa🌻bc", "12🌺")' /doc`);
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "1🌺1z\n", ""]);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17068,7 +17076,7 @@ test("xmllint canonicalizes expanded names and preserves the destination on a re
         assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/out")), Buffer.from(await readFuseFile(fs, "/out")));
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17094,7 +17102,7 @@ test("xmllint checks output permissions and path traversal before replacing file
     for (const store of [fs, rs.fs]) await setattrFusePath(store, "/out", {mode:0o644});
     for (const shell of [js, rs]) assert.equal((await shell.exec("xmllint -o alias /doc")).exitCode, 0);
     assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/hard")), Buffer.from(await readFuseFile(fs, "/hard")));
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17113,7 +17121,7 @@ test("xmllint walks each input path component before following dot-dot", async (
       const cmd = "xmllint " + file + " /doc", a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], file);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17130,7 +17138,7 @@ test("nested XPath paths preserve their predicate contexts without a native call
       assert.deepEqual([result.exitCode, result.stdout], [code, output]);
       assert.equal(result.stderr, code ? "xmllint: ENOENT: no such file or directory, readStream '/missing'\n" : "");
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17147,7 +17155,7 @@ test("xmllint --noout validates deeply nested input and still reports errors at 
       const result = await rs.exec("xmllint --noout " + flag + " /doc");
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [code, "", message], leaf);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17168,7 +17176,7 @@ test("xmllint reads redirected stdin only for the operand that requests it", asy
     const invalid = await rs.exec("{ xmllint --noout; cat; } </invalid");
     assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [0, "", "xmllint: XML input must be valid UTF-8\n"]);
     await assert.rejects(rs.exec("xmllint --noout doc - <big", options), /maxInputBytes/);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17180,7 +17188,7 @@ test("xmllint stops consuming a redirected operand at a fatal XML error", async 
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "",
         "xmllint: Invalid XML: multiple root elements\nhead: EFBIG: file too large, read '/broken'\n"]);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17200,7 +17208,7 @@ test("xmllint preserves XML tokens, namespace scope and text nodes across decode
         assert.equal(result.stdout, prefix + pad + (canonical.get(fragment) ?? fragment) + suffix);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17215,7 +17223,7 @@ test("xmllint charges named input in read order and prevalidates recovery input"
     await assert.rejects(rs.exec("xmllint --recover --noout f", options), /maxInputBytes/);
     const recover = await rs.exec("xmllint --recover --noout f");
     assert.equal(recover.stderr, "xmllint: XML input must be valid UTF-8\n");
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17227,7 +17235,7 @@ test("xmllint reports invalid XML characters in the normalization window it need
       const r = await rs.exec("xmllint --noout bad");
       assert.equal(r.stderr, "xmllint: Invalid XML: " + reason + "\n");
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17244,7 +17252,7 @@ test("xmllint rejects malformed attributes before reading the rest of an open ta
       const r = await rs.exec("xmllint --noout bad", { limits: { maxInputBytes: 64 } });
       assert.deepEqual([r.exitCode, r.stderr], [1, "xmllint: Invalid XML: " + reason + "\n"]);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17262,7 +17270,7 @@ test("heredocs check the expanded byte count before installing later redirects",
       const r = await rs.exec(script, { limits: { maxInputBytes: limit } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], script);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17277,7 +17285,7 @@ test("xmllint diagnoses malformed end tags and instruction names before their te
       const r = await rs.exec("xmllint --noout f", { limits: { maxInputBytes: 64 } });
       assert.deepEqual([r.exitCode, r.stderr], [1, "xmllint: Invalid XML: " + expected + "\n"]);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17297,7 +17305,7 @@ test("xq streams XML operands in query order and charges their cumulative input 
     }
     await assert.rejects(rs.exec("xq . f f", { limits: { maxInputBytes: 7 } }), /maxInputBytes/);
     await assert.rejects(rs.exec("xq . broken", options), /maxInputBytes/);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17311,7 +17319,7 @@ test("XML byte streams remove the UTF-8 signature before XML normalization", asy
         assert.equal(r.exitCode, Number(count > (command.startsWith("yq") ? 1 : 2)), command);
       }
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17332,7 +17340,7 @@ test("oversized here-strings fail during descriptor setup even when nobody reads
       const r = await rs.exec(cmd, limit);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], cmd);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17344,7 +17352,7 @@ test("a failed here-string does not assign, unset, or read a builtin variable", 
       const r = await rs.exec('v=old; ' + builtin + '; echo "$?:$v"', {limits: {maxInputBytes: 4}});
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "1:old\n", "shell: line 1: EFBIG: file too large, read\n"], builtin);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17368,7 +17376,7 @@ test("mapfile checks a direct here-string in UTF-16 units before replacing its a
     }
     const unset = await rs.exec('set -u; mapfile -t a <<<"$unknown"; echo reached');
     assert.deepEqual([unset.exitCode, unset.stdout, unset.stderr], [1, "", "shell: line 1: unknown: unbound variable\n"]);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17388,7 +17396,7 @@ test("direct printing skips the here-string operand only when it can write the r
     }
     await assert.rejects(rs.exec("rm -f /wrote; echo long <<<$(touch /wrote)", {limits: {maxOutputBytes: 2}}), /maxOutputBytes/);
     assert.equal((await rs.exec("test -f /wrote")).exitCode, 0);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17399,7 +17407,7 @@ test("xmllint recovery consumes one UTF-16 unit of a malformed root terminator",
       const r = await rs.exec("xmllint --recover --noout <<< '<r/" + tail + "'");
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "", "xmllint: Invalid XML: " + error + "\n"], tail);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17418,7 +17426,7 @@ test("xmllint retains recovered low surrogates in their original text node and o
     }
     const r = await rs.exec("xmllint --recover --encode UTF-16LE /f");
     assert.deepEqual(Buffer.from(r.stdoutBytes), Buffer.from('<?xml version="1.0" encoding="UTF-16LE"?>\n<p><r/>\udeb4text</p>\n', "utf16le"));
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17442,7 +17450,7 @@ test("the shell rejects process-id expansion at the second dollar before running
     }
     const literal = await rs.exec("echo '$$' \\$\\$; cat <<'EOF'\n$$\nEOF");
     assert.deepEqual([literal.exitCode, literal.stdout, literal.stderr], [0, "$$ $$\n$$\n", ""]);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17457,7 +17465,7 @@ test("arithmetic rejects process-id expansion only when the expression executes"
     assert.deepEqual([continued.exitCode, continued.stdout, continued.stderr], [0, "$ok $$\n", ""]);
     const skipped = await rs.exec("if false; then echo $(( $$ )); fi; echo done");
     assert.deepEqual([skipped.exitCode, skipped.stdout, skipped.stderr], [0, "done\n", ""]);
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -17474,7 +17482,7 @@ test("xmllint rejects invalid output bytes without overwriting a private-use fil
       const r = await sh.exec("xmllint --xpath 'count(/known)' " + arg);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "1\n", ""], arg);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17491,7 +17499,7 @@ test("XML commands validate argument bytes in command-specific order", async () 
       const r = await sh.exec(cmd);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [2, "", error + "\n"], cmd);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17512,7 +17520,7 @@ test("private-use text crosses filesystem, shell source and session boundaries o
     assert.equal(restored.stdout, dir + ":" + name + ":" + name + ":");
     const syntax = await sh.exec("echo '" + name + "' $$");
     assert.equal(syntax.stderr, "shell: Unsupported shell quoting or special parameter at offset 12\n");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17527,7 +17535,7 @@ test("parameter lengths and slices count shell bytes only in the byte locale", a
       const r = await sh.exec('printf "%s:%s" "${#X}" "${X:1:1}"', {env});
       assert.deepEqual([...r.stdoutBytes], [...Buffer.from(length), ...slice], JSON.stringify(env));
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17544,7 +17552,7 @@ test("ls and find escape display names but preserve raw print0 paths", async () 
       const r = await sh.exec(cmd);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], cmd);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17561,7 +17569,7 @@ test("XML and Markdown queries render private-use text once in results and diagn
       const r = await sh.exec(script);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [code, stdout, stderr], script);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17574,7 +17582,7 @@ test("xmllint serializes deep documents and discards the tree after a late parse
     assert.equal(r.stdout, '<?xml version="1.0"?>\n' + doc + "\n");
     const bad = await sh.exec("xmllint /bad");
     assert.deepEqual([bad.exitCode, bad.stdout, bad.stderr], [1, "", "xmllint: Invalid XML: multiple root elements\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17586,7 +17594,7 @@ test("xmllint transforms deeply nested whitespace and CDATA in document order", 
     const r = await sh.exec("xmllint --noblanks --nocdata /doc");
     assert.deepEqual([r.exitCode, r.stderr], [0, ""]);
     assert.equal(r.stdout, '<?xml version="1.0"?>\n' + open + '<a><b/></a><a xml:space="preserve"> <b/> </a><c>xy z</c>' + close + "\n");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17603,7 +17611,7 @@ test("xmllint canonicalizes deep namespace changes and restores sibling bindings
       assert.deepEqual([r.exitCode, r.stderr], [0, ""]);
       assert.equal(r.stdout, root + open + inner + close + "</r>");
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17618,7 +17626,7 @@ test("XPath traverses deep document text and restores namespace bindings for lat
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected + "\n", ""], query);
     }
     await assert.rejects(sh.exec("xmllint --xpath '//n' /doc >/dev/null", {limits: {maxOutputBytes: 1000}}), /maxOutputBytes/);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17640,7 +17648,7 @@ test("xmllint formats deep XML up to the encoded output budget before publishing
     const r = await sh.exec("xmllint --format -o /missing/out /doc", {limits: {maxOutputBytes: 100}});
     assert.deepEqual([r.exitCode, r.stderr], [6, "xmllint: ENOENT: no such file or directory, prepareStagingResolution '/missing/out'\n"]);
     await assert.rejects(sh.exec("xmllint --format /doc >/dev/null", {limits: {maxOutputBytes: 100}}), /maxOutputBytes/);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17654,7 +17662,7 @@ test("writes to the default null device consume the output quota before the next
       await assert.rejects(statFusePath(sh.fs, "/later"), {code: "ENOENT"});
     }
     await assert.rejects(sh.exec("printf a >/dev/null; printf b >>/dev/null", {limits: {maxOutputBytes: 1}}), /maxOutputBytes/);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17671,7 +17679,7 @@ test("xq converts deep XML to raw JSON with ordered groups and mixed content", a
       const bad = await sh.exec(cmd + " /doc");
       assert.deepEqual([bad.exitCode, bad.stdout, bad.stderr], [1, "", diagnostic + "\n"]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17682,7 +17690,7 @@ test("output limits stop later list commands and apply to background output", as
       await assert.rejects(sh.exec(script, {limits: {maxOutputBytes: 1}}), /maxOutputBytes/, script);
       await assert.rejects(statFusePath(sh.fs, "/later"), {code: "ENOENT"});
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17708,7 +17716,7 @@ test("shells forward nested command output without spending its quota again", as
       await assert.rejects(sh.exec(script + "; touch /later", {limits: {maxOutputBytes: limit - 1}}), /maxOutputBytes/, script);
       await assert.rejects(statFusePath(sh.fs, "/later"), {code: "ENOENT"});
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17729,7 +17737,7 @@ test("redirecting a nested command preserves the quota for each output stream", 
       await assert.rejects(sh.exec(script + "; touch /later", {limits: {maxOutputBytes: limit - 1}}), /maxOutputBytes/, script);
       await assert.rejects(statFusePath(sh.fs, "/later"), {code: "ENOENT"});
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17742,7 +17750,7 @@ test("path-based writes to mounted devices charge only newly emitted bytes", asy
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "", ""]);
       await assert.rejects(sh.exec(script, {limits: {maxOutputBytes: 1}}), /maxOutputBytes/);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17762,7 +17770,7 @@ test("jq decodes shell bytes once and emits UTF-8 from files, filters and variab
     }
     const bad = await sh.exec("jq . /missing" + pua);
     assert.equal(bad.stderr, "jq: ENOENT: no such file or directory, readStream '/missing" + pua + "'\n");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17788,7 +17796,7 @@ test("jq replaces malformed UTF-8 at raw file boundaries and JSON string escape 
       const r = await sh.exec("jq -Rr . /long");
       assert.deepEqual([r.exitCode, r.stdout.slice(65534), r.stderr], [0, suffix + "\n", ""]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17809,7 +17817,7 @@ test("jq charges one read for a direct memory JSON operand and admits its bytes 
         await assert.rejects(sh.exec("jq -n 'first(inputs)' /f", {limits: {maxFileSystemOperations: 0, maxInputBytes: 2}}), /maxInputBytes/);
         assert.notEqual((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
       }
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -17824,7 +17832,7 @@ test("jq early errors stop at the filesystem chunk actually requested", async ()
         const line = operands === "/a" && profile === "warm-memory-fastpath" ? 2 : 1;
         assert.deepEqual([r.exitCode, r.stderr], [5, `jq: error (at /a:${line}): 2\n`], profile);
       }
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -17839,7 +17847,7 @@ test("jq reports the line reached when a filter stops reading JSON inputs", asyn
       const drained = await sh.exec("jq 'select(. == 2) | error' /a");
       assert.deepEqual([drained.exitCode, drained.stderr], [5, "jq: error (at /a:2): 2\n"]);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17861,7 +17869,7 @@ test("jq admits a single memory file when its JSON input is first requested", as
         assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], script);
       }
       assert.equal((await sh.exec("jq -c . /f", {limits: {maxInputBytes: 6}})).stdout, files["/f"]);
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -17885,7 +17893,7 @@ test("overlay noclobber publishes on last close and preserves a competing writer
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/empty")).toString(),"");
     assert.equal((await sh.exec("set -C; echo a >/first >/missing/out")).exitCode,1);
     await assert.rejects(statFusePath(sh.fs, "/first"),{code:"ENOENT"});
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17902,7 +17910,7 @@ test("an exclusive exec descriptor reports a close conflict to its owning shell"
     await sh.exec("rm /f");
     const sub = await sh.exec("("+open+"false); echo end");
     assert.deepEqual([sub.exitCode,sub.stdout,sub.stderr],[0,"end\n","shell: line 1: EEXIST: file already exists, overlay '/f'\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17919,7 +17927,7 @@ test("cat charges named reads in operand order for each filesystem profile", asy
           assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(),visible);
         }
       }
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -17944,7 +17952,7 @@ test("rg inherits ignore rules by directory, source priority and repository boun
     await writeFuseFile(sh.fs, "/p/d/.rgignore",Buffer.from("bad{"));
     const bad = await sh.exec("rg --files d");
     assert.deepEqual([bad.exitCode,bad.stdout,bad.stderr],[2,"d/sub/file\nd/sub/gitfile\n","rg: invalid glob: unclosed glob brace\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17955,7 +17963,7 @@ test("recursive rg uses directory entry types and charges ignore lookups before 
       await assert.rejects(sh.exec("rg --files /d",{limits:{maxFileSystemOperations:ops-1}}),{limit:"maxFileSystemOperations"});
       const r = await sh.exec("rg --files /d",{limits:{maxFileSystemOperations:ops}});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"/d/a\n/d/gitfile\n/d/n/b\n",""],profile);
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -17976,7 +17984,7 @@ test("rg CLI globs use cwd-relative path components and validate before visiting
     await writeFuseFile(sh.fs, "/w/d/λ",new Uint8Array());
     const folded = await sh.exec("rg --files --iglob '*.ts' d");
     assert.deepEqual([folded.exitCode,folded.stdout,folded.stderr],[2,"d/b.ts\n","rg: bounded regex unsupported: glob case folding supports ASCII paths only\n"]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -17997,7 +18005,7 @@ test("rg opens pattern and ignore files through the operand's actual ancestors",
       const alias = await sh.exec("rg -f alias/../rules data");
       assert.deepEqual([alias.exitCode,alias.stdout,alias.stderr],profile === "overlay-cow-fs"
         ? [2,"","rg: ENOENT: no such file or directory, realpath '/w/alias/../rules'\n"] : [0,"hit\n",""]);
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -18010,7 +18018,7 @@ test("rm on direct memory removes one file per admitted operation", async () => 
     assert.equal((await sh.exec("cat /w/b")).stdout,"b");
     const r = await sh.exec("rm -fv /w/b /w/missing",{limits:{maxFileSystemOperations:2}});
     assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"removed '/w/b'\nremoved '/w/missing'\n",""]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18032,7 +18040,7 @@ test("rm checks all operands before deleting, then charges each guarded removal"
       const denied = await sh.exec("rm /w/a /dev/null");
       assert.deepEqual([denied.exitCode,denied.stdout,denied.stderr],[1,"","rm: ENOTSUP: operation not supported, rm '/dev/null'\n"]);
       assert.equal((await sh.exec("cat /w/a")).stdout,"keep\n");
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -18047,7 +18055,7 @@ test("overlay fs.rm removes empty visible directories and preserves nonempty one
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/lower/file")).toString(),"keep");
     await assert.rejects(removeFusePath(sh.fs, "/absent/../lower",{recursive:true}),{code:"ENOENT",syscall:"overlay",path:"/absent"});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/lower/file")).toString(),"keep");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18089,7 +18097,7 @@ test("mv admits all routed operands before either rename", async () => {
           assert.equal(Buffer.from(await readFuseFile(sh.fs, (dest ? "/w/d/" : "/w/")+f)).toString(),f.toUpperCase());
           assert.equal((await sh.exec("test -e "+(dest ? "/w/" : "/w/d/")+f)).exitCode,1);
         }
-      } finally { sh.dispose(); }
+      } finally { await sh.dispose(); }
     }
   }
 });
@@ -18104,7 +18112,7 @@ test("mv preserves the source when an overlay device destination cannot be renam
       assert.equal(result.exitCode,1);
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/a")).toString(),"A");
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18119,7 +18127,7 @@ test("mv retries destination lstat before reporting a non-directory ancestor", a
       const path = profile === "overlay-cow-fs" ? "overlay '/w/b'" : "lstat '/w/link/child'";
       assert.equal(result.stderr,`mv: ENOTDIR: not a directory, ${path}\n`);
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/a")).toString(),"A");
-    } finally { sh.dispose(); }
+    } finally { await sh.dispose(); }
   }
 });
 
@@ -18142,7 +18150,7 @@ test("mv removes a regular source only after a mounted device consumes it", asyn
     await writeFuseFile(sh.fs, "/w/a",new Uint8Array());
     assert.equal((await sh.exec("mv /w/a /dev/urandom")).exitCode,0);
     await assert.rejects(statFusePath(sh.fs, "/w/a", {followFinal:false}),{code:"ENOENT"});
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18163,7 +18171,7 @@ test("mv checks the entry type before rejecting unsupported device operations", 
     }
     assert.equal(await readlinkFusePath(sh.fs, "/w/l"),"dir/file");
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/dir/file")).toString(),"keep");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18185,7 +18193,7 @@ test("mv plans directory descendants before refusing publication on a device mou
     }
     await setattrFusePath(sh.fs, "/w/src",{mode:0o755});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/src/child")).toString(),"keep");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18199,7 +18207,7 @@ test("overlay rename resolves dot components and requires directories at trailin
     const failure = await sh.exec("mv -T /w/moved/sub/file/ /w/out");
     assert.equal(failure.stderr,"mv: ENOTDIR: not a directory, overlay '/w/moved/sub/file'\n");
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/moved/sub/file")).toString(),"keep");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18215,7 +18223,7 @@ test("overlay rename verifies a link in its backing layer before moving it", asy
     }
     await renameFusePath(sh.fs, "/w/alias","/w/moved");
     assert.equal(await readlinkFusePath(sh.fs, "/w/moved"),"lower");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18231,7 +18239,7 @@ test("overlay refuses to redirect a copied lower link when its parent changes", 
     await symlinkFusePath(sh.fs, "a","/w/renamed");
     await renameFusePath(sh.fs, "/w/renamed","/w/d/l");
     assert.equal(await readlinkFusePath(sh.fs, "/w/d/l"),"a");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -18255,7 +18263,7 @@ test("rename checks protected device-view operands before the backing rename", a
     await renameFusePath(bash.fs, "/root","/out");
     assert.equal(await readlinkFusePath(bash.fs, "/out"),"/");
     assert.equal(new TextDecoder().decode(await readFuseFile(bash.fs, "/file")),"keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -18288,7 +18296,7 @@ test("GPG public key transfer permits verification but cannot grant signing auth
       assert.equal((await recipient.exec("gpg --import", {stdin: old})).exitCode, 0);
       const ring = (await recipient.exec("cat /home/user/.gnupg/keyring.json")).stdout;
       assert.ok(!ring.includes(saved[0].seedHex), "legacy public import retained a private seed");
-    } finally { owner.dispose?.(); recipient.dispose?.(); independent.dispose?.(); }
+    } finally { await owner.dispose?.(); await recipient.dispose?.(); await independent.dispose?.(); }
   }
 });
 
@@ -18321,7 +18329,7 @@ test("GPG keyring writes are private and replace the entry without updating alia
       assert.notEqual((await shell.exec("gpg --quick-generate-key gamma")).exitCode, 0);
       assert.equal(Buffer.from(await readFuseFile(fs, file)).toString(), "corrupt");
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -18353,7 +18361,7 @@ test("GPG rejects competing keyring replacements and cleans up its private stage
       assert.notEqual((await run("gamma")).exitCode, 0);
       assert.equal(raced, false);
     }
-  } finally { rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 
@@ -19249,7 +19257,7 @@ test("unzip honors signed extended timestamps when listing and updating files",a
 });
 
 
-test("exhausted jq function and path recursion reports a limit and leaves the shell usable", () => {
+test("exhausted jq function and path recursion reports a limit and leaves the shell usable", async () => {
   const bash = new RustWasmBash();
   try {
     for (const program of [
@@ -19262,17 +19270,17 @@ test("exhausted jq function and path recursion reports a limit and leaves the sh
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", "jq: maxDepth limit exceeded\n"]);
       assert.equal(bash.execSync("echo ok").stdout, "ok\n");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
-test("jq handles two hundred nested user calls without losing the shell", () => {
+test("jq handles two hundred nested user calls without losing the shell", async () => {
   const bash = new RustWasmBash();
   try {
     const result = bash.execSync("jq -n 'def countdown: if . > 0 then .-1 | countdown else . end; 200 | countdown'");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "0\n", ""]);
     assert.equal(bash.execSync("echo still-running").stdout, "still-running\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -19949,7 +19957,7 @@ test("JavaScript and Rust can exchange cold session snapshots", async () => {
       for (const s of snapshots) s[key].sort();
     }
     assert.deepEqual(snapshots[1], snapshots[0]);
-  } finally { await js.dispose(); rust.dispose(); }
+  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 
@@ -20118,7 +20126,7 @@ test("ffmpeg preserves native WAV sample values in files, pipes and seeks", asyn
         }
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20160,7 +20168,7 @@ test("ffmpeg and ffprobe read native Wave64 PCM and write file and pipe headers"
       const excluded = await bash.exec("ffprobe -select_streams v -show_streams -of json input");
       assert.deepEqual(JSON.parse(excluded.stdout), {streams: []});
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20197,7 +20205,7 @@ test("Wave64 bounds chunk reads and rejects malformed headers", async () => {
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /budget/);
     await assert.rejects(statFusePath(bash.fs, "/too-large.w64"), {code: "ENOENT"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20215,7 +20223,7 @@ test("WAV probing retains native precision fields with writer options", async ()
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, expected, writer);
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -20269,7 +20277,7 @@ test("PCM output codecs preserve native sample bytes and Wave64 headers", async 
     const rejected = await bash.exec("ffmpeg -i input.wav -c:a no_such_codec rejected.wav");
     assert.equal(rejected.exitCode, 1);
     await assert.rejects(statFusePath(bash.fs, "/rejected.wav"), {code: "ENOENT"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20287,7 +20295,7 @@ test("audio filters conflict with copy only for selected audio and preserve dest
     const conflict = await bash.exec("ffmpeg -y -i av.mp4 -c:a:0 copy -filter:a anull preserved.mp4");
     assert.equal(conflict.exitCode, 218);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/preserved.mp4")).toString(), "preserve destination");
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -20313,7 +20321,7 @@ test("anull and areverse preserve native PCM precision and conversion tails", as
         assert.deepEqual(Buffer.concat(samples.map(s => Buffer.from(s.data))), pcm);
       }
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -20336,7 +20344,7 @@ test("MP4 timed text extraction matches native emphasis, fonts and Unicode", asy
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /subtitle styles exceed memory budget/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.lrc")).toString(), "previous lyrics");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20358,7 +20366,7 @@ test("MP4 subtitle extraction matches native formatting, seeking and loops", asy
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /sample index exceeds memory budget/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.srt")).toString(), "previous subtitles");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20383,7 +20391,7 @@ test("VPlayer detection, probing and conversion match native FFmpeg", async () =
     const demuxers = await bash.exec("ffmpeg -demuxers"), muxers = await bash.exec("ffmpeg -muxers");
     assert.ok(demuxers.stdout.includes(" D  vplayer"));
     assert.ok(!muxers.stdout.includes("vplayer"));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20414,7 +20422,7 @@ test("Spruce STL and SubViewer v1 match native decoding and probing", async () =
       assert.ok(demuxers.stdout.includes(` D  ${format}`));
       assert.ok(!muxers.stdout.includes(format));
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20436,7 +20444,7 @@ test("VPlayer container conversion and rejection match native FFmpeg", async () 
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20458,7 +20466,7 @@ test("STL and SubViewer v1 container conversion matches native FFmpeg", async ()
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20489,7 +20497,7 @@ test("PJS and MPL2 match native decoding and probing", async () => {
       assert.ok(demuxers.stdout.includes(` D  ${format}`));
       assert.ok(!muxers.stdout.includes(format));
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20506,7 +20514,7 @@ test("ASS and SSA match native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20523,7 +20531,7 @@ test("SubViewer 2.0 matches native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20540,7 +20548,7 @@ test("AQTitle matches native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20557,7 +20565,7 @@ test("MicroDVD matches native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20574,7 +20582,7 @@ test("RealText matches native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20602,7 +20610,7 @@ test("JACOsub bounds headers and packets, preserves rejected files and expands t
     const after = await bash.exec("date -u '+%d %b %Y|%H:%M'");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok([before.stdout.trim(), after.stdout.trim()].some(clock => result.stdout.includes("{\\an2}" + clock)), result.stdout);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20619,7 +20627,7 @@ test("JACOsub matches native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20642,7 +20650,7 @@ test("JACOsub container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20660,7 +20668,7 @@ test("TTML output matches native text, timing and container conversion", async (
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
       assert.equal(result.stdout, sample.output, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20681,7 +20689,7 @@ test("TTML preserves production layout, stream language and escaped WebVTT text"
       assert.equal(actual.exitCode, 0, actual.stderr);
       assert.equal(actual.stdout, expected.stdout, metadata);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20708,7 +20716,7 @@ test("TTML rejects unsupported operations and preserves files on budget failure"
     const demuxers = await bash.exec("ffmpeg -demuxers"), muxers = await bash.exec("ffmpeg -muxers");
     assert.ok(!demuxers.stdout.includes("ttml"));
     assert.ok(muxers.stdout.includes("  E ttml"));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20725,7 +20733,7 @@ test("SAMI matches native decoding and probing", async () => {
       if (sample.command === "ffprobe" && sample.args.includes("json=c=1")) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
       else assert.equal(result.stdout, sample.output.replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20762,7 +20770,7 @@ test("SAMI bounds allocations and preserves output on decoder failure", async ()
       assert.notEqual((await bash.exec(`ffmpeg -y -i input.smi ${options} out.srt`)).exitCode, 0);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.srt")).toString(), "keep this");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20799,7 +20807,7 @@ test("RealText bounds headers and packets and preserves rejected outputs", async
       assert.notEqual((await bash.exec(`ffmpeg -y -i input.rt ${options} out.srt`)).exitCode, 0);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.srt")).toString(), "keep this");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20821,7 +20829,7 @@ test("SubViewer bounds header and packet allocations without replacing output", 
       assert.equal(probed.exitCode, 1);
       assert.deepEqual(JSON.parse(probed.stdout), {});
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20857,7 +20865,7 @@ test("MicroDVD bounds headers and packets and preserves rejected outputs", async
     const copied = await bash.exec("ffmpeg -y -f microdvd -i input.sub -c:s copy out.sub");
     assert.equal(copied.exitCode, 0, copied.stderr);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.sub")).toString(), "{25}{50}Text\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20878,7 +20886,7 @@ test("AQTitle bounds packets and preserves output on decode or option errors", a
     await writeFuseFile(bash.fs, "/input.aqt", Uint8Array.from([45,45,62,62,32,49,10,255,10,45,45,62,62,32,50,10]));
     assert.equal((await bash.exec("ffmpeg -y -i input.aqt out.srt")).exitCode, 69);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.srt")).toString(), "keep this");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20900,7 +20908,7 @@ test("PJS and MPL2 container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20922,7 +20930,7 @@ test("ASS container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20944,7 +20952,7 @@ test("SubViewer container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20966,7 +20974,7 @@ test("AQTitle container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -20988,7 +20996,7 @@ test("MicroDVD container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21010,7 +21018,7 @@ test("RealText container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21032,7 +21040,7 @@ test("SAMI container conversion matches native FFmpeg", async () => {
         assert.equal(decoded.stdout, sample.output, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21095,7 +21103,7 @@ test("LRC container output matches native codecs, subtitle packets and rejection
       }
       assert.deepEqual(packets, sample.packets, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21118,7 +21126,7 @@ test("Rust probes and reads the subtitles it muxes from LRC", async () => {
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /output byte limit exceeded/);
     assert.deepEqual(await readFuseFile(bash.fs, "/output"), original);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21133,7 +21141,7 @@ test("WebVTT container copies preserve cue identifiers and settings", async () =
     assert.equal(result.exitCode, 0, result.stderr);
     const packets = bytes => parseMkv(bytes).tracks[0].samples.map(s => ({text:Buffer.from(s.data).toString(), cue:s.webvtt}));
     assert.deepEqual(packets(await readFuseFile(bash.fs, "/out.webm")), packets(input));
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21149,7 +21157,7 @@ test("LRC input matches native subtitle conversion, copying and seeking", async 
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
       assert.equal(result.stdout, sample.output, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21177,7 +21185,7 @@ test("LRC input detection and file conversion preserve destinations on rejection
     const sync = bash.execSync("ffmpeg -i input.lrc -bitexact -f lrc -");
     assert.equal(sync.exitCode, 0, sync.stderr);
     assert.equal(sync.stdout, "\n[00:01.00]one\n[00:05.00]end\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21193,7 +21201,7 @@ test("LRC output matches native rounding, text encoding and ordered metadata", a
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
       assert.equal(result.stdout, sample.output, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21212,7 +21220,7 @@ test("LRC file output includes encoder metadata and preserves destinations on re
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /output byte limit exceeded/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.lrc")).toString(), original);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21228,7 +21236,7 @@ test("LRC probing matches native timestamps, metadata, packets and subtitle fram
       assert.equal(result.exitCode, 0, `${sample.name}: ${result.stderr}`);
       assert.deepEqual(JSON.parse(result.stdout), sample.expected, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21241,7 +21249,7 @@ test("LRC probing bounds metadata and repeated timestamp packet allocations", as
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /exceed.*memory budget/);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21271,7 +21279,7 @@ test("MP4 reused frames preserve pixels through Wasm loops, filters, maps and co
         for (const frame of track.decodedVideoFrames) assert.deepEqual(frame.data, first, input);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21305,7 +21313,7 @@ test("audio layout remapping matches native PCM through Wasm", async () => {
     const limited=await bash.exec("ffmpeg -y -i '32-7.1(wide).wav' -ac 2 keep.wv",{limits:{maxInputBytes:9000}});
     assert.notEqual(limited.exitCode,0);assert.match(limited.stderr,/budget|limit/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep.wv")).toString(),"keep");
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21338,7 +21346,7 @@ test("WavPack multichannel encoding preserves native PCM through Wasm", async ()
     assert.notEqual(result.exitCode,0);
     assert.match(result.stderr,/budget|limit/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output.wv")).toString(),"keep");
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21382,7 +21390,7 @@ test("PNM native pixels, precision, encoding and pipes work through Wasm", async
     await writeFuseFile(bash.fs, "/in.pnm",Buffer.from(fixture.inputs["pgm16-random"],"hex"));
     const limited=await bash.exec("ffmpeg -y -i in.pnm keep.pgm",{limits:{maxInputBytes:256}});
     assert.notEqual(limited.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep.pgm")).toString(),"keep");
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21421,7 +21429,7 @@ test("QOI native encoding decoding copying and probe writers work through Wasm",
       const result=await bash.exec("ffmpeg -y -i in.qoi out.qoi");
       assert.notEqual(result.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.qoi")).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21461,7 +21469,7 @@ test("EXR native decoding encoding float samples operations and probes work thro
       const result=await bash.exec("ffmpeg -y -i input.exr keep.exr");
       assert.notEqual(result.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep.exr")).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21518,7 +21526,7 @@ test("G726 WAV matches native encoding decoding operations and probes through Wa
       const result=await bash.exec("ffmpeg -y -i native.wav output.wav");
       assert.notEqual(result.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output.wav")).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21564,7 +21572,7 @@ test("IMA Microsoft and Yamaha ADPCM match native encoding decoding and probes t
       const result=await bash.exec(`ffmpeg -y -i native.wav -c:a adpcm_ima_wav -trellis ${depth} output.wav`);
       assert.notEqual(result.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output.wav")).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21595,7 +21603,7 @@ test("AMR AC3 and LATM native probes and packet copies work through Wasm", async
     }
     const limited=await bash.exec("ffprobe -show_packets -of json input",{limits:{maxOutputBytes:64}});
     assert.notEqual(limited.exitCode,0);
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21616,7 +21624,7 @@ test("WavPack native probe formats, layouts and stored timestamps match through 
     const limited = await bash.exec("ffprobe -show_packets -of json input.wv", {limits:{maxOutputBytes:64}});
     assert.notEqual(limited.exitCode,0);
     assert.match(limited.stderr,/output byte limit/);
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21651,7 +21659,7 @@ test("WavPack float encoding preserves native IEEE samples in files, pipes and M
       assert.match(result.stderr,/budget|limit/);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, `/${destination}`)).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21698,7 +21706,7 @@ test("WavPack standalone encoding and APE metadata match native references throu
       assert.match(result.stderr,/WavPack audio filter is not supported/);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output.wv")).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21738,7 +21746,7 @@ test("WavPack trimmed and looped copies match native files and pipes through Was
     assert.notEqual(limited.exitCode,0);
     assert.match(limited.stderr,/budget|limit/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output.wv")).toString(),"keep");
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -21803,7 +21811,7 @@ test("WavPack Matroska decoding, probing and copies match native FFmpeg through 
       assert.match(result.stderr, /budget|limit/);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21852,7 +21860,7 @@ test("WavPack encoding and Matroska serialization match reference bytes through 
       assert.equal((await bash.exec(command)).exitCode, 1);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21899,7 +21907,7 @@ test("WavPack conversion, probing and rejection preserve reference bytes through
     const incompatible = await bash.exec("ffmpeg -y -f s16le -ar 8000 -ac 1 -i raw -c:a copy -f wv output");
     assert.equal(incompatible.exitCode, 1);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 test("NUT conversion, probing and rejection preserve reference bytes through Wasm", async () => {
@@ -21950,7 +21958,7 @@ test("NUT conversion, probing and rejection preserve reference bytes through Was
     assert.equal(overflow.exitCode, 1);
     assert.match(overflow.stderr, /Invalid NUT syncpoint timestamp/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -21985,7 +21993,7 @@ test("CAF conversion, probing and rejection preserve reference bytes through Was
       assert.match(result.stderr, /memory budget/);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22017,7 +22025,7 @@ test("ALAC native PCM and production conversions match through Wasm", async () =
     assert.notEqual(rejected.exitCode, 0);
     assert.match(rejected.stderr, /ALAC channel element/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22042,7 +22050,7 @@ test("AIFF conversion and probing match reference fixtures", async () => {
         assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22104,7 +22112,7 @@ test("APNG conversion and probing match reference fixtures", async () => {
         assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22164,7 +22172,7 @@ test("ICO conversion and probing match reference fixtures", async () => {
         assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22232,7 +22240,7 @@ test("VOC conversion and probing match reference fixtures", async () => {
         assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22274,7 +22282,7 @@ test("VOC pipes, packet budgets and rejected codecs preserve audio and files", a
       assert.equal(result.exitCode,0);
       assert.ok(result.stdout.split("\n").some(line=>line.split(" ").filter(Boolean)[1]==="voc"));
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22296,7 +22304,7 @@ test("VOC output splits audio at the 24-bit block boundary", async () => {
     const decoded=await bash.exec("ffmpeg -i large.voc -c:a copy -f s16le restored",{limits});
     assert.equal(decoded.exitCode,0,decoded.stderr);
     assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/restored")),pcm);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22320,7 +22328,7 @@ test("NIST SPHERE conversion and probing match reference fixtures", async () => 
         assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22370,7 +22378,7 @@ test("NIST SPHERE limits and unsupported output preserve existing files", async 
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout.split("\n").some(line => line.split(" ").filter(Boolean)[1] === "nistsphere"), flag !== "-muxers");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22394,7 +22402,7 @@ test("IRCAM conversion and probing match reference fixtures", async () => {
         assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
       }
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22431,7 +22439,7 @@ test("IRCAM filenames and pipes preserve audio and enforce output limits", async
       assert.equal(result.exitCode, 0);
       assert.ok(result.stdout.split("\n").some(line => line.split(" ").filter(Boolean)[1] === "ircam"));
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22450,7 +22458,7 @@ test("AU FFmpeg conversions preserve native sample bytes and headers", async () 
       assert.equal(bytes.length, sample.length, sample.name);
       assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22466,7 +22474,7 @@ test("AU FFprobe matches production metadata and packets", async () => {
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
       if (sample.exitCode === 0) assert.deepEqual(JSON.parse(result.stdout), JSON.parse(sample.output), sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22506,7 +22514,7 @@ test("AU pipes preserve binary audio and rejected conversions preserve files", a
     assert.notEqual(empty.exitCode, 0);
     assert.match(empty.stderr, /Invalid AU data size/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22535,7 +22543,7 @@ test("raw audio FFmpeg conversions preserve native sample bytes", async () => {
       }
       assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.output, sample.name);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22550,7 +22558,7 @@ test("raw audio rejects unavailable container codecs without replacing files", a
       assert.match(result.stderr, /not supported/, format);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep", format);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22575,7 +22583,7 @@ test("raw audio FFprobe matches production metadata and packets", async () => {
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /memory budget/);
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -22595,7 +22603,7 @@ test("ffmpeg and ffprobe list the production media registry and codecs", async (
         assert.equal(actual.stdout, expected.stdout, script);
       }
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -22675,7 +22683,7 @@ test("exiftool prints native byte thresholds, decimal units and rounded file siz
       assert.equal(actual.stdout, expected.stdout, String(size));
       assert.equal(actual.exitCode, 0);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -22708,7 +22716,7 @@ test("magick grayscale operators preserve native luma and alpha through aliases 
         }
       }
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -22738,7 +22746,7 @@ test("magick writes native pixel and alpha values into PDF files", async () => {
         assert.equal(createHash("sha256").update(Buffer.from(stream.data, "base64")).digest("hex"), digest, script);
       }
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -22782,7 +22790,7 @@ test("qpdf inspection preserves string bytes, sorts decoded keys and selects exa
       const got = await wasm.exec("qpdf in.pdf --show-xref"), want = await shell.exec("qpdf in.pdf --show-xref");
       assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr]);
       assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), input);
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -22831,7 +22839,7 @@ test("qpdf rewrites match JavaScript and preserve inherited page attributes", as
       }
       assert.deepEqual(dictGet(output.getObject(8),"Title").bytes,dictGet(original.getObject(8),"Title").bytes);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -22861,7 +22869,7 @@ test("qpdf split filenames match literal percent fields and preserve extensions"
         assert.equal((await bash.exec("qpdf '"+name+"' --show-npages")).stdout, index === 0 ? "2\n" : "1\n");
       }
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), input);
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -22889,7 +22897,7 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
       assert.deepEqual(names,expected,option);
       for(const [i,name] of names.entries()) assert.equal(PdfDocument.load(await readFuseFile(bash.fs, "/"+name)).pageCount,counts[i],option);
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),input);
-    } finally {bash.dispose();}
+    } finally {await bash.dispose();}
   }
   for(const [value,number] of [
     ["-1","-1"],["-1junk","-1"],["-2147483648","-2147483648"],["-2147483649","-2147483649"],
@@ -22906,7 +22914,7 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
       assert.deepEqual(await readFuseFile(bash.fs, "/out.pdf"),sentinel,args);
       assert.deepEqual(await readFuseFile(bash.fs, "/out-1.pdf"),sentinel,args);
       assert.deepEqual(await readFuseDirectory(bash.fs, "/"),before,args);
-    } finally {bash.dispose();}
+    } finally {await bash.dispose();}
   }
   for(const [flags,names,counts] of [
     ["--split-pages --replace-input",["in-1.pdf","in-2.pdf","in-3.pdf"],[1,1,1]],
@@ -22925,7 +22933,7 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
       assert.deepEqual((await readFuseDirectory(bash.fs, "/")).map(entry=>Buffer.from(entry.name).toString()).filter(name=>!before.has(name)).sort(),names,flags);
       for(const [i,name] of names.entries())assert.equal(PdfDocument.load(await readFuseFile(bash.fs, "/"+name)).pageCount,counts[i],flags);
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),input,flags);
-    } finally {bash.dispose();}
+    } finally {await bash.dispose();}
   }
 });
 
@@ -22936,7 +22944,7 @@ test("qpdf rejects empty input when checking for pages",async()=>{
     const empty=await bash.exec("qpdf --empty --check");
     assert.deepEqual([empty.exitCode,empty.stderr],[2,"ERROR: file does not contain any pages\nqpdf: errors detected\n"]);
     assert.ok(empty.stdout.endsWith("File is not linearized\n"));
-  }finally{bash.dispose();}
+  }finally{await bash.dispose();}
 });
 
 
@@ -22951,7 +22959,7 @@ test("qpdf inspects and rewrites inline pages against native results",async()=>{
         [want.status,want.stderr,Buffer.from(want.stdout,"base64")],flags);
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
     }
-  }finally{bash.dispose();}
+  }finally{await bash.dispose();}
 });
 
 
@@ -22977,7 +22985,7 @@ test("qpdf repairs direct and compressed page trees with native diagnostics",asy
         const checked=await bash.exec("qpdf out.pdf --check");
         assert.deepEqual([checked.exitCode,checked.stderr],[0,""]);
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -22998,7 +23006,7 @@ test("qpdf keeps header-relative offsets and linearization when input has a pref
       const checked=await bash.exec("qpdf out.pdf --check-linearization");
       assert.deepEqual([checked.exitCode,checked.stderr,checked.stdout],[0,"","out.pdf: no linearization errors\n"]);
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(input));
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23028,14 +23036,14 @@ test("qpdf linearization reports match native hint tables and computed object pl
           assert.deepEqual([result.exitCode,result.stderr,result.stdout],[0,"","changed.pdf is not linearized\n".repeat(flags.split(" ").length)]);
         }
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
   const {PdfDocument}=await import("@poe-code/pdf-ast");const plain=PdfDocument.create();plain.addPage();
   const bash=new RustWasmBash({cwd:"/",files:{"/in.pdf":plain.save()}});
   try {
     for(const flags of ["--show-linearization","--check-linearization","--check-linearization --show-linearization"])
       assert.equal((await bash.exec("qpdf in.pdf "+flags)).stdout,"in.pdf is not linearized\n".repeat(flags.split(" ").length));
-  }finally{bash.dispose();}
+  }finally{await bash.dispose();}
 });
 
 
@@ -23062,7 +23070,7 @@ test("qpdf checks linearization geometry and preserves native warning status", a
             assert.deepEqual([result.exitCode,result.stdout,result.stderr],[zero?0:3,expectedReport,`WARNING: in.pdf: ${warning}\n`.repeat(flags.split(" ").length)+"qpdf: operation succeeded with warnings\n"],`${name}/${key}/${flags}/${zero}`);
           }
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(changed));
-      }finally{bash.dispose();}
+      }finally{await bash.dispose();}
     }
   }
 });
@@ -23096,7 +23104,7 @@ test("qpdf validates page, shared-object and outline hints against physical obje
         assert.notEqual(short.exitCode,3);assert.equal(short.stdout,"");
       }
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23126,7 +23134,7 @@ test("qpdf general checks include linearization warnings and precede requested i
       assert.deepEqual([exact.exitCode,exact.stdout,exact.stderr],[exitCode,prefix+(exitCode?"":success),stderr]);
       const short=await bash.exec("qpdf in.pdf --check",{limits:{maxOutputBytes:limit-1}});
       assert.notEqual(short.exitCode,exitCode);assert.equal(short.stdout,"");
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23159,7 +23167,7 @@ test("qpdf rejects malformed hint tables in show and check modes without changin
     }
     const check="out.pdf: no linearization errors\n";
     assert.equal((await bash.exec("qpdf out.pdf --check-linearization",{limits:{maxOutputBytes:check.length}})).stdout,check);
-  }finally{bash.dispose();}
+  }finally{await bash.dispose();}
 });
 
 
@@ -23219,7 +23227,7 @@ test("qpdf compresses unfiltered streams by default and honors ordered stream ov
       else assert.deepEqual(await readFuseFile(wasm.fs, "/out.pdf"), await readFuseFile(fs, "/out.pdf"), script);
       assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), input);
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -23268,7 +23276,7 @@ test("qpdf writes QDF references, stream lengths and offsets without changing so
       assert.notEqual((await wasm.exec(cmd, { limits: { maxOutputBytes: total - 1 } })).exitCode, 0);
       for (const path of paths) assert.deepEqual(await readFuseFile(wasm.fs, path), await readFuseFile(fs, path));
     }
-  } finally { wasm.dispose(); }
+  } finally { await wasm.dispose(); }
 });
 
 
@@ -23296,7 +23304,7 @@ test("qpdf splits edited QDF graphs with sparse object IDs within output limits"
       assert.equal(Buffer.from(doc.getPage(0).getRawContentStream()).toString(),content);
       assert.equal([...doc.cos.objects.values()].filter(o=>o.value.kind==="number").length,1);
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -23350,7 +23358,7 @@ test("qpdf selects JSON sections and emits versioned objects without decoding om
       assert.equal(want.exitCode, 0, want.stderr);
       assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], script);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -23400,7 +23408,7 @@ test("qpdf JSON page and outline summaries resolve inherited resources, labels a
       assert.equal(want.exitCode, 0, want.stderr);
       assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], script);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -23434,7 +23442,7 @@ test("qpdf JSON forms report page widgets with inherited values, flags and choic
         assert.equal(want.exitCode, 0, want.stderr);
         assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], mode + ": " + script);
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -23452,7 +23460,7 @@ test("qpdf JSON preserves native string bytes and trailer metadata",async()=>{
         if(name==="strings")assert.deepEqual(Buffer.from(got.stdoutBytes),Buffer.from(want.stdout,"base64"),flags);
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23470,7 +23478,7 @@ test("qpdf JSON omits null dictionary entries while preserving array references"
         else assert.deepEqual(Buffer.from(got.stdoutBytes),Buffer.from(want.stdout,"base64"),name+": "+flags);
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23487,7 +23495,7 @@ test("qpdf JSON exports the repaired attachment name tree",async()=>{
         assert.deepEqual(JSON.parse(got.stdout),JSON.parse(Buffer.from(want.stdout,"base64")),name+"/"+flags);
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23513,7 +23521,7 @@ test("qpdf JSON attachments match native named files and warnings",async()=>{
         assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.json")).toString(),"original");
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23567,7 +23575,7 @@ test("qpdf JSON decode levels preserve raw filters and bytes or export decoded s
           objects:{[reference.objectNumber+" 0 R"]:{"/Filter":"/UnsupportedJsonFilter","/Length":32}}});
       }else assert.deepEqual(JSON.parse(got.stdout),JSON.parse(want.stdout),script);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -23625,7 +23633,7 @@ test("qpdf reports native cross-reference reconstruction warnings across inspect
       assert.deepEqual([replaced.exitCode,replaced.stderr],[zero?0:3,warnings+"qpdf: there are warnings; original file kept in in.pdf.~qpdf-orig\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"]);
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf.~qpdf-orig"),new Uint8Array(bytes));
       assert.equal((await bash.exec("qpdf in.pdf --check")).exitCode,0);
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23648,7 +23656,7 @@ test("qpdf honors a dangling explicit catalog reference across inspection and ou
       assert.deepEqual(await readFuseFile(rust.fs, "/in.pdf"),new Uint8Array(input));
       assert.equal(Buffer.from(await readFuseFile(rust.fs, "/out.pdf")).toString(),"original");
     }
-  }finally{rust.dispose();await js.dispose();}
+  }finally{await rust.dispose();await js.dispose();}
 });
 
 test("qpdf reconstructs damaged object offsets against native results",async()=>{
@@ -23678,7 +23686,7 @@ test("qpdf reconstructs damaged object offsets against native results",async()=>
           assert.deepEqual([reopened.exitCode,reopened.stderr,reopened.stdout],[0,"","2\n"],name);
         }
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23708,7 +23716,7 @@ test("qpdf JSON includes objects discovered during recovery",async()=>{
         }
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23737,7 +23745,7 @@ test("qpdf JSON sidecars use native prefixes and destination filenames",async()=
       for(const file of Object.keys(want.files))assert.equal(Buffer.from(await readFuseFile(bash.fs, "/"+file)).toString(),"prior");
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/sidecar4")).toString(),"untouched");
       assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23766,7 +23774,7 @@ test("qpdf rejects missing page trees before inspection or replacing output", as
         assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/in.pdf")), bytes);
         assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.pdf")).toString(), "original");
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -23791,7 +23799,7 @@ test("qpdf encryption predicates validate the PDF and authenticate supplied or e
       const warnings=input==="recovered.pdf"?"WARNING: recovered.pdf: file is damaged\nWARNING: recovered.pdf: can't find startxref\nWARNING: recovered.pdf: Attempting to reconstruct cross-reference table\n":"";
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,warnings+want.stderr,want.stdout],cmd);
     }
-  } finally {wasm.dispose();}
+  } finally {await wasm.dispose();}
 });
 
 
@@ -23808,7 +23816,7 @@ test("qpdf reports authenticated encryption permissions and password matches fro
           assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, report, ""], fixture.name + ": " + mode + ": " + password);
         }
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -23836,7 +23844,7 @@ test("qpdf reports incorrect input passwords consistently and preserves output",
         assert.equal(Buffer.from(await readFuseFile(wasm.fs, "/out.pdf")).toString(), "prior output");
         assert.equal((await wasm.exec("test -e /part-1.pdf")).exitCode, 1);
       }
-    } finally { wasm.dispose(); }
+    } finally { await wasm.dispose(); }
   }
 });
 
@@ -23864,7 +23872,7 @@ test("qpdf reports public encryption settings after a rejected password without 
           assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/out.pdf")), files["/out.pdf"]);
         }
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -23890,7 +23898,7 @@ test("qpdf JSON encryption summaries retain permissions, ciphers and authenticat
         assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/out.json")), Buffer.from(got.stdoutBytes), name + ": failed output");
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -23908,7 +23916,7 @@ test("qpdf retries native password encodings and retains inspection warnings",as
         else assert.deepEqual(Buffer.from(got.stdoutBytes),Buffer.from(want.stdout,"base64"),name+": "+command);
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23940,7 +23948,7 @@ test("qpdf inspects encrypted stream dictionaries without changing stored filter
         const r=await bash.exec("qpdf "+path+" --password=reader --show-object="+id);
         assert.deepEqual([r.exitCode,r.stderr,r.stdout],[0,"","Object is stream.  Dictionary:\n"+expected+"\n"],revision+"/"+path);
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23968,7 +23976,7 @@ for(const errors of [false,true]) test(errors ? "qpdf reports native decoding er
         }
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -23992,7 +24000,7 @@ test("qpdf keeps decrypted content when rewriting and selecting Crypt-filter pag
           [0,"",Buffer.from(want.stream,"base64")],name+"/"+flags);
         assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"),new Uint8Array(bytes));
       }
-    }finally{bash.dispose();}
+    }finally{await bash.dispose();}
   }
 });
 
@@ -24013,7 +24021,7 @@ test("qpdf authenticates revision 4 with 128-bit keys despite a short or missing
           assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", fixture.reports[password]]);
           assert.equal((await bash.exec("qpdf in --password="+password+" --show-npages")).stdout, "1\n");
         }
-      } finally { bash.dispose(); }
+      } finally { await bash.dispose(); }
     }
   }
 });
@@ -24050,7 +24058,7 @@ test("qpdf rejects nonstandard short revision 4 keys and preserves files", async
         }
       }
     }
-  } finally { rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 
@@ -24104,7 +24112,7 @@ test("qpdf linearizes shared page resources and outlines with real hint tables",
     assert.equal(empty.exitCode,2);
     assert.match(empty.stderr,/Cannot linearize a PDF with no pages/);
     assert.deepEqual(await readFuseFile(rust.fs, "/out.pdf"),before);
-  } finally {rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
@@ -24136,7 +24144,7 @@ test("qpdf centers overlays at page origins without enlarging small stamps", asy
         const content=PdfDocument.load(await readFuseFile(bash.fs, "/out.pdf")).getPage(0).getRawContentStream();
         assert.ok(Buffer.from(content).toString().includes(matrix+" cm"),cmd+" "+width+"x"+height+" rotation "+rotation+" inherited "+inherited+"\n"+Buffer.from(content));
       }
-    } finally {bash.dispose();}
+    } finally {await bash.dispose();}
   }
 });
 
@@ -24166,7 +24174,7 @@ test("qpdf pairs overlay pages once unless an explicit repeat range is supplied"
         for(const source of [1,2]) assert.equal(content.split("(Stamp"+source+")").length-1,selected.filter(n=>n===source).length,cmd+" page "+(index+1));
       }
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -24184,7 +24192,7 @@ test("pdfunite omits source document metadata while separate pages retain it", a
     assert.equal((await bash.exec("pdfseparate in.pdf page-%d.pdf")).exitCode, 0);
     assert.equal(PdfDocument.load(await readFuseFile(bash.fs, "/page-1.pdf")).cos.getInfoString("Title"), "private-source-info");
     assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), input);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -24204,7 +24212,7 @@ test("pdftotext reads simple-font Unicode character and range mappings", async (
     const want = await shell.exec("pdftotext in -"), got = await bash.exec("pdftotext in -");
     assert.deepEqual([want.exitCode, want.stdout, want.stderr], [0, "ABZfi😀π\n\n\f", ""]);
     assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr]);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 
@@ -24239,7 +24247,7 @@ test("pdftotext validates hyphen modes and distinguishes soft hyphens from hard 
         assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], script);
         assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out")).toString(), "unchanged");
       }
-    } finally { bash.dispose(); }
+    } finally { await bash.dispose(); }
   }
 });
 
@@ -24250,7 +24258,7 @@ test("HTML text extraction preserves nonbreaking space entities", async () => {
     const result = await shell.exec("htmlq -t p < /input");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "A\u00a0B \u00a0 C\n");
-  } finally { shell.dispose(); }
+  } finally { await shell.dispose(); }
 });
 
 
@@ -24621,7 +24629,7 @@ test("XPath preserves node namespaces without registering document prefixes for 
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], q);
     }
-  } finally { rs.dispose(); }
+  } finally { await rs.dispose(); }
 });
 
 
@@ -24725,7 +24733,7 @@ test("AAC-LC ADTS LATM and MP4 decode native audio through Wasm", async () => {
       const bad=await bash.exec(`ffmpeg -y -f aac -i /input -f ${format} /output`);
       assert.notEqual(bad.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(),"keep");
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -24772,7 +24780,7 @@ test("AMR-NB speech modes, seeks, loops and bounded decoding match native audio 
         assert.notEqual(bad.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(),"keep");
       }
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -24820,7 +24828,7 @@ test("AMR-WB speech modes, concealment, seeks, loops and bounded decoding match 
         assert.notEqual(bad.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(),"keep");
       }
     }
-  } finally {bash.dispose();}
+  } finally {await bash.dispose();}
 });
 
 
@@ -24857,7 +24865,7 @@ test("AAC encoding preserves native PCM, filters and container audio through Was
       const snr=error===0 ? Infinity : 10*Math.log10(signal/error);
       assert.ok(snr>=c.snr,`${c.name}: SNR ${snr}`);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -24882,7 +24890,7 @@ test("AAC encoding rejects invalid samples and unsupported processing before rep
       assert.equal(result.exitCode,input === "-f lavfi -i color=s=16x16:d=0.1" ? 234 : 1,input);
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out.aac")).toString(),"keep",input);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -24924,7 +24932,7 @@ test("LATM encoding preserves copied packets and rejects invalid outputs through
     const limited = await sh.exec("ffmpeg -y -i encoded.aac output.latm",{limits:{maxInputBytes:65536}});
     assert.notEqual(limited.exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/output.latm")).toString(),"keep");
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -24953,7 +24961,7 @@ test("AAC shortest output matches native copied-video and encoded-audio timeline
       assert.ok(snr>=40,`${c.name}: SNR ${snr}`);
     }
     assert.deepEqual(failures,[]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -24976,7 +24984,7 @@ test("copied video seeks preserve native keyframes and presentation delays", asy
       if(streams.stdout!==c.streams || video.stdout!==c.video) failures.push({name:c.name,streams:streams.stdout,expected:c.streams,video:video.stdout,expectedVideo:c.video});
     }
     assert.deepEqual(failures,[]);
-  } finally {sh.dispose();}
+  } finally {await sh.dispose();}
 });
 
 
@@ -25021,7 +25029,7 @@ test("concat preserves native timelines, PCM and H.264 auto-conversion", async (
     const quiet=await sh.exec("ffmpeg -y -v error -f concat -safe 0 -i list -c copy out.mp4");
     assert.equal(quiet.exitCode,0,quiet.stderr);
     assert.equal(quiet.stderr,"");
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25051,7 +25059,7 @@ test("concat rejects invalid conversion settings and corrupt H.264 without repla
     const limited=await sh.exec("ffmpeg -y -f concat -i list -c copy out.mp4",{limits:{maxInputBytes:input.length}});
     assert.notEqual(limited.exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out.mp4")).toString(),"keep");
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25077,7 +25085,7 @@ test("PCM resampling bounds coefficient work and preserves destinations on failu
       assert.equal(normal.exitCode, 0, normal.stderr);
       assert.ok((await readFuseFile(sh.fs, '/output')).length > 0);
     }
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25205,7 +25213,7 @@ test("MOV and MP4 preserve custom PCM speaker order and mix declared channels", 
       }
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
   }
 });
 
@@ -25235,7 +25243,7 @@ test("MOV and MP4 PCM retain channel layouts through conversion, copying and mix
       assert.equal(createHash('sha256').update(await readFuseFile(sh.fs, '/decoded')).digest('hex'),c.pcmSha256,c.name);
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25290,7 +25298,7 @@ test("MP4 integer and float PCM entries encode, decode and copy native samples",
       assert.notEqual(result.exitCode,0);assert.match(result.stderr,/limit|budget/);assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output.mp4')).toString(),'keep');
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25331,7 +25339,7 @@ test("MOV PCM output encodes native samples, preserves copied packets and bounds
       assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output.mov')).toString(),'keep');
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25375,7 +25383,7 @@ test("MOV PCM decoding retains native timing in raw audio and PCM containers", a
       assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep');
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25421,7 +25429,7 @@ test("MOV PCM samples, packet boundaries, edits and AAC conversion match native 
     assert.notEqual(limited.exitCode,0);assert.match(limited.stderr,/limit|budget/);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep');
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25474,7 +25482,7 @@ test("MOV interleaving and PCM encoding match native packet boundaries, payloads
       assert.deepEqual(JSON.parse(probe.stdout).streams,[{codec_name:'png',codec_tag_string:'mp4v'}]);
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
   }
 });
 
@@ -25512,7 +25520,7 @@ test("video output selection matches native defaults, resolution and explicit ma
     assert.notEqual(limited.exitCode,0);assert.match(limited.stderr,/limit|budget/);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep');
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25542,7 +25550,7 @@ test("container audio selection matches native defaults, maps and staging", asyn
       assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep',source);
     }
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25582,7 +25590,7 @@ test("audio output selection matches native and never fabricates undecoded audio
     }
     assert.deepEqual(failures,[]);
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, "/"+name)).toString("hex"),hex);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25619,7 +25627,7 @@ test("container chapters retain native ranges, titles and input selection", asyn
     }
     assert.deepEqual(failures,[]);
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, "/"+name)).toString("hex"),hex);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25648,7 +25656,7 @@ test("concat chapters survive container output and match native probe writers", 
     }
     assert.deepEqual(failures,[]);
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, "/"+name)).toString("hex"),hex);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25676,7 +25684,7 @@ test("concat chapters match native metadata, copied audio and validation", async
     const limited=await sh.exec("ffmpeg -y -i list -f ffmetadata output",{limits:{maxInputBytes:25000}});
     assert.notEqual(limited.exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/output")).toString(),"keep");
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25707,7 +25715,7 @@ test("concat manifests match native filename syntax, timing and validation", asy
     const limited=await sh.exec("ffmpeg -y -safe 0 -i list -f s16le out.pcm",{limits:{maxInputBytes:64}});
     assert.notEqual(limited.exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out.pcm")).toString(),"keep");
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25743,7 +25751,7 @@ test("AAC PCM preserves native source timing", async () => {
       assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep');
     }
     assert.deepEqual(failures,[]);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25764,7 +25772,7 @@ test("AAC packet side data matches native probe writers", async () => {
     assert.notEqual(limited.exitCode,0);assert.equal(limited.stdout,'');
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/source.mov.m4a')).toString('hex'),fixture.inputs['source.mov.m4a']);
     assert.deepEqual(failures,[]);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25800,7 +25808,7 @@ test("Probe option order matches native writers", async () => {
     assert.equal(result.stdout,'64,48\n');
     assert.deepEqual(Buffer.from(await readFuseFile(sh.fs, '/legacy.mp4')),legacy);
     assert.deepEqual(failures,[]);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25820,7 +25828,7 @@ test("Packet flags match native containers and edits", async () => {
     assert.notEqual(limited.exitCode,0);assert.equal(limited.stdout,'');
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/source.mov.m4a')).toString('hex'),fixture.inputs['source.mov.m4a']);
     assert.deepEqual(failures,[]);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 
@@ -25838,7 +25846,7 @@ test("Video frame rates match native sample timing", async () => {
     }
     for (const [name, hex] of Object.entries(fixture.inputs)) assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'), hex);
     assert.deepEqual(failures, []);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25873,7 +25881,7 @@ test("AAC container encoding preserves native timing", async () => {
     const limited = await sh.exec('ffmpeg -y -i scaled.m4a -c:a pcm_s16le -f mov output', {limits:{maxInputBytes:24000}});
     assert.notEqual(limited.exitCode, 0); assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(), 'keep');
     assert.deepEqual(failures, []);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25901,7 +25909,7 @@ test("AAC decoding preserves native skip discard and seek timing", async () => {
     assert.notEqual(limited.exitCode, 0); assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(), 'keep');
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/source.mov.m4a')).toString('hex'), fixture.inputs['source.mov.m4a']);
     assert.deepEqual(failures, []);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25922,7 +25930,7 @@ test("AAC probe counts and frames match native decoding", async () => {
     assert.notEqual(limited.exitCode, 0); assert.equal(limited.stdout, '');
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/source.mov.m4a')).toString('hex'), fixture.inputs['source.mov.m4a']);
     assert.deepEqual(failures, []);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25939,7 +25947,7 @@ test("FFprobe selection tokens and section aliases match native", async () => {
     }
     for (const [name, hex] of Object.entries(fixture.inputs)) assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'), hex);
     assert.deepEqual(failures, []);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25970,7 +25978,7 @@ test("FFprobe only emits requested sections through files and stdin", async () =
     assert.equal(limited.stdout, '');
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/input.srt')).toString('hex'), fixture.inputs['input.srt']);
     assert.deepEqual(failures, []);
-  } finally { sh.dispose(); }
+  } finally { await sh.dispose(); }
 });
 
 
@@ -25994,7 +26002,7 @@ test("Subtitle probes match native metadata packets and frames", async () => {
     assert.match(bounded.stderr,/subtitle packets exceed memory budget/);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/basic.srt')).toString('hex'),fixture.inputs['basic.srt']);
     assert.deepEqual(failures,[]);
-  }finally{sh.dispose();}
+  }finally{await sh.dispose();}
 });
 
 test("concat byte streams and cropped video dimensions match native through public Wasm", async () => {

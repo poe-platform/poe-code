@@ -19,7 +19,7 @@ test("Wasm memory quotas admit initialization and seeds before publishing a sess
     assert.equal(bash.execSync("cat /a").stdout, "x");
     await assert.rejects(writeFuseFile(bash.fs, "/b", new Uint8Array()), {code: "ENOSPC"});
     await assert.rejects(mkdirFusePath(bash.fs, "/new", {recursive:true}), {code: "ENOSPC"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 test("Wasm overlay upper preserves configured metadata quota", async () => {
@@ -27,7 +27,7 @@ test("Wasm overlay upper preserves configured metadata quota", async () => {
   try {
     for (const name of ["a", "b", "c", "d", "e"]) await mkdirFusePath(bash.fs, `/${name}`);
     await assert.rejects(mkdirFusePath(bash.fs, "/f"), {code: "ENOSPC"});
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 test("Wasm handle admission refunds capacity on close", async () => {
@@ -40,10 +40,10 @@ test("Wasm handle admission refunds capacity on close", async () => {
     const next = await bash.fs.open(entry.ino, {access:"read"});
     await bash.fs.release(entry.ino, next);
     await bash.fs.forget(entry.ino, 1);
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
-test("Wasm failed seed admission retires the allocated session", () => {
+test("Wasm failed seed admission retires the allocated session", async () => {
   const owner = new RustWasmBash();
   const x = owner.instance.exports;
   let next;
@@ -53,11 +53,11 @@ test("Wasm failed seed admission retires the allocated session", () => {
     assert.ok(next > owner.sessionId);
     assert.equal(x.safe_bash_session_snapshot(next - 1, 0), -1);
     assert.ok(x.safe_bash_session_snapshot(owner.sessionId, 0) > 0);
-  } finally { if (next) x.safe_bash_destroy_session(next); owner.dispose(); }
+  } finally { if (next) x.safe_bash_destroy_session(next); await owner.dispose(); }
 });
 
 
-test("a running command cannot restore its session after a host callback destroys it", t => {
+test("a running command cannot restore its session after a host callback destroys it", async t => {
   const bash = new RustWasmBash({ deviceView: "provided" });
   bash.mountDevices();
   const x = bash.instance.exports, old = bash.sessionId;
@@ -72,10 +72,10 @@ test("a running command cannot restore its session after a host callback destroy
     assert.ok(next > 0);
     assert.equal(x.safe_bash_session_snapshot(old, 0), -1);
     assert.ok(x.safe_bash_session_snapshot(next, 0) > 0);
-  } finally { x.safe_bash_destroy_session(next); bash.dispose(); }
+  } finally { x.safe_bash_destroy_session(next); await bash.dispose(); }
 });
 
-test("a destroyed session handle cannot read or destroy a later session", () => {
+test("a destroyed session handle cannot read or destroy a later session", async () => {
   const bash = new RustWasmBash();
   const x = bash.instance.exports;
   try {
@@ -88,7 +88,7 @@ test("a destroyed session handle cannot read or destroy a later session", () => 
       assert.ok(x.safe_bash_session_snapshot(next, 0) > 0);
       x.safe_bash_destroy_session(next);
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
 test("WASM Bash forceNative enforces memoryFsOptions quotas and execution limits", async () => {
@@ -127,5 +127,5 @@ test("Wasm memory options reject malformed records without invoking accessors", 
   }
   const shell = new RustWasmBash({memoryFsOptions: Object.assign(Object.create(null), {maxBytes: 0})});
   try { await assert.rejects(writeFuseFile(shell.fs, "/a", Buffer.from("x")), {code: "ENOSPC"}); }
-  finally { shell.dispose(); }
+  finally { await shell.dispose(); }
 });

@@ -511,11 +511,21 @@ async def _safe_parse_sources(sources, download=True):
     await direct.download({}, _SafePackageCompatibility)
  return roots
 
+def _safe_installed_version(name):
+ try:
+  return _safe_distribution_version(_safe_metadata.distribution(name))
+ except _safe_metadata.PackageNotFoundError:
+  name = _safe_name(name)
+  package = _safe_compat.lockfile_packages.get(name)
+  if package is None or getattr(_safe_compat.loadedPackages, name, None) != 'default channel':
+   raise
+  return package['version']
+
 def _safe_validate(roots):
  for root in roots:
   if root.marker and not root.marker.evaluate({'extra': ''}):
    continue
-  version = _safe_distribution_version(_safe_metadata.distribution(root.name))
+  version = _safe_installed_version(root.name)
   if not root.specifier.contains(version, prereleases=True):
    raise ValueError('Python package version conflict: ' + str(root))
   if root.url:
@@ -991,6 +1001,15 @@ class _SafeRecords(_SafeMapping):
  def origin(self, name):return self.field(name, 5)
 _safe_record_by_name, _safe_records_present = await _SafeRecords.prepare()
 _safe_metadata_only = _safe_uninstall is not None and _safe_records_present
+_safe_restore = _safe_json.loads(_safe_package_restore_json)
+# Resource archives have no distribution record. Restore them through the native
+# installer instead of constructing distribution metadata for them.
+if _safe_metadata_only:
+ for _safe_source in _safe_restore:
+  _safe_name_to_restore = _safe_name(_SafeRequirement(_safe_source).name)
+  if _safe_name_to_restore not in _safe_record_by_name and _safe_name_to_restore in _safe_compat.lockfile_packages:
+   _safe_metadata_only = False
+   break
 _safe_snapshot_root = None
 def _safe_snapshot_path(name):
  if _safe_snapshot_root is None or name in _safe_preloaded or name not in _safe_record_by_name:
@@ -1017,7 +1036,6 @@ if _safe_metadata_only:
   _SafeRequirement(_safe_record_name + '==' + _safe_distribution_version(_safe_dist))
  _safe_metadata.MetadataPathFinder.invalidate_caches()
 _safe_restoring = True
-_safe_restore = _safe_json.loads(_safe_package_restore_json)
 _safe_restored_roots = await _safe_parse_sources(_safe_restore, not _safe_metadata_only)
 if _safe_package_legacy:
  _safe_restored_names = await _safe_resolve(_safe_restored_roots)
@@ -1173,6 +1191,9 @@ with (open(_safe_package_publication, 'x', encoding='utf-8') if _safe_package_pu
      finally:_safe_lists.close()
  def _safe_inventory():
   for key in _safe_sources:yield _safe_sources.get(key)
+  for name in _safe_managed:
+   if name not in _safe_versions:
+    yield name + '==' + _safe_installed_version(name)
   for name in _safe_versions.ordered():
    if name in _safe_managed:yield name + '==' + _safe_versions.get(name)
  if _safe_output:_safe_output.write('],"installed":[')

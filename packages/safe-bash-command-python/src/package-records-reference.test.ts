@@ -55,7 +55,7 @@ for rows in [None,[],[large],[paths],[row('x'*20000)],[row('package-'+str(i),i%2
    assert sealed
    return Result(json.dumps(rows[index[key]] if key in index else None)[value:value+8192])
   raise AssertionError(operation)
- namespace={'_safe_json':types.SimpleNamespace(loads=decode,JSONDecoder=json.JSONDecoder,JSONDecodeError=json.JSONDecodeError),'_safe_package_uninstall_json':'{}','_safe_package_record':request,'_SafeRequirement':Requirement,'_safe_name':canonicalize_name}
+ namespace={'_safe_json':types.SimpleNamespace(loads=decode,JSONDecoder=json.JSONDecoder,JSONDecodeError=json.JSONDecodeError),'_safe_package_uninstall_json':'{}','_safe_package_restore_json':'[]','_safe_package_record':request,'_SafeRequirement':Requirement,'_safe_name':canonicalize_name}
  invalid=rows and (rows[0][0] in ['duplicate','NonCanonical','package>=1'])
  try:
   pending=eval(code,namespace)

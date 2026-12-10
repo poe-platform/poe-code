@@ -427,10 +427,6 @@ fn move_across_devices(
             )?;
             tree[index].destination.as_mut().unwrap().stat = attr;
         }
-        // EXDEV copies the selected tree, but a final dot or dot-dot cannot be removed.
-        if directory && matches!(src.trim_end_matches('/').rsplit('/').next(), Some("." | "..")) {
-            return Err(format!("refusing to remove '.' or '..' directory: skipping '{}'", src));
-        }
         // Check the full source snapshot before any source binding is destroyed.
         for (index, node) in tree.iter().enumerate() {
             let (parent, name, ancestors) = move_binding(&tree, index, from, false);
@@ -826,6 +822,11 @@ pub(super) fn cmd_mv(
                 };
                 let to = &held;
                 let renamed = (|| {
+                    for operand in [&src, &target] {
+                        if matches!(operand.trim_end_matches('/').rsplit('/').next(), Some("." | "..")) {
+                            return Err(format!("EBUSY: resource busy or locked, rename '{src}' -> '{target}'"));
+                        }
+                    }
                     let parent_identity = if sources.len() > 1 {
                         fs.storage_identity(to.parent, controls)?
                     } else {

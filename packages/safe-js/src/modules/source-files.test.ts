@@ -74,9 +74,11 @@ it("accepts referrers through the granted root's canonical alias", async () => {
 
 it("keeps a host root acquired before its pathname is replaced", async () => {
   const lookup = core!.lookup.bind(core!);
+  let replaced = false;
   vi.spyOn(core!, "lookup").mockImplementation(async (...args) => {
     const result = await lookup(...args);
-    if (new TextDecoder().decode(args[1]) === "grant") {
+    if (!replaced && new TextDecoder().decode(args[1]) === "grant") {
+      replaced = true;
       await renameFusePath(core, grant, path.join(directory, "held"));
       await symlinkFusePath(core, outside, grant);
     }

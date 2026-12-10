@@ -8,13 +8,15 @@ import { PythonFileSystem, PythonStatTranslator } from '../src/python/index.js';
 
 function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise<unknown>, signal = new AbortController().signal, getUmask?: () => number, maxTransferBytes = 2) {
   const memory = new Uint8Array(65536);
-  const streams: any[] = [];
+  const streams: any[] = [{fd:0}, {fd:1}, {fd:2}];
   const runtime = {
     HEAPU8: memory,
     FS: {
       streams,
-      createStream(stream: any) {
-        const fd = Math.max(3, streams.length);
+      MAX_OPEN_FDS: 32,
+      getStream(fd: number) { return streams[fd]; },
+      createStream(stream: any, fd = -1) {
+        if (fd === -1) fd = Math.max(3, streams.length);
         streams[fd] = { ...stream, fd };
         return streams[fd];
       },
@@ -25,8 +27,91 @@ function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise
     runtimeMount: '/.runtime', maxTransferBytes, signal });
   function text(value: string, pointer = 128) { memory.set(new TextEncoder().encode(value + '\0'), pointer); return pointer; }
   function vector(pointer = 1024, length = 3) { new DataView(memory.buffer).setUint32(512, pointer, true); new DataView(memory.buffer).setUint32(516, length, true); }
-  return { ...native, memory, text, vector };
+  return { ...native, memory, text, vector, streams };
 }
+
+test('fcntl duplicates retain one open description and use the lowest available descriptor', async () => {
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/input', Uint8Array.of(1, 2, 3));
+  const filesystem = new PythonFileSystem(backend, {cwd:'/work'});
+  const closed: unknown[] = [];
+  const native = fixture(request => {
+    if (request.op === 'close') closed.push(request.args[0]);
+    return filesystem.dispatch(request);
+  });
+  const view = new DataView(native.memory.buffer);
+  try {
+    const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
+    view.setInt32(800, 10, true);
+    const duplicate = await native.invoke('__syscall_fcntl64', [fd, 0, 800]);
+    assert.equal(duplicate, 10);
+    assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), 11);
+    await renameFusePath(backend, '/work/input', '/work/moved');
+    native.vector(1024, 1);
+    assert.equal(await native.invoke('fd_read', [duplicate, 512, 1, 600]), 0);
+    assert.equal(native.memory[1024], 1);
+    assert.equal(await native.invoke('fd_read', [fd, 512, 1, 600]), 0);
+    assert.equal(native.memory[1024], 2);
+    assert.equal(await native.invoke('fd_close', [duplicate]), 0);
+    assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), 10);
+    assert.equal(await native.invoke('fd_close', [fd]), 0);
+    assert.deepEqual(closed, []);
+    assert.equal(await native.invoke('fd_read', [10, 512, 1, 600]), 0);
+    assert.equal(native.memory[1024], 3);
+    await native.close();
+    assert.equal(closed.length, 1);
+  } finally { await native.close(); await filesystem.close(); }
+});
+
+test('fcntl duplication rejects invalid bounds and exhaustion without leaking references', async () => {
+  const closed: unknown[] = [];
+  const native = fixture(async request => {
+    if (request.op === 'open') return 7;
+    if (request.op === 'fileInfo') return {};
+    if (request.op === 'close') closed.push(request.args[0]);
+  });
+  const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
+  const view = new DataView(native.memory.buffer);
+  for (const minimum of [-1, 33]) {
+    view.setInt32(800, minimum, true);
+    assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), -28);
+  }
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 65534]), -28);
+  view.setInt32(800, 32, true);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), 32);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), -33);
+  native.streams[0] = null;
+  view.setInt32(800, 0, true);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), -138);
+  await native.close();
+  assert.deepEqual(closed, [7]);
+});
+
+test('non-inheritable duplicates retain independent descriptor flags', async () => {
+  const native = fixture(async request => request.op === 'open' ? 7 : {});
+  const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 524288, 0]);
+  const view = new DataView(native.memory.buffer);
+  view.setInt32(800, 0, true);
+  const duplicate = await native.invoke('__syscall_fcntl64', [fd, 1030, 800]);
+  assert.ok(duplicate > fd);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 1, 0]), 1);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 1, 0]), 1);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 2, 800]), 0);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 1, 0]), 0);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 1, 0]), 1);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 2, 65534]), -28);
+  view.setInt32(800, 1, true);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 2, 800]), 0);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 1, 0]), 1);
+  await native.invoke('fd_close', [duplicate]);
+  view.setInt32(800, duplicate, true);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), duplicate);
+  assert.equal(await native.invoke('__syscall_fcntl64', [duplicate, 1, 0]), 0);
+  const plain = await native.invoke('__syscall_dup', [fd]);
+  assert.equal(await native.invoke('__syscall_fcntl64', [plain, 1, 0]), 0);
+  await native.close();
+});
 
 test('native open/read uses retained canonical bytes and bounded requests', async () => {
   const backend = createMemoryFuseFileSystem();

@@ -38,6 +38,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
   const { runtime, signal, maxTransferBytes, runtimeMount } = options;
   if (maxTransferBytes !== Infinity && (!Number.isSafeInteger(maxTransferBytes) || maxTransferBytes < 1)) throw new RangeError('Invalid native transfer limit');
   const descriptors = new Map<number, NativeDescriptor>();
+  const closeOnExec = new Set<number>();
   const closedStdio = new Set<number>();
   let cwd = options.cwd;
   let closing: Promise<void> | undefined;
@@ -91,17 +92,18 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     const stream = runtime.FS.getStream?.(fd);
     return !descriptors.has(fd) && typeof stream?.path === 'string' && privatePath(stream.path);
   };
-  const allocate = (entry: NativeDescriptor): number => {
+  const allocate = (entry: NativeDescriptor, fd = -1): number => {
     const refuse = () => fail('ENOTSUP');
     const stream = runtime.FS.createStream({ path: entry.path, flags: entry.flags,
       seekable: entry.seekable, position: entry.position,
-      node: { mode: 0o100000 }, stream_ops: { read: refuse, write: refuse, close: refuse } });
+      node: { mode: 0o100000 }, stream_ops: { read: refuse, write: refuse, close: refuse } }, fd);
     descriptors.set(stream.fd, entry);
     return stream.fd;
   };
   const closeDescriptor = async (fd: number): Promise<void> => {
     const entry = descriptor(fd);
     descriptors.delete(fd);
+    closeOnExec.delete(fd);
     runtime.FS.closeStream(fd);
     if (--entry.references === 0) await options.dispatch({ op: 'close', args: [entry.handle] });
   };
@@ -195,7 +197,9 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
           const capabilities = await request('fileInfo', handle);
           if ((third & 1024) && capabilities.appendPosition !== true) fail('ENOTSUP');
           const seekable = capabilities.seekable === true;
-          return allocate({handle, path, flags: third, capabilities, seekable, position: 0, references: 1});
+          const fd = allocate({handle, path, flags: third, capabilities, seekable, position: 0, references: 1});
+          if (third & 524288) closeOnExec.add(fd);
+          return fd;
         } catch (error) {
           await options.dispatch({op:'close', args:[handle]}).catch(() => {});
           throw error;
@@ -263,7 +267,26 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         if (first < 0 || closedStdio.has(first)) fail('EBADF');
         if (first <= 2 || privateDescriptor(first)) return original(name, args);
         const entry = descriptor(first);
-        if (second === 1 || second === 2) return 0;
+        if (second === 0 || second === 1030) {
+          range(third, 4);
+          let fd = view().getInt32(third, true);
+          if (fd < 0 || fd > runtime.FS.MAX_OPEN_FDS) fail('EINVAL');
+          while (fd <= runtime.FS.MAX_OPEN_FDS && runtime.FS.getStream(fd)) fd++;
+          if (fd > runtime.FS.MAX_OPEN_FDS) fail('EMFILE');
+          // Standard descriptors still belong to the invocation's stream bridge.
+          if (fd <= 2) fail('ENOTSUP');
+          const duplicate = allocate(entry, fd);
+          entry.references++;
+          if (second === 1030) closeOnExec.add(duplicate);
+          return duplicate;
+        }
+        if (second === 1) return closeOnExec.has(first) ? 1 : 0;
+        if (second === 2) {
+          range(third, 4);
+          if (view().getInt32(third, true) & 1) closeOnExec.add(first);
+          else closeOnExec.delete(first);
+          return 0;
+        }
         if (second === 3) return entry.flags;
         return fail('ENOTSUP');
       }

@@ -607,8 +607,14 @@ class WebDavTransport {
         } finally { node.references--; retire(node); }
       },
       async rmdir(parent, input, options = {}) {
-        mutation(options); if (!host.atomicEmptyDirectory || options.expected !== undefined || options.returnReceipt) return error("ENOTSUP");
-        const path = child(inode(parent), component(input)); await host.atomicRmdir(path, path, options);
+        mutation(options); if (options.expected !== undefined || options.returnReceipt) return error("ENOTSUP");
+        const path = child(inode(parent), component(input));
+        if (!host.atomicEmptyDirectory) {
+          if ((await inspect(path, options)).type !== "directory") return error("ENOTDIR");
+          if ((await host.entries(path, "1", options, true, host.maxEntries)).size > 1) return error("ENOTEMPTY");
+          return error("ENOTSUP");
+        }
+        await host.atomicRmdir(path, path, options);
         const node = paths.get(path); if (node) node.linked = false; paths.delete(path);
       },
       async rename(parent, input, destination, newInput, options = {}) {

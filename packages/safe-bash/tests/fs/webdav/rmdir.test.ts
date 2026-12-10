@@ -1,17 +1,18 @@
+import { rmdirFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as turn } from "node:timers/promises";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "./mock.js";
 
-function rejected(code: ErrnoCode, path: string): (error: unknown) => boolean {
+function rejected(code: ErrnoCode, path: string, syscall = "rmdir"): (error: unknown) => boolean {
   return error => {
     assert.ok(error instanceof FsError);
     assert.equal(error.code, code);
-    assert.equal(error.syscall, "rmdir");
+    assert.equal(error.syscall, syscall);
     assert.equal(error.path, path);
     return true;
   };
@@ -19,7 +20,7 @@ function rejected(code: ErrnoCode, path: string): (error: unknown) => boolean {
 
 function fixture() {
   const mock = new MockDav();
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
   return { mock, fs };
 }
 
@@ -28,17 +29,18 @@ for (const path of ["/file", "/file/", "/file/child"]) {
     const { mock, fs } = fixture();
     mock.files.set("/file", new Uint8Array([0, 255, 1]));
     const before = structuredClone(mock.files);
-    await assert.rejects(fs.rmdir(path), rejected("ENOTDIR", path));
+    await assert.rejects(rmdirFusePath(fs, path), path === "/file/child"
+      ? rejected("ENOTDIR", path, "resolve") : rejected("ENOTDIR", path));
     assert.deepEqual(mock.files, before);
     assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
   });
 }
 
 for (const path of ["/missing", "/missing/child"]) {
-  test(`rmdir preserves requested missing path ${path}`, async () => {
+  test(`rmdir reports the missing traversal component for ${path}`, async () => {
     const { mock, fs } = fixture();
     const before = structuredClone(mock.files);
-    await assert.rejects(fs.rmdir(path), rejected("ENOENT", path));
+    await assert.rejects(rmdirFusePath(fs, path), rejected("ENOENT", "/missing", "PROPFIND"));
     assert.deepEqual(mock.files, before);
     assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
   });
@@ -50,7 +52,7 @@ for (const child of [new Uint8Array([2]), null]) {
     mock.files.set("/dir", null);
     mock.files.set("/dir/child", child);
     const before = structuredClone(mock.files);
-    await assert.rejects(fs.rmdir("/dir/"), rejected("ENOTEMPTY", "/dir/"));
+    await assert.rejects(rmdirFusePath(fs, "/dir/"), rejected("ENOTEMPTY", "/dir/"));
     assert.deepEqual(mock.files, before);
     assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
   });
@@ -62,13 +64,14 @@ for (const overwritePolicy of ["lock", "etag"] as const) {
     mock.files.set("/empty", null);
     mock.files.set("/empty-neighbor", new Uint8Array([3]));
     const before = structuredClone(mock.files);
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch, overwritePolicy });
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch, overwritePolicy });
+    mock.files.set("/other", null);
+    before.set("/other", null);
     const path = "/other/../empty/";
-    await assert.rejects(fs.rmdir(path), rejected("ENOTSUP", path));
+    await assert.rejects(rmdirFusePath(fs, path), rejected("ENOTSUP", path));
     assert.deepEqual(mock.files, before);
     assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
     assert.equal(mock.locks.size, 0);
-    assert.equal(fs.capabilities.atomicRename, false);
   });
 }
 
@@ -76,7 +79,7 @@ test("a child created after the empty PROPFIND survives without DELETE", async (
   const mock = new MockDav();
   mock.files.set("/empty", null);
   let created = false;
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
     const snapshot = await mock.fetch(url, init);
     if (init.method === "PROPFIND" && new Headers(init.headers).get("Depth") === "1") {
       assert.equal(created, false);
@@ -85,7 +88,7 @@ test("a child created after the empty PROPFIND survives without DELETE", async (
     }
     return snapshot;
   } });
-  await assert.rejects(fs.rmdir("/empty"), rejected("ENOTSUP", "/empty"));
+  await assert.rejects(rmdirFusePath(fs, "/empty"), rejected("ENOTSUP", "/empty"));
   assert.equal(created, true);
   assert.deepEqual(mock.files.get("/empty/new-child"), new Uint8Array([9]));
   assert.equal(mock.files.get("/empty"), null);
@@ -95,9 +98,9 @@ test("a child created after the empty PROPFIND survives without DELETE", async (
 test("pre-abort and root protection make no requests", async () => {
   const { mock, fs } = fixture();
   const signal = AbortSignal.abort(new Error("stop"));
-  await assert.rejects(fs.rmdir("/empty", { signal }), rejected("ECANCELED", "/empty"));
-  await assert.rejects(fs.rmdir("/", { signal }), rejected("ECANCELED", "/"));
-  await assert.rejects(fs.rmdir("/"), rejected("EBUSY", "/"));
+  await assert.rejects(rmdirFusePath(fs, "/empty", { signal }), error => error === signal.reason);
+  await assert.rejects(rmdirFusePath(fs, "/", { signal }), error => error === signal.reason);
+  await assert.rejects(rmdirFusePath(fs, "/"), rejected("EBUSY", "/"));
   assert.equal(mock.requests.length, 0);
 });
 
@@ -112,14 +115,14 @@ for (const depth of ["0", "1"]) {
     let rejectPending!: (error: Error) => void;
     const pending = new Promise<never>((_resolve, reject) => { rejectPending = reject; });
     const methods: string[] = [];
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: (url, init) => {
       methods.push(init.method!);
       if (init.method === "PROPFIND" && new Headers(init.headers).get("Depth") === depth) {
         enter(init.signal!); return pending;
       }
       return mock.fetch(url, init);
     } });
-    const checking = assert.rejects(fs.rmdir("/empty", { signal: controller.signal }), rejected("ECANCELED", "/empty"));
+    const checking = assert.rejects(rmdirFusePath(fs, "/empty", { signal: controller.signal }), error => error === controller.signal.reason);
     const signal = await entered;
     controller.abort(new Error("stop pending inspection"));
     try { await checking; }
@@ -139,15 +142,13 @@ for (const status of [403, 500]) {
     mock.files.set("/empty", null);
     const before = structuredClone(mock.files);
     const methods: string[] = [];
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: (url, init) => {
       methods.push(init.method!);
       return new Headers(init.headers).get("Depth") === "1"
         ? Promise.resolve(new Response(null, { status })) : mock.fetch(url, init);
     } });
-    await assert.rejects(fs.rmdir("/empty/"), error => {
-      rejected(status === 403 ? "EACCES" : "EIO", "/empty/")(error);
-      assert.ok(error instanceof FsError && error.cause instanceof FsError);
-      assert.equal(error.cause.syscall, "PROPFIND");
+    await assert.rejects(rmdirFusePath(fs, "/empty/"), error => {
+      rejected(status === 403 ? "EACCES" : "EIO", "/empty", "PROPFIND")(error);
       return true;
     });
     assert.ok(methods.every(method => method === "PROPFIND"));
@@ -155,14 +156,14 @@ for (const status of [403, 500]) {
   });
 }
 
-test("legacy nonrecursive rm still removes files and rejects collections", async () => {
+test("native nonrecursive rm still removes files and rejects collections", async () => {
   const { mock, fs } = fixture();
   mock.files.set("/file", new Uint8Array([1]));
   mock.files.set("/empty", null);
-  await fs.rm("/file", { recursive: false });
+  await removeFusePath(fs, "/file", { recursive: false });
   assert.equal(mock.files.has("/file"), false);
   const start = mock.requests.length;
-  await assert.rejects(fs.rm("/empty", { recursive: false }), { code: "ENOTSUP" });
+  await assert.rejects(removeFusePath(fs, "/empty", { recursive: false }), { code: "EISDIR" });
   assert.equal(mock.files.get("/empty"), null);
   assert.ok(mock.requests.slice(start).every(request => request.init.method === "PROPFIND"));
 });

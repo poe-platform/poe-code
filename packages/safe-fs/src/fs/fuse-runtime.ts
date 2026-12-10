@@ -533,6 +533,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
   const generator = (async function* (): AsyncGenerator<Uint8Array> {
     let resolved: ResolvedFusePath | undefined;
     let fh: FuseFileHandle | undefined;
+    let ranged = false;
     let failed = false;
     try {
       if (stopping) {
@@ -553,7 +554,20 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
       signal?.throwIfAborted();
       if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
-      if (resolved.attr.type === "file" && (options.access ?? "read") === "read") {
+      if (!wholeFile && resolved.attr.type === "file") {
+        const openReadRange = fs.openReadRange;
+        signal?.throwIfAborted();
+        if (openReadRange) {
+          try {
+            fh = await openReadRange.call(fs, resolved.ino, BigInt(start), options.endExclusive === undefined ? undefined : BigInt(end), controls);
+            ranged = true;
+          } catch (error) {
+            if (!isFsError(error, "ENOTSUP")) throw error;
+            signal?.throwIfAborted();
+          }
+        }
+      }
+      if (fh === undefined && resolved.attr.type === "file" && (options.access ?? "read") === "read") {
         const openSnapshot = fs.openSnapshot;
         signal?.throwIfAborted();
         if (openSnapshot) {
@@ -585,13 +599,18 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
         if (!isFsError(error, "ENOTSUP")) throw error;
       }
       signal?.throwIfAborted();
-      if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
-      if ((info?.seekable === true || wholeFile && info?.wholeFile === true) && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
+      const skipPrefix = !ranged && info?.seekable !== true && attr.type === "file" && info?.wholeFile === true;
+      if (start && !ranged && info?.seekable !== true && !skipPrefix) throw new FsError("ESPIPE", { syscall: "readStream" });
+      if ((info?.seekable === true || wholeFile && info?.wholeFile === true) && maxBytes !== Infinity) {
+        const size = wholeFile ? attr.size : attr.size <= BigInt(start) ? 0n : (attr.size < BigInt(end) ? attr.size : BigInt(end)) - BigInt(start);
+        if (size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
+      }
       const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true && info?.wholeFile !== true || attr.type !== "file");
-      let position = BigInt(start), total = 0;
-      while (position < BigInt(end)) {
+      let position = skipPrefix ? 0n : BigInt(start), total = 0;
+      while (start < end && position < BigInt(end)) {
         signal?.throwIfAborted();
-        const maximum = Math.min(needsStreamBound ? 1 : chunkSize, Number(BigInt(end) - position), maxBytes === Infinity ? Infinity : maxBytes - total + 1);
+        const skipping = position < BigInt(start);
+        const maximum = Math.min(needsStreamBound ? 1 : chunkSize, Number(BigInt(skipping ? start : end) - position), skipping || maxBytes === Infinity ? Infinity : maxBytes - total + 1);
         const read = fs.read;
         signal?.throwIfAborted();
         const chunk = await read.call(fs, resolved.ino, fh, position, maximum, controls);
@@ -600,6 +619,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
         const length = byteLength.call(chunk) as number;
         if (length > maximum) fail("EIO", "read");
         if (!length) break;
+        if (skipping) { position += BigInt(length); continue; }
         if (needsStreamBound) throw new FsError("EFBIG", { syscall: "readFile", ...(typeof path === "string" ? { path } : {}),
           message: "whole-stream input requires a finite maxBytes; use readFuseFileStream for streaming input" });
         if (length > maxBytes - total) fail("EFBIG", "readFile", path);

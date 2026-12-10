@@ -56,6 +56,7 @@ interface File {
   ino: FuseInode;
   fh: FuseFileHandle;
   access: "read" | "write" | "readwrite";
+  range?: { start: bigint; end?: bigint };
   synchronization?: "data" | "all";
   head?: ObjectPublicationVersion;
   size: bigint;
@@ -313,6 +314,20 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
   };
   const core: FuseFileSystem = {
     ...owned,
+    openReadRange(ino, start, endExclusive, controls = {}) {
+      if (typeof start !== "bigint" || endExclusive !== undefined && typeof endExclusive !== "bigint") fail("EINVAL");
+      fileOffset(start); if (endExclusive !== undefined) { fileOffset(endExclusive); if (endExclusive < start) fail("EINVAL"); }
+      const settings = { ...controls, access: "read" as const };
+      admission(settings); opening++;
+      return track((async () => {
+        try {
+          if ((await owned.getattr(ino, undefined, settings)).type !== "file") fail("ENOTSUP");
+          const fh = await acquire(ino, await owned.open(ino, settings), settings);
+          file(ino, fh).range = { start, ...(endExclusive === undefined ? {} : { end: endExclusive }) };
+          return fh;
+        } finally { opening--; }
+      })());
+    },
     openSnapshot(ino, controls = {}) {
       const settings = { ...controls, access: "read" as const };
       admission(settings); opening++;
@@ -373,12 +388,12 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
     },
     fileInfo(ino, fh, controls = {}) {
       const held = file(ino, fh);
-      return queue(held, controls, async controls => held.head ? { seekable: true, wholeFile: true, appendPosition: true, publication: "conditional" as const }
+      return queue(held, controls, async controls => held.head ? { seekable: held.range === undefined, wholeFile: true, appendPosition: true, publication: "conditional" as const }
         : owned.fileInfo ? owned.fileInfo(ino, fh, controls) : fail("ENOTSUP"));
     },
     seekEnd(ino, fh, controls = {}) {
       const held = file(ino, fh);
-      return queue(held, controls, async controls => held.head ? held.size : owned.seekEnd ? owned.seekEnd(ino, fh, controls) : fail("ENOTSUP"));
+      return queue(held, controls, async controls => held.range ? fail("ESPIPE") : held.head ? held.size : owned.seekEnd ? owned.seekEnd(ino, fh, controls) : fail("ENOTSUP"));
     },
     probeRead(ino, fh, controls = {}) {
       const held = file(ino, fh);
@@ -388,6 +403,10 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
       const held = file(ino, fh); if (typeof offset !== "bigint") return fail("EINVAL"); fileOffset(offset);
       if (!Number.isSafeInteger(count) || count < 0) return fail("EINVAL");
       if (held.access === "write") return fail("EBADF");
+      if (held.range) {
+        if (offset < held.range.start || held.range.end !== undefined && offset > held.range.end) return fail("EINVAL");
+        if (held.range.end !== undefined) count = Math.min(count, Number(held.range.end - offset));
+      }
       return queue(held, controls, controls => held.head ? read(held, offset, count, controls) : owned.read(ino, fh, offset, count, controls));
     },
     write(ino, fh, offset, input, controls = {}) {

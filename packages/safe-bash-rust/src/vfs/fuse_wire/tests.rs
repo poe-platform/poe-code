@@ -181,7 +181,7 @@ fn publication_pulls_chunks_and_cleans_unsettled_owned_tree() {
             assert_eq!(id, 123);
             Box::new(Chunks {
                 chunks: vec![vec![1, 2], vec![0, 255]].into_iter(),
-                closed: closed_copy,
+                closed: closed_copy.clone(),
             })
         },
     )

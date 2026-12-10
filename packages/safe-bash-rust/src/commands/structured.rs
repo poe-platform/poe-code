@@ -829,12 +829,12 @@ fn read_utf8_source(
         Ok(true)
     };
     if let Some((path, size)) = file {
-        let mut read = super::coreutils::open_record_input(path, "/", fs, budget, false)?;
+        let mut read = super::coreutils::open_record_input(path, "/", fs, budget, false, size)?;
         let mut chunk = Vec::new();
         loop {
             read(&mut chunk)?;
             if chunk.is_empty() { break; }
-            for part in chunk.chunks(size) { append(part)?; }
+            append(&chunk)?;
         }
     } else {
         stdin(&mut append)?;
@@ -919,12 +919,12 @@ fn read_xml_operand(
                 Ok(true)
             };
             if let Some((path, size)) = file {
-                let mut read = super::coreutils::open_record_input(path, "/", fs, budget, false)?;
+                let mut read = super::coreutils::open_record_input(path, "/", fs, budget, false, size)?;
                 let mut chunk = Vec::new();
                 loop {
                     read(&mut chunk)?;
                     if chunk.is_empty() { break; }
-                    for part in chunk.chunks(size) { append(part)?; }
+                    append(&chunk)?;
                 }
             } else if let Some(mut input) = stdin.take() {
                 let mut result = Ok(true);

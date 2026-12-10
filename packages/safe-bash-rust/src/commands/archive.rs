@@ -249,7 +249,7 @@ impl<'fs> ChecksumInputs<'_, 'fs> {
                 SumSource::Stdin
             });
         }
-        super::coreutils::open_record_input(name, self.cwd, self.fs, self.budget, false)
+        super::coreutils::open_record_input(name, self.cwd, self.fs, self.budget, false, 65536)
             .map(SumSource::File)
             .map_err(|error| if error.starts_with("EISDIR:") {
                 format!("{}: Is a directory", escape_sum_name(name).1)
@@ -1423,7 +1423,7 @@ pub(super) fn run_base_cmd(
             })
             .and(admission.map(|_| ()))
     } else {
-        super::coreutils::open_record_input(&files[0], cwd, fs, budget, false)
+        super::coreutils::open_record_input(&files[0], cwd, fs, budget, false, 65536)
             .and_then(|mut next| {
                 let mut chunk = Vec::new();
                 loop {
@@ -5161,7 +5161,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     }
                     let mut offset = 0;
                     let mut equal = true;
-                    let mut next = super::coreutils::open_record_input(&dest, "/", fs, budget, false)?;
+                    let mut next = super::coreutils::open_record_input(&dest, "/", fs, budget, false, 65536)?;
                     let mut chunk = Vec::new();
                     loop {
                         next(&mut chunk)?;
@@ -5569,7 +5569,7 @@ fn tar_cache_directory(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, direct
         return Ok(false);
     }
     let mut signature = b"Signature: 8a477f597d28d172789f06886806bc55".as_slice();
-    let mut next = super::coreutils::open_record_input(&path, "/", fs, budget, false)?;
+    let mut next = super::coreutils::open_record_input(&path, "/", fs, budget, false, 65536)?;
     let mut bytes = Vec::new();
     while !signature.is_empty() {
         next(&mut bytes)?;
@@ -6596,7 +6596,7 @@ pub(super) fn cmd_gzip(
                 Ok(())
             })()
         } else if let Some(path) = path {
-            super::coreutils::open_record_input(path, "/", fs, budget, false).and_then(|mut next| {
+            super::coreutils::open_record_input(path, "/", fs, budget, false, 65536).and_then(|mut next| {
                 let mut chunk = Vec::new();
                 loop {
                     next(&mut chunk)?;

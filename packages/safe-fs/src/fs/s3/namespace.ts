@@ -5,7 +5,7 @@ import { collectBytes, readBytes } from '../../contracts/io.js';
 import { dirname, normalizePath, validatePath } from '../../contracts/virtual-path.js';
 import type { S3Transport } from './transport.js';
 import { admitManifest } from './manifest-admission.js';
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions, FuseTreeCleanup } from '../../contracts/fuse.js';
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from '../../contracts/fuse.js';
 import { BytePath, fileOffset } from '../../contracts/object.js';
 
 export interface S3NamespaceOptions {
@@ -198,6 +198,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
   const revisions = new WeakMap<FuseRevision, { ino: number; revision: number }>();
   const currentRevisions = new WeakMap<Retained, FuseRevision>();
   const cleanups = new WeakMap<FuseTreeCleanup, { ino: number; active: boolean }>();
+  const modeRestores = new Set<FuseModeRestore>();
   let nextAnonymous = -1;
   const pending = new Set<Promise<unknown>>();
   let closed = false, openings = 0, closings = 0;
@@ -383,7 +384,10 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       closed = true;
       return destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...pending]);
+        const restorations = await Promise.allSettled([...modeRestores].map(receipt => receipt.restore()));
         handles.clear(); directories.clear(); retained.clear(); identities.clear();
+        const failure = restorations.find(result => result.status === 'rejected');
+        if (failure?.status === 'rejected') throw failure.reason;
       });
     },
     async lookup(parent, bytes, forwarded = {}) {
@@ -558,9 +562,12 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     async readlink(ino, forwarded = {}) { inode(ino); forwarded.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
     async mkdir(parent, bytes, permissions, forwarded = {}) {
       forwarded = { ...forwarded };
-      if (forwarded.restoreMode !== undefined) throw new FsError('ENOTSUP');
       const node = inode(parent), name = component(bytes), selected = mode(permissions, 0o777);
-      return run(node, forwarded, async () => {
+      const restoreMode = forwarded.restoreMode === undefined ? undefined : mode(forwarded.restoreMode, 0);
+      const restoreGuards = restoreMode === undefined ? undefined : admitGuards(forwarded.ancestors ? { ancestors: forwarded.ancestors } : {});
+      const ancestors = new Set(restoreMode === undefined ? [] : (forwarded.ancestors ?? []).flatMap(binding => [inode(binding.parent), inode(binding.ino)]));
+      for (const ancestor of ancestors) ancestor.references++;
+      try { return await run(node, forwarded, async () => {
         const created = await nativeMutate(forwarded, value => {
         const path = childName(value, node, name), prior = value.nodes[path];
         if (forwarded.expected !== undefined) {
@@ -569,8 +576,32 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
         }
         return create(value, path, 'directory', selected);
       });
-        return { ...retain(created), ...(forwarded.ownCleanup ? { cleanup: cleanup(node, name, created.ino) } : {}) };
-      }, undefined, true);
+        const entry = retain(created);
+        let modeRestore: FuseModeRestore | undefined;
+        if (restoreMode !== undefined) {
+          const target = retained.get(entry.ino)!;
+          const held = new Set([target, ...ancestors]);
+          for (const node of held) node.references++;
+          let completion: Promise<void> | undefined;
+          modeRestore = { restore() {
+            if (completion) return completion;
+            return completion = nativeMutate({}, value => {
+              restoreGuards!(value);
+              const current = Object.values(value.nodes).find(node => node.ino === created.ino) ?? { ...target.snapshot };
+              if (current.mode !== selected) throw new FsError('EAGAIN');
+              current.mode = restoreMode; current.revision++; current.time = Date.now();
+              return current;
+            }).then(current => { target.snapshot = current; }).finally(() => {
+              modeRestores.delete(modeRestore!);
+              for (const node of held) { node.references--; retire(node); }
+            });
+          } };
+          modeRestores.add(modeRestore);
+        }
+        return { ...entry, ...(forwarded.ownCleanup ? { cleanup: cleanup(node, name, created.ino) } : {}),
+          ...(modeRestore ? { modeRestore } : {}) };
+      }, undefined, true); }
+      finally { for (const ancestor of ancestors) { ancestor.references--; retire(ancestor); } }
     },
     async prepareTreeCleanup(parent, bytes, ino, forwarded = {}) {
       const node = inode(parent), target = inode(ino), name = component(bytes);

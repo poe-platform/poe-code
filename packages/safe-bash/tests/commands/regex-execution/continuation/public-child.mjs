@@ -44,19 +44,19 @@ async function settled() {
   } finally { clearTimeout(timer); }
 }
 async function fixture(files) {
-  const fs = new api.MemoryFileSystem();
-  await fs.mkdir("/work", { recursive: true });
+  const fs = api.createMemoryFuseFileSystem();
+  await api.mkdirFusePath(fs, "/work", { recursive: true });
   for (const [name, contents] of Object.entries(files)) {
     const slash = name.lastIndexOf("/");
-    if (slash >= 0) await fs.mkdir(`/work/${name.slice(0, slash)}`, { recursive: true });
-    await fs.writeFile(`/work/${name}`, Buffer.from(contents));
+    if (slash >= 0) await api.mkdirFusePath(fs, `/work/${name.slice(0, slash)}`, { recursive: true });
+    await api.writeFuseFile(fs, `/work/${name}`, Buffer.from(contents));
   }
   return fs;
 }
 async function run(name, command, expected, files = {}, stdin) {
   const fs = await fixture(files);
   const before = workers.length;
-  const shell = new api.Shell({ fs: fs.fuse, cwd: "/work" }).use(api.agentCommands({ regexExecutor: createNodeRegexProvider() }));
+  const shell = new api.Shell({ fs, cwd: "/work" }).use(api.agentCommands({ regexExecutor: createNodeRegexProvider() }));
   check(`${name}: registration`, () => assert.equal(workers.length, before));
   try {
     const result = await shell.exec(command, stdin === undefined ? {} : { stdin });
@@ -68,7 +68,7 @@ async function run(name, command, expected, files = {}, stdin) {
 try {
   if (mode === "lifecycle") {
     for (const command of ["grep -E '^a' | head -n 1", "rg '^a' | head -n 1"]) {
-      const shell = new api.Shell({ fs: new api.MemoryFileSystem().fuse }).use(api.agentCommands({ regexExecutor: createNodeRegexProvider() }));
+      const shell = new api.Shell({ fs: api.createMemoryFuseFileSystem() }).use(api.agentCommands({ regexExecutor: createNodeRegexProvider() }));
       const result = await shell.exec(command, { stdin: "ab\n".repeat(200) });
       check(`${command}: triple`, () => assert.deepEqual({ code: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { code: 0, stdout: "ab\n", stderr: "" }));
       check(`${command}: exec exact cleanup`, () => assert.equal(workers.filter(worker => !worker.exited).length, 0));
@@ -88,7 +88,7 @@ try {
     await run("ignore", "rg --files", { code: 0, stdout: "ALPHA.TS\nalpha.js\nsub/alpha.ts\nsub/beta.md\n", stderr: "" }, { ...files, ".ignore": "alpha.ts\n", "sub/.ignore": "!alpha.ts\n" });
     await run("override", "rg --files -g 'alpha.ts'", { code: 0, stdout: "alpha.ts\nsub/alpha.ts\n", stderr: "" }, { ...files, ".ignore": "alpha.ts\n" });
     check("host glob containment", () => assert.deepEqual(hostPatterns, []));
-    const shell = new api.Shell({ fs: (await fixture(files)).fuse, cwd: "/work" }).use(api.agentCommands({ regexExecutor: createNodeRegexProvider() }));
+    const shell = new api.Shell({ fs: (await fixture(files)), cwd: "/work" }).use(api.agentCommands({ regexExecutor: createNodeRegexProvider() }));
     try {
       const malformed = await shell.exec("rg -g '[z-a]' -f missing");
       check("malformed glob before pattern-file I/O", () => { assert.equal(malformed.exitCode, 2); assert.match(malformed.stderr, /invalid glob/u); assert.doesNotMatch(malformed.stderr, /ENOENT|no such/u); });

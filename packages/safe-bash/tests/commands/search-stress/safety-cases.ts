@@ -1,16 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNodeRegexProvider } from "../../../src/commands/regex-execution/client.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { createSearchCommands } from "../../../src/commands/search/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 
 for (const blocked of ["stdin", "stdout", "stderr", "read"] as const) test(`cancellation releases stalled ${blocked}`, async () => {
   const controller = new AbortController();
   const reason = new Error(`abort ${blocked}`);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("foo\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("foo\n"));
   let rejectLate: ((error: Error) => void) | undefined;
   let started!: () => void;
   const waiting = new Promise<void>(resolve => { started = resolve; });
@@ -22,15 +23,15 @@ for (const blocked of ["stdin", "stdout", "stderr", "read"] as const) test(`canc
   process.on("unhandledRejection", observe);
   const context: CommandContext = {
     command: "rg", args: blocked === "stderr" ? ["--invalid"] : ["foo", blocked === "read" ? "/file" : "-"],
-    cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    cwd: "/", env: {}, fs, signal: controller.signal,
     stdin: blocked === "stdin" ? input : toByteSource("foo\n"), stdinIsDefault: false,
     stdout: { write: blocked === "stdout" ? stalled : async () => {} },
     stderr: { write: blocked === "stderr" ? stalled : async () => {} },
   };
   if (blocked === "read") {
-    fs.fuse!.read = async () => stalled();
-    const release = fs.fuse!.release.bind(fs.fuse!);
-    fs.fuse!.release = async (...args) => { returned = true; await release(...args); };
+    fs.read = async () => stalled();
+    const release = fs.release.bind(fs);
+    fs.release = async (...args) => { returned = true; await release(...args); };
   }
   try {
     const execution = createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute(context);
@@ -53,7 +54,7 @@ test("quiet closes a matching source before a stalled second read", async () => 
     async return() { returned = true; return { done: true as const, value: undefined }; },
   }; } };
   const result = await createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute({
-    command: "rg", args: ["-q", "foo", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "rg", args: ["-q", "foo", "-"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin, stdinIsDefault: false,
     stdout: { async write() { assert.fail("quiet stdout"); } }, stderr: { async write() { assert.fail("quiet stderr"); } },
   });
@@ -61,14 +62,14 @@ test("quiet closes a matching source before a stalled second read", async () => 
 });
 
 test("EPIPE stops traversal without later reads, writes or diagnostics", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", Buffer.from("foo\n")); await fs.writeFile("/b", Buffer.from("foo\n"));
-  const original = fs.fuse!.open.bind(fs.fuse!);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Buffer.from("foo\n")); await writeFuseFile(fs, "/b", Buffer.from("foo\n"));
+  const original = fs.open.bind(fs);
   let opened = 0;
-  fs.fuse!.open = (...args) => { opened++; return original(...args); };
+  fs.open = (...args) => { opened++; return original(...args); };
   let writes = 0;
   const result = await createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute({
-    command: "rg", args: ["foo", "a", "b"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "rg", args: ["foo", "a", "b"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdinIsDefault: true,
     stdout: { async write() { writes++; throw new FsError("EPIPE", { syscall: "write" }); } },
     stderr: { async write() { assert.fail("EPIPE diagnostic"); } },
@@ -83,7 +84,7 @@ test("EPIPE cleanup never waits for an uncooperative source return", async () =>
     return() { returned = true; return new Promise<never>(() => {}); },
   }; } };
   const result = await createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute({
-    command: "rg", args: ["-a", "foo", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "rg", args: ["-a", "foo", "-"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: source, stdinIsDefault: false,
     stdout: { async write() { throw new FsError("EPIPE"); } },
     stderr: { async write() { assert.fail("EPIPE diagnostic"); } },
@@ -94,7 +95,7 @@ test("EPIPE cleanup never waits for an uncooperative source return", async () =>
 test("cancellation wins a racing stdout EPIPE", async () => {
   const controller = new AbortController(); const reason = new Error("cancel before EPIPE");
   await assert.rejects(Promise.resolve(createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute({
-    command: "rg", args: ["foo", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "rg", args: ["foo", "-"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: controller.signal, stdin: toByteSource("foo\n"), stdinIsDefault: false,
     stdout: { async write() { controller.abort(reason); throw new FsError("EPIPE"); } },
     stderr: { async write() { assert.fail("cancel diagnostic"); } },
@@ -103,10 +104,10 @@ test("cancellation wins a racing stdout EPIPE", async () => {
 
 test("metadata-selected stdin yields during endless empty chunks", async () => {
   const controller = new AbortController(); const reason = new Error("cancel empty chunks");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/patterns", Buffer.from("foo\n"));
-  const read = fs.fuse!.read.bind(fs.fuse!);
-  fs.fuse!.read = async (...args) => { await delay(1); return read(...args); };
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/patterns", Buffer.from("foo\n"));
+  const read = fs.read.bind(fs);
+  fs.read = async (...args) => { await delay(1); return read(...args); };
   let closed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stdin = (async function* () {
@@ -117,7 +118,7 @@ test("metadata-selected stdin yields during endless empty chunks", async () => {
   })();
   try {
     await assert.rejects(Promise.resolve(createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute({
-      command: "rg", args: ["-f", "/patterns"], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal, stdin, stdinIsDefault: false,
+      command: "rg", args: ["-f", "/patterns"], cwd: "/", env: {}, fs, signal: controller.signal, stdin, stdinIsDefault: false,
       stdout: { async write() { assert.fail("empty stdout"); } }, stderr: { async write() { assert.fail("empty stderr"); } },
     })), error => error === reason);
     assert.equal(closed, true);

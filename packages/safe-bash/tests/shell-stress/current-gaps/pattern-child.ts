@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { matchesPattern } from "../../../src/shell/pattern.js";
@@ -22,14 +23,14 @@ try {
       exhausted() { throw new Error("pattern budget exhausted"); },
     });
   } else {
-    const [{ Shell }, { MemoryFileSystem }] = shellRuntime!;
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! });
+    const [{ Shell }, { createMemoryFuseFileSystem }] = shellRuntime!;
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs });
     try {
       const result = await shell.exec('case x in $PATTERN) : >unexpected;; esac', {
         env: { PATTERN: pattern }, signal: controller.signal,
       });
-      outcome = { result, files: await fs.readdir("/") };
+      outcome = { result, files: (await readFuseDirectory(fs, "/")).map(({ name, type }) => ({ name: Buffer.from(name).toString("utf8"), type })) };
     } finally { await shell.dispose(); }
   }
 } catch (error) {

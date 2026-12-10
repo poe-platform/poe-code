@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createColumnCommand } from "../../../../src/commands/column/index.ts";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.ts";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.ts";
 import { toByteSource } from "../../../../src/contracts/index.ts";
 
 const mode = process.argv[2];
@@ -34,7 +34,7 @@ let result;
 try {
   result = await createColumnCommand({ limits }).execute({
     command: "column", args: ["-t", "-s:", "-o", admission ? " ".repeat(10) : ""],
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: toByteSource(input),
     stdout: { async write(bytes) { armed = true; outputBytes += bytes.length; writes++; maximumChunk = Math.max(maximumChunk, bytes.length); digest.update(bytes); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },

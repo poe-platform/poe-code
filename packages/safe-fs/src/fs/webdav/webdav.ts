@@ -529,6 +529,7 @@ class WebDavTransport {
         return { ino: node.ino, attr: describe(node), fh, creation: existing ? "truncated" : "created" };
       },
       async publish(parent, input, source, options) {
+        if (options.preserveIdentity && options.backup?.rename) return error("EINVAL");
         mutation(options); const path = child(inode(parent), component(input));
         if ("remove" in options && options.remove !== undefined) return error("ENOTSUP");
         if (options.ownCleanup || options.mode !== undefined || options.atimeNs !== undefined || options.mtimeNs !== undefined || options.preserveIdentity || options.backup) return error("ENOTSUP");

@@ -632,13 +632,12 @@ unsafe fn write_reply(response: *mut *mut u8, result: Result<Vec<u8>, String>) -
             if host_error_marker(primary) {
                 (primary.as_bytes().to_vec(), true)
             } else {
-                let (code, detail) = e.split_once(':').unwrap_or(("EIO", e.as_str()));
-                (format!("{code}:fuse:{}:", detail.trim()).into_bytes(), true)
+                (e.into_bytes(), true)
             }
         }
     };
     if output.len() > i32::MAX as usize {
-        output = b"EOVERFLOW:fuse:response exceeds ABI:".to_vec();
+        output = b"EOVERFLOW: response exceeds ABI".to_vec();
         failed = true;
     }
     let size = output.len() as i32;

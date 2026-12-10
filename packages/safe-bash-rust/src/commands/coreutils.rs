@@ -4778,16 +4778,24 @@ fn cmd_comm(
         return err_out("comm: EINVAL: comm requires exactly two files\n", 1);
     }
 
-    let mut readers = match files
-        .iter()
-        .map(|file| TableReader::open(file, cwd, fs, budget))
-        .collect::<Result<Vec<_>, _>>()
-    {
-        Ok(readers) => readers,
-        Err(e) => return err_out(&format!("comm: {e}\n"), 1),
-    };
     let shared = files[0] == "-" && files[1] == "-";
+    let mut readers = Vec::new();
+    let mut rows = [None, None];
     let mut available = budget.limits.max_input_bytes;
+    for (index, row) in rows.iter_mut().enumerate() {
+        if !shared || index == 0 {
+            match TableReader::open(&files[index], cwd, fs, budget) {
+                Ok(reader) => readers.push(reader),
+                Err(e) => return err_out(&format!("comm: {e}\n"), 1),
+            }
+        }
+        let reader = &mut readers[if shared { 0 } else { index }];
+        let mut record = Vec::new();
+        match reader.next(&mut stdin, sep_byte, &mut record, &mut available, budget) {
+            Ok(present) => *row = present.then_some(record),
+            Err(e) => return err_out(&format!("comm: {e}\n"), 1),
+        }
+    }
     let mut next_from = |index: usize| -> Result<Option<Vec<u8>>, String> {
         let mut record = Vec::new();
         let reader = &mut readers[if shared { 0 } else { index }];
@@ -4795,13 +4803,6 @@ fn cmd_comm(
             .next(&mut stdin, sep_byte, &mut record, &mut available, budget)?
             .then_some(record))
     };
-    let mut rows = [None, None];
-    for (index, row) in rows.iter_mut().enumerate() {
-        match next_from(index) {
-            Ok(record) => *row = record,
-            Err(e) => return err_out(&format!("comm: {e}\n"), 1),
-        }
-    }
     let mut previous: [Option<Vec<u8>>; 2] = [None, None];
     let mut totals = [0u64; 3];
     let mut unpaired = false;
@@ -24711,6 +24712,26 @@ mod tests {
             let out = cmd_seq(&args(&["-f", format, "3"]));
             assert_eq!((out.exit_code, out.stdout.as_str()), (1, ""));
             assert_eq!(out.stderr, format!("seq: format '{format}' {reason}\n"));
+        }
+    }
+
+    #[test]
+    fn comm_reads_each_operand_before_opening_the_next() {
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
+        for (operands, remaining) in [(["-", "/missing"], ""), (["/missing", "-"], "x")] {
+            let mut text = "x".to_owned();
+            let result = cmd_comm(
+                &args(&operands),
+                CommandInput { text: &mut text, file: None },
+                "/",
+                &session,
+                &ExecutionBudget::default(),
+            );
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(result.stdout, "");
+            assert!(result.stderr.starts_with("comm: ENOENT:"), "{}", result.stderr);
+            assert_eq!(text, remaining);
         }
     }
 

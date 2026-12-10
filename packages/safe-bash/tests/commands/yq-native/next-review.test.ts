@@ -1,6 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { mikeYqCommands } from "safe-bash-command-yq/mike";
 import { basicCommands } from "../../../src/commands/basic.js";
 import { Shell } from "../../../src/shell/shell.js";
@@ -19,9 +21,9 @@ for (const [expression, stdout] of [
   [".a", "1\n---\n2\n"],
   ["select(has(\"a\")) | .a", "1\n---\n2\n"],
 ] as const) test(`derived output document origins: ${expression}`, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.yaml", Buffer.from("a: 1\n---\na: 2\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.yaml", Buffer.from("a: 1\n---\na: 2\n"));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const flag of ["", "-N "]) {
     const result = await shell.exec(`yq ${flag}'${expression}' input.yaml`);
@@ -74,15 +76,15 @@ test("ordered JSON prototype members cannot mutate host object prototypes", asyn
 });
 
 for (const limits of [{ maxParserNodes: 8 }, { maxDocumentBytes: 32 }, { maxOutputBytes: 8 }]) test(`duplicate JSON in-place refusal preserves original: ${JSON.stringify(limits)}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = `{"a":1,${'"a":2,'.repeat(16)}"a":3}`;
-  await fs.writeFile("/input", Buffer.from(input));
-  const result = await run(["-i", "-p=json", "-o=json", ".", "/input"], "", { fs: fs.fuse! }, { limits });
+  await writeFuseFile(fs, "/input", Buffer.from(input));
+  const result = await run(["-i", "-p=json", "-o=json", ".", "/input"], "", { fs: fs }, { limits });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /limit exceeded/u);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), input);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
 });
 
 for (const reason of [false, 0, "", null]) test(`duplicate JSON cancellation preserves falsey root reason: ${String(reason)}`, async () => {
@@ -100,10 +102,10 @@ for (const reason of [false, 0, "", null]) test(`duplicate JSON cancellation pre
 });
 
 for (const enough of [false, true]) test(`ordered JSON in-place writes share the Shell output budget: ${enough}`, async context => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = '{"a":1,"a":2}';
-  await fs.writeFile("/input", Buffer.from(input));
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: Buffer.byteLength(input) + (enough ? 2 : 1) } });
+  await writeFuseFile(fs, "/input", Buffer.from(input));
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: Buffer.byteLength(input) + (enough ? 2 : 1) } });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   shell.use(mikeYqCommands({ replace: true }));
@@ -114,6 +116,6 @@ for (const enough of [false, true]) test(`ordered JSON in-place writes share the
     assert.equal(result.stdout, "z");
     assert.equal(result.stderr, "");
   } else await assert.rejects(operation, error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), enough ? `${input}\n` : input);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), enough ? `${input}\n` : input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
 });

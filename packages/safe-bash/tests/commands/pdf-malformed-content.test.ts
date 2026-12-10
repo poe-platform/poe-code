@@ -1,7 +1,9 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument, PdfError, PdfRetainedDocument, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { Shell } from "../../src/shell/index.js";
 import { createPdftotextCommand, createPdftohtmlCommand, pdftotextCommands, extractPdfToTextBytes, runPdftotextCli, runPdftohtmlCli, runPdftohtmlCliSync } from "../../../safe-bash-command-pdftotext/src/index.js";
@@ -30,15 +32,15 @@ const seeded = ["/output.txt", "/output.xml", "/output.html", "/outputs.html", "
 
 for (const command of [createPdftotextCommand(), createPdftohtmlCommand(), createPdfimagesCommand()]) {
   test(`${command.name} preserves resource, cancellation and unrelated page errors`, async t => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/input.pdf", pdf(false));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/input.pdf", pdf(false));
     const carrier = createCommandArguments(["/input.pdf", "/output"]);
     for (const failure of [new PdfError("E_LIMIT", "page budget"), new PdfError("E_CANCELLED", "cancelled"), new Error("unexpected bug")]) {
       const mocked = t.mock.method(PdfRetainedDocument.prototype, "pages", async function* () { yield await Promise.reject(failure); });
       try {
         await assert.rejects(async () => command.execute({
-          command: command.name, args: carrier.args, argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
+          command: command.name, args: carrier.args, argumentValues: carrier, fs: fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() { assert.fail("unexpected stdout"); } },
           stderr: { async write() { assert.fail("unexpected diagnostic"); } }
@@ -50,17 +52,17 @@ for (const command of [createPdftotextCommand(), createPdftohtmlCommand(), creat
 
 for (const { command, args } of cases) {
   for (const throughShell of [false, true]) test(`${command.name} ${args.join(" ")} reports malformed content (${throughShell ? "Shell" : "direct"})`, async () => {
-    const fs = createMemoryFileSystem(), input = pdf(), saved = input.slice();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/input.pdf", input);
+    const fs = createMemoryFuseFileSystem(), input = pdf(), saved = input.slice();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/input.pdf", input);
     const sentinel = new TextEncoder().encode("existing destination");
-    for (const path of seeded) await fs.writeFile(path, sentinel);
-    const shell = new Shell({ fs: fs.fuse! }).use(pdftotextCommands()).use(pdfimagesCommands());
+    for (const path of seeded) await writeFuseFile(fs, path, sentinel);
+    const shell = new Shell({ fs: fs }).use(pdftotextCommands()).use(pdfimagesCommands());
     try {
       const errors: Uint8Array[] = [], output: Uint8Array[] = [];
       const carrier = createCommandArguments(args);
       const result = throughShell ? await shell.exec([command.name, ...args].join(" ")) : await command.execute({
-        command: command.name, args: carrier.args, argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: carrier.args, argumentValues: carrier, fs: fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },
         stderr: { async write(bytes) { errors.push(bytes.slice()); } }
@@ -71,9 +73,9 @@ for (const { command, args } of cases) {
       assert.ok(stderr.includes("/input.pdf"), stderr);
       assert.ok(stderr.includes("Unexpected closing parenthesis"), stderr);
       assert.equal("stdout" in result ? result.stdout : Buffer.concat(output).toString(), "");
-      assert.deepEqual(await fs.readFile("/input.pdf"), saved);
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
       assert.deepEqual(input, saved);
-      for (const path of seeded) assert.deepEqual(await fs.readFile(path), sentinel);
+      for (const path of seeded) assert.deepEqual(await readFuseFile(fs, path), sentinel);
     } finally { await shell.dispose(); }
   });
 }
@@ -95,9 +97,9 @@ test("buffered async and sync APIs preserve typed malformed-content errors and i
 });
 
 test("healthy pages still extract through Shell", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", pdf(false));
-  const shell = new Shell({ fs: fs.fuse! }).use(pdftotextCommands()).use(pdfimagesCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", pdf(false));
+  const shell = new Shell({ fs: fs }).use(pdftotextCommands()).use(pdfimagesCommands());
   try {
     for (const command of ["pdftotext /input.pdf -", "pdftohtml -xml -i -stdout /input.pdf", "pdfimages -list /input.pdf"]) {
       const result = await shell.exec(command);

@@ -1,6 +1,8 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, MemoryFileSystem, toByteSource } from "../../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, toByteSource } from "../../../src/index.js";
 import { networkCommands, type HttpRequest } from "../../../src/commands/network/index.js";
 
 for (const existing of [false, true]) {
@@ -14,10 +16,10 @@ for (const existing of [false, true]) {
     { status: 204, body: "", flags: "--fail-with-body", preserved: false },
   ]) {
     test(`curl empty output effects: ${JSON.stringify(profile)}, existing=${existing}`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const original = Uint8Array.of(0, 254, 10);
-      if (existing) await fs.writeFile("/output", original);
-      const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+      if (existing) await writeFuseFile(fs, "/output", original);
+      const shell = new Shell({ fs: fs }).use(networkCommands({
         authorize: () => true,
         async transport() {
           return { status: profile.status, statusText: "Fixture", headers: [],
@@ -31,10 +33,10 @@ for (const existing of [false, true]) {
         assert.equal(result.exitCode, exitCode);
         assert.equal(result.stdout, `${profile.status}:${profile.body.length}:${exitCode}`);
         assert.equal(result.stderr, "");
-        if (profile.preserved && !existing) await assert.rejects(fs.stat("/output"), { code: "ENOENT" });
-        else assert.deepEqual(await fs.readFile("/output"), profile.preserved ? original :
+        if (profile.preserved && !existing) await assert.rejects(statFusePath(fs, "/output"), { code: "ENOENT" });
+        else assert.deepEqual(await readFuseFile(fs, "/output"), profile.preserved ? original :
           new TextEncoder().encode(profile.flags.includes("-i") ? `HTTP/1.1 ${profile.status} Fixture\r\n\r\n` : profile.body));
-        if (profile.flags.includes("-D")) assert.equal(new TextDecoder().decode(await fs.readFile("/headers")), "HTTP/1.1 404 Fixture\r\n\r\n");
+        if (profile.flags.includes("-D")) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/headers")), "HTTP/1.1 404 Fixture\r\n\r\n");
       } finally { await shell.dispose(); }
     });
   }
@@ -55,7 +57,7 @@ for (const profile of [
       const requests: HttpRequest[] = [];
       const disposed: number[] = [];
       let reads = 0;
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands({
         authorize: () => true,
         async transport(request) {
           requests.push(request);
@@ -91,11 +93,11 @@ for (const profile of [
   { flags: "-I --fail-with-body", method: "HEAD", mode: "omit", reads: 0, output: false },
 ] as const) {
   for (const status of [399, 400, 404, 500]) test(`curl ${profile.flags} handles HTTP ${status} with the requested body intent`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", Buffer.from("existing"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", Buffer.from("existing"));
     let writes = 0;
     let reads = 0;
-    const core = fs.fuse!;
+    const core = fs;
     const native = { ...core, async write(...args: Parameters<NonNullable<typeof core.write>>) {
       writes++; return core.write!(...args);
     } };
@@ -119,19 +121,19 @@ for (const profile of [
         [{ method: profile.method, responseBodyMode: profile.mode }]);
       assert.equal(reads, expectedReads);
       assert.equal(writes > 0, profile.output && expectedReads > 0);
-      assert.equal(Buffer.from(await fs.readFile("/out")).toString(), profile.output && expectedReads > 0 ? "payload" : "existing");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), profile.output && expectedReads > 0 ? "payload" : "existing");
     } finally { await shell.dispose(); }
   });
 }
 
 for (const flags of ["-f --fail-with-body", "--fail-with-body -f", "-I -f --fail-with-body", "-I --fail-with-body -f"]) {
   test(`curl rejects mutually exclusive ${flags} before authorization or file access`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", Buffer.from("existing"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", Buffer.from("existing"));
     let authorizations = 0;
     let requests = 0;
     let writes = 0;
-    const core = fs.fuse!;
+    const core = fs;
     const native = { ...core, async write(...args: Parameters<NonNullable<typeof core.write>>) {
       writes++; return core.write!(...args);
     } };
@@ -144,7 +146,7 @@ for (const flags of ["-f --fail-with-body", "--fail-with-body -f", "-I -f --fail
       assert.equal(result.exitCode, 2);
       assert.ok(result.stderr.toString().includes("mutually exclusive"));
       assert.deepEqual({ authorizations, requests, writes }, { authorizations: 0, requests: 0, writes: 0 });
-      assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "existing");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "existing");
     } finally { await shell.dispose(); }
   });
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry, createMemoryFileSystem } from "../../../../src/index.js";
+import { CommandRegistry, createMemoryFuseFileSystem } from "../../../../src/index.js";
 import { Shell as PortableShell } from "../../../../src/shell/shell.js";
 import { createTimeoutCommand } from "../../../../src/commands/timeout/index.js";
 import { ManualScheduler, captureContext, gate, turn } from "../fixtures.js";
@@ -33,7 +33,7 @@ test("F22 default captured Node clock returns early child status through direct 
   }]);
   // This regression exercises the cooperative deadline with an in-process child.
   // Node worker timeouts require replayable modules for custom command closures.
-  const shell = new PortableShell({ fs: (createMemoryFileSystem()).fuse!, commands });
+  const shell = new PortableShell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const result = await shell.exec("timeout 1 child");
     assert.equal(result.exitCode, 7, result.stderr);

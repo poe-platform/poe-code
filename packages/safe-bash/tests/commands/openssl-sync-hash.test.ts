@@ -8,7 +8,7 @@ import { createOpensslCommands, evalSyncOpenssl } from "../../src/commands/opens
 import { evalSyncSshKeygen } from "../../src/commands/ssh/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 test("synchronous OpenSSL Base64 preserves padding and 64-column wrapping", () => {
@@ -139,7 +139,7 @@ for (const args of [
 test("OpenSSL fallback preserves encoding and default password format in loop substitutions", async () => {
   const registry = new CommandRegistry();
   for (const command of [...createStandardCommands(), ...createOpensslCommands()]) registry.register(command);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: registry });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: registry });
   try {
     const encoded = await shell.exec('for i in 1 2 3; do out=$(printf "hi\\n" | openssl enc -base64); done; printf "%s" "$out"');
     assert.equal(encoded.exitCode, 0);

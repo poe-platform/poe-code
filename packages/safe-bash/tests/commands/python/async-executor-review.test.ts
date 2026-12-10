@@ -1,9 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { FsError } from '../../../src/contracts/errors.js';
 import { test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { Shell } from '../../../src/shell/index.js';
-import { MemoryFileSystem } from '../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../src/fs/memory/index.js';
 import type { CommandContext } from '../../../src/contracts/command.js';
 import {
   createPythonCommands, createPythonPackageEnvironment, inspectPythonCapabilities, pythonCommands, PythonFailure,
@@ -20,9 +22,9 @@ function invocation(signal = new AbortController().signal) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const context: CommandContext = {
-    command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: { ...fs.fuse! }, signal,
+    command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: { ...fs }, signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } },
@@ -73,7 +75,7 @@ test('cancellation drains both executor run and termination before releasing sha
 
 test('executor exit with an outstanding open drains its late descriptor and rejects the request', async context => {
   const host = invocation();
-  await host.fs.writeFile('/input', new Uint8Array([1]));
+  await writeFuseFile(host.fs, '/input', new Uint8Array([1]));
   const acquired = deferred();
   const deliver = deferred();
   const closeEntered = deferred();
@@ -156,7 +158,7 @@ test('concurrent dispatch rejects before a second sink effect and permits later 
 
 test('late ready and dispatch callbacks cannot revive an invocation or mutate its filesystem', async () => {
   const host = invocation();
-  await host.fs.writeFile('/keep', new Uint8Array([91]));
+  await writeFuseFile(host.fs, '/keep', new Uint8Array([91]));
   const phases: string[] = [];
   let retained!: PythonExecutorStart;
   let terminations = 0;
@@ -175,7 +177,7 @@ test('late ready and dispatch callbacks cannot revive an invocation or mutate it
   assert.ok(effects.every(effect => effect.status === 'rejected'));
   assert.equal(retained.signal.aborted, true);
   assert.deepEqual(phases, ['initializing', 'ready', 'finished']);
-  assert.deepEqual(await host.fs.readFile('/keep'), new Uint8Array([91]));
+  assert.deepEqual(await readFuseFile(host.fs, '/keep'), new Uint8Array([91]));
   assert.equal(host.stdout.length, 0);
   assert.equal(terminations, 1);
 });
@@ -196,7 +198,7 @@ test('direct execution needs neither SharedArrayBuffer nor Atomics even for bina
 for (const maxTransferBytes of [undefined, Infinity]) test(`direct dispatch disables transfer ceilings: ${maxTransferBytes}`, async () => {
   const host = invocation();
   const data = Array.from(new Uint8Array(65537).fill(42));
-  await host.fs.writeFile('/input', Uint8Array.from(data));
+  await writeFuseFile(host.fs, '/input', Uint8Array.from(data));
   let checked = false;
   const [command] = createPythonCommands({ ...(maxTransferBytes === undefined ? {} : { maxTransferBytes }), createExecutor: () => ({
     async run(start) {
@@ -216,7 +218,7 @@ for (const maxTransferBytes of [undefined, Infinity]) test(`direct dispatch disa
 
 test('direct dispatch enforces transfer and open-handle limits without partial writes', async () => {
   const host = invocation();
-  await host.fs.writeFile('/input', new Uint8Array([1, 2]));
+  await writeFuseFile(host.fs, '/input', new Uint8Array([1, 2]));
   const refusals: PromiseSettledResult<unknown>[] = [];
   const [command] = createPythonCommands({ maxTransferBytes: 2, maxOpenFiles: 1, createExecutor: () => ({
     async run(start) {
@@ -236,7 +238,7 @@ test('direct dispatch enforces transfer and open-handle limits without partial w
   assert.equal((await command!.execute(host.context)).exitCode, 0);
   assert.ok(refusals.every(result => result.status === 'rejected'));
   assert.equal(host.stdout.length, 0);
-  assert.deepEqual(await host.fs.readFile('/input'), new Uint8Array([1, 2]));
+  assert.deepEqual(await readFuseFile(host.fs, '/input'), new Uint8Array([1, 2]));
 });
 
 test('invalid invocation is refused before executor factory acquisition', async () => {
@@ -271,8 +273,8 @@ test('two shells borrow the same factory without disposing its provider or termi
     };
   }, { dispose() { providerDisposals++; } });
   const environment = createPythonPackageEnvironment();
-  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ createExecutor, environment }));
-  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ createExecutor, environment }));
+  const first = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({ createExecutor, environment }));
+  const second = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({ createExecutor, environment }));
   const firstRun = Promise.allSettled([first.exec('python -c pass')]);
   const secondRun = second.exec('python3 -c pass');
   try {
@@ -346,7 +348,7 @@ test('invalid executor exit status is a transport diagnostic rather than an inte
 
 test('caught ENOTSUP dispatches retain one filesystem diagnostic instead of silently losing worker parity', async () => {
   const host = invocation();
-  await host.fs.writeFile('/input', new Uint8Array());
+  await writeFuseFile(host.fs, '/input', new Uint8Array());
   Object.defineProperty(host.context.fs, 'open', { value: async () => { throw new FsError('ENOTSUP', { syscall: 'open' }); } });
   const diagnostics: PythonDiagnostic[] = [];
   const [command] = createPythonCommands({ createExecutor: () => ({

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../../src/index.js";
 import { run } from "./helpers.js";
 
 // Captured independently with /usr/bin/jq 1.7.1, LC_ALL=C.
@@ -306,7 +306,7 @@ const cases = [
 
 for (const { input, filter, expected } of cases) {
   test(`jq ${filter} on ${input.trim()}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     try {
       const result = await shell.exec(`jq -c '${filter}'`, { stdin: input });
       assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, expected);

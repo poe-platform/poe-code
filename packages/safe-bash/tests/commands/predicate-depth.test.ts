@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -54,7 +56,7 @@ for (const command of ["test", "["]) {
   test(`${command} preserves bounded filesystem predicates, negation and short circuiting`, async () => {
     const fs = await fixture({ file: "data" });
     let probes = 0;
-    const core = fs.fuse!;
+    const core = fs;
     const lookup = core.lookup;
     core.lookup = async (parent, name, options) => {
       if (["file", "missing"].includes(new TextDecoder().decode(name))) probes++;
@@ -77,11 +79,11 @@ for (const command of ["test", "["]) {
     assert.equal(deeper.exitCode, 0);
     assert.equal(deeper.stderr, "");
     assert.equal(probes, 4);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "data");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "data");
   });
 
   test(`${command} reports 3000 parentheses through Shell without a host stack diagnostic`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       const result = await shell.exec(`${command} ${"\\( ".repeat(3000)}value = value${" \\)".repeat(3000)}${suffix.length ? " ]" : ""}; echo rc=$?`);
       assert.equal(result.exitCode, 0);

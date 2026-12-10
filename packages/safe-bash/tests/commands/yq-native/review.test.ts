@@ -1,10 +1,12 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import test from "node:test";
 import { createCommandArguments, FsError, type ByteSource } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { mikeYqCommands } from "safe-bash-command-yq/mike";
 import { Shell } from "../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
@@ -76,30 +78,30 @@ for (const request of requests) {
     const expected = captures.find(entry => entry.id === request.id)!;
     assert.ok(expected);
     if (Object.keys(expected.temporaryAfter).length) context.diagnostic("Known staging-effect gap: native retained temporary entries; this case qualifies target effects only, not full in-place parity.");
-    const fs = createMemoryFileSystem();
-    for (const [name, text] of Object.entries(request.files)) await fs.writeFile(`/${name}`, Buffer.from(text), { mode: expected.before[name]!.mode });
-    for (const [name, target] of Object.entries(request.symlinks ?? {})) await fs.symlink!(target, `/${name}`);
-    for (const [name, target] of Object.entries(request.hardlinks ?? {})) await fs.link!(`/${target}`, `/${name}`);
-    const before = new Map(await Promise.all(Object.keys(expected.before).map(async name => [name, await fs.lstat(`/${name}`)] as const)));
+    const fs = createMemoryFuseFileSystem();
+    for (const [name, text] of Object.entries(request.files)) await writeFuseFile(fs, `/${name}`, Buffer.from(text), { mode: expected.before[name]!.mode });
+    for (const [name, target] of Object.entries(request.symlinks ?? {})) await symlinkFusePath(fs, target, `/${name}`);
+    for (const [name, target] of Object.entries(request.hardlinks ?? {})) await linkFusePath(fs, `/${target}`, `/${name}`);
+    const before = new Map(await Promise.all(Object.keys(expected.before).map(async name => [name, await statFusePath(fs, `/${name}`, {followFinal:false})] as const)));
     // Retain the native capture; the documented atomic-staging contract now
     // refuses hardlinks and replaces the resolved symlink target's inode.
     const hardlink = request.id === "hardlink";
-    assert.deepEqual(await run(request.args, "", { fs: fs.fuse! }), hardlink
+    assert.deepEqual(await run(request.args, "", { fs: fs }), hardlink
       ? { status: 1, stdout: "", stderr: "Error: in-place update requires a singly linked regular file\n" }
       : { status: expected.status, stdout: expected.stdout, stderr: expected.stderr });
     const afterEntries = hardlink ? expected.before : expected.after;
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), Object.keys(afterEntries).sort());
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), Object.keys(afterEntries).sort());
     for (const [name, entry] of Object.entries(afterEntries)) {
-      const actual = await fs.lstat(`/${name}`);
+      const actual = await statFusePath(fs, `/${name}`, {followFinal:false});
       assert.equal(actual.type, entry.type, name);
-      assert.equal(actual.nlink, entry.nlink, name);
+      assert.equal(actual.nlink, BigInt(entry.nlink), name);
       const retainedIdentity = request.id === "symlink" && entry.type === "file" ? false : entry.ino === expected.before[name]!.ino;
       assert.equal(actual.ino === before.get(name)!.ino, retainedIdentity, `${name}: retained versus replaced identity`);
       if (entry.type === "file") {
-        assert.equal(actual.mode & 0o7777, entry.mode & 0o7777, name);
-        assert.equal(Buffer.from(await fs.readFile(`/${name}`)).toString("hex"), entry.bytesHex, name);
+        assert.equal(actual.mode! & 0o7777, entry.mode & 0o7777, name);
+        assert.equal(Buffer.from(await readFuseFile(fs, `/${name}`)).toString("hex"), entry.bytesHex, name);
       } else {
-        assert.equal(await fs.readlink!(`/${name}`), entry.readlink, name);
+        assert.equal(await readlinkFusePath(fs, `/${name}`), entry.readlink, name);
         assert.equal(actual.mode, before.get(name)!.mode, `${name}: unchanged virtual symlink mode`);
       }
     }
@@ -115,15 +117,15 @@ test("review: invalid raw expression bytes are refused before stdin acquisition"
 });
 
 test("review: in-place output-limit refusal preserves the original and leaves no staging entry", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"));
-  const before = await fs.stat("/input.yaml");
-  assert.deepEqual(await run(["-i", '.a = "long value"', "/input.yaml"], "", { fs: fs.fuse! }, { limits: { maxOutputBytes: 5 } }), {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.yaml", Buffer.from("a: 1\n"));
+  const before = await statFusePath(fs, "/input.yaml");
+  assert.deepEqual(await run(["-i", '.a = "long value"', "/input.yaml"], "", { fs: fs }, { limits: { maxOutputBytes: 5 } }), {
     status: 1, stdout: "", stderr: "Error: yq limit exceeded: maxOutputBytes\n",
   });
-  assert.equal((await fs.stat("/input.yaml")).ino, before.ino);
-  assert.equal(Buffer.from(await fs.readFile("/input.yaml")).toString(), "a: 1\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.yaml"]);
+  assert.equal((await statFusePath(fs, "/input.yaml")).ino, before.ino);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input.yaml")).toString(), "a: 1\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input.yaml"]);
 });
 
 for (const scenario of [
@@ -134,10 +136,10 @@ for (const scenario of [
   { name: "published staging consumes the later stdout budget", limit: 5, prefix: "", suffix: "; review-stdout x", fails: true, published: true },
 ] as const) {
   test(`review: ${scenario.name}`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
-    const original = await fs.stat("/input.yaml");
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: scenario.limit } });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
+    const original = await statFusePath(fs, "/input.yaml");
+    const shell = new Shell({ fs: fs, limits: { maxOutputBytes: scenario.limit } });
     context.after(() => shell.dispose());
     shell.use(mikeYqCommands({ replace: true }));
     shell.register({ name: "review-stdout", async execute(command) {
@@ -152,13 +154,13 @@ for (const scenario of [
         return { limit: error.limit };
       },
     );
-    const after = await fs.stat("/input.yaml");
+    const after = await statFusePath(fs, "/input.yaml");
     assert.deepEqual({
       outcome,
-      bytes: Buffer.from(await fs.readFile("/input.yaml")).toString(),
-      mode: after.mode & 0o7777,
+      bytes: Buffer.from(await readFuseFile(fs, "/input.yaml")).toString(),
+      mode: after.mode! & 0o7777,
       retainedIdentity: after.ino === original.ino,
-      entries: (await fs.readdir("/")).map(entry => entry.name),
+      entries: (await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")),
     }, {
       outcome: scenario.fails ? { limit: "maxOutputBytes" } : { exitCode: 0, stdout: scenario.prefix ? "xx" : "", stderr: "" },
       bytes: scenario.published ? "a: 2\n" : "a: 1\n",
@@ -171,30 +173,30 @@ for (const scenario of [
 
 for (const code of ["EXDEV", "EIO", "ENOENT"] as const) {
   test(`review: failed ${code} atomic publication never falls back to a pathname write`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
-    const original = await fs.stat("/input.yaml");
-    const native = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
+    const original = await statFusePath(fs, "/input.yaml");
+    const native = fs;
     let publications = 0, writes = 0, renames = 0;
     native.publish = async () => { publications++; throw new FsError(code, { message: "publication refused" }); };
     native.write = async () => { writes++; throw new Error("unexpected direct write"); };
     native.rename = async () => { renames++; throw new Error("unexpected rename"); };
-    assert.deepEqual(await run(["-i", ".a = 2", "/input.yaml"], "", { fs: fs.fuse! }), {
+    assert.deepEqual(await run(["-i", ".a = 2", "/input.yaml"], "", { fs: fs }), {
       status: 1, stdout: "", stderr: `Error: ${code}: publication refused\n`,
     });
     assert.equal(publications, 1);
     assert.equal(writes, 0);
     assert.equal(renames, 0);
-    assert.equal((await fs.stat("/input.yaml")).ino, original.ino);
-    assert.equal(Buffer.from(await fs.readFile("/input.yaml")).toString(), "a: 1\n");
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.yaml"]);
+    assert.equal((await statFusePath(fs, "/input.yaml")).ino, original.ino);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/input.yaml")).toString(), "a: 1\n");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input.yaml"]);
   });
 }
 
 test("review: ordinary Shell stdout is not double charged by yq family accounting", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"));
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 5 } });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.yaml", Buffer.from("a: 1\n"));
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 5 } });
   context.after(() => shell.dispose());
   shell.use(mikeYqCommands({ replace: true }));
   const result = await shell.exec("yq . /input.yaml");
@@ -248,9 +250,9 @@ test("diagnostics obey node/output quotas and await owned stderr writes", async 
 });
 
 test("Shell diagnostic flags read virtual files and remain local to the invocation", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/changed.yaml", Buffer.from('changed: &ChangedAnchor "ChangedMarker"\n'));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/changed.yaml", Buffer.from('changed: &ChangedAnchor "ChangedMarker"\n'));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands());
   try {
     const selected = await shell.exec("yq -v .changed /changed.yaml");
     assert.equal(selected.exitCode, 0, selected.stderr);

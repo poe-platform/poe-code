@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { evalSyncXargs } from "../../../src/commands/execution.js";
 
@@ -28,10 +30,10 @@ for (const control of ["\r", "\v", "\f"]) for (const option of ["", "-L1", "-0"]
     assert.equal(evalSyncXargs(new TextEncoder().encode(input), [...(option ? [option] : []), "printf", "[%s]"]), expected);
   });
   for (const source of ["fragmented stdin", "argument file", "pipeline"]) test(`${name}, ${source}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(input);
-    await fs.writeFile("/input", bytes);
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+    await writeFuseFile(fs, "/input", bytes);
+    const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const stdin = (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })();
       const command = `xargs ${option} ${source === "argument file" ? "-a /input" : ""} printf '[%s]'`;
@@ -45,7 +47,7 @@ for (const control of ["\r", "\v", "\f"]) for (const option of ["", "-L1", "-0"]
 
 for (const fixture of cases) for (const fragmented of [false, true]) {
   test(`GNU byte oracle ${fixture.name}, fragmented=${fragmented}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(agentCommands());
     const bytes = Buffer.from(fixture.input, "hex");
     const stdin = (async function* () {
       if (fragmented) for (const byte of bytes) yield Uint8Array.of(byte);

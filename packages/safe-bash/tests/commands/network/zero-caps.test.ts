@@ -1,7 +1,9 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Shell, MemoryFileSystem, createCurlCommand as rootCreateCurlCommand, toByteSource,
+  Shell, createMemoryFuseFileSystem, createCurlCommand as rootCreateCurlCommand, toByteSource,
   type ByteSource, type CommandContext,
 } from "../../../src/index.js";
 import {
@@ -27,17 +29,17 @@ async function fixture(mode: Mode, limits: Partial<NetworkLimits>, replies: read
   abortAt?: number;
   consumeUpload?: boolean;
 } = {}) {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/upload", payload);
-  await fs.writeFile("/work/out", Buffer.from("existing"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/upload", payload);
+  await writeFuseFile(fs, "/work/out", Buffer.from("existing"));
   const state = {
     authorizations: [] as { url: string; method: string; attempt: number; redirectFrom?: string }[],
     requests: [] as { url: string; method: string; headers: HttpHeaders }[],
     uploads: [] as Buffer[], stdinOpens: 0, stdinReads: 0, stdinCloses: 0,
     fileOpens: 0, fileReads: 0, fileBytes: 0, responseReads: 0, disposed: [] as number[],
   };
-  const core = fs.fuse!;
+  const core = fs;
   let upload: Parameters<typeof core.open>[0] | undefined;
   const native = { ...core,
     async lookup(...args: Parameters<typeof core.lookup>) {
@@ -130,11 +132,11 @@ for (const input of ["file", "stdin"] as const) {
   for (const output of ["stdout", "file"] as const) {
     for (const statuses of [[200], [503, 503, 200], [503, 503, 503]]) {
       test(`curl final upload count: ${input}, ${output}, statuses ${statuses}`, async () => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const bytes = Uint8Array.of(65, 254, 0, 10);
-        await fs.writeFile("/upload", bytes);
+        await writeFuseFile(fs, "/upload", bytes);
         const uploads: Uint8Array[] = [];
-        const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+        const shell = new Shell({ fs: fs }).use(networkCommands({
           authorize: () => true,
           async transport(request) {
             assert.ok(request.body);
@@ -154,8 +156,8 @@ for (const input of ["file", "stdin"] as const) {
           const finalStatus = statuses[statuses.length - 1];
           const bodies = output === "stdout" ? "reply".repeat(statuses.length) : "";
           assert.equal(result.stdout, `${bodies}${finalStatus}|0|${statuses.length - 1}|4|5|0|${url}|\n`);
-          assert.deepEqual(await fs.readFile("/upload"), bytes);
-          if (output === "file") assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "reply");
+          assert.deepEqual(await readFuseFile(fs, "/upload"), bytes);
+          if (output === "file") assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "reply");
         } finally { await shell.dispose(); }
       });
     }
@@ -166,7 +168,7 @@ function construct(limits: Partial<NetworkLimits>): void {
   const options = { authorize: () => true, transport: async () => { throw new Error("construction must not send"); }, limits };
   assert.equal(createCurlCommand(options).name, "curl");
   assert.equal(rootCreateCurlCommand(options).name, "curl");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands(options));
   void shell.dispose();
 }
 
@@ -187,7 +189,7 @@ for (const name of ["maxRedirects", "maxRetries"] as const) {
     const options = { authorize: () => true, limits: { [name]: value } as Partial<NetworkLimits> };
     const expected = { name: "RangeError", message: `Invalid network limit: ${name}` };
     assert.throws(() => createCurlCommand(options), expected);
-    assert.throws(() => new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands(options)), expected);
+    assert.throws(() => new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands(options)), expected);
   });
 }
 
@@ -227,8 +229,8 @@ for (const mode of ["direct", "shell"] as const) {
       assert.equal(setup.state.fileReads, upload === "file" ? 2 : 0);
       assert.equal(setup.state.fileBytes, upload === "file" ? payload.length : 0);
       assert.equal(setup.state.responseReads, redirect ? 0 : 1);
-      assert.equal(Buffer.from(await setup.fs.readFile("/work/out")).toString(), redirect ? "existing" : "reply");
-      assert.equal(Buffer.from(await setup.fs.readFile("/work/headers")).toString(), `HTTP/1.1 ${status} Fixture\r\n${redirect ? "Location: /next" : "Retry-After: 3600"}\r\n\r\n`);
+      assert.equal(Buffer.from(await readFuseFile(setup.fs, "/work/out")).toString(), redirect ? "existing" : "reply");
+      assert.equal(Buffer.from(await readFuseFile(setup.fs, "/work/headers")).toString(), `HTTP/1.1 ${status} Fixture\r\n${redirect ? "Location: /next" : "Retry-After: 3600"}\r\n\r\n`);
     });
   }
 
@@ -250,8 +252,8 @@ for (const mode of ["direct", "shell"] as const) {
       assert.equal(result.exitCode, 22);
       assert.equal(result.stdout, `${status}|0|0|0|${body ? 5 : 0}|22|${url}|\n`);
       assert.equal(result.stderr, `curl: (22) HTTP response status ${status}\n`);
-      assert.equal(Buffer.from(await setup.fs.readFile("/work/out")).toString(), body ? "reply" : "existing");
-      assert.equal(Buffer.from(await setup.fs.readFile("/work/headers")).toString(), `HTTP/1.1 ${status} Fixture\r\nRetry-After: 3600\r\n\r\n`);
+      assert.equal(Buffer.from(await readFuseFile(setup.fs, "/work/out")).toString(), body ? "reply" : "existing");
+      assert.equal(Buffer.from(await readFuseFile(setup.fs, "/work/headers")).toString(), `HTTP/1.1 ${status} Fixture\r\nRetry-After: 3600\r\n\r\n`);
       assert.equal(setup.state.responseReads, body ? 1 : 0); assertRequests(setup.state, [0]);
     });
   }
@@ -328,7 +330,7 @@ for (const mode of ["direct", "shell"] as const) {
       assertRequests(setup.state, [0, redirect ? 0 : 1], [url, redirect ? `${origin}/next` : url]);
       assert.deepEqual(setup.state.uploads, [payload, payload]); assert.equal(setup.state.fileOpens, 2);
       assert.equal(setup.state.fileBytes, payload.length * 2);
-      assert.equal(Buffer.from(await setup.fs.readFile("/work/out")).toString(), "reply");
+      assert.equal(Buffer.from(await readFuseFile(setup.fs, "/work/out")).toString(), "reply");
     });
   }
 
@@ -395,8 +397,8 @@ for (const mode of ["direct", "shell"] as const) {
       assert.deepEqual(await actual.run(["--retry", "9", "--max-redirs", "9", ...args]),
         await control.run(["--retry", "0", "--max-redirs", "0", ...args]));
       assert.deepEqual(actual.state, control.state);
-      assert.deepEqual(await actual.fs.readFile("/work/out"), await control.fs.readFile("/work/out"));
-      if (!reply.error) assert.deepEqual(await actual.fs.readFile("/work/headers"), await control.fs.readFile("/work/headers"));
+      assert.deepEqual(await readFuseFile(actual.fs, "/work/out"), await readFuseFile(control.fs, "/work/out"));
+      if (!reply.error) assert.deepEqual(await readFuseFile(actual.fs, "/work/headers"), await readFuseFile(control.fs, "/work/headers"));
     }
   });
 }

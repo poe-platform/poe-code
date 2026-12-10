@@ -1,10 +1,12 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { type ByteSource } from "../../../src/contracts/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { structuredCommands, type JqLimits } from "../../../src/commands/structured/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { execute } from "./harness.js";
 
@@ -136,9 +138,9 @@ test("join object values and Unicode cannot modify host prototypes", async () =>
 });
 
 test("join actual MemoryFS pipelines support agent formatting and raw-input composition", { timeout: 3000 }, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/jobs", Buffer.from('{"jobs":[{"name":"build","ok":true},{"name":"test","ok":true},{"name":"skip","ok":false}]}'));
-  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/jobs", Buffer.from('{"jobs":[{"name":"build","ok":true},{"name":"test","ok":true},{"name":"skip","ok":false}]}'));
+  const shell = new Shell({ fs: fs, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   for (const [script, stdout] of [
     ["jq -r '.jobs|map(select(.ok)|.name)|join(\", \")' /jobs | cat", "build, test\n"],
     ["printf 'alpha\\nbeta\\n' | jq -R '.' | jq -sr 'join(\"|\")'", "alpha|beta\n"],

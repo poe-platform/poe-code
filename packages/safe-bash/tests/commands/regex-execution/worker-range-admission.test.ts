@@ -1,7 +1,7 @@
 import { createNodeRegexProvider } from "../../../src/node.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createStandardCommands, MemoryFileSystem, toByteSource, type CommandContext } from "../../../src/index.js";
+import { createStandardCommands, createMemoryFuseFileSystem, toByteSource, type CommandContext } from "../../../src/index.js";
 import { RegexExecutor as NodeRegexExecutor } from "../../../src/commands/regex-execution/client.js";
 import { exprMatchCeilings, type GrepDescriptor, type SearchDescriptor } from "../../../src/commands/regex-execution/protocol.js";
 
@@ -65,7 +65,7 @@ for (const [flag, length] of [["-o", 100_000], ["-o", 100_001], ["-oc", 100_001]
     const expectedBytes = refused ? 0 : flag === "-oc" ? 2 : length * 2;
     let stdoutBytes = 0, stderr = "";
     const context: CommandContext = {
-      command: "grep", args: [flag, "a"], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
+      command: "grep", args: [flag, "a"], fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
       signal: new AbortController().signal, stdinIsDefault: false, stdin: toByteSource(Buffer.alloc(length, 97)),
       stdout: { async write(bytes) {
         assert.ok(bytes.length <= expectedBytes - stdoutBytes, "output must remain within the exact byte count");

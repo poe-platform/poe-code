@@ -1,9 +1,9 @@
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import type { CommandContext } from "../../../src/contracts/index.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createTruncateCommand, type TruncateCommandsOptions } from "../../../src/commands/truncate/index.js";
 
-export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFuseFileSystem(), options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "truncate", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,

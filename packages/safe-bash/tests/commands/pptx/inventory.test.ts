@@ -1,10 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -56,10 +58,10 @@ function inventoryDeck(shuffled: boolean) {
 
 for (const shuffled of [false, true]) {
   test(`pptx CLI inventories both master graphs and slide-local counts with ${shuffled ? "shuffled" : "original"} package entries`, async () => {
-    const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-    await volume.writeFile("/work/deck.pptx", Buffer.from(inventoryDeck(shuffled)));
-    const fs = { ...volume.fuse! };
+    const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+    await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(inventoryDeck(shuffled)));
+    const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
     const result = await shell.exec("pptx inspect deck.pptx --slide 1 --json");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);

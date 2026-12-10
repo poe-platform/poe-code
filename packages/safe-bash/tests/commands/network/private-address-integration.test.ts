@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { isIP } from "node:net";
 import { test } from "node:test";
 import {
-  Shell, createMemoryFileSystem, createFetchTransport, createOriginAuthorizer,
+  Shell, createMemoryFuseFileSystem, createFetchTransport, createOriginAuthorizer,
   networkCommands, toByteSource, type HttpTransport, type NetworkAuthorization,
   type NetworkAuthorizer,
 } from "../../../src/index.js";
@@ -43,7 +43,7 @@ function fixture(kind: "transport" | "fetch", policy: NetworkAuthorizer, redirec
       ? new Response(null, { status: 302, headers: { Location: redirect } })
       : new Response("allowed");
   } });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(networkCommands({ authorize, transport }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands({ authorize, transport }));
   return { shell, admitted, sent, disposed };
 }
 

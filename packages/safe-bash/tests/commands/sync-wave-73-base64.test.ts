@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createByteCommands } from "../../src/commands/bytes/index.js";
 import { createStructuredCommands } from "../../src/commands/structured/index.js";
@@ -14,7 +14,7 @@ const cases = [
   { name: "base64 decode", source: 'for i in {1..2}; do x=$(printf aGk= | base64 -d); echo "$x"; done', expected: "hi\nhi\n" },
 ];
 for (const entry of cases) test(entry.name, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStructuredCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStructuredCommands(), ...createStreamFormatCommands()]) });
   try {
     const result = await shell.exec(entry.source);
     assert.equal(result.stdout, entry.expected);
@@ -22,7 +22,7 @@ for (const entry of cases) test(entry.name, async () => {
 });
 test("base64 loops work without the Node Buffer global", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands()]) });
   try {
     Reflect.deleteProperty(globalThis, "Buffer");
     const result = await shell.exec('for i in {1..2}; do x=$(printf hi | base64); y=$(printf "$x" | base64 -d); echo "$x/$y"; done');
@@ -39,7 +39,7 @@ for (const loop of [
   "for ((i=1;i<=2;i++))",
   "i=0; while ((i++<2))",
 ]) test(`raw substitution bytes survive assignment in ${loop}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands()]) });
   try {
     const result = await shell.exec(String.raw`${loop}; do echo before; x=$(printf '\377\376\n\n'); printf '%s' "$x" | base64; done`);
     assert.equal(result.stdout, "before\n//4=\nbefore\n//4=\n");

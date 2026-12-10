@@ -1,16 +1,18 @@
+import { linkFusePath, mkdirFusePath, readFuseFile, statFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { textCommands } from "../../src/commands/text.js";
 import { Shell } from "../../src/shell/index.js";
 import { CommandRegistry, FsError, toByteSource, type CommandContext } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { registerYieldCheckpoint, scheduleTurn } from "../../src/contracts/yield.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { chunks, fixture, run } from "./helpers.js";
 
 test("sed and awk apply successive quantifiers greedily", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(String.raw`printf 'aab\n' | sed -E 's/a+?/X/'; echo "rc=$?"; printf 'a "b" c\n' | sed -E 's/".*?"/Q/'; echo "rc=$?"; printf 'aab\n' | sed 's/a\+\?/X/'; echo "rc=$?"; printf 'aaaa\n' | sed -E 's/a{1,2}{2}/X/'; echo "rc=$?"; awk 'BEGIN { s = "x \"a\" y"; gsub(/".*?"/, "Q", s); print s }'; echo "rc=$?"; awk 'BEGIN { print match("aaa", /a+?/), RLENGTH }'; echo "rc=$?"; echo 'aab' | awk '{ sub(/a*?b/, "X"); print }'; echo "rc=$?"`);
     assert.equal(result.stdout, "Xb\nrc=0\na Q c\nrc=0\nXb\nrc=0\nX\nrc=0\nx Q y\nrc=0\n1 3\nrc=0\nX\nrc=0\n");
@@ -24,7 +26,7 @@ for (const source of ["stdin", "file"] as const) {
     test(`cut returns GNU failure status for ${args} from ${source}`, async () => {
       const input = "left:right\nlast:field";
       const fs = await fixture({ input });
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(textCommands()) });
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry(textCommands()) });
       try {
         const result = await shell.exec(`LC_ALL=C cut ${args}${source === "file" ? " /work/input" : ""}`, { stdin: input });
         assert.equal(result.stdout, "");
@@ -59,11 +61,11 @@ for (const [label, input, args, expected] of [
   });
 }
 
-function sortProbe(args: readonly string[], stdin: string, signal: AbortSignal, fs: FileSystem) {
+function sortProbe(args: readonly string[], stdin: string, signal: AbortSignal, fs: FuseFileSystem) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "sort", args, cwd: "/work", env: {}, fs: fs.fuse!, signal, stdin: toByteSource(stdin),
+    command: "sort", args, cwd: "/work", env: {}, fs: fs, signal, stdin: toByteSource(stdin),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
   };
@@ -106,7 +108,7 @@ test("uniq preserves file-output errors when stdout is already closed", async ()
   const failure = new FsError("EPIPE", { message: "file output failure" });
   consumer.abort(failure);
   const fs = await fixture();
-  fs.fuse!.write = async () => { throw failure; };
+  fs.write = async () => { throw failure; };
   const probe = sortProbe(["-", "out.txt"], "a\na\nb\n", new AbortController().signal, fs);
   const result = await textCommands().find(command => command.name === "uniq")!.execute({
     ...probe.context, command: "uniq",
@@ -263,7 +265,7 @@ test("sort yields queued cancellation before output for every comparison path", 
       assert.equal(checkpoints, 1);
       assert.equal(probe.stdout.length, 0);
       assert.equal(probe.stderr.length, 0);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/kept")), "unchanged");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/kept")), "unchanged");
     }
   }
 });
@@ -357,7 +359,7 @@ test("sort checks order, writes output safely after reading input, and handles z
   assert.equal((await run("sort", ["-z"], { stdin: "b\0a\0" })).stdout, "a\0b\0");
   const fs = await fixture({ input: "b\na\n" });
   assert.equal((await run("sort", ["-o", "input", "input"], { fs })).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "a\nb\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "a\nb\n");
   assert.equal((await run("sort", ["-k", "0"])).exitCode, 2);
 });
 
@@ -407,7 +409,7 @@ test("uniq preserves numeric option operands and validates before opening output
     const result = await run("uniq", args, { fs, commands: textCommands() });
     assert.notEqual(result.exitCode, 0);
     assert.equal(result.stdout, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "KEEP");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "KEEP");
   }
 });
 
@@ -433,14 +435,14 @@ test("uniq stops options at the first operand when POSIXLY_CORRECT is present", 
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${destination}`)), output);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${destination}`)), output);
     }
     const fs = await fixture({ in: input, out: "KEEP" });
     const result = await run("uniq", ["in", "out", "-c"], { fs: fs, env: { POSIXLY_CORRECT: setting }, commands: textCommands() });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "KEEP");
-    await assert.rejects(fs.stat("/work/-c"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out")), "KEEP");
+    await assert.rejects(statFusePath(fs, "/work/-c"), { code: "ENOENT" });
   }
   for (const [args, env] of [
     [["in", "-c"], {}],
@@ -464,10 +466,10 @@ for (const args of [["in", "-"], ["-", "-"], ["in"], ["in", "./-"], ["-", "./-"]
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, writesFile ? "" : output);
-    assert.equal(Buffer.from(await fs.readFile("/work/-")).toString(), writesFile ? output : "DASH");
-    assert.equal(Buffer.from(await fs.readFile("/work/in")).toString(), stdin);
-    assert.equal(Buffer.from(await fs.readFile("/work/out")).toString(), "KEEP");
-    assert.equal(Buffer.from(await fs.readFile("/work/+1")).toString(), "named\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/-")).toString(), writesFile ? output : "DASH");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/in")).toString(), stdin);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/out")).toString(), "KEEP");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/+1")).toString(), "named\n");
   });
 }
 
@@ -501,7 +503,7 @@ test("uniq emits every repeated record and separates selected groups", async () 
   }
   const result = await run("uniq", ["--group=append", "input", "output"], { fs });
   assert.equal(result.exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "a\na\n\nb\n\nc\nc\n\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "a\na\n\nb\n\nc\nc\n\n");
 });
 
 test("uniq combines all-repeated and unique by omitting the last record of repeated groups", async () => {
@@ -559,15 +561,16 @@ test("uniq refuses aliased output before opening a writer", async () => {
   ]) {
     const contents = "x\nx\ny\n";
     const fs = await fixture({ input: contents });
-    await fs.mkdir("/work/sub");
-    await fs.symlink("input", "/work/symbolic");
-    await fs.symlink(".", "/work/alias");
-    await fs.link("/work/input", "/work/hard");
+    await mkdirFusePath(fs, "/work/sub");
+    await symlinkFusePath(fs, "input", "/work/symbolic");
+    await symlinkFusePath(fs, ".", "/work/alias");
+    await linkFusePath(fs, "/work/input", "/work/hard");
+    const backing = { ...fs };
     let writes = 0;
-    const core = fs.fuse!, open = core.open;
+    const core = fs, open = core.open;
     core.open = async (...args) => { writes++; return open(...args); };
     const result = await run("uniq", [source!, destination!], { fs });
-    assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), contents, `${source} -> ${destination}`);
+    assert.equal(Buffer.from(await readFuseFile(backing, "/work/input")).toString(), contents, `${source} -> ${destination}`);
     assert.equal(writes, 0);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stderr, "uniq: input and output must be different files\n");
@@ -586,29 +589,29 @@ test("uniq uses the last all-repeated option including bundled short flags", asy
 test("uniq rejects retained aliases without display metadata identity", async () => {
   const contents = "x\nx\ny\n";
   const fs = await fixture({ input: contents });
-  await fs.link("/work/input", "/work/alias");
-  const core = fs.fuse!, lookup = core.lookup;
+  await linkFusePath(fs, "/work/input", "/work/alias");
+  const core = fs, lookup = core.lookup;
   core.lookup = async (...args) => {
     const entry = await lookup(...args);
     const { identityDomain: ignoredDomain, dev: ignoredDevice, ino: ignoredDisplayInode, ...attr } = entry.attr;
     return { ...entry, attr };
   };
   const result = await run("uniq", ["input", "alias"], { fs });
-  assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), contents);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), contents);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "uniq: input and output must be different files\n");
 });
 
 test("uniq compares retained inode authority when display identities coincide", async () => {
   const fs = await fixture({ input: "x\nx\ny\n", output: "old\n" });
-  const core = fs.fuse!, lookup = core.lookup;
+  const core = fs, lookup = core.lookup;
   core.lookup = async (...args) => {
     const entry = await lookup(...args);
     return { ...entry, attr: { ...entry.attr, dev: 1n, ino: 1n } };
   };
   const result = await run("uniq", ["input", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), "x\ny\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/output")).toString(), "x\ny\n");
 });
 
 test("cut supports overlapping/open ranges, complement, literal fields and UTF-8 characters", async () => {
@@ -708,11 +711,11 @@ test("cut character locale precedence selects bytes or Unicode characters", asyn
   assert.deepEqual((await run("cut", ["-zc", "2", "--complement", "--output-delimiter=|"], { stdin: Uint8Array.of(255, 195, 169, 0), env: { LC_ALL: "C" } })).stdoutBytes, Buffer.from([255, 124, 169, 0]));
 });
 
-function cutProbe(args: readonly string[], stdin: CommandContext["stdin"], signal: AbortSignal, fs: FileSystem) {
+function cutProbe(args: readonly string[], stdin: CommandContext["stdin"], signal: AbortSignal, fs: FuseFileSystem) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "cut", args, cwd: "/work", env: {}, fs: fs.fuse!, signal, stdin,
+    command: "cut", args, cwd: "/work", env: {}, fs: fs, signal, stdin,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
   };

@@ -1,5 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { networkCommands, createWgetCommand } from "../../../src/commands/network/index.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -68,9 +70,9 @@ test("omitted URL and redirect quotas reach transport", async () => {
 });
 
 test("omitted buffer quota supports stdin query and VFS header operands", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/headers", new TextEncoder().encode("X-Test: yes\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/headers", new TextEncoder().encode("X-Test: yes\n"));
   const result = await run(["-G", "--data-binary", "@-", "-H", "@headers", "https://offline.invalid"], {
     fs, stdin: "query", options: { authorize: () => true, async transport(request) {
       assert.ok(request.url.endsWith("?query"));
@@ -103,18 +105,18 @@ test("long and omitted deadlines do not overflow host timers", async context => 
 test("wget zero timeout and unlimited tries reach transport in SDK and shell", async context => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   for (const mode of ["sdk", "shell"] as const) {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let calls = 0;
     const options = { authorize: () => true, async transport() {
       calls++;
       if (calls < 8) throw Object.assign(new Error("retry"), { code: "ETIMEDOUT" });
       return { status: 200, statusText: "OK", headers: [], body: toByteSource("done"), async dispose() {} };
     } };
-    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands(options));
+    const shell = new Shell({ fs: fs }).use(networkCommands(options));
     let result;
     if (mode === "shell") result = shell.exec("wget -q -O - --timeout=0 --tries=0 https://offline.invalid");
     else result = createWgetCommand(options).execute({ command: "wget", args: ["-q", "-O", "-", "--timeout=0", "--tries=0", "https://offline.invalid"],
-      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
+      cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
     let finished = false;
     void Promise.resolve(result).finally(() => { finished = true; });
     for (let i = 0; i < 100 && !finished; i++) {

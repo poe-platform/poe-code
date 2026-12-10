@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
@@ -7,7 +9,7 @@ import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -24,14 +26,14 @@ before(() => {
 after(() => mock.restoreAll());
 
 async function fixture(bytes: Uint8Array) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/review deck.pptx": Buffer.from(bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
   const reads: string[] = [];
-  const fs = trackFileOpens(volume.fuse!, reads);
+  const fs = trackFileOpens(volume, reads);
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
   return { volume, shell, reads };
 }
@@ -64,8 +66,8 @@ test("pptx capabilities accepts a quoted input and stdin without publishing", as
     assert.equal(limited.exitCode, 4, limited.stdout + limited.stderr);
     assert.equal(JSON.parse(limited.stdout).errors[0].code, "resource-limit");
     assert.equal(JSON.parse(limited.stdout).affected, 0);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/review deck.pptx")), Buffer.from(bytes));
-    assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), ["review deck.pptx"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/review deck.pptx")), Buffer.from(bytes));
+    assert.deepEqual((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["review deck.pptx"]);
   } finally { await shell.dispose(); }
 });
 
@@ -87,7 +89,7 @@ test("pptx capabilities reports original unknown namespace content without claim
     assert.ok(unknown.reason.length > 0);
     assert.equal(envelope.data.assessment.complete, false);
     assert.equal(envelope.affected, 0);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/review deck.pptx")), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/review deck.pptx")), Buffer.from(bytes));
   } finally { await shell.dispose(); }
 });
 
@@ -110,7 +112,7 @@ test("pptx capabilities rejects invalid options before input reads and maps read
     assert.equal(invalid.exitCode, 1, invalid.stdout + invalid.stderr);
     assert.equal(JSON.parse(invalid.stdout).data, null);
     assert.equal(JSON.parse(invalid.stdout).affected, 0);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/review deck.pptx")), Buffer.from([1, 2, 3]));
-    assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), ["review deck.pptx"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/review deck.pptx")), Buffer.from([1, 2, 3]));
+    assert.deepEqual((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["review deck.pptx"]);
   } finally { await shell.dispose(); }
 });

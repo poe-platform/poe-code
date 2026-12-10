@@ -1,8 +1,10 @@
+import { type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ByteSource, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FuseInode, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { defaultJqLimits } from "../../../src/commands/structured/limits.js";
 import { createYqQuerySession } from "../../../src/commands/structured/query-core.js";
 import { yqCaps } from "safe-bash-command-yq/accounting";
@@ -22,7 +24,7 @@ async function run(overrides: Partial<CommandContext> = {}) {
     stdin: (async function* () { yield Buffer.from("1\n"); })(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-    cwd: "/", env: {}, fs: overrides.fs ?? createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: overrides.fs ?? createMemoryFuseFileSystem(), signal: new AbortController().signal,
     ...overrides,
   };
   const result = await createYqCommand().execute(context);
@@ -75,9 +77,9 @@ test("yq cumulative native file input above the former cap retains owned copies"
   const copied: Uint8Array[] = [];
   const opened: string[] = [];
   let closed = 0;
-  const memory = createMemoryFileSystem();
-  for (const name of chunks.keys()) await memory.writeFile(`/${name}`, new Uint8Array());
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  for (const name of chunks.keys()) await writeFuseFile(memory, `/${name}`, new Uint8Array());
+  const fs = memory;
   const contents = new Map<FuseInode, Uint8Array>();
   const lookup = fs.lookup.bind(fs);
   context.mock.method(fs, "lookup", async (...args: Parameters<typeof lookup>) => {

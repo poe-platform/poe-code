@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createNodeRegexProvider } from "../../../src/node.js";
 import assert from "node:assert/strict";
 import { dirname, join, resolve, sep } from "node:path";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createSearchCommands, type SearchOptions } from "../../../src/commands/search/index.js";
 
 export interface Fixture {
@@ -21,20 +22,20 @@ function safePath(root: string, relative: string): string {
   return path;
 }
 
-export async function makeFileSystem(fixture: Fixture): Promise<MemoryFileSystem> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  for (const directory of fixture.directories ?? []) await fs.mkdir(safePath("/work", directory), { recursive: true });
+export async function makeFileSystem(fixture: Fixture): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  for (const directory of fixture.directories ?? []) await mkdirFusePath(fs, safePath("/work", directory), { recursive: true });
   for (const [name, bytes] of Object.entries(fixture.files ?? {})) {
     const path = safePath("/work", name);
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.writeFile(path, Buffer.from(bytes));
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, Buffer.from(bytes));
   }
   for (const [name, target] of Object.entries(fixture.links ?? {})) {
     const path = safePath("/work", name);
     safePath("/work", join(dirname(name), target));
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.symlink(target, path);
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await symlinkFusePath(fs, target, path);
   }
   return fs;
 }
@@ -43,13 +44,13 @@ export async function virtual(fixture: Fixture, options: SearchOptions = {}, ove
   const fs = await makeFileSystem(fixture);
   const output: Buffer[] = []; const errors: Buffer[] = [];
   const context: CommandContext = {
-    command: "rg", args: fixture.args, cwd: "/work", env: { LC_ALL: "C", LANG: "C" }, fs: fs.fuse!,
+    command: "rg", args: fixture.args, cwd: "/work", env: { LC_ALL: "C", LANG: "C" }, fs: fs,
     stdin: toByteSource(fixture.stdin ?? ""), stdinIsDefault: fixture.stdin === undefined, signal: new AbortController().signal,
     stdout: { async write(bytes) { output.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { errors.push(Buffer.from(bytes)); } }, ...overrides,
   };
   const result = await createSearchCommands({ regexExecutor: createNodeRegexProvider(), ...options })[0]!.execute(context);
-  for (const [name, bytes] of Object.entries(fixture.files ?? {})) assert.deepEqual(Buffer.from(await fs.readFile(`/work/${name}`)), Buffer.from(bytes), `search changed ${name}`);
+  for (const [name, bytes] of Object.entries(fixture.files ?? {})) assert.deepEqual(Buffer.from(await readFuseFile(fs, `/work/${name}`)), Buffer.from(bytes), `search changed ${name}`);
   return { code: result.exitCode, stdout: Buffer.concat(output), stderr: Buffer.concat(errors), fs };
 }
 

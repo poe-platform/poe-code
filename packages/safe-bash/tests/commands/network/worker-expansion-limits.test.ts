@@ -45,7 +45,7 @@ test("portable network registration permits disabled and explicit expansion quot
     let output = "", stderr = "";
     const result = await command.execute({ command: command.name,
       args: command.name === "curl" ? ["https://example.test/"] : ["-O", "-", "https://example.test/"],
-      cwd: "/work", env: {}, fs: (await fixture()).fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/work", env: {}, fs: (await fixture()), stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Pattern } from "../../../src/commands/text-programs/regex.js";
 import { Budget, ProgramError } from "../../../src/commands/text-programs/shared.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { textProgramCommands } from "../../../src/commands/text-programs/index.js";
 import { runVirtual } from "./helpers.js";
@@ -114,7 +114,7 @@ test("sed compilation yields to the shell CPU limit within an admitted repeat", 
   let now = 0;
   let emitted = 0;
   context.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(textProgramCommands({ maxBufferBytes: 64 }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(textProgramCommands({ maxBufferBytes: 64 }));
   const push = Array.prototype.push;
   Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
     for (const item of items) {

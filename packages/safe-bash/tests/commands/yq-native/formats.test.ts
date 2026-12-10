@@ -1,11 +1,13 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { run } from "./helpers.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { mikeYqCommands } from "safe-bash-command-yq/mike";
-import { MockS3Client, S3FileSystem } from "@poe-code/safe-fs";
+import { MockS3Client, createS3FuseFileSystem } from "@poe-code/safe-fs";
 
 const inputs = [
   ["csv", "c", "name,count\nChangedOne,7\nChangedTwo,9\n", '[{"name":"ChangedOne","count":7},{"name":"ChangedTwo","count":9}]'],
@@ -70,39 +72,39 @@ test("TOML output round trips tables and rejects unrepresentable null entries", 
 
 for (const backend of ["memory", "s3"] as const) {
   test(`format conversion reads the configured ${backend} filesystem`, async () => {
-    const fs = backend === "memory" ? createMemoryFileSystem() : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const output = createMemoryFileSystem();
-    const shell = new Shell({ fs: (createMountFileSystem({ root: output, mounts: { "/input": fs } })).fuse! }).use(mikeYqCommands());
+    const fs = backend === "memory" ? createMemoryFuseFileSystem() : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const output = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: (createMountFuseFileSystem([{path:'/',core:output,readOnly:false},{path:"/input",core:fs,readOnly:false}])) }).use(mikeYqCommands());
     try {
       for (const [format, , input, expected] of inputs) {
-        await fs.writeFile("/data", Buffer.from(input));
+        await writeFuseFile(fs, "/data", Buffer.from(input));
         const result = await shell.exec(`yq -p ${format} -o json -I 0 . /input/data`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, expected + "\n");
       }
-      await fs.writeFile("/data", Buffer.from(mapping));
+      await writeFuseFile(fs, "/data", Buffer.from(mapping));
       const result = await shell.exec(`yq -o csv --split-exp '"result"' '[.]' /input/data`);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(Buffer.from(await output.readFile("/result.csv")).toString(), "name,count\nChangedOne,7\n");
-      assert.equal(Buffer.from(await fs.readFile("/data")).toString(), mapping);
+      assert.equal(Buffer.from(await readFuseFile(output, "/result.csv")).toString(), "name,count\nChangedOne,7\n");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/data")).toString(), mapping);
     } finally { await shell.dispose(); }
   });
 }
 
 for (const existing of [false, true]) {
   test(`split output writes through native S3 descriptors (existing=${existing})`, async () => {
-    const fs = new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    await fs.writeFile("/data", Buffer.from(mapping));
-    if (existing) await fs.writeFile("/result.csv", Buffer.from("preserve destination\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+    const fs = createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    await writeFuseFile(fs, "/data", Buffer.from(mapping));
+    if (existing) await writeFuseFile(fs, "/result.csv", Buffer.from("preserve destination\n"));
+    const shell = new Shell({ fs: fs }).use(mikeYqCommands());
     try {
       const result = await shell.exec(`yq -o csv --split-exp '"result"' '[.]' /data`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["data", "result.csv"]);
-      assert.equal(Buffer.from(await fs.readFile("/data")).toString(), mapping);
-      assert.equal(Buffer.from(await fs.readFile("/result.csv")).toString(), "name,count\nChangedOne,7\n");
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["data", "result.csv"]);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/data")).toString(), mapping);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/result.csv")).toString(), "name,count\nChangedOne,7\n");
     } finally { await shell.dispose(); }
   });
 }
@@ -126,9 +128,9 @@ for (const [limits, diagnostic] of [
 });
 
 test("properties rejects a near-document-limit virtual file with an ordinary depth diagnostic", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/payload", Buffer.from("x.".repeat(500000) + "last=ok\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands({ limits: { maxDocumentBytes: 1048576, maxParserNodes: 4096, maxDepth: 128 } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payload", Buffer.from("x.".repeat(500000) + "last=ok\n"));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands({ limits: { maxDocumentBytes: 1048576, maxParserNodes: 4096, maxDepth: 128 } }));
   try {
     const result = await shell.exec("yq -p=props -o=json . /payload");
     assert.equal(result.exitCode, 1);

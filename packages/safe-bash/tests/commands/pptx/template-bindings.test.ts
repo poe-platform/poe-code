@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { SaxesParser } from "saxes";
@@ -7,7 +9,7 @@ import { writePackageArchive } from "../../../../safe-bash-presentation-engine/s
 import * as pptx from "safe-bash-pptx-engine";
 import { createPptxCommandEngine, createPresentation } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -33,9 +35,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -89,8 +91,8 @@ async function originalDeck() {
 test("typed text bindings survive shell quoting and preserve explicit slide scope", async () => {
   const { shell, volume } = await fixture();
   const input = await originalDeck();
-  await volume.writeFile("/work/海 input.pptx", Buffer.from(input));
-  await volume.writeFile("/work/apply.sh", Buffer.from(`pptx template apply '海 input.pptx' --data-json '${JSON.stringify(bindings)}' --output 'bound deck.pptx' --json`));
+  await writeFuseFile(volume, "/work/海 input.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/apply.sh", Buffer.from(`pptx template apply '海 input.pptx' --data-json '${JSON.stringify(bindings)}' --output 'bound deck.pptx' --json`));
   try {
     const result = await shell.exec("sh apply.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -99,7 +101,7 @@ test("typed text bindings survive shell quoting and preserve explicit slide scop
     assert.equal(envelope.ok, true);
     assert.equal(envelope.affected, 2);
     assert.deepEqual(envelope.errors, []);
-    const output = await volume.readFile("/work/bound deck.pptx");
+    const output = await readFuseFile(volume, "/work/bound deck.pptx");
     const sdk = await pptx.applyTemplateBindings(input, bindings, context);
     assert.deepEqual(output, sdk.bytes);
     const selected = await pptx.readPresentationText(
@@ -121,7 +123,7 @@ test("typed text bindings survive shell quoting and preserve explicit slide scop
       ).text,
       "{{coast}}"
     );
-    assert.deepEqual(await volume.readFile("/work/海 input.pptx"), input);
+    assert.deepEqual(await readFuseFile(volume, "/work/海 input.pptx"), input);
   } finally {
     await shell.dispose();
   }
@@ -130,23 +132,23 @@ test("typed text bindings survive shell quoting and preserve explicit slide scop
 test("binding file input supports dry-run and protects the binding source from output", async () => {
   const { shell, volume } = await fixture();
   const input = await originalDeck();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
   const data = JSON.stringify(bindings);
-  await volume.writeFile("/work/bindings.json", Buffer.from(data));
+  await writeFuseFile(volume, "/work/bindings.json", Buffer.from(data));
   try {
     const dry = await shell.exec(
       "pptx template apply deck.pptx --data-file bindings.json --dry-run --json"
     );
     assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
     assert.equal(JSON.parse(dry.stdout).affected, 2);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
-    assert.equal(Buffer.from(await volume.readFile("/work/bindings.json")).toString("utf8"), data);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/bindings.json")).toString("utf8"), data);
     const alias = await shell.exec(
       "pptx template apply deck.pptx --data-file bindings.json --output bindings.json --force --json"
     );
     assert.equal(alias.exitCode, 2, alias.stdout + alias.stderr);
     assert.equal(JSON.parse(alias.stdout).affected, 0);
-    assert.equal(Buffer.from(await volume.readFile("/work/bindings.json")).toString("utf8"), data);
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/bindings.json")).toString("utf8"), data);
     const applied = await shell.exec(
       "pptx template apply deck.pptx --data-file bindings.json --in-place --json"
     );
@@ -154,7 +156,7 @@ test("binding file input supports dry-run and protects the binding source from o
     assert.equal(
       (
         await pptx.readPresentationText(
-          await volume.readFile("/work/deck.pptx"),
+          await readFuseFile(volume, "/work/deck.pptx"),
           { select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } } },
           context
         )
@@ -171,9 +173,9 @@ test("invalid bindings leave input and existing output unchanged", async () => {
   const publication = mock.fn(fs.publish!);
   fs.publish = publication;
   const input = await originalDeck();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
   const sentinel = new Uint8Array([8, 5, 3, 1]);
-  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
+  await writeFuseFile(volume, "/work/existing.pptx", Buffer.from(sentinel));
   const cases = [
     { data: [{ ...bindings[0], name: "absent" }], exit: 1, code: "missing-binding" },
     { data: [{ ...bindings[0], cardinality: "one" }], exit: 1, code: "ambiguous-selection" },
@@ -220,9 +222,9 @@ test("invalid bindings leave input and existing output unchanged", async () => {
       assert.equal(envelope.affected, 0);
       assert.equal(envelope.data, null);
       assert.equal(publication.mock.callCount(), 0);
-      assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+      assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
       assert.deepEqual(
-        await volume.readFile("/work/existing.pptx"),
+        await readFuseFile(volume, "/work/existing.pptx"),
         sentinel
       );
     }
@@ -239,7 +241,7 @@ test("invalid bindings leave input and existing output unchanged", async () => {
       assert.equal(JSON.parse(result.stdout).affected, 0);
       assert.equal(publication.mock.callCount(), 0);
       assert.deepEqual(
-        await volume.readFile("/work/existing.pptx"),
+        await readFuseFile(volume, "/work/existing.pptx"),
         sentinel
       );
     }
@@ -255,8 +257,8 @@ test("UTF-8 binding bytes exceed the XML budget before editing or publication", 
   fs.publish = publication;
   const input = await originalDeck();
   const sentinel = new Uint8Array([4, 8, 15]);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/existing.pptx", Buffer.from(sentinel));
   const data = [{ ...bindings[0], text: "海".repeat(3000) }];
   try {
     const result = await shell.exec(
@@ -270,8 +272,8 @@ test("UTF-8 binding bytes exceed the XML budget before editing or publication", 
     assert.equal(envelope.errors[0].code, "resource-limit");
     assert.equal(envelope.errors[0].context.phase, "admit");
     assert.equal(publication.mock.callCount(), 0);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
-    assert.deepEqual(await volume.readFile("/work/existing.pptx"), sentinel);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
+    assert.deepEqual(await readFuseFile(volume, "/work/existing.pptx"), sentinel);
   } finally {
     await shell.dispose();
   }
@@ -348,14 +350,14 @@ test("table and image bindings publish structured values through CLI and SDK", a
       image: { bytes: [...replacement], contentType: "image/gif" }
     }
   ] as const;
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
   try {
     const result = await shell.exec(
       `pptx template apply deck.pptx --data-json '${JSON.stringify(data)}' --output result.pptx --json`
     );
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).affected, 2);
-    const output = await volume.readFile("/work/result.pptx");
+    const output = await readFuseFile(volume, "/work/result.pptx");
     assert.deepEqual(output, (await pptx.applyTemplateBindings(input, data, context)).bytes);
     const members = inspectZip(output);
     const strings: string[] = [];

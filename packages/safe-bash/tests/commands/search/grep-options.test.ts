@@ -1,7 +1,9 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { grepCommands } from "../../../src/commands/grep.js";
@@ -42,9 +44,9 @@ for (const command of ["grep", "egrep", "fgrep"]) {
   for (const options of ["-Lq", "-qL", "-L --quiet", "-L --silent", "-LqZ", "-Lcq"]) {
     for (const [content, exitCode] of [["y\n", 1], ["", 1], ["x\n", 0]] as const) {
       test(`${command} ${options} suppresses filenames for ${JSON.stringify(content)}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input", Buffer.from(content));
-        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", Buffer.from(content));
+        const shell = new Shell({ fs: fs }).use(agentCommands());
         try {
           const result = await shell.exec(`${command} ${options} x input`);
           assert.equal(result.stdout, "");
@@ -55,10 +57,10 @@ for (const command of ["grep", "egrep", "fgrep"]) {
     }
   }
   test(`${command} -Lq searches later files without printing earlier filenames`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/nonmatching", Buffer.from("y\n"));
-    await fs.writeFile("/matching", Buffer.from("x\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/nonmatching", Buffer.from("y\n"));
+    await writeFuseFile(fs, "/matching", Buffer.from("x\n"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} -Lq x nonmatching matching`);
       assert.equal(result.stdout, "");
@@ -70,13 +72,13 @@ for (const command of ["grep", "egrep", "fgrep"]) {
 
 for (const command of ["grep", "egrep", "fgrep"]) for (const [args, expected, code] of cases) {
   test(`${command} ${args}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/dir", { recursive: true });
-    await fs.mkdir("/tree/hidden", { recursive: true });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir", { recursive: true });
+    await mkdirFusePath(fs, "/tree/hidden", { recursive: true });
     for (const [name, content] of Object.entries({ input: "Alpha beta\nalpha\nbeta\nalpha beta\n", "dir/a.txt": "alpha\n", "dir/b.skip": "alpha\n", exclude: "*.skip\n", unicode: "é\nalpha\nlast\n", "tree/a": "alpha\n", "tree/hidden/a": "alpha\n" })) {
-      await fs.writeFile(`/${name}`, Buffer.from(content));
+      await writeFuseFile(fs, `/${name}`, Buffer.from(content));
     }
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} ${args}`);
       assert.equal(result.exitCode, code ?? 0, result.stderr);
@@ -128,17 +130,17 @@ test("grep frontend controls preserve CRLF bytes and label standard input", asyn
 });
 
 test("grep recursion skips nested links with -r, follows with -R, and detects loops", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/tree");
-  await fs.mkdir("/other");
-  await fs.writeFile("/other/a", Buffer.from("alpha\n"));
-  await fs.symlink("/other", "/tree/link");
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tree");
+  await mkdirFusePath(fs, "/other");
+  await writeFuseFile(fs, "/other/a", Buffer.from("alpha\n"));
+  await symlinkFusePath(fs, "/other", "/tree/link");
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     assert.equal((await shell.exec("grep -r alpha tree")).exitCode, 1);
     assert.equal((await shell.exec("grep -R alpha tree")).stdout, "tree/link/a:alpha\n");
     assert.equal((await shell.exec("grep -r alpha tree/link")).stdout, "tree/link/a:alpha\n");
-    await fs.symlink("/tree", "/tree/loop");
+    await symlinkFusePath(fs, "/tree", "/tree/loop");
     const result = await shell.exec("grep -R alpha tree");
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /recursive directory loop/u);

@@ -1,23 +1,25 @@
+import { createDeviceFuseFileSystem, linkFusePath, mkdirFusePath, readFuseFile, readlinkFusePath, renameFusePath, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, type FuseInode, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CommandRegistry, createCommandArguments, FsError, toByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import { createDeviceFuseFileSystem, resolveFusePath, type FuseFileSystem, type FuseInode, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+
 import { shellValueFromBytes } from "../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { PublicDiagnostic } from "../../src/diagnostics.js";
 import { Shell } from "../../src/shell/index.js";
 import { truncateCommand, type TruncateCommandsOptions } from "../../src/commands/truncate.js";
 
 async function fixture() {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/work/directory", { recursive: true });
-  await memory.writeFile("/work/target", new TextEncoder().encode("abcdef"));
-  await memory.writeFile("/work/reference", new TextEncoder().encode("1234567"));
-  await memory.link("/work/target", "/work/alias");
-  await memory.symlink("target", "/work/symlink");
-  await memory.symlink("referent", "/work/dangling");
-  const native = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work/directory", { recursive: true });
+  await writeFuseFile(memory, "/work/target", new TextEncoder().encode("abcdef"));
+  await writeFuseFile(memory, "/work/reference", new TextEncoder().encode("1234567"));
+  await linkFusePath(memory, "/work/target", "/work/alias");
+  await symlinkFusePath(memory, "target", "/work/symlink");
+  await symlinkFusePath(memory, "referent", "/work/dangling");
+  const native = memory;
   const fs: FuseFileSystem = {
     ...native,
     async lookup(...args) {
@@ -28,14 +30,14 @@ async function fixture() {
       return { ...await native.getattr(...args), ioBlockSize: 4096n, preferredIoBlockSize: 4096n };
     },
   };
-  const originalInode = (await memory.stat("/work/target")).ino;
+  const originalInode = (await statFusePath(memory, "/work/target")).ino;
   const effects = async () => {
     const result: Record<string, unknown> = {};
     for (const name of ["target", "reference", "alias", "symlink", "dangling", "referent", "new", "-"]) {
       try {
-        const stat = await memory.lstat(`/work/${name}`);
-        result[name] = { type: stat.type, size: stat.size, sameOriginalInode: stat.ino === originalInode,
-          ...(stat.type === "file" ? { dataHex: Buffer.from(await memory.readFile(`/work/${name}`)).subarray(0, 8192).toString("hex") } : {}) };
+        const stat = await statFusePath(memory, `/work/${name}`, {followFinal:false});
+        result[name] = { type: stat.type, size: Number(stat.size), sameOriginalInode: stat.ino === originalInode,
+          ...(stat.type === "file" ? { dataHex: Buffer.from(await readFuseFile(memory, `/work/${name}`)).subarray(0, 8192).toString("hex") } : {}) };
       } catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
     }
     return result;
@@ -76,10 +78,10 @@ test("truncate identifies the virtual implementation without claiming GNU author
 
 test("truncate configured default umask applies only to creation", async () => {
   const setup = await fixture();
-  await setup.memory.chmod("/work/target", 0o620);
+  await setattrFusePath(setup.memory, "/work/target", {mode:0o620});
   assert.equal((await resize(["-s1", "target", "new"], { fs: setup.fs })).exitCode, 0);
-  assert.equal((await setup.memory.stat("/work/new")).mode & 0o777, 0o644);
-  assert.equal((await setup.memory.stat("/work/target")).mode & 0o777, 0o620);
+  assert.equal((await statFusePath(setup.memory, "/work/new")).mode! & 0o777, 0o644);
+  assert.equal((await statFusePath(setup.memory, "/work/target")).mode! & 0o777, 0o620);
 });
 
 test("truncate configured settings reject invalid metadata options synchronously", () => {
@@ -242,9 +244,9 @@ interface ParserCase {
 const parser = (JSON.parse(readFileSync(new URL("./truncate-parser.snapshot.json", import.meta.url), "utf8")) as { cases: ParserCase[] }).cases;
 for (const entry of parser) test(`truncate ${entry.virtualIdentity ? "intentional identity difference" : "GNU parser"} ${entry.name}`, async () => {
   const setup = await fixture();
-  await setup.memory.chmod("/work/target", entry.before.mode & 0o7777);
-  const before = await setup.memory.stat("/work/target");
-  assert.deepEqual({ mode: Number(before.mode), size: Number(before.size), dataHex: Buffer.from(await setup.memory.readFile("/work/target")).toString("hex") }, entry.before);
+  await setattrFusePath(setup.memory, "/work/target", {mode:entry.before.mode & 0o7777});
+  const before = await statFusePath(setup.memory, "/work/target");
+  assert.deepEqual({ mode: Number(before.mode), size: Number(before.size), dataHex: Buffer.from(await readFuseFile(setup.memory, "/work/target")).toString("hex") }, entry.before);
   const result = await resize(entry.args, { fs: setup.fs, env: { LC_ALL: "C", ...entry.env } });
   assert.equal(result.exitCode, entry.expected.exitCode);
   assert.equal(result.stderrHex, entry.expected.stderrHex);
@@ -252,9 +254,9 @@ for (const entry of parser) test(`truncate ${entry.virtualIdentity ? "intentiona
     assert.notEqual(result.stdoutHex, entry.expected.stdoutHex);
     assert.equal(Buffer.from(result.stdoutHex, "hex").toString(), "truncate (virtual-bash)\n");
   } else assert.equal(result.stdoutHex, entry.expected.stdoutHex);
-  const after = await setup.memory.stat("/work/target");
-  assert.deepEqual({ mode: Number(after.mode), size: Number(after.size), dataHex: Buffer.from(await setup.memory.readFile("/work/target")).toString("hex"), sameOriginalInode: after.ino === before.ino }, entry.after);
-  await assert.rejects(setup.memory.stat("/work/absent"), { code: "ENOENT" });
+  const after = await statFusePath(setup.memory, "/work/target");
+  assert.deepEqual({ mode: Number(after.mode), size: Number(after.size), dataHex: Buffer.from(await readFuseFile(setup.memory, "/work/target")).toString("hex"), sameOriginalInode: after.ino === before.ino }, entry.after);
+  await assert.rejects(statFusePath(setup.memory, "/work/absent"), { code: "ENOENT" });
 });
 
 interface ModeEffect { type: string; mode: number; size: number; sameOriginalInode: boolean; dataHex?: string; target?: string }
@@ -267,8 +269,8 @@ for (const umask of [0, 0o022, 0o077]) test(`truncate native extra-mask qualific
   const native = modes.find(entry => entry.umask === 0o077 && JSON.stringify(entry.args) === JSON.stringify(["-s", "2", "target", "new"]));
   assert.ok(native);
   const setup = await fixture();
-  await setup.memory.chmod("/work/target", 0o640);
-  const original = (await setup.memory.stat("/work/target")).ino;
+  await setattrFusePath(setup.memory, "/work/target", {mode:0o640});
+  const original = (await statFusePath(setup.memory, "/work/target")).ino;
   const create = setup.fs.create!;
   const supplied: number[] = [];
   setup.fs.create = async (parent, name, options) => {
@@ -279,22 +281,22 @@ for (const umask of [0, 0o022, 0o077]) test(`truncate native extra-mask qualific
   const result = await resize(native.args, { fs: setup.fs }, { umask });
   assert.deepEqual([result.exitCode, result.stdoutHex, result.stderrHex], [native.exitCode, native.stdoutHex, native.stderrHex]);
   for (const name of ["target", "new"]) {
-    const stat = await setup.memory.stat(`/work/${name}`);
-    assert.deepEqual({ type: "file", mode: Number(stat.mode), size: Number(stat.size), sameOriginalInode: stat.ino === original, dataHex: Buffer.from(await setup.memory.readFile(`/work/${name}`)).toString("hex") }, native.after[name]);
+    const stat = await statFusePath(setup.memory, `/work/${name}`);
+    assert.deepEqual({ type: "file", mode: Number(stat.mode), size: Number(stat.size), sameOriginalInode: stat.ino === original, dataHex: Buffer.from(await readFuseFile(setup.memory, `/work/${name}`)).toString("hex") }, native.after[name]);
   }
   assert.deepEqual(supplied, [0o666 & ~umask]);
-  if (umask !== 0o077) assert.notEqual((await setup.memory.stat("/work/new")).mode & 0o777, 0o666 & ~umask);
+  if (umask !== 0o077) assert.notEqual((await statFusePath(setup.memory, "/work/new")).mode! & 0o777, 0o666 & ~umask);
 });
 
 for (const entry of modes) {
   test(`truncate matched configured native umask ${entry.name}`, async () => {
     const setup = await fixture();
-    await setup.memory.chmod("/work/target", 0o640);
-    await setup.memory.chmod("/work/reference", 0o444);
+    await setattrFusePath(setup.memory, "/work/target", {mode:0o640});
+    await setattrFusePath(setup.memory, "/work/reference", {mode:0o444});
     const observe = async () => Object.fromEntries(await Promise.all(Object.entries(await setup.effects()).map(async ([name, effect]) => {
-      const stat = await setup.memory.lstat(`/work/${name}`);
+      const stat = await statFusePath(setup.memory, `/work/${name}`, {followFinal:false});
       return [name, { ...(effect as object), mode: stat.mode,
-        ...(stat.type === "symlink" ? { target: await setup.memory.readlink(`/work/${name}`) } : {}) }];
+        ...(stat.type === "symlink" ? { target: await readlinkFusePath(setup.memory, `/work/${name}`) } : {}) }];
     }))) as Record<string, ModeEffect>;
     assert.deepEqual(await observe(), entry.before);
     const result = await resize(entry.args, { fs: setup.fs }, { umask: entry.umask });
@@ -305,23 +307,23 @@ for (const entry of modes) {
 }
 
 test("truncate -o uses ioBlockSize with preferredIoBlockSize fallback and supports R/Q suffixes", async () => {
-  const mem = new MemoryFileSystem();
-  await mem.mkdir("/work", { recursive: true });
-  await mem.writeFile("/work/f", new Uint8Array(10));
+  const mem = createMemoryFuseFileSystem();
+  await mkdirFusePath(mem, "/work", { recursive: true });
+  await writeFuseFile(mem, "/work/f", new Uint8Array(10));
   const commands = new CommandRegistry();
   commands.register(truncateCommand());
-  const sh = new Shell({ fs: mem.fuse!, cwd: "/work", commands });
+  const sh = new Shell({ fs: mem, cwd: "/work", commands });
   try {
-    assert.equal((await mem.stat("/work/f")).ioBlockSize, 65536);
+    assert.equal((await statFusePath(mem, "/work/f")).ioBlockSize, 65536n);
     const ioRes = await sh.exec("truncate -o -s 1 /work/f");
     assert.deepEqual([ioRes.exitCode, ioRes.stderr], [0, ""]);
-    assert.equal((await mem.stat("/work/f")).size, 65536);
+    assert.equal((await statFusePath(mem, "/work/f")).size, 65536n);
 
     for (const spec of ["0R", "0Q", "0RB", "0QB", "0RiB", "0QiB"]) {
-      await mem.writeFile("/work/f", new Uint8Array(10));
+      await writeFuseFile(mem, "/work/f", new Uint8Array(10));
       const res = await sh.exec(`truncate -s ${spec} /work/f`);
       assert.deepEqual([res.exitCode, res.stderr], [0, ""], spec);
-      assert.equal((await mem.stat("/work/f")).size, 0, spec);
+      assert.equal((await statFusePath(mem, "/work/f")).size, 0n, spec);
     }
     for (const spec of ["1R", "1Q"]) {
       const res = await sh.exec(`truncate -s ${spec} /work/f`);
@@ -589,7 +591,7 @@ test("truncate regular reference snapshots lookup metadata without read admissio
   const result = await resize(["-r", "reference", "target"], { fs: setup.fs });
   assert.equal(result.exitCode, 0);
   assert.equal(reads, 0);
-  assert.equal((await setup.memory.stat("/work/target")).size, 7);
+  assert.equal((await statFusePath(setup.memory, "/work/target")).size, 7n);
 });
 interface ExtraCase {
   name: string; argvHex: string[]; locale: string; stdoutHex: string; stderrHex: string; exitCode: number; newSize: number | null; seekGap: boolean;
@@ -610,11 +612,11 @@ for (const entry of extra) {
       const expected = Buffer.concat([native.subarray(0, native.length - missing.length), Buffer.from("Operation not supported\n")]);
       assert.deepEqual({ exitCode: result.exitCode, stdoutHex: result.stdoutHex, stderrHex: result.stderrHex },
         { exitCode: 1, stdoutHex: "", stderrHex: expected.toString("hex") });
-      await assert.rejects(setup.memory.stat("/work/new"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(setup.memory, "/work/new"), { code: "ENOENT" });
     } else {
       assert.deepEqual({ exitCode: result.exitCode, stdoutHex: result.stdoutHex, stderrHex: result.stderrHex }, { exitCode: entry.exitCode, stdoutHex: entry.stdoutHex, stderrHex: entry.stderrHex });
       let size: number | null = null;
-      try { size = (await setup.memory.stat("/work/new")).size; } catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+      try { size = Number((await statFusePath(setup.memory, "/work/new")).size); } catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
       assert.equal(size, entry.newSize);
     }
   });
@@ -628,9 +630,9 @@ for (const noCreate of [false, true]) test(`truncate native creation intent: noC
   setup.fs.create = async (...args) => { creations++; return create(...args); };
   assert.equal((await resize([...(noCreate ? ["-c"] : []), "-s1", "target", "new"], { fs: setup.fs })).exitCode, 0);
   assert.equal(creations, noCreate ? 0 : 1);
-  assert.equal((await setup.memory.stat("/work/target")).size, 1);
-  if (noCreate) await assert.rejects(setup.memory.stat("/work/new"), { code: "ENOENT" });
-  else assert.equal((await setup.memory.stat("/work/new")).size, 1);
+  assert.equal((await statFusePath(setup.memory, "/work/target")).size, 1n);
+  if (noCreate) await assert.rejects(statFusePath(setup.memory, "/work/new"), { code: "ENOENT" });
+  else assert.equal((await statFusePath(setup.memory, "/work/new")).size, 1n);
 });
 
 for (const mutation of ["missing", "readonly"] as const) test(`truncate native ${mutation} mutation admission preserves namespace`, async () => {
@@ -640,7 +642,7 @@ for (const mutation of ["missing", "readonly"] as const) test(`truncate native $
   const result = await resize(["-s1", "new"], { fs: setup.fs });
   assert.equal(result.exitCode, 1);
   assert.match(Buffer.from(result.stderrHex, "hex").toString(), mutation === "missing" ? /Operation not supported/ : /Read-only file system/);
-  await assert.rejects(setup.memory.stat("/work/new"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(setup.memory, "/work/new"), { code: "ENOENT" });
 });
 
 for (const option of ["--help", "--version"]) test(`truncate Shell ${option} needs no mutation support`, async () => {
@@ -674,8 +676,8 @@ for (const kind of ["duplicate", "failed", "no-create"] as const) test(`truncate
   assert.ok(Buffer.from(result.stderrHex, "hex").toString().endsWith("truncate: entry limit exceeded\n"));
   assert.equal(targetLookups, 1);
   assert.equal(referenceLookups, 1);
-  assert.equal((await setup.memory.stat("/work/target")).size, kind === "duplicate" ? 7 : 6);
-  await assert.rejects(setup.memory.stat("/work/absent"), { code: "ENOENT" });
+  assert.equal((await statFusePath(setup.memory, "/work/target")).size, BigInt(kind === "duplicate" ? 7 : 6));
+  await assert.rejects(statFusePath(setup.memory, "/work/absent"), { code: "ENOENT" });
 });
 
 for (const phase of ["lookup", "open", "getattr", "setattr", "release"] as const) for (const reason of [false, null, 0, ""]) {
@@ -722,7 +724,7 @@ for (const phase of ["lookup", "open", "getattr", "setattr", "release"] as const
     await retirement;
     assert.equal(closes, opens);
     assert.equal(opens, phase === "lookup" ? 0 : 1);
-    await assert.rejects(setup.memory.stat("/work/new"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(setup.memory, "/work/new"), { code: "ENOENT" });
   });
 }
 
@@ -739,7 +741,7 @@ for (const phase of ["getattr", "setattr"] as const) for (const reason of [false
     setup.fs.release = async (...args) => { closes++; await native.release(...args); throw new Error("secondary close"); };
     await assert.rejects(resize(["-s+1", "target", "new"], { fs: setup.fs }), error => error === reason);
     assert.equal(closes, 1);
-    await assert.rejects(setup.memory.stat("/work/new"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(setup.memory, "/work/new"), { code: "ENOENT" });
   });
 }
 
@@ -766,7 +768,7 @@ for (const hint of [undefined, 0n, -1n]) test(`truncate native block metadata mu
   const result = await resize(["-o", "-s1", "new"], { fs: setup.fs });
   assert.equal(result.exitCode, 1);
   assert.match(Buffer.from(result.stderrHex, "hex").toString(), /I\/O block size.*Operation not supported/);
-  assert.equal((await setup.memory.stat("/work/new")).size, 0);
+  assert.equal((await statFusePath(setup.memory, "/work/new")).size, 0n);
 });
 
 test("truncate preserves bigint file sizes and requested sizes beyond Number precision", async () => {
@@ -785,12 +787,12 @@ test("truncate retained acquisition survives rename and uses the retained block 
   const open = setup.fs.open, getattr = setup.fs.getattr;
   setup.fs.open = async (...args) => {
     const fh = await open(...args);
-    await setup.memory.rename("/work/target", "/work/old");
-    await setup.memory.writeFile("/work/target", new TextEncoder().encode("replacement"));
+    await renameFusePath(setup.memory, "/work/target", "/work/old");
+    await writeFuseFile(setup.memory, "/work/target", new TextEncoder().encode("replacement"));
     return fh;
   };
   setup.fs.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: 3n });
   assert.equal((await resize(["-o", "-s+1", "target"], { fs: setup.fs })).exitCode, 0);
-  assert.equal((await setup.memory.stat("/work/old")).size, 9);
-  assert.equal(new TextDecoder().decode(await setup.memory.readFile("/work/target")), "replacement");
+  assert.equal((await statFusePath(setup.memory, "/work/old")).size, 9n);
+  assert.equal(new TextDecoder().decode(await readFuseFile(setup.memory, "/work/target")), "replacement");
 });

@@ -1,18 +1,20 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { CommandRegistry, createCommandArguments, FsError, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { createShufCommand, createShufCommands, shufCommands } from "../../../src/commands/shuf/index.js";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { entropy, native, nativeOptions, randomPath, run } from "./helpers.js";
 
 test("opt-in definitions, plugin collision preflight and explicit replacement", async () => {
   const commands = createShufCommands();
   assert.deepEqual(commands.map(command => command.name), ["shuf"]);
   assert.ok(Object.isFrozen(commands));
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   assert.equal(shell.commands.has("shuf"), false);
   shell.use(shufCommands());
   await shell.exec("shuf -e only");
@@ -27,27 +29,27 @@ test("opt-in definitions, plugin collision preflight and explicit replacement", 
 });
 
 test("Shell pipeline, virtual redirection, stdin and output file", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(shufCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(shufCommands());
   assert.equal((await shell.exec("shuf -e a a a | shuf -n2 > /result")).exitCode, 0);
-  assert.equal(Buffer.from(await fs.readFile("/result")).toString(), "a\na\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/result")).toString(), "a\na\n");
   assert.equal((await shell.exec("shuf -o /result /result")).exitCode, 0);
-  assert.equal(Buffer.from(await fs.readFile("/result")).toString(), "a\na\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/result")).toString(), "a\na\n");
 });
 
 test("VFS input and in-place output preserve bytes and use regular-file sampling", async context => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from([255, 0, 10, 128, 10, 10, 254]);
-  await fs.writeFile("/input", bytes);
-  await fs.writeFile("/entropy", entropy);
-  const actual = await run(["--random-source=/entropy", "-n2", "-o/input", "/input"], undefined, undefined, { fs: fs.fuse! });
+  await writeFuseFile(fs, "/input", bytes);
+  await writeFuseFile(fs, "/entropy", entropy);
+  const actual = await run(["--random-source=/entropy", "-n2", "-o/input", "/input"], undefined, undefined, { fs: fs });
   assert.equal(actual.exitCode, 0);
   assert.equal(actual.stdout.length, 0);
   await context.test("GNU record selection", nativeOptions, async () => {
     const oracle = await native([`--random-source=${randomPath}`, "-en2", "first", "second", "third", "fourth"]);
     const records = [Buffer.from([255, 0, 10]), Buffer.from([128, 10]), Buffer.from([10]), Buffer.from([254, 10])];
     const names = ["first", "second", "third", "fourth"];
-    assert.deepEqual(Buffer.from(await fs.readFile("/input")), Buffer.concat(oracle.stdout.toString().trim().split("\n").map(name => records[names.indexOf(name)]!)));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), Buffer.concat(oracle.stdout.toString().trim().split("\n").map(name => records[names.indexOf(name)]!)));
   });
 });
 
@@ -65,24 +67,24 @@ for (const args of [["-e", "a", "b", "c"], ["-ern10", "a", "b"], ["-n0"], ["-er"
 }
 
 test("output errors and random-source exhaustion do not truncate input before permutation", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a\nb\nc\n"));
-  await fs.writeFile("/empty", new Uint8Array());
-  assert.equal((await run(["--random-source=/empty", "-o/input", "/input"], undefined, undefined, { fs: fs.fuse! })).exitCode, 1);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a\nb\nc\n");
-  assert.equal((await run(["-n0", "-o/input", "/missing"], undefined, undefined, { fs: fs.fuse! })).exitCode, 0);
-  assert.equal((await fs.readFile("/input")).length, 0);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\nb\nc\n"));
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  assert.equal((await run(["--random-source=/empty", "-o/input", "/input"], undefined, undefined, { fs: fs })).exitCode, 1);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a\nb\nc\n");
+  assert.equal((await run(["-n0", "-o/input", "/missing"], undefined, undefined, { fs: fs })).exitCode, 0);
+  assert.equal((await readFuseFile(fs, "/input")).length, 0);
 });
 
 test("native handles serve records and entropy and unsupported opens are rejected", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/in", Buffer.from("a\nb\nc\n"));
-  await memory.writeFile("/random", entropy);
-  const actual = await run(["--random-source=/random", "/in"], undefined, undefined, { fs: memory.fuse! });
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/in", Buffer.from("a\nb\nc\n"));
+  await writeFuseFile(memory, "/random", entropy);
+  const actual = await run(["--random-source=/random", "/in"], undefined, undefined, { fs: memory });
   assert.equal(actual.exitCode, 0);
   assert.equal(actual.stdout.length, 6);
-  memory.fuse!.open = async () => { throw new FsError("ENOTSUP"); };
-  const unsupported = await run(["--random-source=/random", "/in"], undefined, undefined, { fs: memory.fuse! });
+  memory.open = async () => { throw new FsError("ENOTSUP"); };
+  const unsupported = await run(["--random-source=/random", "/in"], undefined, undefined, { fs: memory });
   assert.equal(unsupported.exitCode, 1);
   assert.match(unsupported.stderr, /Operation not supported/);
 });
@@ -141,7 +143,7 @@ test("resource limits are validated, bounded and configurable", async () => {
   const capture: Uint8Array[] = [];
   const context: CommandContext = {
     command: "shuf", args: ["-i0-18446744073709551614"], cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected output"); } },
     stderr: { async write(bytes) { capture.push(new Uint8Array(bytes)); } },
   };
@@ -172,25 +174,25 @@ test("cancellation waits for cooperative source cleanup", async () => {
 });
 
 test("entropy failures are not replaced by insecure fallback", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/random", entropy);
-  fs.fuse!.read = async () => { throw new FsError("EIO"); };
-  const actual = await run(["-e", "a", "b", "--random-source=/random"], undefined, undefined, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/random", entropy);
+  fs.read = async () => { throw new FsError("EIO"); };
+  const actual = await run(["-e", "a", "b", "--random-source=/random"], undefined, undefined, { fs: fs });
   assert.equal(actual.exitCode, 1);
   assert.equal(actual.stderr, "shuf: '/random': read error: Input/output error\n");
 });
 
 test("retained entropy is copied before the producer advances", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/random", entropy);
-  const chunk = Buffer.alloc(1), release = fs.fuse!.release;
-  fs.fuse!.read = async (_ino, _handle, position) => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/random", entropy);
+  const chunk = Buffer.alloc(1), release = fs.release;
+  fs.read = async (_ino, _handle, position) => {
     if (position >= BigInt(entropy.length)) return new Uint8Array();
     chunk[0] = entropy[Number(position)]!; return chunk;
   };
-  fs.fuse!.release = async (...args) => { chunk.fill(0); await release(...args); };
+  fs.release = async (...args) => { chunk.fill(0); await release(...args); };
   const args = ["-i0-9999999999999", "-n20"];
-  const actual = await run(["--random-source=/random", ...args], undefined, undefined, { fs: fs.fuse! });
+  const actual = await run(["--random-source=/random", ...args], undefined, undefined, { fs: fs });
   await context.test("GNU retained entropy selection", nativeOptions, async () => {
     assert.deepEqual(actual.stdout, (await native([`--random-source=${randomPath}`, ...args])).stdout);
   });
@@ -210,14 +212,14 @@ test("all 255 accepted one-byte values produce exactly uniform three-way choices
 });
 
 test("large regular-file sampling uses the GNU reservoir threshold", async context => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const large = Buffer.alloc(8 * 1024 * 1024 + 1, 120);
   large[large.length - 1] = 10;
   const input = Buffer.concat([large, Buffer.from("tail\n")]);
-  await fs.writeFile("/large", input);
+  await writeFuseFile(fs, "/large", input);
   const zeroEntropy = new Uint8Array(32);
-  await fs.writeFile("/random", zeroEntropy);
-  const actual = await run(["--random-source=/random", "-n1", "/large"], undefined, undefined, { fs: fs.fuse! });
+  await writeFuseFile(fs, "/random", zeroEntropy);
+  const actual = await run(["--random-source=/random", "-n1", "/large"], undefined, undefined, { fs: fs });
   assert.equal(actual.exitCode, 0);
   await context.test("GNU reservoir selection", nativeOptions, async () => {
     const expected = await native([`--random-source=${randomPath}`, "-n1"], input, zeroEntropy);
@@ -226,15 +228,15 @@ test("large regular-file sampling uses the GNU reservoir threshold", async conte
 });
 
 test("VFS symlink/parent components are not lexically erased", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/a");
-  await fs.mkdir("/b/sub", { recursive: true });
-  await fs.symlink("/b/sub", "/a/link");
-  await fs.writeFile("/a/in", Buffer.from("wrong\n"));
-  await fs.writeFile("/b/in", Buffer.from("right\n"));
-  const result = await run(["link/../in", "-o", "link/../out"], undefined, undefined, { fs: fs.fuse!, cwd: "/a" });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/a");
+  await mkdirFusePath(fs, "/b/sub", { recursive: true });
+  await symlinkFusePath(fs, "/b/sub", "/a/link");
+  await writeFuseFile(fs, "/a/in", Buffer.from("wrong\n"));
+  await writeFuseFile(fs, "/b/in", Buffer.from("right\n"));
+  const result = await run(["link/../in", "-o", "link/../out"], undefined, undefined, { fs: fs, cwd: "/a" });
   assert.equal(result.exitCode, 0);
-  assert.equal(Buffer.from(await fs.readFile("/b/out")).toString(), "right\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/b/out")).toString(), "right\n");
 });
 
 test("secure system entropy is used and its failure is propagated", async context => {
@@ -278,10 +280,10 @@ test("empty stdin chunks remain timer-cancellable", { timeout: 1500 }, async () 
 });
 
 test("empty native entropy reaches EOF and releases the handle", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/random", new Uint8Array());
-  const release = fs.fuse!.release; let closed = 0;
-  fs.fuse!.release = async (...args) => { closed++; await release(...args); };
-  const result = await run(["--random-source=/random", "-i0-9", "-n1"], undefined, undefined, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/random", new Uint8Array());
+  const release = fs.release; let closed = 0;
+  fs.release = async (...args) => { closed++; await release(...args); };
+  const result = await run(["--random-source=/random", "-i0-9", "-n1"], undefined, undefined, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /end of file/u);
   assert.equal(closed, 1);
@@ -290,23 +292,23 @@ test("empty native entropy reaches EOF and releases the handle", async () => {
 test("repeat cancellation preserves a completed file write", async () => {
   const controller = new AbortController();
   const reason = new Error("stop output file");
-  const fs = createMemoryFileSystem();
-  const write = fs.fuse!.write!;
+  const fs = createMemoryFuseFileSystem();
+  const write = fs.write!;
   let completed = new Uint8Array();
-  fs.fuse!.write = async (ino, handle, offset, bytes, options) => {
+  fs.write = async (ino, handle, offset, bytes, options) => {
     const count = await write(ino, handle, offset, bytes, options);
     if (count) { completed = bytes.slice(0, count); controller.abort(reason); }
     return count;
   };
-  await assert.rejects(run(["-re", "x", "-o/result"], undefined, undefined, { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
+  await assert.rejects(run(["-re", "x", "-o/result"], undefined, undefined, { fs: fs, signal: controller.signal }), error => error === reason);
   assert.ok(completed.length > 0);
-  assert.deepEqual(await fs.readFile("/result"), completed);
+  assert.deepEqual(await readFuseFile(fs, "/result"), completed);
 });
 
 test("Shell closes an infinite upstream repeat when the downstream consumer finishes", { timeout: 1500 }, async () => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error("pipeline did not close")), 1000);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(shufCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(shufCommands());
   shell.register({
     name: "take",
     async execute(context) {
@@ -326,12 +328,12 @@ test("Shell closes an infinite upstream repeat when the downstream consumer fini
 });
 
 test("dash output/random-source names are VFS files rather than standard streams", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/-", entropy);
-  const result = await run(["-e", "a", "b", "c", "--random-source=-", "-o-"], undefined, undefined, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/-", entropy);
+  const result = await run(["-e", "a", "b", "c", "--random-source=-", "-o-"], undefined, undefined, { fs: fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout.length, 0);
-  assert.equal(Buffer.from(await fs.readFile("/-")).toString(), "b\na\nc\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/-")).toString(), "b\na\nc\n");
 });
 
 test("shuf streams range permutations into stdout budget without prebuilding full sample array", async () => {
@@ -343,7 +345,7 @@ test("shuf streams range permutations into stdout budget without prebuilding ful
     args: ["-i1-1000000", "-n200000"],
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: {

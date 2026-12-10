@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { createPrCommand, createPrCommands, prCommands, type PrCommandsOptions, type PrLimits } from "../../../src/commands/pr/index.js";
@@ -9,7 +11,7 @@ import { createPrCommand, createPrCommands, prCommands, type PrCommandsOptions, 
 async function run(args: string[], input = "a\nb\n", options: PrCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: number[] = [], stderr: number[] = [];
   const result = await createPrCommand(options).execute({
-    command: "pr", args, cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new MemoryFileSystem().fuse!,
+    command: "pr", args, cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(value) { stdout.push(...value); } }, stderr: { async write(value) { stderr.push(...value); } }, ...overrides,
   });
@@ -18,7 +20,7 @@ async function run(args: string[], input = "a\nb\n", options: PrCommandsOptions 
 
 test("public factories register one command and preserve replacement policy", async () => {
   assert.deepEqual(createPrCommands().map(command => command.name), ["pr"]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(prCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(prCommands());
   try {
     await shell.exec(":");
     assert.throws(() => prCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -45,10 +47,10 @@ for (const [args, limits] of [
 });
 
 test("unterminated records consume a cumulative line budget across files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Uint8Array.of(65));
-  await fs.writeFile("/second", Uint8Array.of(66));
-  const result = await run(["-t", "first", "second"], "", { limits: { maxLines: 1 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Uint8Array.of(65));
+  await writeFuseFile(fs, "/second", Uint8Array.of(66));
+  const result = await run(["-t", "first", "second"], "", { limits: { maxLines: 1 } }, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("input lines limit exceeded"), result.stderr);
 });
@@ -61,9 +63,9 @@ test("stdout batching flushes within a small retained-byte budget", async () => 
 });
 
 test("quiet missing-file handling preserves output from the preceding file", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("preserved\n"));
-  const result = await run(["-t", "-r", "first", "missing"], "", {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("preserved\n"));
+  const result = await run(["-t", "-r", "first", "missing"], "", {}, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "preserved\n");
   assert.equal(result.stderr, "");
@@ -78,9 +80,9 @@ test("diagnostic refusal preserves already admitted stdout", async () => {
 });
 
 test("invalid UTF8 paths never alias replacement-character paths", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/�", Buffer.from("wrong\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/�", Buffer.from("wrong\n"));
+  const shell = new Shell({ fs: fs }).use(prCommands());
   try {
     const result = await shell.exec("pr -t $'\\xff'");
     assert.equal(result.exitCode, 1);
@@ -90,10 +92,10 @@ test("invalid UTF8 paths never alias replacement-character paths", async () => {
 });
 
 test("BOM filename bytes are preserved", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/\ufeffinput", Buffer.from("bom\n"));
-  await fs.writeFile("/input", Buffer.from("plain\n"));
-  assert.equal((await run(["-t", "\ufeffinput"], "", {}, { fs: fs.fuse! })).stdout, "bom\n");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/\ufeffinput", Buffer.from("bom\n"));
+  await writeFuseFile(fs, "/input", Buffer.from("plain\n"));
+  assert.equal((await run(["-t", "\ufeffinput"], "", {}, { fs: fs })).stdout, "bom\n");
 });
 
 test("malformed JavaScript argv rejects rather than encodes replacement bytes", async () => {
@@ -101,15 +103,15 @@ test("malformed JavaScript argv rejects rather than encodes replacement bytes", 
 });
 
 test("native source acquisition abort still releases its admitted handle", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\n"));
   const controller = new AbortController();
   let returned = 0, pulled = 0;
-  const native = fs.fuse!, open = native.open, release = native.release;
+  const native = fs, open = native.open, release = native.release;
   native.open = async (...args) => { const handle = await open(...args); controller.abort(false); return handle; };
   native.read = async () => { pulled++; return new Uint8Array(); };
   native.release = async (...args) => { returned++; await release(...args); };
-  await assert.rejects(run(["-t", "input"], "", {}, { fs: fs.fuse!, signal: controller.signal }), reason => reason === false);
+  await assert.rejects(run(["-t", "input"], "", {}, { fs: fs, signal: controller.signal }), reason => reason === false);
   assert.deepEqual({ returned, pulled }, { returned: 1, pulled: 0 });
 });
 

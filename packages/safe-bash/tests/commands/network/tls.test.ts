@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import assert from "node:assert/strict";
 import https, { createServer, type RequestOptions } from "node:https";
@@ -67,7 +69,7 @@ test("insecure TLS is per request and does not change subsequent verification", 
 
 test("curl trusts an explicit VFS CA only for its request", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/ca.pem", cert);
+  await writeFuseFile(fs, "/work/ca.pem", cert);
   const transport = createNodeHttpTransport();
   for (const args of [["--cacert", "ca.pem"], ["--cacert=ca.pem"]]) {
     const result = await run([...args, origin], { fs, options: { transport } });
@@ -79,7 +81,7 @@ test("curl trusts an explicit VFS CA only for its request", async () => {
 
 test("unreadable and oversized CA files fail before transport starts", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/large.pem", new Uint8Array(1025));
+  await writeFuseFile(fs, "/work/large.pem", new Uint8Array(1025));
   for (const file of ["missing.pem", "large.pem"]) {
     const result = await run(["--cacert", file, origin], { fs, options: { limits: { maxBufferBytes: 1024 } } });
     assert.equal(result.exitCode, 77);
@@ -89,9 +91,9 @@ test("unreadable and oversized CA files fail before transport starts", async () 
 
 test("Shell curl retains VFS CA trust across authorized HTTPS redirects", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/ca.pem", cert);
+  await writeFuseFile(fs, "/work/ca.pem", cert);
   const visits: string[] = [];
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => {
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => {
     visits.push(request.url);
     return new URL(request.url).origin === origin;
   } }));

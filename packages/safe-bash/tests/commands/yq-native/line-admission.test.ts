@@ -1,15 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { run } from "../yq-scripting/helpers.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { parseYamlDocuments } from "safe-bash-command-yq/parser";
 import { YqLedger } from "safe-bash-command-yq/accounting";
 import type { YqOwnedWork } from "../../../src/commands/structured/query-core.js";
 
 test("native YAML rejects many short lines below the document byte cap", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/payload", new TextEncoder().encode("\n".repeat(1_600_000) + "a: b\n"));
-  const result = await run(["-o", "json", "-c", ".", "/payload"], "", { fs: fs.fuse!, limits: { maxSourceLines: 65_536 } });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payload", new TextEncoder().encode("\n".repeat(1_600_000) + "a: b\n"));
+  const result = await run(["-o", "json", "-c", ".", "/payload"], "", { fs: fs, limits: { maxSourceLines: 65_536 } });
   assert.equal(result.status, 5);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /LIMIT_MAX_SOURCE_LINES/u);

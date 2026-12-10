@@ -3,7 +3,7 @@ import test from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import {
   CommandRegistry, FsError, Shell, createAgentCommands, createStandardCommands,
-  createMemoryFileSystem, createBytePipe, createCommandArguments, type PluginHost,
+  createMemoryFuseFileSystem, createBytePipe, createCommandArguments, type PluginHost,
 } from "../../../src/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { createYesCommand, createYesCommands, yesCommands } from "../../../src/commands/yes/index.js";
@@ -332,7 +332,7 @@ for (const [script, stdout, status] of [
   ["yes -- $'\\xff' $'\\xfe' '' | head -c 12", "ff20fe200aff20fe200aff20", 0],
 ] as const) {
   test(`shell plugin pipeline: ${script}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     shell.use(yesCommands());
     try {
       const result = await shell.exec(script, { signal: AbortSignal.timeout(2000) });

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { structuredCommands } from "../../src/commands/structured/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) }).use(structuredCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) }).use(structuredCommands()).use(textProgramCommands());
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 const loops = [

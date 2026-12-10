@@ -1,11 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createAgentCommands, createMemoryFileSystem, FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/index.js";
+import { Shell, agentCommands, createAgentCommands, createMemoryFuseFileSystem, FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/index.js";
 import { createStreamFormatCommands, streamFormatCommands, type StreamFormatCommandsOptions } from "../../../src/commands/stream-format/index.js";
 import { shell } from "../stream-format/helpers.js";
 
 function context(name: string, args: readonly string[], stdin: ByteSource, overrides: Partial<CommandContext> = {}): CommandContext {
-  return { command: name, args, stdin, stdout: { async write() {} }, stderr: { async write() {} }, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal, ...overrides };
+  return { command: name, args, stdin, stdout: { async write() {} }, stderr: { async write() {} }, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, ...overrides };
 }
 
 function definition(name: string, options: StreamFormatCommandsOptions = {}) {
@@ -15,7 +17,7 @@ function definition(name: string, options: StreamFormatCommandsOptions = {}) {
 }
 
 test("default factory matches plugin registration and standalone formatting installs exactly four without split", async () => {
-  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const instance = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   const names = createAgentCommands().map(command => command.name);
   assert.equal(new Set(names).size, names.length);
   for (const name of ["curl", "safejs", "node", "npm", "npx"]) {
@@ -31,7 +33,7 @@ test("default factory matches plugin registration and standalone formatting inst
   assert.equal((await instance.exec("seq 1")).exitCode, 0);
   assert.deepEqual(createStreamFormatCommands().map(command => command.name), ["seq", "nl", "rev", "unexpand"]);
   await instance.dispose();
-  const standalone = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(streamFormatCommands());
+  const standalone = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(streamFormatCommands());
   try {
     assert.equal((await standalone.exec("seq 1")).exitCode, 0);
     assert.equal(standalone.commands.list().length, 4);
@@ -40,13 +42,13 @@ test("default factory matches plugin registration and standalone formatting inst
 });
 
 test("collision preflight does not partially register; replacement is intentional", async () => {
-  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).register({ name: "rev", execute: () => ({ exitCode: 7 }) });
+  const instance = new Shell({ fs: (createMemoryFuseFileSystem()) }).register({ name: "rev", execute: () => ({ exitCode: 7 }) });
   instance.use(streamFormatCommands());
   await assert.rejects(instance.exec("seq 1"), /Command already registered: rev/);
   assert.equal(instance.commands.has("seq"), false);
   assert.equal(instance.commands.list().length, 1);
   await instance.dispose();
-  const replacement = new Shell({ fs: (createMemoryFileSystem()).fuse! }).register({ name: "rev", execute: () => ({ exitCode: 7 }) }).use(streamFormatCommands({ replace: true }));
+  const replacement = new Shell({ fs: (createMemoryFuseFileSystem()) }).register({ name: "rev", execute: () => ({ exitCode: 7 }) }).use(streamFormatCommands({ replace: true }));
   assert.equal((await replacement.exec("rev", { stdin: "ab" })).stdout, "ba");
   await replacement.dispose();
 });
@@ -112,9 +114,9 @@ for (const name of ["seq", "nl", "rev", "unexpand"]) {
 
 test("native reads receive cancellation and drain their late rejection", async () => {
   const controller = new AbortController();
-  const base = createMemoryFileSystem();
-  await base.writeFile("/input", Buffer.from("abc\n"));
-  const fs = base.fuse!;
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, "/input", Buffer.from("abc\n"));
+  const fs = base;
   let suppliedSignal: AbortSignal | undefined;
   let rejectRead!: (error: Error) => void;
   let entered!: () => void;

@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTreeCommand } from "safe-bash-command-tree/tree";
@@ -22,8 +24,8 @@ const routes = [
 for (const route of routes) for (const honors of [true, false]) {
   test(`${route.name} bounds native directory pages before provider work (honors=${honors})`, async () => {
     const fs = await fixture(Object.fromEntries(Array.from({ length: 64 }, (_, index) => [`sub/${index}`, "x\n"])));
-    await fs.mkdir("/work/other");
-    const core = fs.fuse!, read = core.readdir, release = core.releasedir;
+    await mkdirFusePath(fs, "/work/other");
+    const core = fs, read = core.readdir, release = core.releasedir;
     const calls: number[] = [];
     let closed = 0;
     core.readdir = async (...args) => {
@@ -50,7 +52,7 @@ for (const route of routes) for (const honors of [true, false]) {
 
 test("diff admits matching native directory names once and releases both handles", async () => {
   const fs = await fixture({ "sub/a": "x\n", "sub/b": "x\n", "other/a": "x\n", "other/b": "x\n" });
-  const core = fs.fuse!, read = core.readdir, release = core.releasedir;
+  const core = fs, read = core.readdir, release = core.releasedir;
   const caps: number[] = [], counts: number[] = [];
   let closed = 0;
   core.readdir = async (...args) => {
@@ -70,7 +72,7 @@ test("diff admits matching native directory names once and releases both handles
 
 test("diff stops and releases an over-limit native directory before inspecting children", async () => {
   const fs = await fixture({ "sub/a": "x\n", "sub/b": "x\n", "sub/c": "x\n", "other/a": "x\n" });
-  const core = fs.fuse!, lookup = core.lookup, read = core.readdir, release = core.releasedir;
+  const core = fs, lookup = core.lookup, read = core.readdir, release = core.releasedir;
   const names: string[] = [];
   let yielded = 0, closed = 0;
   core.lookup = async (...args) => { names.push(new TextDecoder().decode(args[1])); return lookup(...args); };
@@ -90,7 +92,7 @@ test("cross-device move traverses native directories without a default quota", a
   const fs = await fixture({ "sub/a": "x", "sub/nested/b": "y" });
   const controller = new AbortController();
   const { context } = await run("true", [], { fs, signal: controller.signal });
-  const core = fs.fuse!, read = core.readdir;
+  const core = fs, read = core.readdir;
   const budget = new MoveBudget(context.signal);
   const paths: string[] = [];
   core.readdir = async (...args) => {
@@ -101,9 +103,9 @@ test("cross-device move traverses native directories without a default quota", a
   };
   assert.equal(await moveAcrossDevices(context, "/work/sub", "/work/dest", false, budget), true);
   assert.deepEqual(paths, ["/work/sub", "/work/sub/nested"]);
-  assert.deepEqual(await fs.readFile("/work/dest/a"), new TextEncoder().encode("x"));
-  assert.deepEqual(await fs.readFile("/work/dest/nested/b"), new TextEncoder().encode("y"));
-  await assert.rejects(fs.lstat("/work/sub"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/work/dest/a"), new TextEncoder().encode("x"));
+  assert.deepEqual(await readFuseFile(fs, "/work/dest/nested/b"), new TextEncoder().encode("y"));
+  await assert.rejects(statFusePath(fs, "/work/sub", {followFinal:false}), { code: "ENOENT" });
   const reason = new Error("cancelled traversal");
   controller.abort(reason);
   await assert.rejects(budget.step(), error => error === reason);
@@ -113,7 +115,7 @@ test("cross-device move cancels native directory traversal before publication", 
   const fs = await fixture({ "sub/nested/a": "x" });
   const controller = new AbortController();
   const { context } = await run("true", [], { fs, signal: controller.signal });
-  const core = fs.fuse!, read = core.readdir, release = core.releasedir;
+  const core = fs, read = core.readdir, release = core.releasedir;
   const reason = new Error("stop directory traversal");
   const paths: string[] = [];
   let closed = 0;
@@ -128,8 +130,8 @@ test("cross-device move cancels native directory traversal before publication", 
   await assert.rejects(moveAcrossDevices(context, "/work/sub", "/work/dest", false, new MoveBudget(controller.signal)), error => error === reason);
   assert.deepEqual(paths, ["/work/sub"]);
   assert.equal(closed, 1);
-  assert.deepEqual(await fs.readFile("/work/sub/nested/a"), new TextEncoder().encode("x"));
-  await assert.rejects(fs.lstat("/work/dest"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/work/sub/nested/a"), new TextEncoder().encode("x"));
+  await assert.rejects(statFusePath(fs, "/work/dest", {followFinal:false}), { code: "ENOENT" });
 });
 
 for (const route of routes.filter(route => route.name !== "diff")) {
@@ -143,7 +145,7 @@ for (const route of routes.filter(route => route.name !== "diff")) {
 for (const create of [createTreeCommand, createDuCommand]) {
   test(`${create.name} derives the cap from total entries when the per-directory limit is infinite`, async () => {
     const fs = await fixture({ "sub/a": "x", "sub/b": "x" });
-    const core = fs.fuse!, read = core.readdir;
+    const core = fs, read = core.readdir;
     const caps: number[] = [];
     core.readdir = async (...args) => { caps.push(args[3]); return read(...args); };
     const command = create({ limits: { maxEntries: 3 } });
@@ -161,8 +163,8 @@ for (const route of [
 ]) {
   test(`${route.name} admits an empty directory with zero entries remaining`, async () => {
     const fs = await fixture();
-    await fs.mkdir("/work/sub");
-    const core = fs.fuse!, read = core.readdir;
+    await mkdirFusePath(fs, "/work/sub");
+    const core = fs, read = core.readdir;
     core.readdir = async (...args) => { assert.equal(args[3], 1); return read(...args); };
     const args = route.name === "rg" ? ["--files", "sub"] : route.name === "chmod" ? ["-R", "755", "sub"] : route.name === "du" ? ["--apparent-size", "sub"] : ["sub"];
     const result = await run(route.name, args, { fs, commands: route.commands });

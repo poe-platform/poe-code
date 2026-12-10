@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { FsError } from '../../../src/contracts/errors.js';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../../src/core.js';
 import * as python from '../../../src/commands/python/index.js';
 import type { CommandContext, InvocationCleanup } from '../../../src/contracts/command.js';
@@ -21,7 +23,7 @@ test('Python factory failure has a safe diagnostic and permits the next command'
   const failure = new Error(secret);
   const diagnostics: unknown[] = [];
   let attempts = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
     maxConcurrentWorkers: 1,
     createWorker() { if (++attempts === 1) throw failure; return endpoint(); },
     onDiagnostic(event: unknown) { diagnostics.push(event); },
@@ -40,7 +42,7 @@ test('Python factory failure has a safe diagnostic and permits the next command'
 for (const category of ['runtime-abi', 'runtime-assets', 'transport-unavailable']) {
   test(`Python worker ${category} failures never disclose raw loader messages`, async () => {
     const diagnostics: unknown[] = [];
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
       createWorker: () => endpoint({ type: 'error', category, message: secret }),
       onDiagnostic(event: unknown) { diagnostics.push(event); },
     }));
@@ -55,7 +57,7 @@ for (const category of ['runtime-abi', 'runtime-assets', 'transport-unavailable'
 }
 
 test('unknown worker error categories produce only a fixed safe startup failure', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
     createWorker: () => endpoint({ type: 'error', category: secret, message: secret }),
   }));
   try {
@@ -72,17 +74,17 @@ test('portable Python preflight identifies absent executors without loading one'
 });
 
 test('Python preflight reports missing handles only when file access is required', () => {
-  const fs = new MemoryFileSystem();
-  const core = { ...fs.fuse!, open: undefined };
+  const fs = createMemoryFuseFileSystem();
+  const core = { ...fs, open: undefined };
   const createWorker = () => endpoint();
-  assert.equal(python.inspectPythonCapabilities({ createWorker, fs: core as unknown as NonNullable<typeof fs.fuse> }).configurationValid, true);
-  const report = python.inspectPythonCapabilities({ createWorker, fs: core as unknown as NonNullable<typeof fs.fuse>, requiredFileSystem: ['open'] });
+  assert.equal(python.inspectPythonCapabilities({ createWorker, fs: core as unknown as NonNullable<typeof fs> }).configurationValid, true);
+  const report = python.inspectPythonCapabilities({ createWorker, fs: core as unknown as NonNullable<typeof fs>, requiredFileSystem: ['open'] });
   assert.equal(report.configurationValid, false);
   assert.equal(report.failures[0]?.category, 'filesystem-open');
 });
 
 test('diagnostic observers cannot leak their own failures into guest output', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
     createWorker() { throw new Error('failed'); },
     onDiagnostic() { throw new Error(secret); },
   }));
@@ -97,7 +99,7 @@ test('cleanup failures are typed, observed once, and retain unconfirmed worker c
   const failure = new Error(secret);
   const diagnostics: python.PythonDiagnostic[] = [];
   let created = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
     maxConcurrentWorkers: 1,
     createWorker() { created++; return { ...endpoint(), terminate() { throw failure; } }; },
     onDiagnostic(event) { diagnostics.push(event); },
@@ -125,7 +127,7 @@ test('cleanup is observed even when a prior runtime failure wins the direct comm
     onDiagnostic(event) { diagnostics.push(event); },
   });
   const output: string[] = [];
-  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!,
+  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write(bytes) { output.push(new TextDecoder().decode(bytes)); } } };
   assert.equal((await commands[0]!.execute(context)).exitCode, 1);
@@ -135,11 +137,11 @@ test('cleanup is observed even when a prior runtime failure wins the direct comm
 });
 
 test('missing retained open is diagnosed on use without blocking inline commands', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input', new Uint8Array());
-  const core = { ...fs.fuse!, async open() { throw new FsError('ENOTSUP', { syscall: 'open' }); } };
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new Uint8Array());
+  const core = { ...fs, async open() { throw new FsError('ENOTSUP', { syscall: 'open' }); } };
   const diagnostics: python.PythonDiagnostic[] = [];
-  const shell = new Shell({ fs: core as unknown as NonNullable<typeof fs.fuse> }).use(python.pythonCommands({
+  const shell = new Shell({ fs: core as unknown as NonNullable<typeof fs> }).use(python.pythonCommands({
     createWorker() {
       let send!: (message: unknown) => void;
       return {
@@ -171,9 +173,9 @@ test('missing retained open is diagnosed on use without blocking inline commands
 });
 
 test('preflight distinguishes explicit read/write restrictions and unsupported retained directories', () => {
-  const fs = new MemoryFileSystem();
-  const core = { ...fs.fuse!, read: undefined, write: undefined, opendir: undefined };
-  const result = python.inspectPythonCapabilities({ createWorker: () => endpoint(), fs: core as unknown as NonNullable<typeof fs.fuse>, requiredFileSystem: ['read', 'write', 'directory'], runtimeVersion: 'other' });
+  const fs = createMemoryFuseFileSystem();
+  const core = { ...fs, read: undefined, write: undefined, opendir: undefined };
+  const result = python.inspectPythonCapabilities({ createWorker: () => endpoint(), fs: core as unknown as NonNullable<typeof fs>, requiredFileSystem: ['read', 'write', 'directory'], runtimeVersion: 'other' });
   assert.equal(result.configurationValid, false);
   assert.deepEqual(result.failures.map(failure => failure.category), ['runtime-abi', 'filesystem-read', 'filesystem-write', 'filesystem-directory']);
 });
@@ -181,7 +183,7 @@ test('preflight distinguishes explicit read/write restrictions and unsupported r
 for (const message of [null, { type: 'exit', exitCode: secret }, { type: 'request', op: secret, args: null }]) {
   test('malformed worker frames are safe transport failures', async () => {
     const diagnostics: python.PythonDiagnostic[] = [];
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
       createWorker: () => endpoint(message), onDiagnostic(event) { diagnostics.push(event); },
     }));
     try {
@@ -196,15 +198,15 @@ for (const message of [null, { type: 'exit', exitCode: secret }, { type: 'reques
 
 test('a filesystem diagnostic sink failure preserves caller identity and releases capacity', async () => {
   const failure = new Error('host output budget');
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input', new Uint8Array());
-  const core = { ...fs.fuse!, async open() { throw new FsError('ENOTSUP', { syscall: 'open' }); } };
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new Uint8Array());
+  const core = { ...fs, async open() { throw new FsError('ENOTSUP', { syscall: 'open' }); } };
   let attempts = 0;
   const commands = python.createPythonCommands({ maxConcurrentWorkers: 1,
     createWorker: () => endpoint(++attempts === 1 ? { op: 'open', args: ['/input', 0] } : { type: 'exit', exitCode: 0 }),
   });
   const cleanups: InvocationCleanup[] = [];
-  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: core as unknown as NonNullable<typeof fs.fuse>,
+  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: core as unknown as NonNullable<typeof fs>,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
     stdout: { async write() {} }, stderr: { async write() { throw failure; } } };

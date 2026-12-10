@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createXmllintCommands } from "../../src/commands/xml/index.js";
@@ -12,9 +14,9 @@ for (const input of [
 ]) {
   for (const flags of ["", "--format"]) {
     test(`xmllint substitution preserves XML whitespace: ${flags} ${input}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/doc.xml", new TextEncoder().encode(input));
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const expected = `<?xml version="1.0"?>\n${input}`;
         const direct = await shell.exec(`xmllint ${flags} /doc.xml`);

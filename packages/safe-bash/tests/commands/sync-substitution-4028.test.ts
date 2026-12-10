@@ -3,13 +3,13 @@ import { createStreamFormatCommands } from "../../src/commands/stream-format/ind
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createEncodingCommands } from "../../src/commands/bytes/encoding/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands(), ...createEncodingCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands(), ...createEncodingCommands()]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 

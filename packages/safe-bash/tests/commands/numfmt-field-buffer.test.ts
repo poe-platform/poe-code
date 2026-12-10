@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type ByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { numfmtCommand } from "../../src/commands/numfmt.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 async function format(args: readonly string[], input: string | ByteSource, overrides: Partial<CommandContext> = {}, limits?: Parameters<typeof numfmtCommand>[0]) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await numfmtCommand(limits).execute({
-    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     stdin: typeof input === "string" ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },

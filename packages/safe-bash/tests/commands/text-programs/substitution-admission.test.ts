@@ -5,13 +5,13 @@ import { Budget, ProgramError } from "../../../src/commands/text-programs/shared
 import { ReplacementBuffer } from "../../../src/commands/text-programs/replacement-buffer.js";
 import { textProgramCommands } from "../../../src/commands/text-programs/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
 import { runVirtual } from "./helpers.js";
 
 function createBudget(maxSteps = 10000, maxBufferBytes = 4096, signal = new AbortController().signal): Budget {
   return new Budget({
-    command: "sed", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal, stdin: toByteSource(""),
+    command: "sed", args: [], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("substitution must not emit stdout"); } },
     stderr: { async write() { assert.fail("substitution must not emit stderr"); } },
   }, { maxSteps, maxBufferBytes });
@@ -226,7 +226,7 @@ test("global deletion observes queued cancellation between matches", async conte
 });
 
 test("discarded replacements are not charged to the shell output allowance", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands({ maxBufferBytes: 128 }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(textProgramCommands({ maxBufferBytes: 128 }));
   context.after(() => shell.dispose());
   for (const [source, stdout] of [
     ["sed -n 's/a/&&&&&&&&/g'", ""],

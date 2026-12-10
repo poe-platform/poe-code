@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createMemoryFileSystem, type ByteSink, type CommandContext, type CommandInvoker, type InvocationCleanup } from "../../../src/index.js";
+import { createMemoryFuseFileSystem, type ByteSink, type CommandContext, type CommandInvoker, type InvocationCleanup } from "../../../src/index.js";
 import type { TimeoutScheduler } from "../../../src/commands/timeout/index.js";
 
 const encoder = new TextEncoder();
@@ -74,7 +74,7 @@ export function captureContext(args: readonly string[], additions: Partial<Comma
     stderr: sink(stderr),
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal,
     registerCleanup(cleanup) { cleanups.push(cleanup); },
     ...additions,

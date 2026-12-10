@@ -1,15 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function execute(source: string, env: Record<string, string> = {}) {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/alpha", new Uint8Array());
-  await fs.writeFile("/beta", new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/alpha", new Uint8Array());
+  await writeFuseFile(fs, "/beta", new Uint8Array());
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()) });
   try { return await shell.exec(source, { env }); } finally { await shell.dispose(); }
 }
 

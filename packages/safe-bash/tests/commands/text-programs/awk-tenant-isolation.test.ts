@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 
 const cases = [
@@ -14,10 +14,10 @@ const cases = [
 for (const sameShell of [false, true]) {
   for (const [name, program, expected] of cases) {
     test(`awk ${name} after a prior invocation (${sameShell ? "same" : "independent"} shell)`, async t => {
-      const first = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { TENANT: "first" } });
+      const first = new Shell({ fs: (createMemoryFuseFileSystem()), env: { TENANT: "first" } });
       first.use(agentCommands());
       t.after(() => first.dispose());
-      const second = sameShell ? first : new Shell({ fs: (createMemoryFileSystem()).fuse! });
+      const second = sameShell ? first : new Shell({ fs: (createMemoryFuseFileSystem()) });
       if (!sameShell) { second.use(agentCommands()); t.after(() => second.dispose()); }
       for (let repeat = 0; repeat < 3; repeat++) {
         const warmup = await first.exec(`printf '1\\n2\\n' | awk '{ print $1 }'`);
@@ -39,8 +39,8 @@ test("concurrent awk tenants retain separate arrays, environment, fields and out
   let entered!: () => void, release!: () => void;
   const waiting = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const first = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { TENANT: "first" } });
-  const second = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { TENANT: "second" } });
+  const first = new Shell({ fs: (createMemoryFuseFileSystem()), env: { TENANT: "first" } });
+  const second = new Shell({ fs: (createMemoryFuseFileSystem()), env: { TENANT: "second" } });
   first.use(agentCommands()); second.use(agentCommands());
   t.after(() => first.dispose()); t.after(() => second.dispose());
   const input = async function* () {

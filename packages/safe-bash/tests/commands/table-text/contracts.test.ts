@@ -1,8 +1,10 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createTableTextCommands } from "../../../src/commands/table-text/index.js";
 import { fixture, runTable } from "./helpers.js";
 
@@ -134,11 +136,11 @@ test("paste awaits writes before reading another record", async () => {
 });
 
 test("blocked output cancellation propagates and releases its VFS input signal", async () => {
-  const base = createMemoryFileSystem(), blocked = deferred(), controller = new AbortController(), reason = new Error("stop output");
+  const base = createMemoryFuseFileSystem(), blocked = deferred(), controller = new AbortController(), reason = new Error("stop output");
   let sourceSignal: AbortSignal | undefined, closed = false;
-  const fs = proxyFs(base.fuse!, {
-    async read(...args) { sourceSignal = args[4]?.signal; return base.fuse!.read(...args); },
-    async release(...args) { closed = true; await base.fuse!.release(...args); },
+  const fs = proxyFs(base, {
+    async read(...args) { sourceSignal = args[4]?.signal; return base.read(...args); },
+    async release(...args) { closed = true; await base.release(...args); },
   });
   const running = runTable(fixture("paste", ["file"], { file: "a\nb\n" }), {}, { fs, signal: controller.signal, stdout: { async write() { blocked.resolve(); await new Promise(() => {}); } } });
   const rejected = assert.rejects(running, error => error === reason);
@@ -148,20 +150,20 @@ test("blocked output cancellation propagates and releases its VFS input signal",
 });
 
 test("downstream EPIPE cancels owned VFS transfer without aborting caller", async () => {
-  const base = createMemoryFileSystem(), controller = new AbortController();
+  const base = createMemoryFuseFileSystem(), controller = new AbortController();
   let sourceSignal: AbortSignal | undefined, closed = false;
-  const fs = proxyFs(base.fuse!, {
-    async read(...args) { sourceSignal = args[4]?.signal; return base.fuse!.read(...args); },
-    async release(...args) { closed = true; await base.fuse!.release(...args); },
+  const fs = proxyFs(base, {
+    async read(...args) { sourceSignal = args[4]?.signal; return base.read(...args); },
+    async release(...args) { closed = true; await base.release(...args); },
   });
   const result = await runTable(fixture("paste", ["file"], { file: "first\nsecond\n" }), {}, { fs, signal: controller.signal, stdout: { async write() { throw new FsError("EPIPE"); } } });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /EPIPE/u); assert.equal(controller.signal.aborted, false); assert.equal(sourceSignal?.aborted, true); assert.equal(closed, true);
 });
 
 test("native input passes its chunk limit and operation signal", async () => {
-  const base = createMemoryFileSystem();
-  const fs = proxyFs(base.fuse!, { async read(...args) {
-    assert.equal(args[3], 32); assert.ok(args[4]?.signal); return base.fuse!.read(...args);
+  const base = createMemoryFuseFileSystem();
+  const fs = proxyFs(base, { async read(...args) {
+    assert.equal(args[3], 32); assert.ok(args[4]?.signal); return base.read(...args);
   } });
   const result = await runTable(fixture("paste", ["file"], { file: "value\n" }), { limits: { maxChunkBytes: 32 } }, { fs });
   assert.equal(result.stdoutHex, Buffer.from("value\n").toString("hex"));
@@ -312,7 +314,7 @@ for (const [args, expected] of [
 
 test("join rejects conflicting formats before opening files or consuming stdin", async () => {
   let reads = 0;
-  const fs = proxyFs(createMemoryFileSystem().fuse!, {
+  const fs = proxyFs(createMemoryFuseFileSystem(), {
     async read() { reads++; throw new Error("unexpected file read"); },
     async open() { reads++; throw new Error("unexpected file open"); },
   });

@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createXmllintCommands } from "../../src/commands/xml/index.js";
@@ -13,9 +15,9 @@ for (const input of [
 ]) {
   for (const flags of ["", "--format", "--c14n", "--exc-c14n"]) {
     test(`xmllint substitution preserves namespaces: ${flags} ${input}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/doc.xml", new TextEncoder().encode(input));
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const direct = await shell.exec(`xmllint ${flags} /doc.xml`);
         assert.equal(direct.exitCode, 0, direct.stderr);
@@ -43,9 +45,9 @@ for (const [input, serialized, canonical] of [
 ] as const) {
   for (const flags of ["", "--format", "--c14n", "--exc-c14n"]) {
     test(`xmllint substitution preserves document comments and processing instructions: ${flags} ${input}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/doc.xml", new TextEncoder().encode(input));
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const body = flags === "--format" ? serialized
           .replace("<r><!--inside--></r>", "<r>\n  <!--inside-->\n</r>")

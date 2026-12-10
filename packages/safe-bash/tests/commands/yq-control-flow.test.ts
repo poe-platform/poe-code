@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toByteSource, type ByteSource, type CommandContext } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createYqCommand } from "safe-bash-command-yq/query";
 import { createYqQuerySession } from "../../src/commands/structured/query-core.js";
 import { YqLedger } from "safe-bash-command-yq/accounting";
@@ -14,7 +14,7 @@ async function run(source: string, input: string | Uint8Array | ByteSource) {
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   };
   const result = await createYqCommand().execute(context);
   return { status: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };

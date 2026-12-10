@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { before, after, mock } from "node:test";
@@ -5,7 +7,7 @@ import { inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
 import { createPresentation, createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -33,12 +35,12 @@ test("pptx images add rounds centimeter density ties to even before native sizin
     255, 218, 0, 8, 1, 1, 0, 0, 63, 0, 19, 43, 255, 217
   ]);
   const original = await createPresentation({ slides: [{}] }, context);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
-  await volume.writeFile("/work/density study.jpg", Buffer.from(image));
-  await volume.writeFile("/work/add.sh", Buffer.from("pptx images add deck.pptx --slide 1 --file 'density study.jpg' --output result.pptx --json"));
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/density study.jpg", Buffer.from(image));
+  await writeFuseFile(volume, "/work/add.sh", Buffer.from("pptx images add deck.pptx --slide 1 --file 'density study.jpg' --output result.pptx --json"));
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 262144 })
   }));
@@ -50,7 +52,7 @@ test("pptx images add rounds centimeter density ties to even before native sizin
   assert.equal(envelope.ok, true);
   assert.equal(envelope.affected, 1);
 
-  const output = Buffer.from(await volume.readFile("/work/result.pptx")) as Buffer;
+  const output = Buffer.from(await readFuseFile(volume, "/work/result.pptx")) as Buffer;
   const members = new Map<string, Buffer>();
   let offset = 0;
   while (output.readUInt32LE(offset) === 0x04034b50) {
@@ -85,6 +87,6 @@ test("pptx images add rounds centimeter density ties to even before native sizin
   assert.equal(media.length, 1);
   assert.equal(createHash("sha256").update(media[0]![1]).digest("hex"),
     createHash("sha256").update(image).digest("hex"));
-  assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
-  assert.deepEqual(Buffer.from(await volume.readFile("/work/density study.jpg")), Buffer.from(image));
+  assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), Buffer.from(original));
+  assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/density study.jpg")), Buffer.from(image));
 });

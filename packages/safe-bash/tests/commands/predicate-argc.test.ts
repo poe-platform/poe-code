@@ -58,7 +58,7 @@ const cases: readonly (readonly [readonly string[], number])[] = [
 
 for (const command of ["test", "["]) {
   test(`${command} rejects invalid two-argument groups before binary comparison`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       for (const left of [")", "x", ""]) {
         for (const operator of ["=", "==", "!=", "-eq"]) {
@@ -85,7 +85,7 @@ for (const command of ["test", "["]) {
   });
 
   test(`${command} treats a trailing negated unary-looking word as a string`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       for (const value of ["-n", "-z", "-f", "-a", "-o", "-v", "x", ""]) {
         for (const [prefix, expected] of [
@@ -118,7 +118,7 @@ for (const command of ["test", "["]) {
       ["(", "!", "=", "(", ")"],
       ["(", "!", "=", ")", ")"],
     ];
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       for (const args of expressions) {
         const result = await run(command, command === "[" ? [...args, "]"] : args, { commands: predicateCommands() });
@@ -133,7 +133,7 @@ for (const command of ["test", "["]) {
   });
 
   test(`${command} compares expanded literal negation operands inside groups`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       for (const value of ["!", "x"]) {
         for (const [prefix, exitCode] of [["", 0], ["! ", 1]] as const) {
@@ -164,7 +164,7 @@ for (const command of ["test", "["]) {
   });
 
   test(`${command} preserves argc semantics through shell quoting and status expansion`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       const suffix = command === "[" ? " ]" : "";
       const result = await shell.exec([
@@ -182,7 +182,7 @@ for (const command of ["test", "["]) {
       assert.equal(result.stdout, "");
       if (exitCode !== 2) assert.equal(result.stderr, "");
       else assert.match(result.stderr, /integer expression expected/u);
-      const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+      const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
       try {
         const source = `${command} ${args.map(arg => `'${arg}'`).join(" ")}${command === "[" ? " ]" : ""}`;
         for (const invocation of [source, `for i in 1 2; do ${source}; done`]) {

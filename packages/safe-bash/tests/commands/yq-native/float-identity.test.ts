@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { run } from "./helpers.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { mikeYqCommands } from "safe-bash-command-yq/mike";
 import { Shell } from "../../../src/shell/shell.js";
 
@@ -32,9 +34,9 @@ test("Mike yq keeps integer expression literals integral", async () => {
 });
 
 test("Mike yq float tags work through Shell file input and pipelines", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/owned.yaml", new TextEncoder().encode("owned: 7.00\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/owned.yaml", new TextEncoder().encode("owned: 7.00\n"));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands());
   try {
     const result = await shell.exec("yq '.owned | tag' /owned.yaml");
     assert.equal(result.exitCode, 0);

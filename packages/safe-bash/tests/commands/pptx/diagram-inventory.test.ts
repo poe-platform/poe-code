@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
 import { createPptxCommandEngine, readSelectionIndex } from "safe-bash-pptx-engine";
@@ -6,7 +8,7 @@ import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tes
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -63,13 +65,13 @@ function diagramDeck(mode: "complete" | "missing" | "fallback") {
 }
 
 async function setup(bytes: Uint8Array) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = { ...volume.fuse! };
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   return { shell, volume };
 }
@@ -141,7 +143,7 @@ test("pptx text replace preserves every unrelated diagram appearance part byte",
       assert.deepEqual(actual, original.bytes, original.name);
     }
   }
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), source.bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), source.bytes);
 });
 
 test("pptx capabilities advertises diagram preservation without layout or semantic editing", async () => {
@@ -158,7 +160,7 @@ test("pptx capabilities advertises diagram preservation without layout or semant
 test("pptx slides import preserves colliding diagram appearance resources and closure", async () => {
   const source = editableDiagramDeck();
   const { shell, volume } = await setup(source.bytes);
-  await volume.writeFile("/work/source.pptx", Buffer.from(source.bytes));
+  await writeFuseFile(volume, "/work/source.pptx", Buffer.from(source.bytes));
   const result = await shell.exec("pptx slides import deck.pptx --source source.pptx --source-slides '[1]' --theme-policy source --output -");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -176,6 +178,6 @@ test("pptx slides import preserves colliding diagram appearance resources and cl
   }]);
   const drawingRelations = parseXmlPart(written.find((part) => part.name === "ppt/diagrams/_rels/drawing-import1.xml.rels")!.payload, context.xmlLimits);
   assert.equal(drawingRelations.root.children[0]!.attributes.find((attribute) => attribute.name.localName === "Target")!.value, "../media/texture-import1.bin");
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), source.bytes);
-  assert.deepEqual(await volume.readFile("/work/source.pptx"), source.bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), source.bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/source.pptx"), source.bytes);
 });

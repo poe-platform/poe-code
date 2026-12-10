@@ -1,8 +1,11 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
 import { tsortCommands } from "../../../src/commands/tsort/index.js";
 import { nativeCases } from "./native-cases.js";
@@ -16,11 +19,11 @@ function deferred() {
 for (const phase of ["read", "lookup", "stdout", "stderr"] as const) {
   for (const reason of [false, 0, "", null, "dispose"] as const) {
     test(`tsort actual Shell drains ${phase} for ${JSON.stringify(reason)}`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.from(phase === "stderr" ? "a b b a" : "a b");
-      await fs.writeFile("/input", input);
-      const originalFile = fs.readFile.bind(fs);
-      const native = fs.fuse!, read = native.read, lookup = native.lookup, release = native.release;
+      await writeFuseFile(fs, "/input", input);
+      const originalFs = { ...fs };
+      const native = fs, read = native.read, lookup = native.lookup, release = native.release;
       const entered = deferred(), gate = deferred();
       const caller = new AbortController();
       let operationSignal: AbortSignal | undefined, commandSignal: AbortSignal | undefined;
@@ -59,7 +62,7 @@ for (const phase of ["read", "lookup", "stdout", "stderr"] as const) {
           },
         },
       });
-      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
+      const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(tsortCommands());
       shell.use(async (context, next) => { commandSignal = context.signal; return next(); });
       const execution = shell.exec("tsort input", { signal: caller.signal, stdout: sink("stdout"), stderr: sink("stderr") });
       void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -82,7 +85,7 @@ for (const phase of ["read", "lookup", "stdout", "stderr"] as const) {
         assert.equal(completed, true);
         if (phase === "read") assert.equal(returns, 1);
         await disposal;
-        assert.deepEqual(Buffer.from(await originalFile("/input")), input);
+        assert.deepEqual(Buffer.from(await readFuseFile(originalFs, "/input")), input);
       } finally { gate.resolve(); await execution.catch(() => {}); await shell.dispose(); }
     });
   }
@@ -102,7 +105,7 @@ for (const name of ["roots-before-newly-freed", "odd-after-complete-cycles"]) {
       },
       async return() { return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(tsortCommands());
     const sink: ByteSink = { async write() { writes++; } };
     const execution = shell.exec("tsort", { stdin: source, stdout: sink, stderr: sink });
     void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -128,7 +131,7 @@ test("tsort owns reused raw token chunks before advancing and finalizing input",
     try { for (const byte of input) { borrowed[0] = byte; yield borrowed; borrowed[0] = 88; } }
     finally { borrowed[0] = 89; finalized = true; }
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort", { stdin: source });
     assert.equal(finalized, true);
@@ -148,7 +151,7 @@ for (const reason of [false, 0, "", null]) {
       async next() { reads++; entered.resolve(); await gate.promise; consumer.signal.throwIfAborted(); return { done: true, value: undefined }; },
       async return() { returns++; return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { errors.push(error); } }).use(tsortCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError(error) { errors.push(error); } }).use(tsortCommands());
     const execution = shell.exec("tsort", { signal: caller.signal, stdin: source, stdout: {
       async write() { assert.fail("no output is admitted after consumer close"); },
       ownedOutput: { consumerClosed: consumer.signal, async write() { assert.fail("no output is admitted after consumer close"); } },

@@ -1,7 +1,9 @@
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { registerYieldCheckpoint } from "../../../src/contracts/yield.js";
 import { createCurlCommand } from "../../../src/commands/network/curl.js";
@@ -30,7 +32,7 @@ function reply(overrides: Partial<HttpResponse> = {}): HttpResponse {
 
 function invocation(executionScope?: object, overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    command: "curl", args: [url], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+    command: "curl", args: [url], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal, ...(executionScope ? { executionScope } : {}), ...overrides,
   };

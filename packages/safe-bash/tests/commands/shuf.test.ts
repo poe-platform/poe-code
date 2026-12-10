@@ -1,18 +1,20 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FuseInode } from "@poe-code/safe-fs/runtime-core";
+
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { shufCommand } from "../../src/commands/shuf.js";
 
 async function fixture(files: Record<string, Uint8Array> = {}) {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/work");
-  for (const [name, bytes] of Object.entries(files)) await memory.writeFile(`/work/${name}`, bytes);
-  return { fs: memory.fuse!, memory };
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work");
+  for (const [name, bytes] of Object.entries(files)) await writeFuseFile(memory, `/work/${name}`, bytes);
+  return { fs: memory, memory };
 }
 
 async function shuffle(args: readonly string[], input: string | Uint8Array = "", overrides: Partial<CommandContext> = {}) {
@@ -66,7 +68,7 @@ test("shuf matches historical byte snapshots with explicit modern GNU overrides 
     assert.deepEqual(await shuffle(entry.args,Buffer.from(entry.stdin,"base64"),{fs,env:{LC_ALL:"C",...entry.env}}), {
       exitCode:expected.status,stdout:Buffer.from(expected.stdout,"base64"),stderr:Buffer.from(expected.stderr,"base64"),
     }, `case ${index}: ${JSON.stringify(entry.args)}`);
-    for(const [name,bytes] of Object.entries(entry.expected.files)) assert.deepEqual(Buffer.from(await memory.readFile(`/work/${name}`)),Buffer.from(bytes,"base64"),`case ${index} file ${name}`);
+    for(const [name,bytes] of Object.entries(entry.expected.files)) assert.deepEqual(Buffer.from(await readFuseFile(memory, `/work/${name}`)),Buffer.from(bytes,"base64"),`case ${index} file ${name}`);
   }
 });
 
@@ -174,7 +176,7 @@ test("shuf writes complete output through native positional writes", async () =>
   delete fs.append;
   const result = await shuffle(["-e", "a", "-o", "result"], "", { fs });
   assert.equal(result.exitCode, 0, result.stderr.toString());
-  assert.equal(Buffer.from(await memory.readFile("/work/result")).toString(), "a\n");
+  assert.equal(Buffer.from(await readFuseFile(memory, "/work/result")).toString(), "a\n");
 });
 
 test("shuf keeps sampling after more than 4096 rejected random draws", async () => {
@@ -255,7 +257,7 @@ for (const entry of [...independent.cases, ...zeroRange.cases]) test(`shuf nativ
   const expected = modern.cases[key] ?? entry.expected;
   for (const chunkSize of [1, 65536]) {
     const { fs, memory } = await fixture(Object.fromEntries(Object.entries(entry.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
-    for (const [name, target] of Object.entries(entry.links)) await memory.link!(`/work/${target}`, `/work/${name}`);
+    for (const [name, target] of Object.entries(entry.links)) await linkFusePath(memory, `/work/${target}`, `/work/${name}`);
     const input = Buffer.from(entry.stdin, "base64");
     let position = 0;
     const stdin: ByteSource = { async *[Symbol.asyncIterator]() {
@@ -280,8 +282,8 @@ for (const entry of [...independent.cases, ...zeroRange.cases]) test(`shuf nativ
     const argumentValues = createCommandArguments(entry.args.map(bytes => shellValueFromBytes(Buffer.from(bytes, "base64"))));
     const actual = await shuffle(argumentValues.args, "", { fs, stdin, ...(stdinInput ? { stdinInput } : {}), argumentValues, env: { LC_ALL: entry.locale } });
     assert.deepEqual(actual, { exitCode: expected.status, stdout: Buffer.from(expected.stdout, "base64"), stderr: Buffer.from(expected.stderr, "base64") }, `producer chunk size ${chunkSize}`);
-    for (const [name, bytes] of Object.entries({ ...entry.expected.files, ...("files" in expected ? expected.files : {}) })) assert.deepEqual(Buffer.from(await memory.readFile(`/work/${name}`)), Buffer.from(bytes as string, "base64"));
-    if (zeroRange.cases.includes(entry)) assert.deepEqual((await memory.readdir("/work")).map(entry => entry.name).sort(), Object.keys(entry.expected.files).sort());
+    for (const [name, bytes] of Object.entries({ ...entry.expected.files, ...("files" in expected ? expected.files : {}) })) assert.deepEqual(Buffer.from(await readFuseFile(memory, `/work/${name}`)), Buffer.from(bytes as string, "base64"));
+    if (zeroRange.cases.includes(entry)) assert.deepEqual((await readFuseDirectory(memory, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), Object.keys(entry.expected.files).sort());
     if (entry.name.startsWith("zero-")) assert.equal(entry.stdinKind === "directory" ? null : input.subarray(position).toString("base64"), entry.expected.stdinRemaining);
   }
 });
@@ -389,8 +391,8 @@ for (const snapshotName of ["shuf-quote-pairs.snapshot.json", "shuf-ascii-quotin
         assert.deepEqual(await shuffle(argumentValues.args, "", { fs, stdin, argumentValues, env: { LC_ALL: locale } }), {
           exitCode: entry.expected.status, stdout: Buffer.from(entry.expected.stdout, "base64"), stderr: Buffer.from(entry.expected.stderr, "base64"),
         }, `${entry.name}, producer chunk size ${chunkSize}`);
-        for (const [name, bytes] of Object.entries(entry.expected.files)) assert.deepEqual(Buffer.from(await memory.readFile(`/work/${name}`)), Buffer.from(bytes, "base64"));
-        assert.deepEqual((await memory.readdir("/work")).map(entry => entry.name).sort(), Object.keys(entry.files).sort(), "no extra output files");
+        for (const [name, bytes] of Object.entries(entry.expected.files)) assert.deepEqual(Buffer.from(await readFuseFile(memory, `/work/${name}`)), Buffer.from(bytes, "base64"));
+        assert.deepEqual((await readFuseDirectory(memory, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), Object.keys(entry.files).sort(), "no extra output files");
       }
     }
   });

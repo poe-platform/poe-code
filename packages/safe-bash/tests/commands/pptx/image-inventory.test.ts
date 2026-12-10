@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -6,7 +8,7 @@ import { createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { compileJsonSchema } from "toolcraft-schema";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -49,11 +51,11 @@ function imageDeck() {
 
 async function setup() {
   const bytes = imageDeck();
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/coastal deck.pptx", Buffer.from(bytes));
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  await writeFuseFile(volume, "/work/coastal deck.pptx", Buffer.from(bytes));
   const reads: string[] = [];
-  const fs = trackFileOpens(volume.fuse!, reads);
+  const fs = trackFileOpens(volume, reads);
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
   return { shell, reads, volume, bytes };
 }
@@ -107,7 +109,7 @@ test("pptx images list exposes occurrence metadata and deduplicates media only e
     if (unique) assert.deepEqual(media.find((item: { contentType: string }) => item.contentType === "image/png").parts, ["/ppt/media/coast.png", "/ppt/media/copy.png"]);
   }
   assert.deepEqual(reads, ["/work/coastal deck.pptx", "/work/coastal deck.pptx"]);
-  assert.deepEqual(await volume.readFile("/work/coastal deck.pptx"), bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/coastal deck.pptx"), bytes);
 });
 
 test("pptx image inventory scopes isolate inherited master backgrounds and notes", async () => {

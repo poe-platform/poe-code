@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../../src/index.js";
 
 const cases: [string, string][] = [
   ["[1,2,4]\n", "bsearch(3)"],
@@ -17,7 +17,7 @@ for (const [input, filter] of cases) test(`jq native parity: ${filter} on ${inpu
   assert.ifError(native.error);
   assert.equal(native.signal, null);
   assert.notEqual(native.status, null);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, { stdin: input });
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr },

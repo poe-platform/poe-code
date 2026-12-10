@@ -1,6 +1,8 @@
+import { readFuseDirectory, readFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { Shell } from "../../src/shell/index.js";
 import { createFixture } from "./ssconvert/filesystem.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
@@ -8,7 +10,7 @@ import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 test("ssconvert cancellation during admitted CSV publication preserves the original namespace", async () => {
   const source = "original,value\nsmall,7\n";
   const base = await createFixture({ "/input.csv": source, "/keep.csv": "sentinel" });
-  const fs = base.fuse!;
+  const fs = base;
   let admitted!: () => void;
   const entered = new Promise<void>(resolve => { admitted = resolve; });
   fs.publish = async (_parent, _name, _bytes, options) => {
@@ -29,8 +31,8 @@ test("ssconvert cancellation during admitted CSV publication preserves the origi
     controller.abort(reason);
     await assert.rejects(execution, error => error === reason);
     await shell.dispose();
-    assert.equal(new TextDecoder().decode(await base.readFile("/input.csv")), source);
-    assert.equal(new TextDecoder().decode(await base.readFile("/keep.csv")), "sentinel");
-    assert.deepEqual((await base.readdir("/")).map(entry => entry.name).sort(), ["input.csv", "keep.csv"]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(base, "/input.csv")), source);
+    assert.equal(new TextDecoder().decode(await readFuseFile(base, "/keep.csv")), "sentinel");
+    assert.deepEqual((await readFuseDirectory(base, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["input.csv", "keep.csv"]);
   } finally { await shell.dispose(); }
 });

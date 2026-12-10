@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -68,10 +70,10 @@ for (const capture of [...fromCrlfCaptures.boundaries, ...fromCrlfCaptures.patte
     assert.equal(createHash("sha256").update(output).digest("hex"), capture.sha256);
     if (capture.level !== 0 && capture.level !== 6 && !("kind" in capture && capture.kind === "dense" && capture.count === 140000)) return;
     const fs = await fixture();
-    await fs.writeFile("/work/text", input);
+    await writeFuseFile(fs, "/work/text", input);
     const result = await execute("zip", fs, ["-qll", `-${capture.level}`, "out.zip", "text"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    const bytes = await fs.readFile("/work/out.zip");
+    const bytes = await readFuseFile(fs, "/work/out.zip");
     const entry = (await readZipArchive(bytes, settings({}), new AbortController().signal)).entries[0]!;
     assert.equal(entry.size, capture.size);
     assert.equal(entry.crc32, capture.crc);
@@ -119,9 +121,9 @@ for (const method of [0, 6]) {
   for (const flags of [[], ["-fd"], ["-fz"], ["-fd", "-fz"]]) {
     test(`zip -ll -${method} transformed CRC and sizes in records ${flags}`, async () => {
       const fs = await fixture();
-      await fs.writeFile("/work/text", Buffer.from("a\r\nb\rc\n\x1a"));
+      await writeFuseFile(fs, "/work/text", Buffer.from("a\r\nb\rc\n\x1a"));
       assert.equal((await execute("zip", fs, ["-qll", `-${method}`, ...flags, "out.zip", "text"])).exitCode, 0);
-      const bytes = await fs.readFile("/work/out.zip");
+      const bytes = await readFuseFile(fs, "/work/out.zip");
       const entry = (await readZipArchive(bytes, settings({}), new AbortController().signal)).entries[0]!;
       assert.equal(entry.size, 6);
       assert.equal(entry.crc32, 0x0f28185c);
@@ -131,11 +133,11 @@ for (const method of [0, 6]) {
   }
   test(`zip -ll -${method} budgets admit original bytes before shrinking`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/text", Buffer.from("a\r\n\x1a"));
+    await writeFuseFile(fs, "/work/text", Buffer.from("a\r\n\x1a"));
     for (const limits of [{ maxEntryBytes: 3 }, { maxTotalBytes: 3 }]) {
       const result = await execute("zip", fs, ["-qll", `-${method}`, "out.zip", "text"], { limits });
       assert.equal(result.exitCode, 2);
-      assert.equal((await fs.readdir("/work")).some(entry => entry.name === "out.zip"), false);
+      assert.equal((await readFuseDirectory(fs, "/work")).some(entry => Buffer.from(entry.name).toString("utf8") === "out.zip"), false);
     }
     assert.equal((await execute("zip", fs, ["-qll", `-${method}`, "out.zip", "text"], { limits: { maxEntryBytes: 4, maxTotalBytes: 4 } })).exitCode, 0);
     assert.equal((await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout.toString(), "a\n");
@@ -155,11 +157,11 @@ for (const level of [1, 6, 9]) {
 
 test("zip -ll actual Shell cancellation closes source and preserves archive and namespace", async () => {
   const fs = await fixture();
-  const before = await fs.readFile("/work/sample.zip");
-  const names = (await fs.readdir("/work")).map(entry => entry.name).sort();
+  const before = await readFuseFile(fs, "/work/sample.zip");
+  const names = (await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort();
   const controller = new AbortController();
   let closed = false;
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(archiveCommands());
   const input = nativePattern("mixed", 140000);
   const stdin = (async function* () {
     try { yield input; }
@@ -171,8 +173,8 @@ test("zip -ll actual Shell cancellation closes source and preserves archive and 
   try {
     await assert.rejects(shell.exec("zip -qll sample.zip -", { stdin, signal: controller.signal }), error => error === false);
     assert.equal(closed, true);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), names);
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), names);
     assert.equal((await shell.exec(":")).exitCode, 0);
   } finally { controller.abort(false); await shell.dispose(); }
 });
@@ -182,11 +184,11 @@ for (const flag of ["-ll", "--from-crlf", "--from-c"]) {
   for (const method of ["-0", "-6"]) {
     test(`zip ${flag} ${method} converts CRLF and trailing Ctrl-Z`, async () => {
       const fs = await fixture();
-      await fs.writeFile("/work/text", Buffer.from("a\r\nb\rc\n\x1a"));
+      await writeFuseFile(fs, "/work/text", Buffer.from("a\r\nb\rc\n\x1a"));
       const result = await execute("zip", fs, ["-q", flag, method, "out.zip", "text"]);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal((await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout.toString(), "a\nb\rc\n");
-      const archive = await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal);
+      const archive = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal);
       assert.equal(archive.entries[0]!.size, 6);
       // Independently captured native CRC for the transformed six-byte payload.
       assert.equal(archive.entries[0]!.crc32, 0x0f28185c);
@@ -197,7 +199,7 @@ for (const method of ["-0", "-6"]) {
   for (const [input, output] of [["", ""], ["\r", "\r"], ["\r\r", "\r\r"], ["\n", "\n"], ["\x1a", "\x1a"], ["a\r", "a"], ["a\r\r\n", "a\r\n"], ["a\x1a\x1a", "a\x1a"], ["a\0\r\n", "a\0\r\n"]]) {
     test(`zip -ll ${method} native control ${Buffer.from(input!).toString("hex")}`, async () => {
       const fs = await fixture();
-      await fs.writeFile("/work/text", Buffer.from(input!));
+      await writeFuseFile(fs, "/work/text", Buffer.from(input!));
       assert.equal((await execute("zip", fs, ["-qll", method, "out.zip", "text"])).exitCode, 0);
       assert.equal((await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout.toString(), output);
     });
@@ -224,7 +226,7 @@ for (const offset of [-1, 0, 1]) {
   test(`zip -ll STORE sentinel boundary ${offset}`, async () => {
     const fs = await fixture();
     const prefix = Buffer.alloc(16382 + offset, 65);
-    await fs.writeFile("/work/text", Buffer.concat([prefix, Buffer.from("\rX\r\n\x1a")]));
+    await writeFuseFile(fs, "/work/text", Buffer.concat([prefix, Buffer.from("\rX\r\n\x1a")]));
     assert.equal((await execute("zip", fs, ["-qll0", "out.zip", "text"])).exitCode, 0);
     const output = (await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout;
     assert.deepEqual(output, Buffer.concat([prefix, Buffer.from(offset === 0 ? "X\n" : "\rX\n")]));
@@ -233,7 +235,7 @@ for (const offset of [-1, 0, 1]) {
 for (const flags of [["-l", "-ll"], ["-ll", "-l"], ["-lll"]]) {
   test(`zip line conversion last flag wins ${flags}`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/text", Buffer.from("a\r\nb\n"));
+    await writeFuseFile(fs, "/work/text", Buffer.from("a\r\nb\n"));
     assert.equal((await execute("zip", fs, ["-q", ...flags, "out.zip", "text"])).exitCode, 0);
     assert.equal((await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout.toString(), flags.at(-1) === "-ll" ? "a\nb\n" : "a\r\r\nb\r\n");
   });
@@ -260,7 +262,7 @@ test("zip -ll warns on binary DEFLATE, keeps STORE quiet", async () => {
 test("zip -ll warns on later binary and quiet suppresses conversion warnings", async () => {
   const fs = await fixture();
   const input = Buffer.concat([Buffer.alloc(65535, 65), Buffer.from([0, 255, 13, 10, 26])]);
-  await fs.writeFile("/work/text", input);
+  await writeFuseFile(fs, "/work/text", input);
   for (const quiet of [false, true]) {
     const result = await execute("zip", fs, [quiet ? "-qll6" : "-ll6", "out.zip", "text"]);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -278,7 +280,7 @@ test("zip -ll warns on later binary and quiet suppresses conversion warnings", a
 });
 test("zip -ll converts later DEFLATE reads", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/text", Buffer.alloc(65536, 65));
+  await writeFuseFile(fs, "/work/text", Buffer.alloc(65536, 65));
   const result = await execute("zip", fs, ["-qll6", "out.zip", "text"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual((await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout, Buffer.alloc(65536, 65));
@@ -289,7 +291,7 @@ for (const method of ["-0", "-6"]) {
     test(`zip -ll ${method} binary detection window ${offset}`, async () => {
       const fs = await fixture();
       const input = Buffer.concat([Buffer.alloc(window + offset, 65), Buffer.from([0, 13, 10])]);
-      await fs.writeFile("/work/text", input);
+      await writeFuseFile(fs, "/work/text", input);
       const result = await execute("zip", fs, ["-qll", method, "out.zip", "text"]);
       assert.equal(result.exitCode, 0, result.stderr);
       const output = (await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout;
@@ -299,8 +301,8 @@ for (const method of ["-0", "-6"]) {
 }
 test("zip -ll preserves links, neighbors and suffix STORE selection", async () => {
   const fs = await fixture();
-  await fs.symlink!("target\r\n", "/work/link");
-  await fs.writeFile("/work/large.zip", Buffer.concat([Buffer.alloc(65536, 65), Buffer.from("\r\n")]));
+  await symlinkFusePath(fs, "target\r\n", "/work/link");
+  await writeFuseFile(fs, "/work/large.zip", Buffer.concat([Buffer.alloc(65536, 65), Buffer.from("\r\n")]));
   const before = (await execute("unzip", fs, ["-p", "sample.zip", "folder/data"])).stdout;
   assert.equal((await execute("zip", fs, ["-qlly", "sample.zip", "link", "large.zip"])).exitCode, 0);
   assert.equal((await execute("unzip", fs, ["-p", "sample.zip", "link"])).stdout.toString(), "target\r\n");
@@ -319,7 +321,7 @@ for (const method of ["-0", "-6"]) {
   for (const capture of captures) {
     test(`zip -l ${method} native ${capture.name} payload`, async () => {
       const fs = await fixture();
-      await fs.writeFile("/work/text", Buffer.from(capture.input, "hex"));
+      await writeFuseFile(fs, "/work/text", Buffer.from(capture.input, "hex"));
       const result = await execute("zip", fs, ["-ql", method, "out.zip", "text"]);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual((await execute("unzip", fs, ["-p", "out.zip", "text"])).stdout, Buffer.from(capture.output, "hex"));
@@ -330,7 +332,7 @@ for (const method of ["-0", "-6"]) {
     test(`zip -l ${method} first binary buffer boundary ${offset}`, async () => {
       const fs = await fixture();
       const bytes = Buffer.concat([Buffer.alloc(boundary + offset, 65), Buffer.from([0, 10])]);
-      await fs.writeFile("/work/text", bytes);
+      await writeFuseFile(fs, "/work/text", bytes);
       const result = await execute("zip", fs, ["-ql", method, "out.zip", "text"]);
       assert.equal(result.exitCode, 0, result.stderr);
       const expected = offset < 0 ? bytes : Buffer.concat([bytes.subarray(0, -1), Buffer.from("\r\n")]);
@@ -349,17 +351,17 @@ for (const flag of ["--to-crlf", "--to-c"]) {
 for (const limits of [{ maxEntryBytes: 3 }, { maxTotalBytes: 3 }]) {
   test(`zip -l rejects converted payload growth ${JSON.stringify(limits)}`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/text", Buffer.from("a\n\n"));
+    await writeFuseFile(fs, "/work/text", Buffer.from("a\n\n"));
     const result = await execute("zip", fs, ["-ql", "out.zip", "text"], { limits });
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /payload byte limit exceeded/);
-    assert.equal((await fs.readdir("/work")).some(entry => entry.name === "out.zip"), false);
+    assert.equal((await readFuseDirectory(fs, "/work")).some(entry => Buffer.from(entry.name).toString("utf8") === "out.zip"), false);
   });
 }
 
 test("zip -l preserves stored symlink targets", async () => {
   const fs = await fixture();
-  await fs.symlink!("target\n", "/work/link");
+  await symlinkFusePath(fs, "target\n", "/work/link");
   const result = await execute("zip", fs, ["-qly", "out.zip", "link"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await execute("unzip", fs, ["-p", "out.zip", "link"])).stdout.toString(), "target\n");
@@ -367,7 +369,7 @@ test("zip -l preserves stored symlink targets", async () => {
 
 test("zip -l leaves unselected existing members unchanged", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/text", Buffer.from("a\n"));
+  await writeFuseFile(fs, "/work/text", Buffer.from("a\n"));
   const before = (await execute("unzip", fs, ["-p", "sample.zip", "folder/data"])).stdout;
   assert.equal((await execute("zip", fs, ["-ql", "sample.zip", "text"])).exitCode, 0);
   assert.deepEqual((await execute("unzip", fs, ["-p", "sample.zip", "folder/data"])).stdout, before);

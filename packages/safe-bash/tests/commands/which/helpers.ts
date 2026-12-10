@@ -1,17 +1,18 @@
+import { mkdirFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createWhichCommand, type WhichCommandsOptions } from "../../../src/commands/which/index.js";
 import { ACCESS_MODES, type CommandContext } from "../../../src/contracts/index.js";
 import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 export async function controlled() {
   const memory = await seed();
-  for (const directory of ["/v/rel", "/rel", "/空"]) await memory.mkdir(directory);
+  for (const directory of ["/v/rel", "/rel", "/空"]) await mkdirFusePath(memory, directory);
   for (const path of ["/p", "/雪", "/空/p", "/rel/p", "/v/rel/p", "/😀", "/�", "/a/雪", "/a/😀", "/a/�", "/a/-"]) {
-    await memory.writeFile(path, new Uint8Array());
-    await memory.chmod(path, 0o700);
+    await writeFuseFile(memory, path, new Uint8Array());
+    await setattrFusePath(memory, path, {mode:0o700});
   }
-  const core = memory.fuse!;
+  const core = memory;
   const paths = new Map<FuseInode, string>([[core.root, ""]]);
   const calls: string[] = [];
   const fs: FuseFileSystem = { ...core,
@@ -37,7 +38,7 @@ export function context(args: readonly string[], overrides: Partial<CommandConte
   const stderr: Uint8Array[] = [];
   const invocation: CommandContext = {
     command: "which", args, cwd: "/v", env: { PATH: "/a:/b" },
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     get stdin(): never { throw new Error("forbidden stdin property"); },
     get stdinIsDefault(): never { throw new Error("forbidden stdin provenance"); },
     invoke() { throw new Error("forbidden invoke"); },
@@ -62,11 +63,11 @@ export async function run(args: readonly string[], options: WhichCommandsOptions
 }
 
 export async function seed() {
-  const fs = createMemoryFileSystem();
-  for (const directory of ["/v", "/a", "/b"]) await fs.mkdir(directory);
+  const fs = createMemoryFuseFileSystem();
+  for (const directory of ["/v", "/a", "/b"]) await mkdirFusePath(fs, directory);
   for (const path of ["/a/p", "/b/p", "/v/p", "/v/-", "/v/-a", "/v/--", "/v/雪", "/v/😀"]) {
-    await fs.writeFile(path, new Uint8Array([255, 0, 128]));
-    await fs.chmod(path, 0o700);
+    await writeFuseFile(fs, path, new Uint8Array([255, 0, 128]));
+    await setattrFusePath(fs, path, {mode:0o700});
   }
   return fs;
 }

@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createSyntheticMp4 } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem, type FuseFileSystem, type FuseInode } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, type FuseFileSystem, type FuseInode } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { createSpongeCommand } from "../../../safe-bash-command-sponge/src/index.js";
@@ -78,12 +80,12 @@ const cases: [string, () => CommandDefinition, string[], string?][] = [
 for (const [name, create, args, input = ""] of cases) {
   test(`${name} charges file output once and rejects writes beyond the shared budget`, async () => {
     async function run(limit: number) {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       // PDF commands use caller-provided scratch storage, separate from output.
-      await fs.mkdir("/tmp");
-      for (const [path, bytes] of Object.entries(fixtures)) await fs.writeFile(path, bytes);
+      await mkdirFusePath(fs, "/tmp");
+      for (const [path, bytes] of Object.entries(fixtures)) await writeFuseFile(fs, path, bytes);
       let written = 0, charged = 0, attempts = 0;
-      const native = fs.fuse!;
+      const native = fs;
       const scratch = new Set<FuseInode>();
       const observed: FuseFileSystem = {
         ...native,
@@ -151,16 +153,16 @@ for (const [name, create, args, input = ""] of cases) {
     assert.ok(success.charged > 0, "file output must reach the bound budget");
     assert.equal(success.charged, success.written, "each output byte is charged once");
     if (name === "sponge append" || name === "sponge overwrite") {
-      assert.equal(new TextDecoder().decode(await success.fs.readFile("/out")), name === "sponge append" ? "oldé🌊" : "é🌊");
+      assert.equal(new TextDecoder().decode(await readFuseFile(success.fs, "/out")), name === "sponge append" ? "oldé🌊" : "é🌊");
       assert.equal(success.charged, 6, "existing file content must not consume the append budget");
     }
     if (name === "sqlite output") {
-      assert.equal(new TextDecoder().decode(await success.fs.readFile("/out")), "123\n456\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(success.fs, "/out")), "123\n456\n");
       assert.equal(success.charged, 8, "each statement must consume only its new output bytes");
     }
     if (name.startsWith("sqlite injected")) {
       const saved = new SqliteDatabase();
-      saved.loadFromBytes(await success.fs.readFile("/db"));
+      saved.loadFromBytes(await readFuseFile(success.fs, "/db"));
       assert.ok(saved.tables.has("t"), "fallback persistence must retain the schema");
       if (name === "sqlite injected persistence") assert.deepEqual(saved.exec("SELECT a FROM t;")[0]!.rows, [[1]]);
     }
@@ -177,20 +179,20 @@ for (const [name, create, args, input = ""] of cases) {
 for (const source of ["yq -i '.a = 2' /input", "yq --split-exp '\"out\"' '.a = 2' /input"]) {
   test(`${source} preserves counted file budgets`, async () => {
     for (const maxOutputBytes of [4, 5]) {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/input", encoder.encode("a: 1\n"));
-      const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes } }).use(mikeYqCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", encoder.encode("a: 1\n"));
+      const shell = new Shell({ fs: fs, limits: { maxOutputBytes } }).use(mikeYqCommands());
       try {
         if (maxOutputBytes === 4) {
           await assert.rejects(shell.exec(source), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-          assert.equal(new TextDecoder().decode(await fs.readFile("/input")), "a: 1\n");
-          if (source.includes("-i ")) await assert.rejects(fs.readFile("/out.yml"));
-          else assert.equal((await fs.readFile("/out.yml")).length, 0, "denied split output must stay empty");
+          assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input")), "a: 1\n");
+          if (source.includes("-i ")) await assert.rejects(readFuseFile(fs, "/out.yml"));
+          else assert.equal((await readFuseFile(fs, "/out.yml")).length, 0, "denied split output must stay empty");
         } else {
           const result = await shell.exec(source);
           assert.equal(result.exitCode, 0, result.stderr);
           const output = source.includes("-i ") ? "/input" : "/out.yml";
-          assert.equal(new TextDecoder().decode(await fs.readFile(output)), "a: 2\n");
+          assert.equal(new TextDecoder().decode(await readFuseFile(fs, output)), "a: 2\n");
         }
       } finally { await shell.dispose(); }
     }
@@ -198,13 +200,14 @@ for (const source of ["yq -i '.a = 2' /input", "yq --split-exp '\"out\"' '.a = 2
 }
 
 test("csvkit native side-file writes enforce shell output budgets", async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/book.xlsx", Uint8Array.from(Buffer.from(workbook.binary.relocated, "base64")));
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 0 } }).use(csvkitCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/book.xlsx", Uint8Array.from(Buffer.from(workbook.binary.relocated, "base64")));
+    const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 0 } }).use(csvkitCommands());
     try {
       await assert.rejects(shell.exec("in2csv -f xlsx --write-sheets - /book.xlsx"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-      for (const entry of await fs.readdir("/")) {
-        if (entry.name.endsWith(".csv")) assert.equal((await fs.readFile("/" + entry.name)).length, 0);
+      for (const entry of await readFuseDirectory(fs, "/")) {
+        const name = Buffer.from(entry.name).toString("utf8");
+        if (name.endsWith(".csv")) assert.equal((await readFuseFile(fs, "/" + name)).length, 0);
       }
     } finally { await shell.dispose(); }
   });

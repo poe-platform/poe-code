@@ -3,7 +3,7 @@ import test from "node:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createWgetCommand } from "../../../src/commands/network/wget.js";
 import { toByteSource } from "../../../src/contracts/index.js";
 
@@ -21,7 +21,7 @@ test("wget timeout spellings download bytes through the Node HTTP transport", as
   const server = createServer((_request, response) => response.end(bytes));
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.register(createWgetCommand({ authorize: request => new URL(request.url).origin === origin }));
   try {
     for (const [operand] of durations) {
@@ -38,7 +38,7 @@ test("wget timeout spellings download bytes through the Node HTTP transport", as
 test("wget timeout spellings preserve successful binary downloads", async () => {
   const bytes = Uint8Array.of(248, 0, 13, 10);
   let calls = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.register(createWgetCommand({
     authorize: () => true,
     transport: async () => {
@@ -66,7 +66,7 @@ for (const [operand, milliseconds] of durations) {
       context.mock.timers.enable({ apis: ["setTimeout"] });
       context.mock.method(performance, "now", () => 0);
       let calls = 0;
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       shell.register(createWgetCommand({
         authorize: () => true,
         limits: { maxTimeMs: 100000, maxTotalTimeMs: 200000 },
@@ -91,7 +91,7 @@ for (const [operand, milliseconds] of durations) {
 for (const operand of ["", ".", "+", "1e2", "0x10", "Inf", "NaN", "-1", "-.1", "3ms", "3S", "3 s", "3m junk", "1.2.3", "\u00a03", "9007199254740992"]) {
   test(`wget rejects invalid timeout before transport: ${JSON.stringify(operand)}`, async () => {
     let calls = 0;
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       shell.register(createWgetCommand({
       authorize: () => true,
       transport: async () => {

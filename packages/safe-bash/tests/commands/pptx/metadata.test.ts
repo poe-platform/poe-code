@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { createPptxCommandEngine, createPresentation, mutateProperty, mutateTags, readProperties, readTags } from "safe-bash-pptx-engine";
@@ -7,7 +9,7 @@ import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 const context = {
   limits: { maxBytes: 262144, maxReads: 1000, chunkBytes: 4096 },
@@ -36,13 +38,13 @@ for (const security of [
     parts.set(target, document.spliceChildren(document.root, document.root.children.length, 0, [markup]).bytes());
     if (security.part !== undefined) parts.set(security.part, new TextEncoder().encode('<opaque xmlns="urn:original:orchard"/>'));
     const bytes = storedArchive([...parts].map(([name, payload]) => ({ name, bytes: payload })));
-    const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+    const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/orchard deck.pptx": Buffer.from(bytes) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-    const fs = { ...volume.fuse! };
+    const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
     try {
       const result = await shell.exec("pptx properties set 'orchard deck.pptx' --name title --value Changed --output - --force");
@@ -54,8 +56,8 @@ for (const security of [
       const envelope = JSON.parse(dryRun.stdout);
       assert.equal(envelope.errors[0].code, "unsupported-edit");
       assert.equal(envelope.affected, 0);
-      assert.deepEqual(Buffer.from(await volume.readFile("/work/orchard deck.pptx")), Buffer.from(bytes));
-      assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), ["orchard deck.pptx"]);
+      assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/orchard deck.pptx")), Buffer.from(bytes));
+      assert.deepEqual((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["orchard deck.pptx"]);
     } finally { await shell.dispose(); }
   });
 }
@@ -64,10 +66,10 @@ test("pptx properties and tags retain SDK values through shell quoting, schemas 
   let bytes = await createPresentation({ slides: [{ name: "Garden" }] }, context);
   bytes = (await mutateProperty(bytes, "set", { name: "title", value: "", type: "string" }, context)).bytes;
   bytes = (await mutateTags(bytes, "add", { scope: "presentation", name: "Seed count", value: "twelve & one" }, context)).bytes;
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/field deck.pptx", Buffer.from(bytes));
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  await writeFuseFile(volume, "/work/field deck.pptx", Buffer.from(bytes));
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
   try {
     const title = await shell.exec("pptx properties get 'field deck.pptx' --name title --json");
@@ -93,7 +95,7 @@ test("pptx properties and tags retain SDK values through shell quoting, schemas 
     assert.equal(JSON.parse(absent.stdout).errors[0].code, "missing-selection");
     const invalid = await shell.exec("pptx properties set 'field deck.pptx' --name flag --type boolean --value yes --dry-run --json");
     assert.equal(invalid.exitCode, 2);
-    assert.deepEqual(await volume.readFile("/work/field deck.pptx"), bytes);
+    assert.deepEqual(await readFuseFile(volume, "/work/field deck.pptx"), bytes);
     const changed = await shell.exec("pptx properties set 'field deck.pptx' --name title --value 'Garden & field' --output -");
     assert.equal(changed.exitCode, 0, changed.stderr);
     const core = inspectZip(changed.stdoutBytes).find(entry => entry.name === "docProps/core.xml")!;
@@ -104,7 +106,7 @@ test("pptx properties and tags retain SDK values through shell quoting, schemas 
     parser.on("closetag", () => { inTitle = false; });
     parser.write(new TextDecoder().decode(core.payload)).close();
     assert.equal(titleValue, "Garden & field");
-    await volume.writeFile("/work/field deck.pptx", Buffer.from(changed.stdoutBytes));
+    await writeFuseFile(volume, "/work/field deck.pptx", Buffer.from(changed.stdoutBytes));
     const tagEdit = await shell.exec("pptx tags set 'field deck.pptx' --scope presentation --value '' --output -");
     assert.equal(tagEdit.exitCode, 0, tagEdit.stderr);
     const tagPart = inspectZip(tagEdit.stdoutBytes).find(entry => entry.name === "ppt/tags/tag1.xml")!;
@@ -117,7 +119,7 @@ test("pptx properties and tags retain SDK values through shell quoting, schemas 
       { namespace: "", name: "name", value: "Seed count" },
       { namespace: "", name: "val", value: "" }
     ] }]);
-    await volume.writeFile("/work/field deck.pptx", Buffer.from(tagEdit.stdoutBytes));
+    await writeFuseFile(volume, "/work/field deck.pptx", Buffer.from(tagEdit.stdoutBytes));
     const empty = await shell.exec("pptx tags get 'field deck.pptx' --scope presentation --json");
     assert.equal(empty.exitCode, 0, empty.stdout + empty.stderr);
     assert.equal(JSON.parse(empty.stdout).data.tags[0].value, "");
@@ -129,7 +131,7 @@ test("pptx properties and tags retain SDK values through shell quoting, schemas 
     removeParser.on("opentag", node => { if (node.local === "tag") count++; });
     removeParser.write(new TextDecoder().decode(removedTagPart.payload)).close();
     assert.equal(count, 0);
-    await volume.writeFile("/work/field deck.pptx", Buffer.from(removed.stdoutBytes));
+    await writeFuseFile(volume, "/work/field deck.pptx", Buffer.from(removed.stdoutBytes));
     const absentTag = await shell.exec("pptx tags get 'field deck.pptx' --scope presentation --json");
     assert.equal(absentTag.exitCode, 1);
   } finally { await shell.dispose(); }

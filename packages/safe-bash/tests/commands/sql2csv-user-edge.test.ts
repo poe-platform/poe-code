@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec, type DatabaseProvider, type DatabaseResult } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import reference from "../../../../docs/csvkit/sql2csv-reference.json" with { type: "json" };
 
@@ -22,7 +22,7 @@ function fixture(result: (effects: string[]) => DatabaseResult) {
       };
     }
   };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({
     codecs: [utf8Codec], databases: [provider],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { assert.fail("unexpected locale formatting"); } },
     clock: { now: () => 0 },

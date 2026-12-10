@@ -1,9 +1,11 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, createPresentation, readComments } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -29,9 +31,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -46,8 +48,8 @@ async function fixture(engineContext = context) {
 
 test("legacy comment shell script and SDK share author identity, positions and text", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/review deck.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Coast" }] }, context)));
-  await volume.writeFile("/work/review.sh", Buffer.from("pptx comments add 'review deck.pptx' --slide 1 --author 'River Stone' --initials RS --timestamp 2026-09-13T12:00:00Z --text '明日 🐚' --left 2pt --top 3pt --in-place --json\npptx comments list 'review deck.pptx' --json"));
+  await writeFuseFile(volume, "/work/review deck.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Coast" }] }, context)));
+  await writeFuseFile(volume, "/work/review.sh", Buffer.from("pptx comments add 'review deck.pptx' --slide 1 --author 'River Stone' --initials RS --timestamp 2026-09-13T12:00:00Z --text '明日 🐚' --left 2pt --top 3pt --in-place --json\npptx comments list 'review deck.pptx' --json"));
   try {
     const result = await shell.exec("sh review.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -62,7 +64,7 @@ test("legacy comment shell script and SDK share author identity, positions and t
     assert.equal(record.left, 25400);
     assert.equal(record.top, 38100);
     const sdk = await readComments(
-      await volume.readFile("/work/review deck.pptx"),
+      await readFuseFile(volume, "/work/review deck.pptx"),
       {},
       context
     );
@@ -96,7 +98,7 @@ test("legacy comment shell script and SDK share author identity, positions and t
 test("comment publication failures and previews preserve virtual input", async () => {
   const { shell, volume } = await fixture();
   const original = await createPresentation({ slides: [{}] }, context);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   try {
     for (const [flags, exit] of [
       ["--slide 1 --author River --timestamp 2026-09-13T12:00:00Z --text Preview --dry-run", 0],
@@ -109,7 +111,7 @@ test("comment publication failures and previews preserve virtual input", async (
     ] as const) {
       const result = await shell.exec(`pptx comments add deck.pptx ${flags} --json`);
       assert.equal(result.exitCode, exit, result.stdout + result.stderr);
-      assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
+      assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")), Buffer.from(original));
     }
   } finally {
     await shell.dispose();

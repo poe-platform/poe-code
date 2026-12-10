@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createStreamFormatCommands } from "../../src/commands/stream-format/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function run(source: string, bounded = false) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands()]) });
   try { return await shell.exec(source, bounded ? { limits: { maxExpansionBytes: 4096 } } : {}); }
   finally { await shell.dispose(); }
 }

@@ -1,14 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/shell.js";
 import { agentCommands } from "../../src/plugins/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const script of [
   "printf 'a b\\n' | xargs -I {} | od -c",
   "printf 'x\\ny\\n' | xargs -I{} | wc -l",
 ]) test(`xargs replacement without a command runs empty echo: ${script}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(script);
     assert.equal(result.stdout, script.endsWith("od -c") ? "0000000  \\n\n0000001\n" : "2\n");
@@ -35,9 +37,9 @@ for (const fixture of [
   { option: "-I{}", stdin: "a\nb 'bad", stdout: "[a]", argument: "{}" },
   { option: "-I{}", stdin: "a 'bad", stdout: "", argument: "{}" },
 ]) test(`xargs keeps complete arguments before an unmatched quote: ${JSON.stringify(fixture)}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode(fixture.stdin));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode(fixture.stdin));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const command = `xargs ${fixture.option} printf '[%s]' ${fixture.argument ?? ""}`;
     for (const script of [command, `${command} < /input`, `cat /input | ${command}`, `xargs -a /input ${fixture.option} printf '[%s]' ${fixture.argument ?? ""}`]) {
@@ -53,7 +55,7 @@ for (const fixture of [
 });
 
 test("xargs preserves child failure status when flushing before an unmatched quote", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("xargs false", { stdin: "a\n'bad" });
     assert.equal(result.exitCode, 123);
@@ -62,9 +64,9 @@ test("xargs preserves child failure status when flushing before an unmatched quo
 });
 
 for (const option of ["--arg-file=input", "--arg-file input", "-a input", "-ainput"]) test(`xargs argument file ${option}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("a b\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("a b\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec(`xargs ${option} printf '<%s>\\n'`, { stdin: "ignored" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -81,7 +83,7 @@ for (const fixture of [
   { option: "-L2", stdin: "a\nb\nc\nd", stdout: "[a][b]\n[c][d]\n" },
   { option: "-0 -L2", stdin: "a\0b\0c\0d\0", stdout: "[a][b]\n[c][d]\n" },
 ]) test(`xargs line batches ${JSON.stringify(fixture)}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(`xargs ${fixture.option} printf '[%s][%s]\\n'`, { stdin: fixture.stdin });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -90,15 +92,15 @@ for (const fixture of [
 });
 
 for (const args of ["-L0", "-L-1", "--max-lines=", "--max-lines=1.5", "--max-lines=9007199254740992", "--arg-file"]) test(`xargs rejects invalid option ${args}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try { assert.equal((await shell.exec(`xargs ${args}`)).exitCode, 2); }
   finally { await shell.dispose(); }
 });
 
 test("xargs argument file leaves stdin available to the child", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array());
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec("xargs -ainput cat", { stdin: "child input" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -107,7 +109,7 @@ test("xargs argument file leaves stdin available to the child", async () => {
 });
 
 test("xargs missing argument file reports a read failure", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("xargs -amissing");
     assert.equal(result.exitCode, 1);
@@ -116,7 +118,7 @@ test("xargs missing argument file reports a read failure", async () => {
 });
 
 test("xargs refuses to split a line that exceeds its command size bound", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("xargs -L1 -s12 echo", { stdin: "aaaa bbbb\n" });
     assert.equal(result.exitCode, 2);
@@ -135,7 +137,7 @@ for (const fixture of [
   { options: "--max-lines", input: "a b\\nc d\\n", expected: "a b\nc d\n", utility: "echo" },
   { options: "-E END --eof", input: "a\\nEND\\nb\\n", expected: "a END b\n", utility: "echo" },
 ]) test(`xargs pipeline optional and combined options: ${fixture.options}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(`printf '${fixture.input}' | xargs ${fixture.options} ${fixture.utility}`);
     assert.equal(result.exitCode, 0, result.stderr);

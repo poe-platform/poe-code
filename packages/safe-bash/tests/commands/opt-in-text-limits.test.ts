@@ -1,3 +1,5 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { settings as tree } from "safe-bash-command-tree/options";
@@ -21,15 +23,15 @@ import { Pattern } from "../../src/commands/text-programs/regex.js";
 import { createMikeYqCommand } from "safe-bash-command-yq/mike";
 import { Budget as TextBudget } from "../../src/commands/text-programs/shared.js";
 import { formatted, string, text } from "../../src/commands/text-programs/awk-values.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { toByteSource, type CommandDefinition } from "../../src/contracts/index.js";
 
 async function run(command: string, args: string[], options: { stdin?: string; commands: readonly CommandDefinition[] }) {
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const result = await options.commands.find(definition => definition.name === command)!.execute({
-    command, args, cwd: "/work", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command, args, cwd: "/work", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: toByteSource(options.stdin ?? ""),
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },

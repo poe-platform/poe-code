@@ -1,8 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { row, run } from "./helpers.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, agentCommands } from "../../../src/core.js";
 
 const cases = [
@@ -50,10 +52,10 @@ test('startswith and endswith retain type errors', async () => {
 });
 
 test('overloaded module functions preserve arities with includes and namespaces', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/keys.jq', Buffer.from('def f: 10; def f($k): .[$k];'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/keys.jq', Buffer.from('def f: 10; def f($k): .[$k];'));
   for (const filter of ['include "keys"; [f, f("a")]', 'import "keys" as k; [k::f, k::f("a")]']) {
-    const result = await run(['-c', '-L', '/', filter], '{"a":42}', {}, {fs: fs.fuse!});
+    const result = await run(['-c', '-L', '/', filter], '{"a":42}', {}, {fs: fs});
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, '[10,42]\n');
   }
@@ -69,7 +71,7 @@ test('bound path frames do not leak and retain resource limits', async () => {
 });
 
 test('reported constructs work through the public shell command registration', async () => {
-  const shell = new Shell({fs: (new MemoryFileSystem()).fuse!}).use(agentCommands());
+  const shell = new Shell({fs: (createMemoryFuseFileSystem())}).use(agentCommands());
   for (const [filter, expected] of [
     [String.raw`{"a1":42} | ."a\(1)"`, '42\n'],
     ['def f(x): . + x; def f: f(10); 5 | f', '15\n'],

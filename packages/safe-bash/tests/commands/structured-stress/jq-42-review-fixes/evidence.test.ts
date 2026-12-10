@@ -18,8 +18,240 @@ const nativeFixtureDigests = new Map([
   ["tests/commands/structured-stress/safety.test.ts", "5423041ffa5f116ee61bb2347a01d0cc89b1bed450d3f3ed54957d2b20e6e38e"],
   ["tests/commands/structured/helpers.ts", "91abf36c693bff0f9d04e182e85bfe93fbb23ef4f044d81320282b37de5705a1"],
 ]);
+// The native core migration reconstructs the preceding fixture image before
+// the existing historical seals are checked. No archived evidence is rewritten.
+const nativeCoreMigrations = [
+  {
+    "path": "tests/commands/structured-stress/jq-42-independent-review/failure-boundaries.test.ts",
+    "bytes": 2921,
+    "sha256": "1f02250b6f22eb882a3bc17bf34ff2accb0a90211294303937c722d6b7ccbc09",
+    "substitutions": [
+      {
+        "offset": 75,
+        "before": "import { createStructuredCommands, FsError, MemoryFileSystem, type CommandContext } from \"../../../../src/index.js\";\n",
+        "after": "import { createStructuredCommands, FsError, createMemoryFuseFileSystem, type CommandContext } from \"../../../../src/index.js\";\n"
+      },
+      {
+        "offset": 525,
+        "before": "  const result = await command.execute({ command: \"jq\", args: [\"-c\", \".\"], fs: new MemoryFileSystem().fuse!, cwd: \"/\", env: {}, stdin: (async function* () { yield Buffer.from(\"1\\n2\\n\"); })(), stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal: AbortSignal.timeout(1500), ...overrides });\n",
+        "after": "  const result = await command.execute({ command: \"jq\", args: [\"-c\", \".\"], fs: createMemoryFuseFileSystem(), cwd: \"/\", env: {}, stdin: (async function* () { yield Buffer.from(\"1\\n2\\n\"); })(), stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal: AbortSignal.timeout(1500), ...overrides });\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/harness.ts",
+    "bytes": 2460,
+    "sha256": "40211e0efd585dbbd5fa102aedf0b6801230b52f5a5bcc19ae274cd547190df7",
+    "substitutions": [
+      {
+        "offset": 261,
+        "before": "import { MemoryFileSystem } from \"../../../src/fs/memory/index.js\";\n",
+        "after": "import { createMemoryFuseFileSystem } from \"../../../src/fs/memory/index.js\";\n"
+      },
+      {
+        "offset": 1303,
+        "before": "    fs: new MemoryFileSystem().fuse!, cwd: \"/\", env: {}, signal: AbortSignal.timeout(2000), ...overrides,\n",
+        "after": "    fs: createMemoryFuseFileSystem(), cwd: \"/\", env: {}, signal: AbortSignal.timeout(2000), ...overrides,\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/join-safety.test.ts",
+    "bytes": 8352,
+    "sha256": "f2395797018cac09c5514b55cf77d64bd2bf02b5f36d1ac7053dffe006e5073f",
+    "substitutions": [
+      {
+        "offset": 0,
+        "before": "",
+        "after": "import { writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n"
+      },
+      {
+        "offset": 443,
+        "before": "import { MemoryFileSystem } from \"../../../src/fs/memory/index.js\";\n",
+        "after": "import { createMemoryFuseFileSystem } from \"../../../src/fs/memory/index.js\";\n"
+      },
+      {
+        "offset": 7504,
+        "before": "  const fs = new MemoryFileSystem();\n  await fs.writeFile(\"/jobs\", Buffer.from('{\"jobs\":[{\"name\":\"build\",\"ok\":true},{\"name\":\"test\",\"ok\":true},{\"name\":\"skip\",\"ok\":false}]}'));\n  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());\n",
+        "after": "  const fs = createMemoryFuseFileSystem();\n  await writeFuseFile(fs, \"/jobs\", Buffer.from('{\"jobs\":[{\"name\":\"build\",\"ok\":true},{\"name\":\"test\",\"ok\":true},{\"name\":\"skip\",\"ok\":false}]}'));\n  const shell = new Shell({ fs: fs, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/jq-42-independent-review/harness.ts",
+    "bytes": 4485,
+    "sha256": "b4ffedd3556438b2bf51c55434ac9163f294a4739f649c2983bb426b46f2ec27",
+    "substitutions": [
+      {
+        "offset": 0,
+        "before": "",
+        "after": "import { writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n"
+      },
+      {
+        "offset": 1807,
+        "before": "  const { createStructuredCommands, MemoryFileSystem, Shell, structuredCommands } = await import(\"../../../../src/index.js\");\n",
+        "after": "  const { createStructuredCommands, createMemoryFuseFileSystem, Shell, structuredCommands } = await import(\"../../../../src/index.js\");\n"
+      },
+      {
+        "offset": 1989,
+        "before": "    const fs = new MemoryFileSystem();\n",
+        "after": "    const fs = createMemoryFuseFileSystem();\n"
+      },
+      {
+        "offset": 2146,
+        "before": "      await fs.writeFile(`/${name}`, Buffer.from(hex, \"hex\"));\n",
+        "after": "      await writeFuseFile(fs, `/${name}`, Buffer.from(hex, \"hex\"));\n"
+      },
+      {
+        "offset": 2220,
+        "before": "    return fs.fuse!;\n",
+        "after": "    return fs;\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/pipelines.test.ts",
+    "bytes": 2535,
+    "sha256": "5faddde4e1d72e721d989368137cdb71e867d452c484323ba1752ca28b610d90",
+    "substitutions": [
+      {
+        "offset": 0,
+        "before": "",
+        "after": "import { mkdirFusePath, readFuseFile, writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n"
+      },
+      {
+        "offset": 316,
+        "before": "import { MemoryFileSystem } from \"../../../src/fs/memory/index.js\";\n",
+        "after": "import { createMemoryFuseFileSystem } from \"../../../src/fs/memory/index.js\";\n"
+      },
+      {
+        "offset": 559,
+        "before": "  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 2 } }).use(standardCommands()).use(structuredCommands());\n",
+        "after": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { pipeHighWaterMark: 2 } }).use(standardCommands()).use(structuredCommands());\n"
+      },
+      {
+        "offset": 1320,
+        "before": "  const fs = new MemoryFileSystem();\n  await fs.mkdir('/work');\n  await fs.writeFile('/work/filter.jq', Buffer.from('.jobs|map(select(.ok)|.name)'));\n  await fs.writeFile('/work/input.json', Buffer.from('{\"jobs\":[{\"name\":\"build\",\"ok\":true},{\"name\":\"deploy\",\"ok\":false}]}'));\n  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(standardCommands()).use(structuredCommands());\n",
+        "after": "  const fs = createMemoryFuseFileSystem();\n  await mkdirFusePath(fs, '/work');\n  await writeFuseFile(fs, '/work/filter.jq', Buffer.from('.jobs|map(select(.ok)|.name)'));\n  await writeFuseFile(fs, '/work/input.json', Buffer.from('{\"jobs\":[{\"name\":\"build\",\"ok\":true},{\"name\":\"deploy\",\"ok\":false}]}'));\n  const shell = new Shell({ fs: fs, cwd: '/work' }).use(standardCommands()).use(structuredCommands());\n"
+      },
+      {
+        "offset": 1970,
+        "before": "  assert.equal(Buffer.from(await fs.readFile('/work/selected.txt')).toString(), 'build\\n');\n",
+        "after": "  assert.equal(Buffer.from(await readFuseFile(fs, '/work/selected.txt')).toString(), 'build\\n');\n"
+      },
+      {
+        "offset": 2168,
+        "before": "  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());\n",
+        "after": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/raw-input.test.ts",
+    "bytes": 2470,
+    "sha256": "e3c57b9e3ea64e320f579d4761d077d8ecb90cd9d6939af3335186838ad3f7f3",
+    "substitutions": [
+      {
+        "offset": 0,
+        "before": "",
+        "after": "import { writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n"
+      },
+      {
+        "offset": 180,
+        "before": "import { MemoryFileSystem } from \"../../../src/fs/memory/index.js\";\n",
+        "after": "import { createMemoryFuseFileSystem } from \"../../../src/fs/memory/index.js\";\n"
+      },
+      {
+        "offset": 1288,
+        "before": "    const fs = new MemoryFileSystem();\n    for (const file of fixture.files ?? []) await fs.writeFile(`/${file.path}`, Buffer.from(file.inputHex, \"hex\"));\n",
+        "after": "    const fs = createMemoryFuseFileSystem();\n    for (const file of fixture.files ?? []) await writeFuseFile(fs, `/${file.path}`, Buffer.from(file.inputHex, \"hex\"));\n"
+      },
+      {
+        "offset": 1567,
+        "before": "      const result = await executeWithBytes(fixture.argv, input, {}, { fs: fs.fuse! });\n",
+        "after": "      const result = await executeWithBytes(fixture.argv, input, {}, { fs: fs });\n"
+      },
+      {
+        "offset": 1861,
+        "before": "    const result = await execute(fixture.argv, input, {}, { fs: fs.fuse! });\n",
+        "after": "    const result = await execute(fixture.argv, input, {}, { fs: fs });\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/safety.test.ts",
+    "bytes": 11222,
+    "sha256": "07559f7b7ebcadac8ce799db34fb2492f8f8a4ba91b51565a0c54b1a7dd6f2e5",
+    "substitutions": [
+      {
+        "offset": 0,
+        "before": "",
+        "after": "import { readFuseFile, writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n"
+      },
+      {
+        "offset": 311,
+        "before": "import { MemoryFileSystem } from \"../../../src/fs/memory/index.js\";\n",
+        "after": "import { createMemoryFuseFileSystem } from \"../../../src/fs/memory/index.js\";\n"
+      },
+      {
+        "offset": 3567,
+        "before": "  const fs = new Proxy(new MemoryFileSystem().fuse!, { get(target, property) {\n",
+        "after": "  const fs = new Proxy(createMemoryFuseFileSystem(), { get(target, property) {\n"
+      },
+      {
+        "offset": 4452,
+        "before": "  const backing = new MemoryFileSystem();\n  await backing.writeFile('/input', Buffer.from(input));\n",
+        "after": "  const backing = createMemoryFuseFileSystem();\n  await writeFuseFile(backing, '/input', Buffer.from(input));\n"
+      },
+      {
+        "offset": 4697,
+        "before": "  const fs = new Proxy(backing.fuse!, { get(target, property) {\n    if (property === 'open') return (...args: Parameters<NonNullable<MemoryFileSystem['fuse']>['open']>) => {\n",
+        "after": "  const fs = new Proxy(backing, { get(target, property) {\n    if (property === 'open') return (...args: Parameters<NonNullable<ReturnType<typeof createMemoryFuseFileSystem>>['open']>) => {\n"
+      },
+      {
+        "offset": 5440,
+        "before": "  assert.equal(Buffer.from(await backing.readFile('/input')).toString(), input);\n",
+        "after": "  assert.equal(Buffer.from(await readFuseFile(backing, '/input')).toString(), input);\n"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured/helpers.ts",
+    "bytes": 2069,
+    "sha256": "172cbc8d4074f7e3ab3ce194a7ceac68d8f16027a7dad4433dde82d14b169204",
+    "substitutions": [
+      {
+        "offset": 220,
+        "before": "import { MemoryFileSystem } from \"../../../src/fs/memory/index.js\";\n",
+        "after": "import { createMemoryFuseFileSystem } from \"../../../src/fs/memory/index.js\";\n"
+      },
+      {
+        "offset": 865,
+        "before": "    cwd: \"/\", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal, ...overrides,\n",
+        "after": "    cwd: \"/\", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, ...overrides,\n"
+      }
+    ]
+  }
+];
 function historicalFixture(path: string): Buffer {
-  const bytes = readFileSync(new URL(`../../../../${path}`, import.meta.url));
+  let bytes = readFileSync(new URL(`../../../../${path}`, import.meta.url));
+  const migration = nativeCoreMigrations.find(entry => entry.path === path);
+  if (migration) {
+    assert.equal(bytes.length, migration.bytes, `native core fixture size: ${path}`);
+    assert.equal(digest(bytes), migration.sha256, `native core fixture digest: ${path}`);
+    const chunks: Buffer[] = [];
+    let previous = 0;
+    for (const substitution of migration.substitutions) {
+      const after = Buffer.from(substitution.after);
+      const end = substitution.offset + after.length;
+      assert.ok(substitution.offset >= previous && end <= bytes.length, "bounded native core substitution");
+      assert.deepEqual(bytes.subarray(substitution.offset, end), after, "exact native core substitution");
+      chunks.push(bytes.subarray(previous, substitution.offset), Buffer.from(substitution.before));
+      previous = end;
+    }
+    chunks.push(bytes.subarray(previous));
+    bytes = Buffer.concat(chunks);
+  }
   const expected = nativeFixtureDigests.get(path);
   if (!expected) return bytes;
   assert.equal(digest(bytes), expected, `reviewed native fixture: ${path}`);

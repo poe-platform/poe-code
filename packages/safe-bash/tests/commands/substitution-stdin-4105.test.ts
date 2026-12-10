@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { factorCommands } from "../../src/commands/factor/index.js";
@@ -9,7 +9,7 @@ import { tsortCommands } from "../../src/commands/tsort/index.js";
 import { envsubstCommands } from "../../src/commands/envsubst/index.js";
 
 function shell() {
-  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "regression", setup(host) {
+  return new Shell({ fs: (createMemoryFuseFileSystem()) }).use({ name: "regression", setup(host) {
     for (const command of [...basicCommands(), ...filesystemCommands()]) host.commands.register(command);
   } }).use(factorCommands()).use(tsortCommands()).use(envsubstCommands());
 }

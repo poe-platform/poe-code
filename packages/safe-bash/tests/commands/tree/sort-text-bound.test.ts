@@ -1,10 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
 import { WalkBudget } from "safe-bash-command-tree/io";
 import { settings, type TreeLimits } from "safe-bash-command-tree/options";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 import { run, shellRun, wrapped } from "./helpers.js";
 
 async function measuredSteps(operation: () => Promise<void>): Promise<number> {
@@ -40,14 +42,14 @@ async function measuredScans(value: string, operation: () => Promise<void>) {
 }
 
 function textBudget(limits: Partial<TreeLimits>): WalkBudget {
-  return new WalkBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  return new WalkBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} } }, settings({ limits }));
 }
 
 test("TREE-WORK-002: actual Shell meters many long-prefix byte comparisons", async () => {
-  const fs = createMemoryFileSystem();
-  for (let index = 0; index < 32; index++) await fs.writeFile(`/${"x".repeat(62)}${String(index).padStart(2, "0")}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 32; index++) await writeFuseFile(fs, `/${"x".repeat(62)}${String(index).padStart(2, "0")}`, new Uint8Array());
   const result = await shellRun(fs, ["-i", "--noreport"], { limits: { maxSteps: 256 } });
   console.log(JSON.stringify({ entries: 32, nameBytes: 64, commonPrefixBytes: 62,
     maxSteps: 256, exitCode: result.exitCode, stdoutBytes: result.stdoutBytes.length, stderr: result.stderr }));
@@ -57,10 +59,10 @@ test("TREE-WORK-002: actual Shell meters many long-prefix byte comparisons", asy
 });
 
 test("TREE-WORK-002: dirsfirst consumes work beyond the first sorting pass", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (let index = 0; index < 32; index++) {
     const path = `/${String(index).padStart(2, "0")}`;
-    if (index % 2) await fs.mkdir(path); else await fs.writeFile(path, new Uint8Array());
+    if (index % 2) await mkdirFusePath(fs, path); else await writeFuseFile(fs, path, new Uint8Array());
   }
   const args = ["-L1", "--noreport"];
   const plainSteps = await measuredSteps(async () => assert.equal((await shellRun(fs, args)).exitCode, 0));
@@ -74,7 +76,7 @@ test("TREE-WORK-002: dirsfirst consumes work beyond the first sorting pass", asy
 
 test("TEXT-BOUND-001: oversized public filesystem error is admitted before regex or byte scanning", async () => {
   const failure = new FsError("EIO", { message: "X".repeat(96) });
-  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw failure; } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw failure; } });
   const errors: unknown[] = [];
   const scans = await measuredScans(failure.message, async () => {
     await assert.rejects(run([], { limits: { maxPathBytes: 32 } }, { fs, onInternalError(error) { errors.push(error); } }), /path\/name limit exceeded/u);
@@ -86,9 +88,9 @@ test("TEXT-BOUND-001: oversized public filesystem error is admitted before regex
 
 test("TEXT-BOUND-001: prefix stripping cannot evade raw backend message admission", async () => {
   const failure = new FsError("EACCES", { message: `${"A".repeat(96)}: denied` });
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/file", new Uint8Array());
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", new Uint8Array());
+  const core = backing;
   const fs = wrapped(backing, { async lookup(...args: Parameters<typeof core.lookup>) {
     if (new TextDecoder().decode(args[1]) === "file") { throw failure; }
     return core.lookup(...args);
@@ -102,8 +104,8 @@ test("TEXT-BOUND-001: prefix stripping cannot evade raw backend message admissio
 });
 
 test("byte comparison reservation fails before calling Buffer.compare", async () => {
-  const fs = createMemoryFileSystem();
-  for (let index = 0; index < 32; index++) await fs.writeFile(`/${"x".repeat(62)}${String(index).padStart(2, "0")}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 32; index++) await writeFuseFile(fs, `/${"x".repeat(62)}${String(index).padStart(2, "0")}`, new Uint8Array());
   const original = Buffer.compare;
   let comparisons = 0;
   Buffer.compare = function (left, right) {
@@ -118,10 +120,10 @@ test("byte comparison reservation fails before calling Buffer.compare", async ()
 });
 
 test("dirsfirst checks cancellation before the next comparator evaluation", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (let index = 0; index < 16; index++) {
     const path = `/${String(index).padStart(2, "0")}`;
-    if (index % 2) await fs.mkdir(path); else await fs.writeFile(path, new Uint8Array());
+    if (index % 2) await mkdirFusePath(fs, path); else await writeFuseFile(fs, path, new Uint8Array());
   }
   const controller = new AbortController(), reason = new Error("abort dirsfirst comparison");
   const original = Array.prototype.sort;
@@ -167,7 +169,7 @@ test("raw argument and sink text use constant-time lower bounds before byte sizi
 test("opaque non-Error exceptions do not invoke arbitrary text coercion", async () => {
   let coercions = 0;
   const opaque = { toString() { coercions++; throw new Error("unexpected backend coercion"); } };
-  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw opaque; } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw opaque; } });
   const errors: unknown[] = [];
   const result = await run([], {}, { fs, onInternalError(error) { errors.push(error); } });
   assert.equal(result.exitCode, 1);
@@ -181,7 +183,7 @@ test("opaque backend Error text is not scanned or charged as public diagnostic t
   const text = "X".repeat(96);
   const failure = new Error(text);
   const errors: unknown[] = [];
-  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw failure; } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async getattr() { throw failure; } });
   const scans = await measuredScans(text, async () => {
     const result = await run(["--noreport"], { limits: { maxPathBytes: 32 } }, {
       fs, onInternalError(error) { errors.push(error); },
@@ -196,10 +198,10 @@ test("opaque backend Error text is not scanned or charged as public diagnostic t
 });
 
 test("control-heavy text and JSON honor exact completed-output bounds", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const name = `${"\u001b".repeat(8)}\u202e雪`;
-  await fs.writeFile(`/${name}`, new Uint8Array());
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/fixture": fs } });
+  await writeFuseFile(fs, `/${name}`, new Uint8Array());
+  const mounted = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/fixture",core:fs,readOnly:false}]);
   for (const args of [["-i", "--noreport"], ["-Ji", "--noreport"], ["-J", "--noreport"]]) {
     const baseline = await shellRun(mounted, args, {}, "/fixture");
     const bytes = baseline.stdoutBytes.length;
@@ -223,9 +225,9 @@ test("control-heavy text and JSON honor exact completed-output bounds", async ()
 });
 
 test("control-heavy backend diagnostics fail admission without writing oversized fragments", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/file", new Uint8Array());
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", new Uint8Array());
+  const core = backing;
   const fs = wrapped(backing, { async lookup(...args: Parameters<typeof core.lookup>) {
     if (new TextDecoder().decode(args[1]) === "file") { throw new FsError("EACCES", { message: `EACCES: ${"\u001b".repeat(16)}` }); }
     return core.lookup(...args);
@@ -241,8 +243,8 @@ test("control-heavy backend diagnostics fail admission without writing oversized
 });
 
 test("prior empty-alternative quota remains cumulative after accounting for sorting", async () => {
-  const fs = createMemoryFileSystem();
-  for (let index = 0; index < 32; index++) await fs.writeFile(`/${String(index).padStart(32, "x")}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 32; index++) await writeFuseFile(fs, `/${String(index).padStart(32, "x")}`, new Uint8Array());
   const plainSteps = await measuredSteps(async () => assert.equal((await shellRun(fs, ["--noreport"])).exitCode, 0));
   const maxSteps = plainSteps + 256;
   assert.equal((await shellRun(fs, ["--noreport"], { limits: { maxSteps } })).exitCode, 0);

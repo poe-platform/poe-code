@@ -1,15 +1,17 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { withFileSystemQuota } from "@poe-code/safe-fs";
+import { createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, toByteSource, type FuseFileSystem } from "../../src/contracts/index.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { evalSyncRealpath } from "../../src/shell/sync-extra-evaluators.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { MockS3Client, S3FileSystem } from "../../src/fs/s3/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "../../src/fs/s3/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
-import { WebDavFileSystem } from "../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../src/fs/webdav/index.js";
 import { MockDav } from "../fs/webdav/mock.js";
 
 for (const strip of ["", "--strip"]) {
@@ -21,10 +23,10 @@ for (const strip of ["", "--strip"]) {
     ["-m --canonicalize-existing", "-e --canonicalize-missing"],
   ]) {
     test(`realpath ${strip} uses the last canonicalization mode: ${strict}`, async context => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/work/Changed folder", { recursive: true });
-      await fs.writeFile("/work/Changed folder/Existing.dat", new TextEncoder().encode("fixture"));
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work/Changed folder", { recursive: true });
+      await writeFuseFile(fs, "/work/Changed folder/Existing.dat", new TextEncoder().encode("fixture"));
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       for (const operand of ["Changed folder/Absent.dat", "Absent folder/Absent.dat"]) {
         const rejected = await shell.exec(`realpath ${strip} ${strict} --relative-to=. -- '${operand}'`);
@@ -80,8 +82,8 @@ async function execute(
 }
 
 test("realpath -m resolves missing suffixes with bounded native lookups", async () => {
-  const fs = createMemoryFileSystem();
-  const observed = observe(fs.fuse!);
+  const fs = createMemoryFuseFileSystem();
+  const observed = observe(fs);
   const path = `/${Array<string>(64).fill("absent").join("/")}`;
   const result = await execute(observed.view, ["-m", path]);
   assert.deepEqual(result, { exitCode: 0, stdout: `${path}\n`, stderr: "" });
@@ -92,10 +94,10 @@ test("realpath -m resolves missing suffixes with bounded native lookups", async 
 
 for (const alias of ["-E", "--canonicalize", "-L", "--logical", "-P", "--physical", "-q", "--quiet"]) {
   test(`realpath accepts ${alias} for an existing file through Shell`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/Changed folder");
-    await fs.writeFile("/Changed folder/Changed item.dat", new TextEncoder().encode("Changed12\r\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/Changed folder");
+    await writeFuseFile(fs, "/Changed folder/Changed item.dat", new TextEncoder().encode("Changed12\r\n"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`realpath ${alias} --relative-to="/Changed folder" -- "/Changed folder/Changed item.dat"`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -105,29 +107,29 @@ for (const alias of ["-E", "--canonicalize", "-L", "--logical", "-P", "--physica
 }
 
 test("realpath uses the last canonicalization and traversal modes", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/target/deep", { recursive: true });
-  await fs.writeFile("/target/deep/file", new TextEncoder().encode("content"));
-  await fs.symlink("/target/deep", "/link");
-  assert.equal((await execute(fs.fuse!, ["-L", "/link/../deep/file"])).exitCode, 1);
-  assert.deepEqual(await execute(fs.fuse!, ["-L", "-P", "/link/../deep/file"]), { exitCode: 0, stdout: "/target/deep/file\n", stderr: "" });
-  assert.equal((await execute(fs.fuse!, ["-e", "-E", "/absent"])).exitCode, 0);
-  assert.equal((await execute(fs.fuse!, ["-E", "-e", "/absent"])).exitCode, 1);
-  assert.equal((await execute(fs.fuse!, ["-e", "-m", "/absent/deep"])).exitCode, 0);
-  assert.equal((await execute(fs.fuse!, ["-m", "-e", "/absent/deep"])).exitCode, 1);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/target/deep", { recursive: true });
+  await writeFuseFile(fs, "/target/deep/file", new TextEncoder().encode("content"));
+  await symlinkFusePath(fs, "/target/deep", "/link");
+  assert.equal((await execute(fs, ["-L", "/link/../deep/file"])).exitCode, 1);
+  assert.deepEqual(await execute(fs, ["-L", "-P", "/link/../deep/file"]), { exitCode: 0, stdout: "/target/deep/file\n", stderr: "" });
+  assert.equal((await execute(fs, ["-e", "-E", "/absent"])).exitCode, 0);
+  assert.equal((await execute(fs, ["-E", "-e", "/absent"])).exitCode, 1);
+  assert.equal((await execute(fs, ["-e", "-m", "/absent/deep"])).exitCode, 0);
+  assert.equal((await execute(fs, ["-m", "-e", "/absent/deep"])).exitCode, 1);
 });
 
 test("realpath quiet suppresses operand diagnostics while continuing successful operands", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("content"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("content"));
   for (const quiet of ["-q", "--quiet"]) {
-    assert.deepEqual(await execute(fs.fuse!, [quiet, "-e", "/absent", "/file"]), { exitCode: 1, stdout: "/file\n", stderr: "" });
+    assert.deepEqual(await execute(fs, [quiet, "-e", "/absent", "/file"]), { exitCode: 1, stdout: "/file\n", stderr: "" });
   }
 });
 
 for (const option of ["--relative-to", "--relative-base"]) {
   test(`realpath -m admits owned resolution for ${option}`, async () => {
-    const observed = observe(createMemoryFileSystem().fuse!);
+    const observed = observe(createMemoryFuseFileSystem());
     const result = await execute(observed.view, ["-m", `${option}=/missing/deeper`, "/"]);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, option === "--relative-to" ? "../..\n" : "/\n");
@@ -137,7 +139,7 @@ for (const option of ["--relative-to", "--relative-base"]) {
 
 for (const phase of ["descent", "reconstruction"]) {
   test(`realpath -m yields during ${phase} and preserves output before cancellation`, async () => {
-    const fs = createMemoryFileSystem().fuse!;
+    const fs = createMemoryFuseFileSystem();
     const args = ["-m", "/", `/${Array<string>(96).fill("missing").join("/")}`];
     const baseline = observe(fs);
     await execute(baseline.view, args);
@@ -167,7 +169,7 @@ for (const phase of ["descent", "reconstruction"]) {
 
 for (const reason of [false, 0, "", null]) {
   test(`realpath -m preserves ${JSON.stringify(reason)} cancellation from native lookup`, async () => {
-    const fs = createMemoryFileSystem().fuse!;
+    const fs = createMemoryFuseFileSystem();
     const controller = new AbortController();
     fs.lookup = async () => { controller.abort(reason); throw new FsError("ENOENT"); };
     await assert.rejects(execute(fs, ["-m", "/missing"], controller.signal), error => error === reason);
@@ -175,7 +177,7 @@ for (const reason of [false, 0, "", null]) {
 }
 
 test("realpath -m pre-abort does not invoke the filesystem", async () => {
-  const observed = observe(createMemoryFileSystem().fuse!);
+  const observed = observe(createMemoryFuseFileSystem());
   const controller = new AbortController();
   controller.abort(false);
   await assert.rejects(execute(observed.view, ["-m", "/missing"], controller.signal), error => error === false);
@@ -183,11 +185,11 @@ test("realpath -m pre-abort does not invoke the filesystem", async () => {
 });
 
 test("realpath -m accepts regular-file intermediate components", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array());
-  await fs.writeFile("/input", new Uint8Array([65]));
-  const observed = observe(fs.fuse!);
-  for (const view of [observed.view, observe(fs.fuse!).view]) {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  await writeFuseFile(fs, "/input", new Uint8Array([65]));
+  const observed = observe(fs);
+  for (const view of [observed.view, observe(fs).view]) {
     for (const flags of [["-m"], ["-e", "-m"], ["-em"], ["--canonicalize-existing", "--canonicalize-missing"]]) {
       for (const path of ["/file/child", "/file/child/grandchild"]) {
         assert.deepEqual(await execute(view, [...flags, "--relative-to=/", path]), {
@@ -201,21 +203,21 @@ test("realpath -m accepts regular-file intermediate components", async () => {
     assert.equal(copy.exitCode, 1);
     assert.match(copy.stderr, /ENOTDIR/);
   }
-  assert.deepEqual(await fs.readFile("/file"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, "/file"), new Uint8Array());
 });
 
 test("registered Shell realpath -m accepts regular prefixes on memory, quota, S3 and WebDAV filesystems", async context => {
   const filesystems = [
-    createMemoryFileSystem(),
-    withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1024 }),
-    new S3FileSystem({ bucket: "bucket", transport: new MockS3Client({ buckets: ["bucket"] }) }),
-    new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: new MockDav().fetch }),
+    createMemoryFuseFileSystem(),
+    createQuotaFuseFileSystem(createMemoryFuseFileSystem(), { maxBytes: 1024 }),
+    createS3FuseFileSystem({ bucket: "bucket", transport: new MockS3Client({ buckets: ["bucket"] }) }),
+    createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: new MockDav().fetch }),
   ];
   const bytes = new TextEncoder().encode("unchanged\r\n");
   for (const fs of filesystems) {
-    await fs.mkdir("/work/Changed folder", { recursive: true });
-    await fs.writeFile("/work/Changed folder/Changed file.dat", bytes);
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    await mkdirFusePath(fs, "/work/Changed folder", { recursive: true });
+    await writeFuseFile(fs, "/work/Changed folder/Changed file.dat", bytes);
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     for (const flags of ["-m", "-e -m", "-em", "--canonicalize-existing --canonicalize-missing", "-sm"]) {
       const result = await shell.exec(`realpath ${flags} --relative-to=. -- 'Changed folder/Changed file.dat/child/grandchild'`);
@@ -223,13 +225,13 @@ test("registered Shell realpath -m accepts regular prefixes on memory, quota, S3
       assert.equal(result.stdout, "Changed folder/Changed file.dat/child/grandchild\n");
       assert.equal(result.stderr, "");
     }
-    assert.deepEqual(await fs.readFile("/work/Changed folder/Changed file.dat"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/work/Changed folder/Changed file.dat"), bytes);
   }
 });
 
 for (const method of ["lookup", "getattr"] as const) {
   test(`realpath -m preserves native ${method} refusal`, async () => {
-    const fs = createMemoryFileSystem().fuse!;
+    const fs = createMemoryFuseFileSystem();
     const refusal = new FsError("ENOTSUP", { syscall: method, path: "/missing/child" });
     fs[method] = async () => { throw refusal; };
     assert.deepEqual(await execute(fs, ["-m", "/missing/child"]), {
@@ -239,14 +241,14 @@ for (const method of ["lookup", "getattr"] as const) {
 }
 
 test("realpath -m resolves missing suffixes through native quota controls", async () => {
-  const fs = withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1 }).fuse!;
+  const fs = createQuotaFuseFileSystem(createMemoryFuseFileSystem(), { maxBytes: 1 });
   assert.deepEqual(await execute(fs, ["-m", "/missing/child"]), {
     exitCode: 0, stdout: "/missing/child\n", stderr: "",
   });
 });
 
 test("realpath -m does not yield away an immediate fatal native error", async () => {
-  const fs = createMemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const fatal = new FsError("EACCES", { syscall: "lookup", path: "/missing" });
   let handle: ReturnType<typeof setImmediate> | undefined;
@@ -262,10 +264,10 @@ test("realpath -m does not yield away an immediate fatal native error", async ()
 });
 
 test("realpath -m native paths resolve dot-dot, links and slash folds", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/existing/child", { recursive: true });
-  await fs.symlink("/existing/child", "/link");
-  await fs.symlink("/absent", "/dangling");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/existing/child", { recursive: true });
+  await symlinkFusePath(fs, "/existing/child", "/link");
+  await symlinkFusePath(fs, "/absent", "/dangling");
   const cases = [
     ["/existing/child", "/existing/child"], ["/missing/deeper", "/missing/deeper"],
     ["/link/../new", "/existing/new"], ["/missing/../link/new", "/existing/child/new"],
@@ -274,11 +276,11 @@ test("realpath -m native paths resolve dot-dot, links and slash folds", async ()
   ];
   for (const [path, expected] of cases) {
     assert.ok(path);
-    for (const view of [fs.fuse!]) {
+    for (const view of [fs]) {
       assert.deepEqual(await execute(view, ["-m", path]), { exitCode: 0, stdout: `${expected}\n`, stderr: "" });
     }
   }
-  for (const view of [fs.fuse!]) {
+  for (const view of [fs]) {
     const result = await execute(view, ["-m", "/dangling", "/dangling/child", "/"]);
     assert.deepEqual(result, { exitCode: 0, stdout: "/absent\n/absent/child\n/\n", stderr: "" });
   }
@@ -294,12 +296,12 @@ test("realpath -m preserves the small native lexical corpus", async context => {
     context.skip("native realpath lacks -m support"); return;
   }
   assert.equal(native.status, 0, native.stderr);
-  const result = await execute(createMemoryFileSystem().fuse!, ["-m", ...paths]);
+  const result = await execute(createMemoryFuseFileSystem(), ["-m", ...paths]);
   assert.deepEqual(result, { exitCode: native.status, stdout: native.stdout, stderr: native.stderr });
 });
 
 test("realpath -e and readlink -e/-m preserve canonicalization modes", async () => {
-  const observed = observe(createMemoryFileSystem().fuse!);
+  const observed = observe(createMemoryFuseFileSystem());
   assert.equal((await execute(observed.view, ["-e", "/missing"])).exitCode, 1);
   assert.equal((await execute(observed.view, ["-e", "/missing"], undefined, undefined, "readlink")).exitCode, 1);
   assert.deepEqual(await execute(observed.view, ["-m", "/missing"], undefined, undefined, "readlink"), {
@@ -309,14 +311,14 @@ test("realpath -e and readlink -e/-m preserve canonicalization modes", async () 
 
 for (const flags of ["-m", "--canonicalize-missing"]) {
   test(`realpath ${flags} resolves dangling chains and cycles like readlink -m`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work/deep/inside", { recursive: true });
-    await fs.symlink("deep/inside", "/work/link");
-    await fs.symlink("absent/target", "/work/dangling");
-    await fs.symlink("dangling", "/work/chain");
-    await fs.symlink("cycle", "/work/cycle");
-    await fs.symlink("second", "/work/first");
-    await fs.symlink("first", "/work/second");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/deep/inside", { recursive: true });
+    await symlinkFusePath(fs, "deep/inside", "/work/link");
+    await symlinkFusePath(fs, "absent/target", "/work/dangling");
+    await symlinkFusePath(fs, "dangling", "/work/chain");
+    await symlinkFusePath(fs, "cycle", "/work/cycle");
+    await symlinkFusePath(fs, "second", "/work/first");
+    await symlinkFusePath(fs, "first", "/work/second");
     for (const [path, expected] of [
       ["/work/dangling/child", "/work/absent/target/child"],
       ["/work/chain/child", "/work/absent/target/child"],
@@ -324,7 +326,7 @@ for (const flags of ["-m", "--canonicalize-missing"]) {
       ["/work/first/child", "/work/first/child"],
       ["/work/absent/../link/file", "/work/deep/inside/file"],
     ]) {
-      for (const view of [fs.fuse!]) {
+      for (const view of [fs]) {
         for (const command of ["realpath", "readlink"]) {
           assert.deepEqual(await execute(view, [flags, path!], undefined, undefined, command), {
             exitCode: 0, stdout: `${expected}\n`, stderr: "",

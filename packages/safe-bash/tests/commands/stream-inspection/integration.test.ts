@@ -1,11 +1,13 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { CommandRegistry, type PluginHost } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+
+import { openRealFuseFileSystem } from "../../../src/fs/real/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 import { standardCommands } from "../../../src/commands/index.js";
@@ -13,10 +15,10 @@ import { createStreamInspectionCommands, streamInspectionCommands } from "../../
 import { agentCommands } from "../../../src/plugins/index.js";
 
 test("agentCommands: tac regex reverses VFS files and piped stdin", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work", { recursive: true });
-  await fs.writeFile("/work/input", Buffer.from("a:b::c\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await writeFuseFile(fs, "/work/input", Buffer.from("a:b::c\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     for (const source of ["tac -r -s :+ input", "cat input | tac --regex --separator=:+"]) {
       const result = await shell.exec(source);
@@ -28,10 +30,10 @@ test("agentCommands: tac regex reverses VFS files and piped stdin", async () => 
 });
 
 test("strings custom separators replace every newline through agentCommands", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abc\0def\0"));
-  await fs.writeFile("/ending", Buffer.from("xy\0ghi"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abc\0def\0"));
+  await writeFuseFile(fs, "/ending", Buffer.from("xy\0ghi"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     for (const [args, expected] of [
       ["--output-separator=: -n3 input", "abc:def:"],
@@ -58,10 +60,10 @@ test("strings custom separators replace every newline through agentCommands", as
 });
 
 test("strings octal alias and whitespace controls preserve native output bytes", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/offsets", Buffer.from("\0ControlOne\0ControlTwo\0"));
-  await fs.writeFile("/whitespace", Buffer.from("\0Control\nInside\r\nEnd\0"));
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/offsets", Buffer.from("\0ControlOne\0ControlTwo\0"));
+  await writeFuseFile(fs, "/whitespace", Buffer.from("\0Control\nInside\r\nEnd\0"));
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     for (const [args, expected] of [
       ["-o offsets", "      1 ControlOne\n     14 ControlTwo\n"],
@@ -113,8 +115,8 @@ test("opt-in plugin collision preflight and replacement use existing contracts",
 for (const backend of ["memory", "real"] as const) {
   test(`${backend}: Shell VFS log and binary inspection pipelines`, async () => {
     const directory = backend === "real" ? await mkdtemp(fileURLToPath(new URL("./author-real-", import.meta.url))) : undefined;
-    const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
-    const core = directory ? await openRealFuseFileSystem(directory) : (fs as ReturnType<typeof createMemoryFileSystem>).fuse!;
+    const fs = directory ? await openRealFuseFileSystem(directory) : createMemoryFuseFileSystem();
+    const core = directory ? await openRealFuseFileSystem(directory) : (fs as ReturnType<typeof createMemoryFuseFileSystem>);
     const shell = new Shell({ fs: core, env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands());
     try {
       const result = await shell.exec("printf 'old\tline\nnew\tline\n' > log; tac log | expand -t4 | fold -bw8 > report; cat report");
@@ -123,21 +125,21 @@ for (const backend of ["memory", "real"] as const) {
       assert.equal(binary.exitCode, 0, binary.stderr); assert.equal(binary.stdout, "payload\n");
       const byteOutput = await shell.exec("printf '\\377\\000x\\nY\\n' | tac | cat > binary; cat binary");
       assert.equal(byteOutput.exitCode, 0, byteOutput.stderr); assert.equal(Buffer.from(byteOutput.stdoutBytes).toString("hex"), "590aff00780a");
-      assert.equal(Buffer.from(await fs.readFile("/binary")).toString("hex"), "590aff00780a");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/binary")).toString("hex"), "590aff00780a");
     } finally { await shell.dispose(); if (directory) { await core.destroy(); await rm(directory, { recursive: true }); } }
   });
 }
 
 test("actual shared shell output budget is not replaced by family limits", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, limits: { maxOutputBytes: 32 } }).use(standardCommands()).use(streamInspectionCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), limits: { maxOutputBytes: 32 } }).use(standardCommands()).use(streamInspectionCommands());
   try {
     await assert.rejects(shell.exec("printf 'a\\tb\\n' | expand -t32 | cat"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   } finally { await shell.dispose(); }
 });
 
 test("early downstream pipeline closes input without processing full source", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/large", Buffer.from("abcd\tvalue\n".repeat(20000)));
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(streamInspectionCommands());
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/large", Buffer.from("abcd\tvalue\n".repeat(20000)));
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(streamInspectionCommands());
   try {
     const result = await shell.exec("expand /large | head -c4", { signal: AbortSignal.timeout(3000) });
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "abcd");
@@ -145,7 +147,7 @@ test("early downstream pipeline closes input without processing full source", as
 });
 
 test("tac -r honors Emacs line/past_end anchors and dot newline exclusions, and tac -s preserves raw non-UTF-8 separators", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands());
   try {
     for (const [cmd, expected] of [
       ["printf 'a1\\na2\\na3' | tac -r -b -s '^a'", "a3a2\na1\n"],

@@ -1,6 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { commCommands } from "../../../src/commands/comm/index.js";
@@ -15,9 +17,9 @@ for (const captured of [false, true]) {
     ["--unknown", "", 1],
   ] as const) {
     test(`comm ${options} ${captured ? "in command substitution" : "directly"}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/one", new TextEncoder().encode("a\n"));
-      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(commCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/one", new TextEncoder().encode("a\n"));
+      const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(commCommands());
       try {
         const command = `comm ${options} /one /one`;
         const script = captured ? `value=$(${command}); status=$?; printf '%s' "$value"; exit "$status"` : command;

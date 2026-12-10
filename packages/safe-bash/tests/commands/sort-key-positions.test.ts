@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentCommands } from "../../src/plugins/index.js";
@@ -32,14 +34,14 @@ for (const delimiter of ["\n", "\0"]) {
       const input = ["w|Q9", "x|A9", "y|M9"].join(delimiter) + delimiter;
       const expected = (mode.includes("r") ? ["w|Q9", "y|M9", "x|A9"] : ["x|A9", "y|M9", "w|Q9"]).join(delimiter) + delimiter;
       const fs = await fixture({ records: input });
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+      const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`sort ${mode} ${delimiter === "\0" ? "-z" : ""} -t '|' -k 1.3,1.4 records > actual.bin; result=$?; cat actual.bin; exit "$result"`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, expected);
-      assert.deepEqual(await fs.readFile("/work/actual.bin"), new TextEncoder().encode(expected));
-      assert.deepEqual(await fs.readFile("/work/records"), new TextEncoder().encode(input));
+      assert.deepEqual(await readFuseFile(fs, "/work/actual.bin"), new TextEncoder().encode(expected));
+      assert.deepEqual(await readFuseFile(fs, "/work/records"), new TextEncoder().encode(input));
     });
   }
 }
@@ -114,5 +116,5 @@ test("sort checks and merges using keys beyond field boundaries", async () => {
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/work/first"), new TextEncoder().encode("x|A9\ny|M9\nw|Q9\n"));
+  assert.deepEqual(await readFuseFile(fs, "/work/first"), new TextEncoder().encode("x|A9\ny|M9\nw|Q9\n"));
 });

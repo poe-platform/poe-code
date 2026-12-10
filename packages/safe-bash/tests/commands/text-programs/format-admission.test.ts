@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem, toByteSource } from "../../../src/index.js";
+import { createMemoryFuseFileSystem, toByteSource } from "../../../src/index.js";
 import { Budget } from "../../../src/commands/text-programs/shared.js";
 import { compare, formatted, numeric, string, text, validateFormat } from "../../../src/commands/text-programs/awk-values.js";
 
 function budget(maxSteps: number, maxBufferBytes = 4096, signal = new AbortController().signal) {
   return new Budget({
-    command: "awk", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal, stdin: toByteSource(""),
+    command: "awk", args: [], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("formatter must not write stdout"); } },
     stderr: { async write() { assert.fail("formatter must not write stderr"); } },
   }, { maxSteps, maxBufferBytes });

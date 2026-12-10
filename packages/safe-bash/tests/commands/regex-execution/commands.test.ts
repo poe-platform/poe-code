@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { createNodeRegexProvider } from "../../../src/node.js";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -7,7 +9,7 @@ import { Worker } from "node:worker_threads";
 import { RegexExecutor } from "../../../src/commands/regex-execution/portable.js";
 import { createBoundedRegexProvider } from "../../../src/commands/regex-execution/bounded-provider.js";
 import { createGrepCommands } from "../../../src/commands/search/grep.js";
-import { createSearchCommands, createStandardCommands, standardCommands, searchCommands, MemoryFileSystem, Shell, toByteSource, type ByteSource, type CommandContext, type CommandDefinition, type RegexExecutionOptions } from "../../../src/index.js";
+import { createSearchCommands, createStandardCommands, standardCommands, searchCommands, createMemoryFuseFileSystem, Shell, toByteSource, type ByteSource, type CommandContext, type CommandDefinition, type RegexExecutionOptions } from "../../../src/index.js";
 
 function command(name: "grep" | "rg", regex: RegexExecutionOptions = {}): CommandDefinition {
   return (name === "grep" ? createStandardCommands({ regexExecutor: createNodeRegexProvider(), regex }) : createSearchCommands({ regexExecutor: createNodeRegexProvider(), regex })).find(definition => definition.name === name)!;
@@ -16,7 +18,7 @@ async function run(definition: CommandDefinition, args: readonly string[], stdin
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: definition.name, args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
+    command: definition.name, args, fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
     signal: new AbortController().signal, stdinIsDefault: false,
     stdin: typeof stdin === "string" || stdin instanceof Uint8Array ? toByteSource(stdin) : stdin,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
@@ -181,15 +183,15 @@ for (const tool of ["grep", "rg"] as const) {
   });
   test(`${tool} releases request capacity before an actual paused VFS read`, { timeout: 5000 }, async () => {
     const definition = command(tool, { maxWorkers: 1, maxQueuedRequests: 0 });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/file", Buffer.from("a\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Buffer.from("a\n"));
     let entered!: () => void;
     let resume!: () => void;
     const reading = new Promise<void>(resolve => { entered = resolve; });
     const paused = new Promise<void>(resolve => { resume = resolve; });
-    const read = fs.fuse!.read.bind(fs.fuse!);
-    fs.fuse!.read = async (...args) => { entered(); await paused; return read(...args); };
-    const initial = run(definition, ["a", "/file"], "", { fs: fs.fuse! });
+    const read = fs.read.bind(fs);
+    fs.read = async (...args) => { entered(); await paused; return read(...args); };
+    const initial = run(definition, ["a", "/file"], "", { fs: fs });
     await reading;
     try { assert.equal((await run(definition, ["a", "-"], "a\n")).code, 0); }
     finally { resume(); }
@@ -241,7 +243,7 @@ for (const tool of ["grep", "rg"] as const) {
 }
 
 test("actual Shell pipeline composes public grep/rg options", { timeout: 5000 }, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } })).use(searchCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } })).use(searchCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } }));
   const result = await shell.exec("printf 'cat\\nno\\n' | grep -E 'c.t' | rg 'cat' -");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "cat\n");

@@ -1,6 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../src/fs/memory/index.js';
 import { Shell } from '../../../src/core.js';
 import { createPythonExecutorPool, pythonCommands } from '../../../src/commands/python/index.js';
 
@@ -18,7 +20,7 @@ for (const maxConcurrentWorkers of [undefined, 70]) test(`Python accepts concurr
   let finish!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
   const done = new Promise<void>(resolve => { finish = resolve; });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ ...maxConcurrentWorkers === undefined ? {} : { maxConcurrentWorkers },
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({ ...maxConcurrentWorkers === undefined ? {} : { maxConcurrentWorkers },
     createExecutor: () => ({ async run() { if (++count === 5) entered(); await done; return 0; }, terminate() { finish(); } }),
   }));
   const pending = Array.from({ length: 5 }, () => shell.exec('python -c pass').then(result => { if (result.exitCode !== 0) entered(); return result; }));
@@ -34,7 +36,7 @@ test('package downloads have no implicit total byte cap', async () => {
     status: 200, statusText: 'OK', headers: [['content-length', String(64 * 1024 * 1024 + 1)]],
     body: (async function* () { yield new Uint8Array([1]); })(), async dispose() {},
   }) });
-  const context = { fs: new MemoryFileSystem().fuse!, cwd: '/', signal: new AbortController().signal };
+  const context = { fs: createMemoryFuseFileSystem(), cwd: '/', signal: new AbortController().signal };
   const start = await env.prepare(context);
   try {
     const result = await env.dispatch('package-open', [start.session, 'https://example.org/demo.whl'], context) as { size: number };
@@ -43,12 +45,12 @@ test('package downloads have no implicit total byte cap', async () => {
 });
 
 for (const maxDirectoryEntries of [undefined, 1]) test(`Python command forwards only an explicit directory quota: ${maxDirectoryEntries}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/data');
-  await fs.writeFile('/data/one', new Uint8Array());
-  await fs.writeFile('/data/two', new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/data');
+  await writeFuseFile(fs, '/data/one', new Uint8Array());
+  await writeFuseFile(fs, '/data/two', new Uint8Array());
   let checked = false;
-  const shell = new Shell({ fs: fs.fuse! }).use(pythonCommands({ ...maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries },
+  const shell = new Shell({ fs: fs }).use(pythonCommands({ ...maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries },
     createExecutor: () => ({ async run(start) {
       start.onReady();
       if (maxDirectoryEntries === undefined) assert.deepEqual(await start.dispatch({ op: 'readdir', args: ['/data'] }), [{ name: 'one', type: 'file' }, { name: 'two', type: 'file' }]);
@@ -63,10 +65,10 @@ for (const maxDirectoryEntries of [undefined, 1]) test(`Python command forwards 
 
 test('a download budget does not impose a requirements or manifest budget', async () => {
   const { createPythonPackageEnvironment } = await import('../../../src/commands/python/provisioning.js');
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/requirements.txt', new TextEncoder().encode('demo==1.0'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/requirements.txt', new TextEncoder().encode('demo==1.0'));
   const env = createPythonPackageEnvironment({ maxDownloadBytes: 1, requirementFiles: ['/requirements.txt'] });
-  const context = { fs: fs.fuse!, cwd: '/', signal: new AbortController().signal };
+  const context = { fs: fs, cwd: '/', signal: new AbortController().signal };
   const start = await env.prepare(context);
   try {
     assert.deepEqual(start.requirements, ['demo==1.0']);
@@ -80,7 +82,7 @@ test('a download budget does not impose a requirements or manifest budget', asyn
 
 for (const maxTransferBytes of [undefined, Infinity]) test(`Python output exceeds one MiB with unlimited transfer quota: ${maxTransferBytes}`, async () => {
   const chunk = Array<number>(65_536).fill(120);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({
     ...maxTransferBytes === undefined ? {} : { maxTransferBytes },
     createExecutor: () => ({ async run(start) {
       start.onReady();

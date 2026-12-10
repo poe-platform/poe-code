@@ -1,12 +1,14 @@
+import { linkFusePath, mkdirFusePath, readFuseFile, readlinkFusePath, removeFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 
 import { test } from "node:test";
 
 import { FsError } from "../../../src/contracts/index.js";
 
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
-import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 
 import { createSplitCommands } from "../../../src/commands/split/index.js";
 
@@ -19,8 +21,8 @@ import { cloudflareWorkerLimits } from "../../../src/shell/worker-limits.js";
 import { splitCommands } from "../../../src/commands/split/index.js";
 
 test("Worker split rejects oversized suffixes on empty stdin before reading input", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", limits: cloudflareWorkerLimits })
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, deviceView: "provided", limits: cloudflareWorkerLimits })
     .use(splitCommands());
   try {
     for (const option of ["-a 2000000", "--suffix-length=2000000"]) {
@@ -36,8 +38,8 @@ test("Worker split rejects oversized suffixes on empty stdin before reading inpu
 });
 
 test("split invocation suffix ceilings preserve boundaries and tighter registration limits", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", limits: cloudflareWorkerLimits })
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, deviceView: "provided", limits: cloudflareWorkerLimits })
     .use(splitCommands({ limits: { maxSuffixLength: 3 } }));
   try {
     const capped = await shell.exec("split -a4", { stdin: "x" });
@@ -49,8 +51,8 @@ test("split invocation suffix ceilings preserve boundaries and tighter registrat
     assert.equal(boundary.exitCode, 0, boundary.stderr);
     assert.deepEqual(await files(fs), { xaaa: "78" });
   } finally { await shell.dispose(); }
-  const workerFs = createMemoryFileSystem();
-  const worker = new Shell({ fs: workerFs.fuse!, deviceView: "provided", limits: cloudflareWorkerLimits }).use(splitCommands());
+  const workerFs = createMemoryFuseFileSystem();
+  const worker = new Shell({ fs: workerFs, deviceView: "provided", limits: cloudflareWorkerLimits }).use(splitCommands());
   try {
     const accepted = await worker.exec('split -a255 - ""', { stdin: "x" });
     assert.equal(accepted.exitCode, 0, accepted.stderr);
@@ -133,21 +135,21 @@ test("binary input survives every chunk boundary and buffer reuse", async () => 
 });
 
 test("empty input creates no files and does not truncate existing files", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/xaa", Buffer.from("keep"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/xaa", Buffer.from("keep"));
   for (const args of [[], ["-b3"], ["-C3"]]) assert.equal((await run(args, "", {}, { fs })).exitCode, 0);
-  assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "keep");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xaa")).toString(), "keep");
 });
 
 test("empty input ignores output directories without weakening input alias guards", async () => {
   for (const named of [false, true]) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/xaa");
-    await fs.writeFile("/input", Buffer.alloc(0));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/xaa");
+    await writeFuseFile(fs, "/input", Buffer.alloc(0));
     const empty = await run(named ? ["input"] : [], "", {}, { fs });
     assert.equal(empty.exitCode, 0, empty.stderr);
-    assert.equal((await fs.stat("/xaa")).type, "directory");
-    if (named) await fs.writeFile("/input", Buffer.from("a"));
+    assert.equal((await statFusePath(fs, "/xaa")).type, "directory");
+    if (named) await writeFuseFile(fs, "/input", Buffer.from("a"));
     const nonempty = await run(named ? ["input"] : [], "a", {}, { fs });
     assert.equal(nonempty.exitCode, 1);
     assert.match(nonempty.stderr, /illegal operation on a directory/);
@@ -216,50 +218,50 @@ test("read failure preserves current streaming bytes", async () => {
 });
 
 test("later output alias to input retains earlier completed output", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abcdef"));
-  await fs.link("/input", "/xab");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abcdef"));
+  await linkFusePath(fs, "/input", "/xab");
   const result = await run(["-b2", "input"], "", {}, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /would overwrite input/);
-  assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "ab");
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "abcdef");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xaa")).toString(), "ab");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "abcdef");
 });
 
 test("output aliases earlier output cannot silently erase successful segment", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/xaa", Buffer.from("ORIGINAL"));
-  await fs.link("/xaa", "/xab");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/xaa", Buffer.from("ORIGINAL"));
+  await linkFusePath(fs, "/xaa", "/xab");
   const result = await run(["-b2"], "abcdef", {}, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /aliases an earlier output/);
-  assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "ab");
-  assert.equal(Buffer.from(await fs.readFile("/xab")).toString(), "ab");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xaa")).toString(), "ab");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xab")).toString(), "ab");
 });
 
 test("ordinary existing symlink output overwrites its distinct target", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abcdef"));
-  await fs.writeFile("/target", Buffer.from("ORIGINAL"));
-  await fs.symlink("/target", "/xaa");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abcdef"));
+  await writeFuseFile(fs, "/target", Buffer.from("ORIGINAL"));
+  await symlinkFusePath(fs, "/target", "/xaa");
   const result = await run(["-b3", "input"], "", {}, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(await fs.readlink("/xaa"), "/target");
-  assert.equal(Buffer.from(await fs.readFile("/target")).toString(), "abc");
+  assert.equal(await readlinkFusePath(fs, "/xaa"), "/target");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/target")).toString(), "abc");
 });
 
 test("dangling output symlink preserves link and creates target", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.symlink("/missing", "/xaa");
+  const fs = createMemoryFuseFileSystem();
+  await symlinkFusePath(fs, "/missing", "/xaa");
   const result = await run(["-b2"], "abc", {}, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(await fs.readlink("/xaa"), "/missing");
-  assert.equal(Buffer.from(await fs.readFile("/missing")).toString(), "ab");
-  assert.equal(Buffer.from(await fs.readFile("/xab")).toString(), "c");
+  assert.equal(await readlinkFusePath(fs, "/xaa"), "/missing");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/missing")).toString(), "ab");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xab")).toString(), "c");
 });
 
 test("cancellation preserves exact errno-shaped reason and partial output", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { message: "abort reason is not a missing file" });
   const source = (async function* () {
@@ -284,7 +286,7 @@ test("CPU scanning yields for scheduled cancellation on a large line", async t =
   t.mock.method(globalThis.performance, "now", () => elapsed += 20);
   const controller = new AbortController();
   const reason = new Error("timer abort");
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const operation = run(["-l1"], Buffer.alloc(8 * 1024 * 1024, 65), {}, { fs, signal: controller.signal });
   const timer = setImmediate(() => controller.abort(reason));
   try { await assert.rejects(operation, error => error === reason); } finally { clearImmediate(timer); }
@@ -293,23 +295,23 @@ test("CPU scanning yields for scheduled cancellation on a large line", async t =
 });
 
 for (const alias of ["literal", "symlink", "hardlink"]) test(`same retained input via ${alias} is rejected before acquisition`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = alias === "literal" ? "/xaa" : "/input";
-  await fs.writeFile(input, Buffer.from("ORIGINAL"));
-  if (alias === "symlink") await fs.symlink(input, "/xaa");
-  if (alias === "hardlink") await fs.link(input, "/xaa");
+  await writeFuseFile(fs, input, Buffer.from("ORIGINAL"));
+  if (alias === "symlink") await symlinkFusePath(fs, input, "/xaa");
+  if (alias === "hardlink") await linkFusePath(fs, input, "/xaa");
   let acquired = false;
   const observed = wrapped(fs, { async open() { acquired = true; throw new Error("must not read aliased input"); } });
   const result = await run(["-b2", input], "", {}, { fs: observed });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /would overwrite input/);
   assert.equal(acquired, false);
-  assert.equal(Buffer.from(await fs.readFile(input)).toString(), "ORIGINAL");
+  assert.equal(Buffer.from(await readFuseFile(fs, input)).toString(), "ORIGINAL");
 });
 
 test("typed disk-full failure retains earlier files and partial overwritten file", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
-  await fs.writeFile("/xab", Buffer.from("PREEXISTING"));
+  const fs = createMemoryFuseFileSystem(), core = fs;
+  await writeFuseFile(fs, "/xab", Buffer.from("PREEXISTING"));
   const entry = await core.lookup(core.root, Buffer.from("xab"));
   const limited = wrapped(fs, { async write(...args) {
     if (args[0] !== entry.ino) return core.write!(...args);
@@ -325,36 +327,36 @@ test("typed disk-full failure retains earlier files and partial overwritten file
 });
 
 test("exclusive missing-output race never truncates raced file", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   const racing = wrapped(fs, { async create(...args) {
     assert.equal(args[2].flag, "wx");
-    await fs.writeFile("/xaa", Buffer.from("RACED"));
+    await writeFuseFile(fs, "/xaa", Buffer.from("RACED"));
     return core.create!(...args);
   } });
   assert.equal((await run(["-b2"], "abc", {}, { fs: racing })).exitCode, 1);
-  assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "RACED");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xaa")).toString(), "RACED");
 });
 
 test("display metadata cannot conceal input alias or fabricate an output alias", async () => {
   for (const aliases of [false, true]) {
-    const fs = createMemoryFileSystem(), core = fs.fuse!;
-    await fs.writeFile("/input", Buffer.from("abcdef"));
-    if (aliases) await fs.link("/input", "/xaa"); else await fs.writeFile("/xaa", Buffer.from("OLD"));
+    const fs = createMemoryFuseFileSystem(), core = fs;
+    await writeFuseFile(fs, "/input", Buffer.from("abcdef"));
+    if (aliases) await linkFusePath(fs, "/input", "/xaa"); else await writeFuseFile(fs, "/xaa", Buffer.from("OLD"));
     const view = wrapped(fs, { async lookup(...args) {
       const entry = await core.lookup(...args);
       return { ...entry, attr: { ...entry.attr, dev: 1n, ino: 1n } };
     } });
     const result = await run(["-b3", "input"], "", {}, { fs: view });
     assert.equal(result.exitCode, aliases ? 1 : 0);
-    assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "abcdef");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "abcdef");
   }
 });
 
 test("readonly, missing parent, directory, invalid path and denial preserve effects", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
   for (const [args, backend, message] of [
-    [["-b2"], new ReadOnlyFileSystem(fs), /read-only file system/],
+    [["-b2"], createReadOnlyFuseFileSystem(fs), /read-only file system/],
     [["-b2", "-", "missing/part"], fs, /no such file or directory/],
     [["-b2", "dir"], fs, /illegal operation on a directory/],
     [["-b2", "-", "bad\0"], fs, /without NUL/],
@@ -368,8 +370,8 @@ test("readonly, missing parent, directory, invalid path and denial preserve effe
 });
 
 test("native reads receive the chunk cap and cumulative input ceiling", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
-  await fs.writeFile("/input", Buffer.from("abcdef"));
+  const fs = createMemoryFuseFileSystem(), core = fs;
+  await writeFuseFile(fs, "/input", Buffer.from("abcdef"));
   let maximum = 0;
   const view = wrapped(fs, { async read(...args) { maximum = Math.max(maximum, args[3]); return core.read(...args); } });
   const result = await run(["-b2", "input"], "", { limits: { maxChunkBytes: 3, maxInputBytes: 3 } }, { fs: view });
@@ -379,7 +381,7 @@ test("native reads receive the chunk cap and cumulative input ceiling", async ()
 });
 
 test("native writer applies backpressure and owns yielded buffers", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   let produced = 0, consumed = 0;
   const input = (async function* () {
     const buffer = new Uint8Array(2);
@@ -401,18 +403,18 @@ test("native writer applies backpressure and owns yielded buffers", async () => 
 });
 
 test("large incoming chunks stay bounded without whole-file buffering", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   const input = Buffer.alloc(2 * 1024 * 1024 + 7, 255);
   let maximum = 0, count = 0;
   const view = wrapped(fs, { async write(...args) { maximum = Math.max(maximum, args[3].length); count++; return core.write!(...args); } });
   const result = await run(["-b1M"], input, { limits: { maxChunkBytes: 4096, maxBufferBytes: 8 } }, { fs: view });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(maximum, 4096); assert.ok(count > 500);
-  assert.deepEqual(Buffer.concat(await Promise.all(["xaa", "xab", "xac"].map(name => fs.readFile(`/${name}`)))), input);
+  assert.deepEqual(Buffer.concat(await Promise.all(["xaa", "xab", "xac"].map(name => readFuseFile(fs, `/${name}`)))), input);
 });
 
 test("cancellation drains an admitted native write before releasing its handle", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   const controller = new AbortController(), reason = new FsError("EACCES");
   let enter!: () => void, release!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
@@ -432,23 +434,23 @@ test("cancellation drains an admitted native write before releasing its handle",
 });
 
 test("replacement at output open cannot redirect truncation into the input", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abcd"));
-  await fs.writeFile("/xaa", Buffer.from("OLD"));
-  await fs.link("/xaa", "/retained-output");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abcd"));
+  await writeFuseFile(fs, "/xaa", Buffer.from("OLD"));
+  await linkFusePath(fs, "/xaa", "/retained-output");
   let replaced = false;
   const observed = wrapped(fs, { async open(ino, options) {
     if (options?.access === "write" && !replaced) {
       replaced = true;
-      await fs.rm("/xaa");
-      await fs.link("/input", "/xaa");
+      await removeFusePath(fs, "/xaa");
+      await linkFusePath(fs, "/input", "/xaa");
     }
-    return fs.fuse!.open(ino, options);
+    return fs.open(ino, options);
   } });
   const result = await run(["-b2", "input"], "", {}, { fs: observed });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "abcd");
-  assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "abcd");
-  assert.equal(Buffer.from(await fs.readFile("/retained-output")).toString(), "ab");
-  assert.equal(Buffer.from(await fs.readFile("/xab")).toString(), "cd");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "abcd");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xaa")).toString(), "abcd");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/retained-output")).toString(), "ab");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xab")).toString(), "cd");
 });

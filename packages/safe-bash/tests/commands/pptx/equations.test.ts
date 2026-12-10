@@ -1,9 +1,11 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { SaxesParser } from "saxes";
 import { createPresentation, createPptxCommandEngine, mutateEquations, readEquations, getXmlPart } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -18,9 +20,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture() {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 }) }));
   return { volume, shell };
 }
@@ -29,9 +31,9 @@ test("equations insert and extract through a quoted virtual script with SDK pari
   const { volume, shell } = await fixture();
   const input = await createPresentation({ slides: [{ shapes: [{ name: "Math body", x: 0, y: 0, width: 100, height: 100, text: "Label" }] }] }, context);
   const math = '<q:oMath xmlns:q="http://schemas.openxmlformats.org/officeDocument/2006/math"><q:r><q:t>π + 8</q:t></q:r></q:oMath>';
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/authored math.xml", Buffer.from(math));
-  await volume.writeFile("/work/equations.sh", Buffer.from("pptx equations add 'input deck.pptx' --slide 1 --shape 'Math body' --file 'authored math.xml' --output 'math deck.pptx' --json\npptx equations get 'math deck.pptx' --json"));
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/authored math.xml", Buffer.from(math));
+  await writeFuseFile(volume, "/work/equations.sh", Buffer.from("pptx equations add 'input deck.pptx' --slide 1 --shape 'Math body' --file 'authored math.xml' --output 'math deck.pptx' --json\npptx equations get 'math deck.pptx' --json"));
   try {
     const result = await shell.exec("sh equations.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -39,7 +41,7 @@ test("equations insert and extract through a quoted virtual script with SDK pari
     assert.equal(lines[0].operation, "equations.add");
     assert.equal(lines[0].affected, 1);
     assert.equal(lines[1].data.equations[0].text, "π + 8");
-    const bytes = await volume.readFile("/work/math deck.pptx");
+    const bytes = await readFuseFile(volume, "/work/math deck.pptx");
     const sdk = await mutateEquations(input, "add", { shape: "Math body", select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } }, file: new TextEncoder().encode(math) }, context);
     assert.deepEqual(bytes, sdk.bytes);
     assert.equal((await readEquations(bytes, {}, context))[0]!.supported, true);
@@ -63,23 +65,23 @@ test("equations insert and extract through a quoted virtual script with SDK pari
 test("equation errors and dry runs leave virtual inputs and destinations unchanged", async () => {
   const { volume, shell } = await fixture();
   const input = await createPresentation({ slides: [{ shapes: [{ name: "Formula", x: 0, y: 0, width: 100, height: 100, text: "Keep" }] }] }, context);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/formula.xml", Buffer.from('<m:oMath xmlns:m="urn:wrong"><m:r><m:t>x</m:t></m:r></m:oMath>'));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/formula.xml", Buffer.from('<m:oMath xmlns:m="urn:wrong"><m:r><m:t>x</m:t></m:r></m:oMath>'));
   try {
     const invalid = await shell.exec("pptx equations add deck.pptx --slide 1 --shape Formula --file formula.xml --output invalid.pptx --json");
     assert.equal(invalid.exitCode, 1);
     assert.equal(JSON.parse(invalid.stdout).errors[0].code, "unsupported-edit");
     assert.equal(JSON.parse(invalid.stdout).affected, 0);
-    assert.equal((await volume.stat("/work/invalid.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-    await volume.writeFile("/work/formula.xml", Buffer.from('<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r></m:oMath>'));
+    assert.equal((await statFusePath(volume, "/work/invalid.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+    await writeFuseFile(volume, "/work/formula.xml", Buffer.from('<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r></m:oMath>'));
     const dry = await shell.exec("pptx equations add deck.pptx --slide 1 --shape Formula --file formula.xml --dry-run --json");
     assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
     assert.equal(JSON.parse(dry.stdout).affected, 1);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
     const missingFile = await shell.exec("pptx equations add deck.pptx --shape Formula --dry-run --json");
     assert.equal(missingFile.exitCode, 2);
     const removed = await shell.exec("pptx equations remove deck.pptx --all --in-place --json");
     assert.equal(removed.exitCode, 2);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
   } finally { await shell.dispose(); }
 });

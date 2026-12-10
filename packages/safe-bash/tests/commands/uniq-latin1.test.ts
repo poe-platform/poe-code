@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -27,7 +29,7 @@ for (const [env, folded] of [
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.deepEqual(result.stdoutBytes, folded ? input.subarray(0, 2) : input);
-      assert.deepEqual(Buffer.from(await fs.readFile("/work/in")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/in")), input);
     }
   });
 }
@@ -66,7 +68,7 @@ test("uniq applies Latin-1 folding after field, character and width selection", 
 
 test("uniq shell file, redirection, pipeline and substitution routes retain Latin-1 bytes", async context => {
   const fs = await fixture({ in: Buffer.from("c90ae90a", "hex") });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: latin1 } });
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: latin1 } });
   for (const command of [...basicCommands(), ...textCommands()]) shell.commands.register(command);
   context.after(() => shell.dispose());
   for (const source of ["uniq -i in", "uniq -i < in", "printf '\\311\\n\\351\\n' | uniq -i"]) {

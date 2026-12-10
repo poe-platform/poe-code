@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { after, before, mock } from "node:test";
@@ -6,7 +8,7 @@ import { createPptxCommandEngine, duplicateSlides, mutateSlides, removeSlides } 
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -61,10 +63,10 @@ async function fixture(opaque = false, svg = false) {
     files["[Content_Types].xml"] = String(files["[Content_Types].xml"]).replace('Extension="gif" ContentType="image/gif"', 'Extension="svg" ContentType="image/svg+xml"');
   }
   const bytes = storedArchive(Object.entries(files).map(([name, value]) => ({ name, bytes: typeof value === "string" ? new TextEncoder().encode(value) : value })));
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/deck.pptx", bytes);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/deck.pptx", bytes);
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
   return { bytes, fs, shell, extension };
 }
 
@@ -114,7 +116,7 @@ test("slide rename and move preserve identities, opaque XML and untouched part h
     unchanged(f.bytes, renamed, ["ppt/slides/east.xml"]);
     assert.deepEqual(attrs(parts(renamed).get("ppt/slides/east.xml")!, "cSld"), [{ name: "Dawn & dusk" }]);
     assert.ok(new TextDecoder().decode(parts(renamed).get("ppt/slides/east.xml")).includes(f.extension));
-    await f.fs.writeFile("/work/deck.pptx", renamed);
+    await writeFuseFile(f.fs, "/work/deck.pptx", renamed);
     const moved = await mutateSlides(renamed, { selection, position: 2 }, context);
     const movedCli = await f.shell.exec("pptx slides move deck.pptx --slide 1 --position 2 --output -");
     assert.equal(movedCli.exitCode, 0, movedCli.stderr);
@@ -136,7 +138,7 @@ test("slide duplicate then delete restores the graph while retaining shared medi
     unchanged(f.bytes, duplicated, ["[Content_Types].xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels"]);
     assert.deepEqual(attrs(parts(duplicated).get("ppt/presentation.xml")!, "sldId").map(node => node.id), ["401", "710", "709"]);
     assert.deepEqual([...parts(duplicated).keys()].filter(name => name.startsWith("ppt/media/")), ["ppt/media/shared.gif"]);
-    await f.fs.writeFile("/work/deck.pptx", duplicated);
+    await writeFuseFile(f.fs, "/work/deck.pptx", duplicated);
     const second = { ...selection, position: { coordinateSystem: "one-based" as const, value: 2 } };
     const removed = await removeSlides(duplicated, { selection: second }, context);
     const removedCli = await f.shell.exec("pptx slides remove deck.pptx --slide 2 --output -");
@@ -156,7 +158,7 @@ test("slide copying rejects opaque extension remapping without publishing bytes"
     const result = await f.shell.exec("pptx slides duplicate deck.pptx --slide 1 --position 2 --output -");
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdoutBytes.length, 0);
-    assert.deepEqual(await f.fs.readFile("/work/deck.pptx"), f.bytes);
+    assert.deepEqual(await readFuseFile(f.fs, "/work/deck.pptx"), f.bytes);
   } finally { await f.shell.dispose(); }
 });
 
@@ -171,7 +173,7 @@ test("isolated slide copies retain inert SVG bytes after copied slide deletion",
     assert.equal(media.length, 2);
     for (const [, bytes] of media) assert.deepEqual(bytes, parts(f.bytes).get("ppt/media/shared.svg"));
     unchanged(f.bytes, duplicated, ["[Content_Types].xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels"]);
-    await f.fs.writeFile("/work/deck.pptx", duplicated);
+    await writeFuseFile(f.fs, "/work/deck.pptx", duplicated);
     const removed = await removeSlides(duplicated, { selection: { ...selection, position: { coordinateSystem: "one-based", value: 2 } } }, context);
     const removedCli = await f.shell.exec("pptx slides remove deck.pptx --slide 2 --output -");
     assert.equal(removedCli.exitCode, 0, removedCli.stderr);

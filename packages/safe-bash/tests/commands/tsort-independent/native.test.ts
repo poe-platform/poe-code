@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import "../../../src/shell/sync-extra-evaluators.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { printfCommand } from "../../../src/commands/basic.js";
 import { tsortCommands } from "../../../src/commands/tsort/index.js";
 import { nativeCases } from "./native-cases.js";
@@ -22,13 +24,13 @@ for (const fixture of [
   for (const command of ["tsort input", "tsort < input", "tsort - < input"]) {
     for (const saved of [false, true]) {
       test(`tsort substitution preserves tokens: ${fixture.name}, ${command}, saved=${saved}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/work");
-        await fs.writeFile("/work/input", Buffer.from(fixture.input));
-        const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work");
+        await writeFuseFile(fs, "/work/input", Buffer.from(fixture.input));
+        const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
         shell.commands.register(printfCommand);
         const source = `value=$(${command}); status=$?; printf '%s:[%s]' "$status" "$value"; exit "$status"`;
-        if (saved) await fs.writeFile("/work/order.sh", Buffer.from(source));
+        if (saved) await writeFuseFile(fs, "/work/order.sh", Buffer.from(source));
         try {
           const result = await shell.exec(saved ? "sh order.sh" : source);
           const status = "odd" in fixture ? 1 : 0;
@@ -43,34 +45,34 @@ for (const fixture of [
 
 for (const shadowed of [false, true]) {
   test(`tsort follows a VFS null-device symlink without reading stdin or backing shadow, shadowed=${shadowed}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.symlink("/dev/null", "/work/null-link");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await symlinkFusePath(fs, "/dev/null", "/work/null-link");
     if (shadowed) {
-      await fs.mkdir("/dev");
-      await fs.writeFile("/dev/null", Buffer.from("foreign shadow must remain"));
+      await mkdirFusePath(fs, "/dev");
+      await writeFuseFile(fs, "/dev/null", Buffer.from("foreign shadow must remain"));
     }
     let pulls = 0;
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
     try {
       const result = await shell.exec("tsort null-link", { stdin: { [Symbol.asyncIterator]() { return {
         async next() { pulls++; assert.fail("explicit null-device input must not consume stdin"); },
       }; } } });
       assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "", stderr: "" });
       assert.equal(pulls, 0);
-      assert.equal(await fs.readlink("/work/null-link"), "/dev/null");
-      assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["null-link"]);
-      if (shadowed) assert.equal(Buffer.from(await fs.readFile("/dev/null")).toString(), "foreign shadow must remain");
+      assert.equal(await readlinkFusePath(fs, "/work/null-link"), "/dev/null");
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["null-link"]);
+      if (shadowed) assert.equal(Buffer.from(await readFuseFile(fs, "/dev/null")).toString(), "foreign shadow must remain");
     } finally { await shell.dispose(); }
   });
 }
 
 for (const fixture of nativeCases) {
   test(`tsort independent native exact bytes: ${fixture.name}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    for (const [name, hex] of Object.entries(fixture.files)) await fs.writeFile(`/work/${name}`, Buffer.from(hex, "hex"));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: fixture.env }).use(tsortCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    for (const [name, hex] of Object.entries(fixture.files)) await writeFuseFile(fs, `/work/${name}`, Buffer.from(hex, "hex"));
+    const shell = new Shell({ fs: fs, cwd: "/work", env: fixture.env }).use(tsortCommands());
     try {
       const words = fixture.args.map(value => `'${value.split("'").join("'\\''")}'`);
       const result = await shell.exec(`tsort ${words.join(" ")}`, { stdin: Buffer.from(fixture.inputHex, "hex") });
@@ -90,8 +92,8 @@ for (const fixture of nativeCases) {
           stdoutHex: fixture.stdoutHex, stderrHex: fixture.stderrHex, status: fixture.status,
         });
       }
-      assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), Object.keys(fixture.files).sort());
-      for (const [name, hex] of Object.entries(fixture.files)) assert.equal(Buffer.from(await fs.readFile(`/work/${name}`)).toString("hex"), hex);
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), Object.keys(fixture.files).sort());
+      for (const [name, hex] of Object.entries(fixture.files)) assert.equal(Buffer.from(await readFuseFile(fs, `/work/${name}`)).toString("hex"), hex);
     } finally { await shell.dispose(); }
   });
 }
@@ -102,18 +104,18 @@ for (const name of ["roots-before-newly-freed", "cyclic-raw-high-byte-diagnostic
     const input = Buffer.from(fixture.inputHex, "hex");
     const escaped = [...input].map(byte => `\\0${byte.toString(8).padStart(3, "0")}`).join("");
     const script = `printf '%b' '${escaped}' | tsort\n`;
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/order.sh", Buffer.from(script));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/order.sh", Buffer.from(script));
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
     shell.commands.register(printfCommand);
     try {
       const result = await shell.exec("sh order.sh");
       assert.deepEqual({ status: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex") }, {
         status: fixture.status, stdoutHex: fixture.stdoutHex, stderrHex: fixture.stderrHex,
       });
-      assert.equal(Buffer.from(await fs.readFile("/work/order.sh")).toString(), script);
-      assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["order.sh"]);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/order.sh")).toString(), script);
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["order.sh"]);
     } finally { await shell.dispose(); }
   });
 }

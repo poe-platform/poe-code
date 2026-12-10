@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { numfmtCommand } from "../../src/commands/numfmt.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { PublicDiagnostic } from "../../src/diagnostics.js";
 import { Shell } from "../../src/shell/index.js";
 
@@ -24,7 +24,7 @@ async function format(args: readonly string[], input: string | Uint8Array | Byte
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -62,7 +62,7 @@ test("numfmt unit separator preserves invalid-input diagnostics and required arg
 });
 
 test("numfmt unit separator through Shell operands", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
   try {
     const result = await shell.exec("numfmt --from=auto --to=iec-i --unit-separator='·' '2·Ki'");
     assert.equal(result.exitCode, 0);
@@ -181,7 +181,7 @@ test("numfmt uses immutable raw argv, suffix, delimiter and diagnostics", async 
 });
 
 test("numfmt no-work paths do not read stdin or VFS metadata or allocate padding", async () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   fs.lookup = () => { throw new Error("metadata forbidden"); };
   fs.getattr = () => { throw new Error("metadata forbidden"); };
   const stdin: ByteSource = { [Symbol.asyncIterator]() { throw new Error("stdin forbidden"); } };
@@ -336,12 +336,12 @@ for (const name of ["scales auto iec-i", "quotes C.UTF-8", "raw stdin", "options
   const input = new Uint8Array(Buffer.from(entry.stdinHex, "hex"));
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const saved = globalThis.Buffer;
   let result: { exitCode: number };
   try {
     Reflect.set(globalThis, "Buffer", undefined);
-    result = await numfmtCommand().execute({ command: "numfmt", args: entry.args, cwd: "/", env: { LC_ALL: entry.locale, ...entry.extraEnv }, fs: fs.fuse!, signal: new AbortController().signal,
+    result = await numfmtCommand().execute({ command: "numfmt", args: entry.args, cwd: "/", env: { LC_ALL: entry.locale, ...entry.extraEnv }, fs: fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield input; } },
       stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
       stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -351,7 +351,7 @@ for (const name of ["scales auto iec-i", "quotes C.UTF-8", "raw stdin", "options
 });
 
 test("numfmt no-Buffer plain argv and owned byte carriers retain portable admission", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const saved = globalThis.Buffer;
@@ -363,7 +363,7 @@ test("numfmt no-Buffer plain argv and owned byte carriers retain portable admiss
         const carrier = raw ? createCommandArguments(args.map(argument => shellValueFromBytes(encoder.encode(argument)))) : undefined;
         let stdout = "";
         let stderr = "";
-        const result = await numfmtCommand({ limits: boundedLimits }).execute({ command: "numfmt", args: carrier?.args ?? args, ...(carrier ? { argumentValues: carrier } : {}), cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, signal: new AbortController().signal,
+        const result = await numfmtCommand({ limits: boundedLimits }).execute({ command: "numfmt", args: carrier?.args ?? args, ...(carrier ? { argumentValues: carrier } : {}), cwd: "/", env: { LC_ALL: "C" }, fs: fs, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } },
           stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
           stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
@@ -398,13 +398,13 @@ for (const noBuffer of [false, true]) {
       if (chunk.length > maximum - stderrBytes) throw failure;
       stderrBytes += chunk.length;
     } };
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const saved = globalThis.Buffer;
     let caught: unknown;
     try {
       if (noBuffer) Reflect.set(globalThis, "Buffer", undefined);
       try {
-        await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, stdin, stdout, stderr, signal: new AbortController().signal });
+        await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs: fs, stdin, stdout, stderr, signal: new AbortController().signal });
       } catch (error) { caught = error; }
     } finally { Reflect.set(globalThis, "Buffer", saved); }
     assert.equal(caught, failure);
@@ -429,11 +429,11 @@ for (const publicShell of [false, true]) test(`numfmt default output exceeds the
   } };
   const stdout = { async write(chunk: Uint8Array) { stdoutBytes += chunk.length; } };
   const stderr = { async write(chunk: Uint8Array) { stderrBytes += chunk.length; } };
-  const fs = new MemoryFileSystem();
-  const shell = publicShell ? new Shell({ fs: fs.fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } }) : undefined;
+  const fs = createMemoryFuseFileSystem();
+  const shell = publicShell ? new Shell({ fs: fs, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } }) : undefined;
   try {
     const result = shell ? await shell.exec("numfmt --invalid=warn", { stdin, stdout, stderr })
-      : await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, stdin, stdout, stderr, signal: new AbortController().signal });
+      : await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs: fs, stdin, stdout, stderr, signal: new AbortController().signal });
     assert.equal(result.exitCode, 0);
     assert.equal(stdoutBytes, record.length * 512);
     assert.equal(stderrBytes, diagnosticLength * 512);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createByteCommands } from "../../src/commands/bytes/index.js";
 import { createStreamFormatCommands } from "../../src/commands/stream-format/index.js";
@@ -23,7 +23,7 @@ const cases = [
   ['base64 wrapping', `v=$(base64 <<< "${'a'.repeat(90)}"); echo "$v"`, Buffer.from('a'.repeat(90)+'\n').toString('base64').match(/.{1,76}/g)!.join('\n')+'\n'],
 ] as const;
 for (const [name, source, expected] of cases) test(name, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]) });
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -31,19 +31,19 @@ for (const [name, source, expected] of cases) test(name, async () => {
   } finally { await shell.dispose(); }
 });
 for (const loop of ['while ((i<3000))', 'until ((i>=3000))']) test(`${loop} enforces loop budget`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()), limits: { maxLoopIterations: 10 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()), limits: { maxLoopIterations: 10 } });
   try {
     await assert.rejects(shell.exec(`i=0; ${loop}; do i=$((i+1)); done`), /maxLoopIterations/);
   } finally { await shell.dispose(); }
 });
 test('branch stdout enforces output budget', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()), limits: { maxOutputBytes: 5 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()), limits: { maxOutputBytes: 5 } });
   try {
     await assert.rejects(shell.exec('for ((i=1;i<=2;i++)); do if ((i==1)); then echo abcdef; fi; done'), /maxOutputBytes/);
   } finally { await shell.dispose(); }
 });
 test('base64 here strings encode and decode without global Buffer', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands()]) });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Buffer')!;
   Object.defineProperty(globalThis, 'Buffer', { configurable: true, value: undefined });
   try {
@@ -59,7 +59,7 @@ test('base64 here strings encode and decode without global Buffer', async () => 
   }
 });
 test('substitution reads respect filesystem budget', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]), limits: { maxFileSystemOperations: 5 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]), limits: { maxFileSystemOperations: 5 } });
   try {
     await assert.rejects(shell.exec('echo value > /f; for ((i=1;i<=50;i++)); do v=$(cat /f); done'), /maxFileSystemOperations/);
   } finally { await shell.dispose(); }
@@ -102,7 +102,7 @@ test("Wave 86: variable-bound, stride, countdown arithmetic-for, echo -n/multi-a
   `;
   const oracle = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]) });
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -142,7 +142,7 @@ test("Wave 87: unquoted $(seq)/$(cat) for-loops, [[ =~ ]] + BASH_REMATCH[1], and
   `;
   const oracle = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStreamFormatCommands()]) });
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -153,12 +153,12 @@ test("Wave 87: unquoted $(seq)/$(cat) for-loops, [[ =~ ]] + BASH_REMATCH[1], and
 });
 
 test("Wave 88: nested for over $var/$(seq)/multi-word, local/declare/export, and shift in (($# > 0)) in trySyncLoop", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const registry = new CommandRegistry();
   for (const cmd of createStandardCommands()) registry.register(cmd);
   for (const cmd of createByteCommands()) registry.register(cmd);
   for (const cmd of createStreamFormatCommands()) registry.register(cmd);
-  const shell = new Shell({ fs: fs.fuse!, commands: registry });
+  const shell = new Shell({ fs: fs, commands: registry });
 
   const r1 = await shell.exec(`
     rows="r1 r2 r3 r4"
@@ -223,12 +223,12 @@ test("Wave 88: nested for over $var/$(seq)/multi-word, local/declare/export, and
 });
 
 test("Wave 89: for x in \"$@\"/implicit \"$@\", read -ra <<<, declare -u/-l/-i, and while ((i++ < N)) in trySyncLoop", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const registry = new CommandRegistry();
   for (const cmd of createStandardCommands()) registry.register(cmd);
   for (const cmd of createByteCommands()) registry.register(cmd);
   for (const cmd of createStreamFormatCommands()) registry.register(cmd);
-  const shell = new Shell({ fs: fs.fuse!, commands: registry });
+  const shell = new Shell({ fs: fs, commands: registry });
 
   const r1 = await shell.exec(`
     set -- $(seq 1 50)
@@ -300,7 +300,7 @@ for (const args of [
   for (const loop of ['for i in 1 2', 'for ((i=1;i<=2;i++))']) {
     for (const redirected of [false, true]) {
       test(`loop echo preserves option interpretation: ${loop}; echo ${args}; redirected=${redirected}`, async t => {
-        const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+        const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
         t.after(() => shell.dispose());
         const source = `v=-e; ${loop}; do echo ${args}; done`;
         const oracle = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
@@ -316,7 +316,7 @@ for (const args of [
 test("Wave 90: while getopts, mapfile -t <<<, arr=(...), printf --, and $(for ...) in trySyncLoop", async () => {
   const registry = new CommandRegistry();
   for (const cmd of createStandardCommands()) registry.register(cmd);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: registry });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: registry });
   try {
     const r1 = await shell.exec(
       "set -- $(for i in {1..40}; do printf -- \"-a val%d -b \" \"$i\"; done); cnt=0; last=; while getopts \"a:bc\" opt; do case \"$opt\" in a) last=\"$OPTARG\"; ((cnt++)) ;; b) ((cnt++)) ;; esac; done; echo \"$cnt:$last:$OPTIND\""

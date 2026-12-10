@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { dirname } from "node:path";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../../src/index.js";
 import { shufCommands } from "../../../src/commands/shuf/index.js";
 
 const workflows = [
@@ -17,28 +19,28 @@ const workflows = [
 ];
 
 async function fixture() {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev");
-  await fs.writeFile("/dev/zero", new Uint8Array(32768));
-  return new Shell({ fs: fs.fuse! }).use(agentCommands()).use(shufCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev");
+  await writeFuseFile(fs, "/dev/zero", new Uint8Array(32768));
+  return new Shell({ fs: fs }).use(agentCommands()).use(shufCommands({ replace: true }));
 }
 
 test("shuf supports explicit optional replacement and a VFS script safely replaces its input file", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     assert.equal((await shell.exec("command -v shuf")).stdout, "shuf\n");
     assert.throws(() => shufCommands().setup(shell), { message: "Command already registered: shuf" });
     shell.use(shufCommands({ replace: true }));
-    await fs.mkdir("/dev");
-    await fs.writeFile("/dev/zero", new Uint8Array(32768));
-    await fs.writeFile("/records", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
-    await fs.writeFile("/job.sh", new TextEncoder().encode("shuf --random-source=/dev/zero -n 2 -o /records /records\ncat /records\n"));
+    await mkdirFusePath(fs, "/dev");
+    await writeFuseFile(fs, "/dev/zero", new Uint8Array(32768));
+    await writeFuseFile(fs, "/records", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+    await writeFuseFile(fs, "/job.sh", new TextEncoder().encode("shuf --random-source=/dev/zero -n 2 -o /records /records\ncat /records\n"));
     const result = await shell.exec("sh /job.sh");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "alpha\nbeta\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/records")), result.stdout);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/records")), result.stdout);
   } finally {
     await shell.dispose();
   }

@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands } from "../../src/core.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 
 const cases: readonly [string, string, number?, string?][] = [
   ['read here string', `read -r x <<< "hello"; printf '%s\\n' "$x"`, 0, 'hello\n'],
@@ -57,13 +59,13 @@ for (const [name, script, exitCode = 0, stdout] of cases) test(`${name} works wi
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Buffer')!;
   try {
     Reflect.deleteProperty(globalThis, 'Buffer');
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const encoder = new TextEncoder();
     for (const [path, value] of Object.entries({
       '/in.txt': 'hello\nworld\n', '/f1.txt': 'a\nb\n', '/f2.txt': 'a\nc\n',
       '/data.json': '{"a":1,"b":"héllo"}\n',
-    })) await fs.writeFile(path, encoder.encode(value));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    })) await writeFuseFile(fs, path, encoder.encode(value));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(globalThis.Buffer, undefined);

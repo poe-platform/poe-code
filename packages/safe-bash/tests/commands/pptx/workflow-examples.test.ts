@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { SaxesParser } from "saxes";
@@ -11,7 +13,7 @@ import {
 } from "safe-bash-pptx-engine";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -37,9 +39,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -101,7 +103,7 @@ for (const [flag, property, xmlAttribute] of [
       },
       context
     );
-    await volume.writeFile("/work/garden deck.pptx", Buffer.from(initial.bytes));
+    await writeFuseFile(volume, "/work/garden deck.pptx", Buffer.from(initial.bytes));
     try {
       let previous = initial.bytes;
       for (const enabled of [true, false]) {
@@ -113,7 +115,7 @@ for (const [flag, property, xmlAttribute] of [
           [JSON.parse(result.stdout).operation, JSON.parse(result.stdout).affected],
           ["tables.set", 1]
         );
-        const bytes = await volume.readFile("/work/garden deck.pptx");
+        const bytes = await readFuseFile(volume, "/work/garden deck.pptx");
         const expected = await mutateTables(
           previous,
           { slide: 1, table: 1, update: { [property]: enabled } },
@@ -161,8 +163,8 @@ test("table column width workflow keeps neighboring cells and updates frame exte
     },
     context
   );
-  await volume.writeFile("/work/woodland.pptx", Buffer.from(initial.bytes));
-  await volume.writeFile("/work/resize.sh", Buffer.from("pptx tables set woodland.pptx --slide 1 --table 1 --cell 2,2 --column-width 1.5in --in-place --json\npptx tables list woodland.pptx --slide 1 --table 1 --json"));
+  await writeFuseFile(volume, "/work/woodland.pptx", Buffer.from(initial.bytes));
+  await writeFuseFile(volume, "/work/resize.sh", Buffer.from("pptx tables set woodland.pptx --slide 1 --table 1 --cell 2,2 --column-width 1.5in --in-place --json\npptx tables list woodland.pptx --slide 1 --table 1 --json"));
   try {
     const result = await shell.exec("sh resize.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -177,7 +179,7 @@ test("table column width workflow keeps neighboring cells and updates frame exte
         ["tables.list", 0]
       ]
     );
-    const bytes = await volume.readFile("/work/woodland.pptx");
+    const bytes = await readFuseFile(volume, "/work/woodland.pptx");
     const expected = await mutateTables(
       initial.bytes,
       { slide: 1, table: 1, cell: "2,2", update: { columnWidth: { value: 1.5, unit: "in" } } },
@@ -215,7 +217,7 @@ test("table column width workflow keeps neighboring cells and updates frame exte
 test("unsupported table batch reports a usage error without publication", async () => {
   const { shell, fs, volume } = await fixture();
   const initial = await createPresentation({ slides: [{}] }, context);
-  await volume.writeFile("/work/styles.pptx", Buffer.from(initial));
+  await writeFuseFile(volume, "/work/styles.pptx", Buffer.from(initial));
   const writes = mock.fn(fs.publish!);
   fs.publish = writes;
   const operations = {
@@ -237,7 +239,7 @@ test("unsupported table batch reports a usage error without publication", async 
     assert.equal(body.errors[0].code, "invalid-value");
     assert.equal(body.errors[0].message, "Batch supports animation add, set and remove only.");
     assert.equal(writes.mock.callCount(), 0);
-    assert.deepEqual(await volume.readFile("/work/styles.pptx"), initial);
+    assert.deepEqual(await readFuseFile(volume, "/work/styles.pptx"), initial);
   } finally {
     await shell.dispose();
   }
@@ -261,13 +263,13 @@ for (const [autofit, expectedTag] of [
       },
       context
     );
-    await volume.writeFile("/work/frame.pptx", Buffer.from(initial));
+    await writeFuseFile(volume, "/work/frame.pptx", Buffer.from(initial));
     try {
       const result = await shell.exec(
         `pptx text frames set frame.pptx --slide 1 --shape Botany --autofit ${autofit} --in-place --json`
       );
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      const bytes = await volume.readFile("/work/frame.pptx");
+      const bytes = await readFuseFile(volume, "/work/frame.pptx");
       const expected = await mutateTextFrames(
         initial,
         {
@@ -310,13 +312,13 @@ for (const [wrap, expectedValue] of [
       },
       context
     );
-    await volume.writeFile("/work/frame.pptx", Buffer.from(initial));
+    await writeFuseFile(volume, "/work/frame.pptx", Buffer.from(initial));
     try {
       const result = await shell.exec(
         `pptx text frames set frame.pptx --slide 1 --shape 'Seed list' --wrap ${wrap} --margin-left 0.1in --margin-top 0.2in --margin-right 0.3in --margin-bottom 0.4in --in-place --json`
       );
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      const bytes = await volume.readFile("/work/frame.pptx");
+      const bytes = await readFuseFile(volume, "/work/frame.pptx");
       const expected = await mutateTextFrames(
         initial,
         {
@@ -358,13 +360,13 @@ for (const text of ["bud", "x\ny\nz"]) {
       },
       context
     );
-    await volume.writeFile("/work/frame.pptx", Buffer.from(initial));
+    await writeFuseFile(volume, "/work/frame.pptx", Buffer.from(initial));
     try {
       const result = await shell.exec(
         `pptx text frames set frame.pptx --slide 1 --shape 'Seed note' --text '${text}' --in-place --json`
       );
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      const bytes = await volume.readFile("/work/frame.pptx");
+      const bytes = await readFuseFile(volume, "/work/frame.pptx");
       const expected = await mutateTextFrames(
         initial,
         {

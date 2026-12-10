@@ -1,11 +1,13 @@
+import { mkdirFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { treeCommands } from "../../../src/commands/tree/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { run, seed, wrapped } from "./helpers.js";
 
@@ -17,8 +19,8 @@ function deferred<Value>() {
 
 test("the first traversal quantum admits queued cancellation before the elapsed deadline", async context => {
   context.mock.method(performance, "now", () => 0);
-  const fs = createMemoryFileSystem();
-  for (let index = 0; index < 200; index++) await fs.writeFile(`/file-${index}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 200; index++) await writeFuseFile(fs, `/file-${index}`, new Uint8Array());
   const controller = new AbortController();
   const timer = setImmediate(() => controller.abort(false));
   try {
@@ -27,9 +29,9 @@ test("the first traversal quantum admits queued cancellation before the elapsed 
 });
 
 test("retained ancestor identity prevents recursion without display inode metadata", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.symlink("/", "/again");
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await symlinkFusePath(backing, "/", "/again");
+  const core = backing;
   const cycle = wrapped(backing, { async lookup(...args: Parameters<typeof core.lookup>) {
     const entry = await core.lookup(...args);
     const attr = { ...entry.attr };
@@ -46,9 +48,9 @@ test("retained ancestor identity prevents recursion without display inode metada
 });
 
 test("distinct retained inodes are not equated by duplicate display metadata", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/child");
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/child");
+  const core = backing;
   const identityDomain = {};
   const distinct = wrapped(backing, { async lookup(...args: Parameters<typeof core.lookup>) {
     const entry = await core.lookup(...args);
@@ -63,8 +65,8 @@ test("distinct retained inodes are not equated by duplicate display metadata", a
 });
 
 test("native alias comparison reports errors without inventing recursion", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/child");
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/child");
   let comparisons = 0;
   const fs = wrapped(backing, { async sameInode() {
     comparisons++;
@@ -78,8 +80,8 @@ test("native alias comparison reports errors without inventing recursion", async
 });
 
 test("unknown native identity does not equate distinct directories", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/child");
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/child");
   let comparisons = 0;
   const fs = wrapped(backing, { async sameInode() { comparisons++; return undefined; } });
   const result = await run(["--noreport"], {}, { fs });
@@ -90,7 +92,7 @@ test("unknown native identity does not equate distinct directories", async () =>
 });
 
 test("limits charge excluded entries, per-directory arrays, work, paths, metadata, arguments and bytes", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
   for (const [limits, args, expected] of [
     [{ maxEntries: 2 }, ["-I", "*"], /entry limit/u],
     [{ maxDirectoryEntries: 2 }, ["-I", "*"], /directory entry limit/u],
@@ -106,20 +108,20 @@ test("limits charge excluded entries, per-directory arrays, work, paths, metadat
 
 test("invalid adapter entry names and duplicates never resolve outside listed directory", async () => {
   for (const name of ["../outside", "x/y", "", "\0"]) {
-    const fs = wrapped(createMemoryFileSystem(), { async readdir() { return { entries: [{ name: new TextEncoder().encode(name), type: "file", nextOffset: 1n }], eof: true }; } });
+    const fs = wrapped(createMemoryFuseFileSystem(), { async readdir() { return { entries: [{ name: new TextEncoder().encode(name), type: "file", nextOffset: 1n }], eof: true }; } });
     const result = await run([], {}, { fs });
     assert.equal(result.exitCode, 1); assert.match(result.stderr, /input\/output error|invalid or duplicate/u);
   }
-  const invalidUtf8 = wrapped(createMemoryFileSystem(), { async readdir() { return { entries: [{ name: new Uint8Array([255]), type: "file", nextOffset: 1n }], eof: true }; } });
+  const invalidUtf8 = wrapped(createMemoryFuseFileSystem(), { async readdir() { return { entries: [{ name: new Uint8Array([255]), type: "file", nextOffset: 1n }], eof: true }; } });
   assert.equal((await run([], {}, { fs: invalidUtf8 })).exitCode, 1);
-  const fs = wrapped(createMemoryFileSystem(), { async readdir() { return { entries: [1n, 2n].map(nextOffset => ({ name: new TextEncoder().encode("same"), type: "file" as const, nextOffset })), eof: true }; } });
+  const fs = wrapped(createMemoryFuseFileSystem(), { async readdir() { return { entries: [1n, 2n].map(nextOffset => ({ name: new TextEncoder().encode("same"), type: "file" as const, nextOffset })), eof: true }; } });
   assert.equal((await run([], {}, { fs })).exitCode, 1);
 });
 
 test("stdout backpressure prevents advance; chunks remain owned; sink failures propagate exactly", async () => {
-  const backing = createMemoryFileSystem(); await seed(backing);
+  const backing = createMemoryFuseFileSystem(); await seed(backing);
   let operations = 0;
-  const fs = wrapped(backing, { async readdir(...args: Parameters<NonNullable<typeof backing.fuse>["readdir"]>) { operations++; return backing.fuse!.readdir(...args); } });
+  const fs = wrapped(backing, { async readdir(...args: Parameters<typeof backing.readdir>) { operations++; return backing.readdir(...args); } });
   const started = deferred<void>(), held = deferred<void>();
   const chunks: Uint8Array[] = [];
   const result = run([], {}, { fs, stdout: { async write(bytes) {
@@ -138,7 +140,7 @@ test("stdout backpressure prevents advance; chunks remain owned; sink failures p
 
 for (const operation of ["getattr", "readdir", "lookup", "readlink", "sameInode"] as const) {
   test(`cancellation around ${operation} observes late rejection and forwards exact signal`, async () => {
-    const backing = createMemoryFileSystem(); await seed(backing);
+    const backing = createMemoryFuseFileSystem(); await seed(backing);
     const controller = new AbortController();
     const reason = new FsError("ENOENT", { message: "errno-shaped abort must not be swallowed" });
     const started = deferred<void>(), held = deferred<never>();
@@ -173,9 +175,9 @@ test("pre-aborted invocation and abort during stdout produce no fallback diagnos
 });
 
 test("actual Shell charges output through shared sinks across two tree invocations", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/fixture");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(treeCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/fixture");
+  const shell = new Shell({ fs: fs, cwd: "/fixture" }).use(treeCommands());
   try {
     assert.equal((await shell.exec("tree --noreport", { limits: { maxOutputBytes: 2 } })).stdout, ".\n");
     await assert.rejects(shell.exec("tree --noreport; tree --noreport", { limits: { maxOutputBytes: 3 } }),
@@ -186,12 +188,12 @@ test("actual Shell charges output through shared sinks across two tree invocatio
 });
 
 test("actual Shell preserves errno-shaped abort while backend work rejects later", async () => {
-  const backing = createMemoryFileSystem(), started = deferred<void>(), held = deferred<never>();
+  const backing = createMemoryFuseFileSystem(), started = deferred<void>(), held = deferred<never>();
   const controller = new AbortController(), reason = new FsError("ENOENT");
   const fs = wrapped(backing, { async readdir(_inode, _handle, _cookie, _count, options) {
     assert.ok(options?.signal); started.resolve(); return held.promise;
   } });
-  const shell = new Shell({ fs: fs.fuse! }).use(treeCommands());
+  const shell = new Shell({ fs: fs }).use(treeCommands());
   try {
     const result = shell.exec("tree", { signal: controller.signal });
     await started.promise; controller.abort(reason);
@@ -202,7 +204,7 @@ test("actual Shell preserves errno-shaped abort while backend work rejects later
 });
 
 test("stdin and file content are unused, genuine ELOOP is an error, diagnostics are bounded", async () => {
-  const backing = createMemoryFileSystem(); await backing.symlink!("loop", "/loop");
+  const backing = createMemoryFuseFileSystem(); await symlinkFusePath(backing, "loop", "/loop");
   const fs = wrapped(backing, { async read() { throw new Error("unexpected content read"); } });
   const result = await run(["-Ji"], {}, { fs, stdin: (async function* () { throw new Error("unexpected stdin read"); })() });
   assert.equal(result.exitCode, 1);

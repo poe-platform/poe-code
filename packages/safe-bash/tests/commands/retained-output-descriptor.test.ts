@@ -1,6 +1,8 @@
+import { readFuseFile, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { agentCommands } from "../../src/index.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
@@ -8,18 +10,18 @@ import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 
 test("actual Shell custom output API retains the native-qualified renamed target", async context => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   context.after(() => shell.dispose());
   shell.register({ name: "retained", async execute(invocation) {
     const target = await openFileOutput(invocation, "/out", { flag: "w" });
     await target.sink.write(Uint8Array.of(97));
-    await fs.rename("/out", "/moved");
+    await renameFusePath(fs, "/out", "/moved");
     await target.sink.write(Uint8Array.of(98));
     await target.finish();
-    const moved = await fs.readFile("/moved");
+    const moved = await readFuseFile(fs, "/moved");
     let out = 0;
-    try { await fs.stat("/out"); } catch (error) {
+    try { await statFusePath(fs, "/out"); } catch (error) {
       if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
       out = 1;
     }
@@ -30,13 +32,13 @@ test("actual Shell custom output API retains the native-qualified renamed target
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), "6d6f7665643d3c61623e3b6f75743d31");
-  assert.deepEqual(await fs.readFile("/moved"), Uint8Array.of(97, 98));
-  await assert.rejects(fs.stat("/out"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/moved"), Uint8Array.of(97, 98));
+  await assert.rejects(statFusePath(fs, "/out"), { code: "ENOENT" });
 });
 
 for (const maximum of [2, 3]) test(`canonical named bytes and stdout share one actual Shell budget: ${maximum}`, async context => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: maximum } });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: maximum } });
   context.after(() => shell.dispose());
   shell.register({ name: "write", async execute(invocation) {
     const target = await openFileOutput(invocation, "/out", { flag: "w" });
@@ -51,11 +53,11 @@ for (const maximum of [2, 3]) test(`canonical named bytes and stdout share one a
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(result.stdoutBytes, Uint8Array.of(128));
   }
-  assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(0, 255));
+  assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(0, 255));
 });
 
 function nativeFixture(maxOutputBytes = 4096, maxFileSystemOperations = 2048) {
-  const backing = createMemoryFileSystem(), fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem(), fs = { ...backing };
   const state = { opens: 0, creates: 0, writes: 0, active: 0 };
   const open = fs.open.bind(fs), create = fs.create!.bind(fs), write = fs.write!.bind(fs), release = fs.release.bind(fs);
   fs.open = async (...args) => { const fh = await open(...args); state.opens++; state.active++; return fh; };
@@ -74,18 +76,18 @@ test("native redirection preserves whole concurrent appends and retained handles
   for (const result of results) assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(state.creates, 4);
   assert.equal(state.opens, 0);
-  assert.deepEqual(new TextDecoder().decode(await backing.readFile("/out")).trim().split("\n").sort(), lines);
+  assert.deepEqual(new TextDecoder().decode(await readFuseFile(backing, "/out")).trim().split("\n").sort(), lines);
   shell.register({ name: "native", async execute(invocation) {
     const descriptor = await openCommandFile(invocation, "/out", { flag: "r", access: "readwrite" });
     try {
-      await backing.rename("/out", "/moved");
+      await renameFusePath(backing, "/out", "/moved");
       await descriptor.write(0n, Uint8Array.of(90));
     } finally { await descriptor.release(); }
     return { exitCode: 0 };
   } });
   const native = await shell.exec("native");
   assert.equal(native.exitCode, 0, native.stderr);
-  assert.equal((await backing.readFile("/moved"))[0], 90);
+  assert.equal((await readFuseFile(backing, "/moved"))[0], 90);
   assert.equal(state.opens, 1);
   assert.equal(state.active, 0);
 });
@@ -99,7 +101,7 @@ test("native redirection retains one descriptor across tiny writes", async conte
   } });
   const result = await shell.exec("fragments > /out");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await backing.readFile("/out"), new Uint8Array(1024).fill(120));
+  assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array(1024).fill(120));
   assert.equal(state.creates, 1);
   assert.equal(state.active, 0);
   assert.equal(state.opens, 0);
@@ -108,9 +110,9 @@ test("native redirection retains one descriptor across tiny writes", async conte
 test("native redirection enforces output limits and releases the failed descriptor", async context => {
   const { backing, shell, state } = nativeFixture(2);
   context.after(() => shell.dispose());
-  await backing.writeFile("/out", Uint8Array.of(90));
+  await writeFuseFile(backing, "/out", Uint8Array.of(90));
   await assert.rejects(shell.exec("printf abc > /out"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-  assert.deepEqual(await backing.readFile("/out"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array());
   assert.equal(state.writes, 0);
   assert.equal(state.active, 0);
 });
@@ -120,7 +122,7 @@ test("native output opens one writable handle", async context => {
   context.after(() => shell.dispose());
   const result = await shell.exec("printf abc > /out");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await backing.readFile("/out")), "abc");
+  assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/out")), "abc");
   assert.equal(state.opens, 0);
   assert.equal(state.creates, 1);
   assert.equal(state.active, 0);

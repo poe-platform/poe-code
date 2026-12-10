@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RegexExecutor } from "../../../src/commands/regex-execution/portable.js";
@@ -8,12 +10,12 @@ import { grepCommands } from "../../../src/commands/grep.js";
 import { Limits } from "../../../src/commands/search/shared.js";
 import { Budget, lineRecordBatches } from "../../../src/commands/text-programs/shared.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 test("rg flush gives output sinks bytes that survive reuse by another invocation", async () => {
   const retained: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "rg", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "rg", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(chunk) { retained.push(chunk); } },
     stderr: { async write() {} },
@@ -30,7 +32,7 @@ test("rg flush gives output sinks bytes that survive reuse by another invocation
 test("concurrent search flushes preserve retained chunks from a private buffer", async () => {
   const retained: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "rg", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "rg", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(chunk) { retained.push(chunk); } },
     stderr: { async write() {} },
@@ -55,7 +57,7 @@ test("concurrent search flushes preserve retained chunks from a private buffer",
 
 test("text record offsets remain owned while another generator advances", async () => {
   const context: CommandContext = {
-    command: "sed", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "sed", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource("a\nbbbb\n"), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -101,14 +103,14 @@ for (const fixed of [false, true]) {
 for (const tool of ["rg", "grep"] as const) {
   test(`${tool} concurrent async output preserves invocation-owned lines`, async () => {
     await Promise.all(Array.from({ length: 24 }, async (_, id) => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const contents = `${id}_secret_a\n${id}_secret_b\n`;
-      await fs.mkdir("/data");
-      await fs.writeFile("/data/input", Buffer.from(contents));
+      await mkdirFusePath(fs, "/data");
+      await writeFuseFile(fs, "/data/input", Buffer.from(contents));
       const output: Uint8Array[] = [];
       const command = tool === "rg" ? rgCommand() : grepCommands()[0]!;
       const result = await command.execute({
-        command: tool, args: ["-n", ...(tool === "grep" ? ["--line-buffered"] : ["-I"]), "-F", `${id}_secret`, tool === "rg" ? "/data" : "/data/input"], cwd: "/", env: {}, fs:fs.fuse!,
+        command: tool, args: ["-n", ...(tool === "grep" ? ["--line-buffered"] : ["-I"]), "-F", `${id}_secret`, tool === "rg" ? "/data" : "/data/input"], cwd: "/", env: {}, fs:fs,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(chunk) { await Promise.resolve(); output.push(chunk.slice()); } },
         stderr: { async write(chunk) { assert.fail(Buffer.from(chunk).toString()); } },

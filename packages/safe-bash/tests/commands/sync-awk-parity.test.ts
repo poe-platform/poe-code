@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
@@ -25,7 +25,7 @@ const cases = [
 ];
 for (const [input, program, expected] of cases) {
   test(`sync awk parity: ${program} on ${input}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     await shell.use(textProgramCommands());
     try {
       const args = program!.startsWith("-v") ? program : `'${program}'`;

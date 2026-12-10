@@ -1,13 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/node.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/node.js";
 import { createTimeoutCommand } from "../../src/commands/timeout/index.js";
 import { captureContext, ManualScheduler } from "./timeout-author-20260828/fixtures.js";
 
 test("kill-after accepts the reported file command through the Node Shell", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
+  const shell = new Shell({ fs: fs });
   await shell.use(agentCommands());
   try {
     for (const option of ["-k 0.03", "-k0.03", "--kill-after 0.03", "--kill-after=0.03"]) {

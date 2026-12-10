@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import {
@@ -7,7 +9,7 @@ import {
   mutateTransitions
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -33,9 +35,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -51,8 +53,8 @@ async function fixture(engineContext = context) {
 test("slide transition scripts preserve integer timing through the public SDK", async () => {
   const { shell, volume } = await fixture();
   const input = await createPresentation({ slides: [{}] }, context);
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/transitions.sh", Buffer.from("pptx transitions add 'input deck.pptx' --slide 1 --kind push --direction down --duration 1251 --advance-after 0 --advance-on-click false --output 'timed deck.pptx' --json\npptx transitions get 'timed deck.pptx' --slide 1 --json"));
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/transitions.sh", Buffer.from("pptx transitions add 'input deck.pptx' --slide 1 --kind push --direction down --duration 1251 --advance-after 0 --advance-on-click false --output 'timed deck.pptx' --json\npptx transitions get 'timed deck.pptx' --slide 1 --json"));
   try {
     const output = await shell.exec("sh transitions.sh");
     assert.equal(output.exitCode, 0, output.stderr);
@@ -62,7 +64,7 @@ test("slide transition scripts preserve integer timing through the public SDK", 
       item.fields.map((field: { value: { value: unknown } }) => field.value.value),
       ["down", 1251, 0, false]
     );
-    const bytes = await volume.readFile("/work/timed deck.pptx");
+    const bytes = await readFuseFile(volume, "/work/timed deck.pptx");
     const sdk = await mutateTransitions(
       input,
       "add",
@@ -82,7 +84,7 @@ test("slide transition scripts preserve integer timing through the public SDK", 
     );
     assert.equal(updated.exitCode, 0, updated.stderr);
     const records = await readTransitions(
-      await volume.readFile("/work/timed deck.pptx"),
+      await readFuseFile(volume, "/work/timed deck.pptx"),
       {},
       context
     );

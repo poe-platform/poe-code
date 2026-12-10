@@ -1,8 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import type { ByteSource, CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { execute, executeWithBytes } from "./harness.js";
 import { assertNative } from "./jq-grammar-native-v3.js";
 
@@ -61,7 +63,7 @@ for (const [index, [argv, status]] of preflight.entries()) test(`preflight ${ind
   let acquired = 0;
   let opened = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { acquired++; throw new Error('unexpected stdin acquisition'); } };
-  const fs = new Proxy(new MemoryFileSystem().fuse!, { get(target, property) {
+  const fs = new Proxy(createMemoryFuseFileSystem(), { get(target, property) {
     if (property === 'lookup' || property === 'open') return () => { opened++; throw new Error('unexpected data file read'); };
     const member: unknown = Reflect.get(target, property);
     return typeof member === 'function' ? member.bind(target) : member;
@@ -79,12 +81,12 @@ for (const [source, input, status, stdout] of [
   ['.[]? |= 0', '[1,2]\n', 0, '[0,0]\n'],
   ['.[]? |= 0', '42\n', 0, '42\n'],
 ] as const) test(`valid assignment acquires its named input: ${source} on ${input.trim()}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile('/input', Buffer.from(input));
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, '/input', Buffer.from(input));
   let opened = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { throw new Error('named input must not acquire stdin'); } };
-  const fs = new Proxy(backing.fuse!, { get(target, property) {
-    if (property === 'open') return (...args: Parameters<NonNullable<MemoryFileSystem['fuse']>['open']>) => {
+  const fs = new Proxy(backing, { get(target, property) {
+    if (property === 'open') return (...args: Parameters<NonNullable<ReturnType<typeof createMemoryFuseFileSystem>>['open']>) => {
       opened++;
       return target.open(...args);
     };
@@ -97,7 +99,7 @@ for (const [source, input, status, stdout] of [
   if (status === 0) assert.equal(result.stderr, '');
   else assert.equal(result.stderr, 'jq: error (at /input:1): slice assignment requires an array value\n');
   assert.equal(opened, 1);
-  assert.equal(Buffer.from(await backing.readFile('/input')).toString(), input);
+  assert.equal(Buffer.from(await readFuseFile(backing, '/input')).toString(), input);
 });
 
 test('null input ignores invalid stdin and missing data files', async () => {

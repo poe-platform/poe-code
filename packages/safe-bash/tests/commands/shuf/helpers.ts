@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createHash } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createShufCommand } from "../../../src/commands/shuf/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import type { CommandContext } from "../../../src/contracts/index.js";
 
 export const oraclePath = process.env.SAFE_BASH_TEST_SHUF;
@@ -94,14 +95,14 @@ export async function native(args: readonly string[], input: Uint8Array = new Ui
 }
 
 export async function run(args: readonly string[], input: Uint8Array = new Uint8Array(), random = entropy, overrides: Partial<CommandContext> = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
-  await fs.writeFile(randomPath, random);
-  await fs.writeFile("/dev/null", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+  await writeFuseFile(fs, randomPath, random);
+  await writeFuseFile(fs, "/dev/null", new Uint8Array());
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
+    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     signal: new AbortController().signal,
     stdin: (async function* () { if (input.length) yield input; })(),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },

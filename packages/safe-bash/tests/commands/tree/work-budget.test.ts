@@ -1,10 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parse } from "safe-bash-command-tree/arguments";
 import { WalkBudget } from "safe-bash-command-tree/io";
 import { settings } from "safe-bash-command-tree/options";
 import { matches } from "safe-bash-command-tree/pattern";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { shellRun } from "./helpers.js";
 
 class CountedBudget extends WalkBudget {
@@ -13,7 +15,7 @@ class CountedBudget extends WalkBudget {
 }
 
 function budget(maxSteps = 100000): CountedBudget {
-  return new CountedBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  return new CountedBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} } }, settings({ limits: { maxSteps } }));
 }
@@ -50,8 +52,8 @@ test("TREE-WORK-001: empty alternatives charge cumulatively without per-name DP 
 });
 
 test("TREE-WORK-001: actual Shell many-entry matching exhausts one invocation budget", async () => {
-  const fs = createMemoryFileSystem();
-  for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (const name of names) await writeFuseFile(fs, `/${name}`, new Uint8Array());
   const result = await shellRun(fs, ["-P", emptyAlternatives, "--noreport"], { limits: { maxSteps: 256 } });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
@@ -59,11 +61,11 @@ test("TREE-WORK-001: actual Shell many-entry matching exhausts one invocation bu
 });
 
 test("one name fits but many names share cumulative work for both include and exclude", async () => {
-  const single = createMemoryFileSystem(), many = createMemoryFileSystem();
-  await single.mkdir("/work");
-  await many.mkdir("/work");
-  await single.writeFile(`/work/${names[0]!}`, new Uint8Array());
-  for (const name of names) await many.writeFile(`/work/${name}`, new Uint8Array());
+  const single = createMemoryFuseFileSystem(), many = createMemoryFuseFileSystem();
+  await mkdirFusePath(single, "/work");
+  await mkdirFusePath(many, "/work");
+  await writeFuseFile(single, `/work/${names[0]!}`, new Uint8Array());
+  for (const name of names) await writeFuseFile(many, `/work/${name}`, new Uint8Array());
   for (const flag of ["-P", "-I"]) {
     assert.equal((await shellRun(single, [flag, emptyAlternatives, "--noreport"], { limits: { maxSteps: 256 } }, "/work")).exitCode, 0);
     const result = await shellRun(many, [flag, emptyAlternatives, "--noreport"], { limits: { maxSteps: 256 } }, "/work");

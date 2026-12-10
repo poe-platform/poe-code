@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { Shell } from "../../../src/core.js";
 import { createPythonExecutorCommands, pythonExecutorCommands } from "../../../src/commands/python/index.js";
 
@@ -16,7 +16,7 @@ test("explicit Python registration runs both aliases through the supplied execut
     terminate() { terminated++; },
   }) } satisfies Parameters<typeof pythonExecutorCommands>[0];
   assert.deepEqual(createPythonExecutorCommands(options).map(command => command.name), ["python", "python3"]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonExecutorCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonExecutorCommands(options));
   try {
     for (const command of ["python", "python3"]) {
       const result = await shell.exec(`${command} -c pass`);

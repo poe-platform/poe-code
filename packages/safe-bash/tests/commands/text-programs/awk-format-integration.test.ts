@@ -1,10 +1,12 @@
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { CommandRegistry, FsError, MemoryFileSystem, Shell, createTextProgramCommands } from "../../../src/index.js";
+import { CommandRegistry, FsError, createMemoryFuseFileSystem, Shell, createTextProgramCommands } from "../../../src/index.js";
 
 function fixture(context: TestContext, maxSteps: number, maxBufferBytes = 256) {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxSteps, maxBufferBytes })) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createTextProgramCommands({ maxSteps, maxBufferBytes })) });
   context.after(() => shell.dispose());
   return { fs, shell };
 }
@@ -44,8 +46,8 @@ test("awk formatting refusal preserves argument effects but never evaluates its 
   const result = await shell.exec(`awk '${program}'`);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /execution step limit exceeded/u);
-  assert.equal(Buffer.from(await fs.readFile("/effects")).toString(), "arg\n");
-  await assert.rejects(fs.stat("/out"), error => error instanceof FsError && error.code === "ENOENT");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/effects")).toString(), "arg\n");
+  await assert.rejects(statFusePath(fs, "/out"), error => error instanceof FsError && error.code === "ENOENT");
   assert.equal(result.stdout, "");
 });
 
@@ -55,8 +57,8 @@ test("awk dynamic invalid formats fail after arguments and before destination ev
   const result = await shell.exec(`awk '${program}'`);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /unsupported format/u);
-  assert.equal(Buffer.from(await fs.readFile("/effects")).toString(), "arg\n");
-  await assert.rejects(fs.stat("/out"), error => error instanceof FsError && error.code === "ENOENT");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/effects")).toString(), "arg\n");
+  await assert.rejects(statFusePath(fs, "/out"), error => error instanceof FsError && error.code === "ENOENT");
 });
 
 test("awk print converts each argument before later OFMT changes", async context => {

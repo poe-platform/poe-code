@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { textCommands } from "../../src/commands/text.js";
@@ -219,7 +221,7 @@ test("sort ordering modes apply to keys, stable ties, uniqueness, reverse and ch
 
 test("reported sort options work through the public agent command shell", async () => {
   const fs = await fixture({ versions: "v10\nv2\nv1\n", numbers: "1e2\n3\n-2e1\n", months: "Dec\nFeb\nJan\n", dictionary: "a-b\naa\na!\n", nonprinting: "ab\na\u0001a\n", input: "a\nc\n", second: "b\nd\n" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   for (const [command, expected] of [
     ["sort -V versions", "v1\nv2\nv10\n"],
     ["sort --sort=version versions", "v1\nv2\nv10\n"],
@@ -244,7 +246,7 @@ test("sort merge combines runs without sorting within each file", async () => {
   }
   assert.equal((await run("sort", ["-mVu", "versions", "-"], { fs, stdin: "v1\nv2\n" })).stdout, "v1\nv2\nv10\n");
   assert.equal((await run("sort", ["-m", "-o", "input", "input", "second"], { fs })).exitCode, 0);
-  assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "a\nb\nc\nd\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), "a\nb\nc\nd\n");
 });
 
 test("sort human numeric checks order and duplicate keys without output", async () => {
@@ -281,9 +283,9 @@ test("sort human numeric reads before replacing memory output and retains input 
   const result = await run("sort", ["-h", "-o", "sizes", "sizes"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
-  assert.equal(Buffer.from(await fs.readFile("/work/sizes")).toString(), "11M\n2G\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/sizes")).toString(), "11M\n2G\n");
   assert.equal((await run("sort", ["-h", "-o", "kept", "missing"], { fs })).exitCode, 2);
-  assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
 });
 
 test("sort human numeric retains record admission before retaining payloads", async testContext => {
@@ -308,7 +310,7 @@ test("sort comparison and numeric parsing paths preserve queued cancellation", a
       const fs = await fixture({ kept: "unchanged" });
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const context: CommandContext = {
-        command: "sort", args: [...args, "-o", "kept"], cwd: "/work", env: {}, fs: fs.fuse!,
+        command: "sort", args: [...args, "-o", "kept"], cwd: "/work", env: {}, fs: fs,
         signal: controller.signal, stdin: toByteSource(`${"1".repeat(8192)}2M\n${"1".repeat(8192)}3M\n`),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
@@ -320,7 +322,7 @@ test("sort comparison and numeric parsing paths preserve queued cancellation", a
       assert.equal(checkpoints, 2);
       assert.equal(stdout.length, 0);
       assert.equal(stderr.length, 0);
-      assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
     }
   }
 });
@@ -337,7 +339,7 @@ for (const args of [["-h"], ["-n"], ["-k", "1,1"], ["-k", "1,1h"], ["-k", "1,1n"
       await assert.rejects(run("sort", [...args, "-o", "kept"], { fs, stdin, signal: controller.signal }), error => error === reason);
       // Sort checks once at entry, then yields during key processing.
       assert.equal(checkpoints, 2);
-      assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
     }
   });
 }

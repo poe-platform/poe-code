@@ -1,6 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { mikeYqCommands } from "safe-bash-command-yq/mike";
 import { run } from "./helpers.js";
@@ -19,9 +21,9 @@ for (const [expression, input, expected] of [
   ['test("^.$")', "é\n", "true\n"],
   ['test("a.b")', '"a\\nb"\n', "false\n"],
 ] as const) test(`Mike yq string operator ${expression} on ${JSON.stringify(input)}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.yaml", Buffer.from(input));
-  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.yaml", Buffer.from(input));
+  const shell = new Shell({ fs: fs }).use(mikeYqCommands());
   try {
     const result = await shell.exec(`yq '${expression}' /input.yaml`);
     assert.equal(result.exitCode, 0, result.stderr);

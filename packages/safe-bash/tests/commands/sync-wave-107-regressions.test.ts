@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
 import { createSearchCommands } from "../../src/commands/search/index.js";
@@ -23,7 +23,7 @@ const cases = [
 ] as const;
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createSearchCommands(), ...createByteCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createSearchCommands(), ...createByteCommands()]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 for (const [name, pipeline, expected] of cases) {

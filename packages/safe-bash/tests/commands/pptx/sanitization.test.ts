@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
@@ -5,7 +7,7 @@ import { SaxesParser } from "saxes";
 import { createPptxCommandEngine, createPresentation, mutateProperty, sanitizeProperties } from "safe-bash-pptx-engine";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -30,14 +32,14 @@ async function fixture() {
     await createPresentation({ slides: [{ name: "Birch" }] }, context),
     "set", { name: "title", value: "Confidential itinerary" }, context
   )).bytes;
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(original) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
   const reads: string[] = [];
-  const fs = trackFileOpens(volume.fuse!, reads);
+  const fs = trackFileOpens(volume, reads);
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
   }));
@@ -64,7 +66,7 @@ test("sanitization removes explicit properties without altering slide or layout 
     parser.on("opentag", tag => { elements.push(tag.local); });
     parser.write(new TextDecoder().decode(outputParts.get("docProps/core.xml")!)).close();
     assert.deepEqual(elements, ["coreProperties"]);
-    assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), f.original);
+    assert.deepEqual(await readFuseFile(f.volume, "/work/deck.pptx"), f.original);
   } finally { await f.shell.dispose(); }
 });
 
@@ -75,6 +77,6 @@ test("sanitization rejects unknown categories before input reads or binary publi
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdoutBytes.length, 0);
     assert.deepEqual(f.reads, []);
-    assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), f.original);
+    assert.deepEqual(await readFuseFile(f.volume, "/work/deck.pptx"), f.original);
   } finally { await f.shell.dispose(); }
 });

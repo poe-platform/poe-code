@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createByteCommands } from "../../src/commands/bytes/index.js";
 import { createStructuredCommands } from "../../src/commands/structured/index.js";
@@ -18,14 +18,14 @@ const cases = [
   { name: "array header", source: 'arr=(2 3); s=0; for x in "${arr[@]}"; do s=$((s+x)); done; echo "$s"', expected: "5\n" },
 ];
 for (const entry of cases) test(entry.name, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStructuredCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStructuredCommands(), ...createStreamFormatCommands()]) });
   try {
     const result = await shell.exec(entry.source);
     assert.equal(result.stdout, entry.expected);
   } finally { await shell.dispose(); }
 });
 test("dynamic seq headers are reevaluated on cached scripts", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStructuredCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createByteCommands(), ...createStructuredCommands(), ...createStreamFormatCommands()]) });
   try {
     const source = 's=0; for x in $(seq 1 $N); do s=$((s+x)); done; echo "$s"';
     for (const [N, expected] of [["3", "6\n"], ["5", "15\n"], ["2", "3\n"]] as const) {
@@ -34,7 +34,7 @@ test("dynamic seq headers are reevaluated on cached scripts", async () => {
   } finally { await shell.dispose(); }
 });
 test("array headers are reevaluated on cached scripts", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const source = 'arr=($VALUES); s=0; for x in "${arr[@]}"; do s=$((s+x)); done; echo "$s"';
     assert.equal((await shell.exec(source, { env: { VALUES: "2 3" } })).stdout, "5\n");

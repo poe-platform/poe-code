@@ -1,12 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../../src/shell/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 
 for (const [producer, failureStatus] of [["grep foo /nonexistent", 2], ["find /nonexistent -name '*.txt'", 1]] as const) {
   test(`${producer} still runs downstream stages and publishes PIPESTATUS`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     try {
       const result = await shell.exec(`${producer} | wc -l; printf '%s\\n' "\${PIPESTATUS[@]}"`);
       assert.equal(result.exitCode, 0);
@@ -15,7 +17,7 @@ for (const [producer, failureStatus] of [["grep foo /nonexistent", 2], ["find /n
     } finally { await shell.dispose(); }
   });
   test(`${producer} respects pipefail and errexit`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     try {
       const result = await shell.exec(`set -eo pipefail; ${producer} | wc -l; echo unreachable`);
       assert.equal(result.exitCode, failureStatus);
@@ -25,9 +27,9 @@ for (const [producer, failureStatus] of [["grep foo /nonexistent", 2], ["find /n
 }
 
 test("large grep output flows through every downstream stage without overflowing", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/large.txt", new TextEncoder().encode(("a".repeat(100) + "\n").repeat(800)));
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/large.txt", new TextEncoder().encode(("a".repeat(100) + "\n").repeat(800)));
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     for (const pipeline of ["wc -l", "cut -d: -f1 | tr a b | sort | wc -l", "head -n 3 | wc -l"]) {
       const result = await shell.exec(`grep a /large.txt | ${pipeline}`);
@@ -39,15 +41,15 @@ test("large grep output flows through every downstream stage without overflowing
 });
 
 test("rg inventory emits large initial output exactly once", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const names = Array.from({ length: 900 }, (_, i) => `/input-${String(i).padStart(4, "0")}-${"x".repeat(64)}`);
-  for (const name of names) await fs.writeFile(name, new Uint8Array());
+  for (const name of names) await writeFuseFile(fs, name, new Uint8Array());
   const { createSearchCommands } = await import("../../../src/commands/search/index.js");
   const { toByteSource } = await import("../../../src/contracts/index.js");
   const chunks: Uint8Array[] = [];
   const stdout = { writeSync() { return false; }, async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } };
   const result = await createSearchCommands()[0]!.execute({
-    command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(""), stdinIsDefault: true, signal: new AbortController().signal,
     stdout,
     stderr: { async write() {} },
@@ -59,8 +61,8 @@ test("rg inventory emits large initial output exactly once", async () => {
 
 for (const failure of [undefined, Object.assign(new Error("closed"), { code: "EPIPE" }), new Error("sink failed")]) {
   test(`rg owns deferred output cleanup: ${failure?.message ?? "success"}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("foo\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("foo\n"));
     const { createSearchCommands } = await import("../../../src/commands/search/index.js");
     const { toByteSource } = await import("../../../src/contracts/index.js");
     const command = createSearchCommands()[0]!;
@@ -69,7 +71,7 @@ for (const failure of [undefined, Object.assign(new Error("closed"), { code: "EP
     const writing = new Promise<void>(resolve => { started = resolve; });
     const deferred = new Promise<void>(resolve => { finish = resolve; });
     const context = {
-      command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs: fs.fuse!,
+      command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs: fs,
       stdin: toByteSource(""), stdinIsDefault: true, signal: new AbortController().signal,
       stdout: { writeSync() { return false; }, async write(bytes: Uint8Array) {
         assert.equal(new TextDecoder().decode(bytes), "/input\n");

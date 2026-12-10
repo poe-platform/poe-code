@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Pattern, substitute } from "../../../src/commands/text-programs/regex.js";
 import { Budget, ProgramError } from "../../../src/commands/text-programs/shared.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
 import { runVirtual } from "./helpers.js";
 import { Shell, cloudflareWorkerLimits } from "../../../src/shell/index.js";
@@ -15,7 +15,7 @@ const snapshotScript = `seq 0 20000 | sed 's/.*/- button "Item&" [ref=e&]/'`;
 
 function snapshotShell() {
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     // Keep finite Worker limits and the consumer's 4 KiB pipeline backpressure.
     limits: { ...cloudflareWorkerLimits, pipeHighWaterMark: 4096 },
     capabilities: { regex: {
@@ -75,7 +75,7 @@ for (const stop of ["dispose", "abort"] as const) {
 
 function makeBudget(maxSteps = 2048, maxBufferBytes = 8192, signal = new AbortController().signal): Budget {
   return new Budget({
-    command: "sed", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal,
+    command: "sed", args: [], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, { maxSteps, maxBufferBytes });
 }

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../src/fs/memory/index.js';
 import type { CommandContext } from '../../../src/contracts/command.js';
 import { createPythonCommands } from '../../../src/commands/python/index.js';
 function invocation(signal = new AbortController().signal) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const context: CommandContext = {
-    command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: fs.fuse!, signal,
+    command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: fs, signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } },
@@ -21,7 +21,7 @@ function invocation(signal = new AbortController().signal) {
 test('drained close-time publication failure releases command capacity after confirmed interpreter termination (#4136)', async () => {
   const host = invocation();
   const closeFailure = new Error('cancelled publication');
-  const core = host.fs.fuse!;
+  const core = host.fs;
   const release = core.release.bind(core);
   let releases = 0;
   core.release = async (...args) => {

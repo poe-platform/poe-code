@@ -1,16 +1,18 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import { createEngine } from "safe-bash-command-ssconvert";
 
 test("virtual ssconvert refuses uncaptured multibyte input and retains the destination", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new Uint8Array([0xa4, 0x40, 10]));
-  await fs.writeFile("/output.csv", new TextEncoder().encode("preserve"));
-  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [],
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new Uint8Array([0xa4, 0x40, 10]));
+  await writeFuseFile(fs, "/output.csv", new TextEncoder().encode("preserve"));
+  const shell = new Shell({ fs: fs }).use(ssconvertCommands({ codecs: [],
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000, outputBytes: 1000, cells: 100, sheets: 1, operations: 100 } }));
   try {
@@ -18,8 +20,8 @@ test("virtual ssconvert refuses uncaptured multibyte input and retains the desti
     assert.equal(result.exitCode, 1);
     assert.deepEqual(result.stdoutBytes, new Uint8Array());
     assert.equal(result.stderr, "Unsupported ssconvert feature: uncaptured import charset\n");
-    assert.deepEqual(await fs.readFile("/input.csv"), new Uint8Array([0xa4, 0x40, 10]));
-    assert.deepEqual(await fs.readFile("/output.csv"), new TextEncoder().encode("preserve"));
+    assert.deepEqual(await readFuseFile(fs, "/input.csv"), new Uint8Array([0xa4, 0x40, 10]));
+    assert.deepEqual(await readFuseFile(fs, "/output.csv"), new TextEncoder().encode("preserve"));
     const control = await shell.exec("ssconvert -E CP437 -T Gnumeric_stf:stf_assistant /input.csv fd://1");
     assert.equal(control.exitCode, 0, control.stderr);
     assert.deepEqual(control.stdoutBytes, new TextEncoder().encode("ñ@\n"));
@@ -33,13 +35,13 @@ for (const [locale, charset, mode, fixture, expected] of [
 ] as const) {
   test(`virtual ssconvert and SDK share ${locale} ${charset} ${mode} bytes`, async () => {
     const volume = await createFixture({ "/input.csv": fixture });
-    const fs = volume.fuse!;
+    const fs = volume;
     const limits = { inputBytes: 1000, outputBytes: 1000, cells: 100, sheets: 1, operations: 100 };
     const environment = { env: { LC_ALL: locale }, locale: "C", timezone: "UTC" };
     const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [], environment, limits }));
     const engine = createEngine({ codecs: [], environment, limits, filesystem: {
-      async read(path) { return [await volume.readFile(path)]; },
-      async write(path, data) { await volume.writeFile(path, Buffer.from(data)); }
+      async read(path) { return [await readFuseFile(volume, path)]; },
+      async write(path, data) { await writeFuseFile(volume, path, Buffer.from(data)); }
     } });
     try {
       const options = `charset=${charset} transliterate-mode=${mode} locale=C`;
@@ -66,7 +68,7 @@ for (const [locale, charset, mode, fixture, expected] of [
 
 test("virtual text export bounds final bytes when native transliteration discards combining marks", async () => {
   const volume = await createFixture({ "/input.csv": "\u0301\u0301\n" });
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [],
     environment: { env: { LC_ALL: "C.UTF-8" }, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000, outputBytes: 1, cells: 100, sheets: 1, operations: 100 } }));

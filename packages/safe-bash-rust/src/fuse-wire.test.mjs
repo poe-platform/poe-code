@@ -174,3 +174,10 @@ test("abort releases a publication while a generator queues return behind its bl
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(finished, true);
 });
+
+test("hard-link admission carries the two prospective byte coordinates without any mutation fields", () => {
+  const coordinates = [handle, Uint8Array.of(0xff), handle, Uint8Array.of(0xfe)];
+  const frame = encodeRequest("checkLink", coordinates, refs);
+  assert.deepEqual(decodeRequest(frame, refs), { operation: "checkLink", args: coordinates });
+  assert.equal(encodeResult("checkLink", undefined, refs).length, 0);
+});

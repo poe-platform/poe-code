@@ -18,7 +18,8 @@ export type PythonFsRequest =
   | { readonly op: "open"; readonly args: readonly [string, number, number?] }
   | { readonly op: "read"; readonly args: readonly [number, number, number | null] }
   | { readonly op: "write"; readonly args: readonly [number, Uint8Array, number | null] }
-  | { readonly op: "directoryNext" | "fstat" | "close" | "position" | "fileInfo"; readonly args: readonly [number] }
+  | { readonly op: "directoryNext" | "directoryRewind" | "fstat" | "close" | "position" | "fileInfo"; readonly args: readonly [number] }
+  | { readonly op: "directoryLookup"; readonly args: readonly [number, string] }
   | { readonly op: "ftruncate"; readonly args: readonly [number, number] }
   | { readonly op: "sync"; readonly args: readonly [number, boolean] }
   | { readonly op: "directoryOpen" | "stat" | "lstat" | "readdir" | "realpath" | "readlink" | "rm" | "rmdir" | "rmtree" | "rmtreeSupported"; readonly args: readonly [string] }
@@ -170,10 +171,11 @@ export class PythonFileSystem {
       }
 
       case "directoryOpen": return this.#acquire(() => new PythonDirectory(fs, this.#path(request.args[0]), options, this.#directoryLimit));
-      case "directoryNext": {
+      case "directoryNext": case "directoryRewind": case "directoryLookup": {
         const handle = this.#handles.get(request.args[0]);
         if (!(handle instanceof PythonDirectory)) throw new FsError("EBADF");
-        return handle.next();
+        if (request.op === 'directoryLookup') return handle.lookup(request.args[1]);
+        return request.op === 'directoryNext' ? handle.next() : handle.rewind();
       }
       case "fileInfo": {
         const handle = this.#handle(request.args[0]);
@@ -181,6 +183,8 @@ export class PythonFileSystem {
         return fs.fileInfo(handle.ino, handle.fh, options);
       }
       case "fstat": {
+        const directory = this.#handles.get(request.args[0]);
+        if (directory instanceof PythonDirectory) return directory.stat();
         const handle = this.#handle(request.args[0]);
         return { ino: handle.ino, attr: await fs.getattr(handle.ino, handle.fh, options) };
       }

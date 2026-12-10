@@ -247,7 +247,7 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
           return bytes.length;
         }
         const value = await service.dispatch(request);
-        return request.op === 'stat' || request.op === 'lstat' || request.op === 'fstat'
+        return request.op === 'stat' || request.op === 'lstat' || request.op === 'fstat' || request.op === 'directoryLookup'
           ? metadata.translate(value as FuseEntry) : value;
       };
       if (options.createCapabilities) {

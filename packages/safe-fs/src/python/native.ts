@@ -26,6 +26,7 @@ interface NativeDescriptor {
   readonly flags: number;
   readonly capabilities: Record<string, boolean>;
   readonly seekable: boolean;
+  readonly directory?: boolean;
   position: number;
   references: number;
 }
@@ -68,7 +69,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     if (!path && !allowEmpty) fail('ENOENT');
     if (path.startsWith('/')) return path;
     const base = fd === -100 ? cwd : descriptor(fd).path;
-    if (fd !== -100 && path) fail('ENOTDIR');
+    if (fd !== -100 && path) fail(descriptor(fd).directory ? 'ENOTSUP' : 'ENOTDIR');
     return path ? base + '/' + path : base;
   };
   const privatePath = (path: string): boolean => {
@@ -97,7 +98,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     const refuse = () => fail('ENOTSUP');
     const stream = runtime.FS.createStream({ path: entry.path, flags: entry.flags,
       seekable: entry.seekable, position: entry.position,
-      node: { mode: 0o100000 }, stream_ops: { read: refuse, write: refuse, close: refuse } }, fd);
+      node: { mode: entry.directory ? 0o40000 : 0o100000 }, stream_ops: { read: refuse, write: refuse, close: refuse } }, fd);
     descriptors.set(stream.fd, entry);
     return stream.fd;
   };
@@ -159,6 +160,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     const standard = standardDescriptors.get(fd);
     const entry = standard === undefined ? descriptor(fd) : undefined;
     if (closedStdio.has(fd)) fail('EBADF');
+    if (entry?.directory) fail('EISDIR');
     if (!entry && (positioned || (writing ? standard === 0 : standard !== 0))) fail('EBADF');
     if (entry && (entry.flags & 3) === (writing ? 0 : 1)) fail('EBADF');
     if (entry && !positioned && (entry.capabilities.seekable && (!writing || !(entry.flags & 1024)))) position = entry.position;
@@ -272,6 +274,19 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
           if ((third & 3) !== 0 || (third & (64 | 512))) fail('EROFS');
           return original(name, args);
         }
+        if ((third & 65536) && !(third & 0x400000)) {
+          if (third & ~(65536 | 524288 | 32768)) fail('ENOTSUP');
+          const handle = await options.dispatch({op:'directoryOpen',args:[path]}) as number;
+          try {
+            signal.throwIfAborted();
+            const fd = allocate({handle,path,flags:third,capabilities:{},seekable:false,directory:true,position:0,references:1});
+            if (third & 524288) closeOnExec.add(fd);
+            return fd;
+          } catch (error) {
+            await options.dispatch({op:'close',args:[handle]}).catch(() => {});
+            throw error;
+          }
+        }
         if (fourth) range(fourth, 4);
         const mode = (fourth ? view().getUint32(fourth, true) : 0o666) & ~(options.getUmask?.() ?? 0);
         const handle = await options.dispatch({op:'open', args:[path, third, mode]}) as number;
@@ -295,6 +310,14 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         if (first < 0 || closedStdio.has(first)) fail('EBADF');
         if (standardDescriptors.has(first)) fail('ESPIPE');
         const entry = descriptor(first);
+        if (entry.directory) {
+          if (second !== 0 || third !== 0) fail('ENOTSUP');
+          range(fourth,8);
+          await request('directoryRewind',entry.handle);
+          entry.position = 0;
+          view().setBigInt64(fourth,0n,true);
+          return 0;
+        }
         if (!entry.seekable) fail('ESPIPE');
         if (third < 0 || third > 2) fail('EINVAL');
         const position = second + (third === 0 ? 0 : third === 1 ? entry.position : (await request('fstat', entry.handle)).size);
@@ -365,9 +388,36 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       }
       case '__syscall_ftruncate64':
         await request('ftruncate', descriptor(first).handle, second); return 0;
-      case '__syscall_getdents64':
+      case '__syscall_getdents64': {
         if (privateDescriptor(first)) return original(name, args);
-        descriptor(first); return fail('ENOTSUP');
+        const entry = descriptor(first);
+        if (!entry.directory) fail('ENOTDIR');
+        // Pinned wasm32 musl struct dirent: two u64s, u16 size, u8 type, char[256].
+        if (third < 280) fail('EINVAL');
+        range(second,third);
+        let written = 0;
+        while (written + 280 <= third) {
+          const name = await request('directoryNext',entry.handle);
+          if (name === null) break;
+          if (typeof name !== 'string') fail('EIO');
+          const bytes = new TextEncoder().encode(name);
+          if (bytes.length > 255) fail('ENAMETOOLONG');
+          let info;
+          try { info = await request('directoryLookup',entry.handle,name); }
+          catch (error) { if ((error as {code?:string})?.code === 'ENOENT') continue; throw error; }
+          if (!Number.isSafeInteger(info.ino) || info.ino < 1 || !Number.isSafeInteger(entry.position + 280)) fail('EOVERFLOW');
+          const pointer = second + written;
+          heap().fill(0,pointer,pointer + 280);
+          view().setBigUint64(pointer,BigInt(info.ino),true);
+          view().setBigInt64(pointer + 8,BigInt(entry.position + 280),true);
+          view().setUint16(pointer + 16,280,true);
+          heap()[pointer + 18] = info.type === 'directory' ? 4 : info.type === 'symlink' ? 10 : info.type === 'file' ? 8 : info.type === 'character' ? 2 : info.type === 'fifo' ? 1 : info.type === 'socket' ? 12 : 0;
+          heap().set(bytes,pointer + 19);
+          entry.position += 280;
+          written += 280;
+        }
+        return written;
+      }
       case '__syscall_faccessat': {
         if (fourth !== 0) fail('ENOTSUP');
         const path = pathAt(first, second);

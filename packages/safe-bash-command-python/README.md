@@ -24,6 +24,9 @@ Python `os.scandir` consumes caller directory entries lazily through native `ope
 Native extensions still require matching, statically supplied runtime modules;
 installation does not enable arbitrary Worker WebAssembly compilation.
 Generate JSPI bridge modules with the same Safe Bash version as the executor.
+JSPI native directory scans retain the caller directory across renames and
+support rewinding. Entries follow the caller's FUSE listing; relative directory
+descriptor operations and arbitrary directory seeks remain unsupported.
 File mappings copy bytes into WebAssembly memory; shared writable mappings flush
 back to caller files. Keep the original file object open until a writable mapping
 closes, as required by the pinned Pyodide runtime.

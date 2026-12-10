@@ -34,6 +34,48 @@ function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise
   return { ...native, memory, text, vector, streams, freed };
 }
 
+test('native directory scans retain their lookup root, share duplicate offsets and rewind', async () => {
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work/fonts', {recursive:true});
+  await writeFuseFile(backend, '/work/fonts/café.ttf', Uint8Array.of(1));
+  await writeFuseFile(backend, '/work/fonts/second.ttf', Uint8Array.of(2));
+  const filesystem = new PythonFileSystem(backend, {cwd:'/work'});
+  const metadata = new PythonStatTranslator();
+  const native = fixture(async request => {
+    const result = await filesystem.dispatch(request);
+    return ['fstat','directoryLookup'].includes(request.op)
+      ? metadata.translate(result as Parameters<typeof metadata.translate>[0]) : result;
+  });
+  const view = new DataView(native.memory.buffer);
+  const name = () => new TextDecoder().decode(native.memory.subarray(1043, native.memory.indexOf(0,1043)));
+  try {
+    const fd = await native.invoke('__syscall_openat', [-100,native.text('fonts'),65536|524288,0]);
+    assert.ok(fd >= 3, String(fd));
+    assert.equal(await native.invoke('__syscall_fstat64',[fd,2048]),0);
+    assert.equal(view.getUint32(2052,true) & 0o170000,0o040000);
+    const duplicate = await native.invoke('__syscall_dup',[fd]);
+    await renameFusePath(backend,'/work/fonts','/work/moved');
+    await mkdirFusePath(backend,'/work/fonts');
+    await writeFuseFile(backend,'/work/fonts/wrong.ttf',Uint8Array.of(3));
+    assert.equal(await native.invoke('__syscall_getdents64',[fd,1024,279]),-28);
+    assert.equal(await native.invoke('__syscall_getdents64',[fd,65530,280]),-28);
+    assert.equal(await native.invoke('__syscall_getdents64',[fd,1024,280]),280);
+    const first=name();
+    assert.equal(view.getUint16(1040,true),280);
+    assert.equal(native.memory[1042],8);
+    const expected=metadata.translate(await filesystem.dispatch({op:'lstat',args:['/work/moved/'+first]}) as Parameters<typeof metadata.translate>[0]);
+    assert.equal(view.getBigUint64(1024,true),BigInt(expected.ino));
+    assert.equal(await native.invoke('__syscall_getdents64',[duplicate,1024,280]),280);
+    assert.deepEqual(new Set([first,name()]),new Set(['café.ttf','second.ttf']));
+    assert.equal(await native.invoke('__syscall_getdents64',[fd,1024,280]),0);
+    assert.equal(await native.invoke('fd_seek',[duplicate,0n,0,600]),0);
+    assert.equal(await native.invoke('__syscall_getdents64',[fd,1024,560]),560);
+    assert.equal(await native.invoke('fd_close',[fd]),0);
+    assert.equal(await native.invoke('fd_close',[duplicate]),0);
+    assert.equal(await native.invoke('__syscall_openat',[-100,native.text('/work/moved/café.ttf'),65536,0]),-54);
+  } finally { await native.close(); await filesystem.close(); await backend.destroy(); }
+});
+
 test('native device descriptors support fstat without inventing unknown device numbers', async () => {
   const backend = createDeviceFuseFileSystem();
   const filesystem = new PythonFileSystem(backend, {cwd:'/'});

@@ -1,7 +1,8 @@
 import {FsError} from '../contracts/errors.js';
 import type {FsOptions} from '../contracts/filesystem.js';
 import type {FuseDirectoryEntry,FuseFileSystem} from '../contracts/fuse.js';
-import {iterateFuseDirectory} from '../fs/fuse-runtime.js';
+import {finishCleanup} from '../contracts/cleanup.js';
+import {iterateFuseDirectory,resolveFusePath} from '../fs/fuse-runtime.js';
 
 /** One prefetched entry makes acquisition errors eager without buffering a listing. */
 export class PythonDirectory {
@@ -9,35 +10,67 @@ export class PythonDirectory {
  #tail:Promise<unknown>=Promise.resolve();
  #closing:Promise<void>|undefined;
  #count=0;
- readonly #iterator:AsyncIterator<FuseDirectoryEntry>;
+ #iterator:AsyncIterator<FuseDirectoryEntry>|undefined;
+ #root:Awaited<ReturnType<typeof resolveFusePath>>|undefined;
+ readonly #fs:FuseFileSystem;
+ readonly #path:string;
  readonly #options:FsOptions;
  readonly #limit:number;
  constructor(fs:FuseFileSystem,path:string,options:FsOptions,limit:number){
-  this.#options=options;this.#limit=limit;
-  const source=iterateFuseDirectory(fs,path,{...options,maxEntries:limit});
-  this.#iterator=source[Symbol.asyncIterator]();
+  this.#fs=fs;this.#path=path;this.#options=options;this.#limit=limit;
  }
- async prepare():Promise<void>{this.#first=await this.#iterator.next();}
- next():Promise<string|null>{
+ async prepare():Promise<void>{
+  this.#root=await resolveFusePath(this.#fs,this.#path,this.#options);
+  if(this.#root.attr.type!=='directory')throw new FsError('ENOTDIR');
+  this.#iterator=iterateFuseDirectory(this.#fs,'/',{...this.#options,root:this.#root.ino,maxEntries:this.#limit});
+  this.#first=await this.#iterator.next();
+ }
+ #run<T>(action:()=>Promise<T>):Promise<T>{
   if(this.#closing)return Promise.reject(new FsError('EBADF'));
   const work=this.#tail.then(async()=>{
    this.#options.signal?.throwIfAborted();
-   const value=this.#first??await this.#iterator.next();this.#first=undefined;
+   const value=await action();
    this.#options.signal?.throwIfAborted();
+   return value;
+  });
+  this.#tail=work.catch(()=>{});return work;
+ }
+ next():Promise<string|null>{
+  return this.#run(async()=>{
+   const value=this.#first??await this.#iterator!.next();this.#first=undefined;
    if(value.done)return null;
    if(++this.#count>this.#limit)throw new FsError('EFBIG',{syscall:'readdir'});
    return new TextDecoder("utf-8", {fatal:true}).decode(value.value.name);
   });
-  this.#tail=work.catch(()=>{});return work;
+ }
+ stat(){
+  return this.#run(async()=>({ino:this.#root!.ino,attr:await this.#fs.getattr(this.#root!.ino,undefined,this.#options)}));
+ }
+ lookup(name:string){
+  return this.#run(async()=>{
+   if(!name||name==='.'||name==='..'||name.includes('/')||name.includes('\0'))throw new FsError('EINVAL');
+   const entry=await this.#fs.lookup(this.#root!.ino,new TextEncoder().encode(name),this.#options);
+   await this.#fs.forget(entry.ino,1);return entry;
+  });
+ }
+ rewind():Promise<void>{
+  return this.#run(async()=>{
+   await this.#iterator!.return?.();
+   this.#count=0;this.#first=undefined;
+   this.#iterator=iterateFuseDirectory(this.#fs,'/',{...this.#options,root:this.#root!.ino,maxEntries:this.#limit});
+   this.#first=await this.#iterator.next();
+  });
  }
  close():Promise<void>{
   return this.#closing??=this.#tail.then(async()=>{
    this.#first=undefined;
-   try{await this.#iterator.return?.();}
+   let failed=false;
+   try{await this.#iterator?.return?.();}
    catch(error){
     const signal=this.#options.signal;
-    if(!signal?.aborted||!Object.is(error,signal.reason))throw error;
+    if(!signal?.aborted||!Object.is(error,signal.reason)){failed=true;throw error;}
    }
+   finally{await finishCleanup(async()=>{await this.#root?.forget();},failed);}
   });
  }
 }

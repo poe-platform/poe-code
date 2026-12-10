@@ -50,6 +50,32 @@ it('Python directory acquisition errors are eager and disposal retires abandoned
  await service.dispatch({op:'directoryOpen',args:['/']});await service.close();expect(closed).toBe(1);
 });
 
+it('directory lookups reject traversal and close waits for an admitted retained lookup',async()=>{
+ const fs=createMemoryFuseFileSystem();
+ await writeFuseFile(fs,'/entry',new Uint8Array());
+ const service=new PythonFileSystem(fs,{cwd:'/'});
+ const id=await service.dispatch({op:'directoryOpen',args:['/']});
+ const lookup=fs.lookup.bind(fs);
+ const observed=vi.spyOn(fs,'lookup');
+ for(const name of ['','.','..','entry/child','entry\0']){
+  await expect(service.dispatch({op:'directoryLookup',args:[id,name]})).rejects.toMatchObject({code:'EINVAL'});
+ }
+ expect(observed).not.toHaveBeenCalled();
+ let start!:()=>void,finish!:()=>void;
+ const entered=new Promise<void>(resolve=>{start=resolve;}),blocked=new Promise<void>(resolve=>{finish=resolve;});
+ observed.mockImplementation(async(...args)=>{
+  const entry=await lookup(...args);start();await blocked;return entry;
+ });
+ const released=vi.spyOn(fs,'releasedir');
+ const pending=service.dispatch({op:'directoryLookup',args:[id,'entry']});
+ await entered;
+ const closed=service.dispatch({op:'close',args:[id]});
+ expect(released).not.toHaveBeenCalled();
+ finish();await pending;await closed;
+ expect(released).toHaveBeenCalledTimes(1);
+ await service.close();await fs.destroy();
+});
+
 it('Python directory close drains a pending read after cancellation and retires its iterator',async()=>{
  const fs=createMemoryFuseFileSystem(),controller=new AbortController();let pulls=0,closed=0;
  let release!:()=>void;

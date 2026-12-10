@@ -99,8 +99,14 @@ jobs:
       - name: Install packed artifact and test direct imports
         run: |-
           set -euo pipefail
-          artifact="$(mktemp -d)"
+          mkdir -p out
+          artifact="$(mktemp -d "$PWD/out/packed-imports-XXXXXX")"
+          trap 'rm -rf "$artifact"' EXIT
           npm pack --ignore-scripts --pack-destination "$artifact"
+          node scripts/package-safe.mjs --out-dir "$artifact/safe" --version "$(node -p 'require("./packages/safe-bash/package.json").version')"
+          for peer in "$artifact"/safe/*; do
+            npm pack "$peer" --ignore-scripts --pack-destination "$artifact"
+          done
           mkdir "$artifact/consumer"
           cp packages/safe-fs/tests/packed-runtime-smoke.mjs "$artifact/consumer/smoke.mjs"
           cd "$artifact/consumer"

@@ -274,89 +274,219 @@ impl Drop for RetainedFile {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::vfs::fuse::*;
+    use crate::vfs::fuse_runtime::*;
+    use crate::{MemoryVfs, MemoryVfsLimits};
 
     #[test]
-    fn replaced_snapshot_does_not_retarget_a_retained_directory() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/dir").unwrap();
-        let handle = fs.open_read_file("/dir", true).unwrap();
-        let before = handle.stat().unwrap();
-        fs.replace_entries(&fs.export_entries().unwrap()).unwrap();
-        fs.chmod("/dir", 0o500).unwrap();
-        let after = handle.stat().unwrap();
+    fn replacing_a_snapshot_does_not_retarget_a_retained_directory() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let dir = run_fuse_future(fs.mkdir(fs.root(), b"dir", Some(0o750), &Default::default()))
+            .unwrap()
+            .entry;
+        let handle = fs.opendir(dir.ino, &Default::default()).unwrap();
+        let mut snapshot = storage.export_entries().unwrap();
+        snapshot[0].mode = 0o40500;
+        storage.replace_entries(&snapshot).unwrap();
+        let current = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        let retained = fs
+            .getattr(dir.ino, None, &Default::default())
+            .unwrap()
+            .metadata;
         assert_eq!(
-            (after.identity, after.mode, after.nlink),
-            (before.identity, before.mode, Some(0))
+            (retained.identity, retained.mode, retained.nlink),
+            (dir.stat.metadata.identity, dir.stat.metadata.mode, Some(0))
         );
-        assert_ne!(fs.stat("/dir").unwrap().mode, before.mode);
+        assert_eq!(current.stat.metadata.mode & 0o7777, 0o500);
+        assert_ne!(current.ino, dir.ino);
+        fs.releasedir(dir.ino, handle).unwrap();
+        fs.forget(dir.ino, 1).unwrap();
+        fs.forget(current.ino, 1).unwrap();
     }
 
     #[test]
-    fn replacing_a_snapshot_preserves_open_files_and_rejects_over_budget_without_changes() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/old", b"four").unwrap();
-        let fd = fs.retain_file("/old").unwrap();
-        let mut snapshot = fs.export_entries().unwrap();
-        snapshot[0].path = "/new".into();
-        fs.set_max_total_bytes(7);
-        assert!(
-            fs.replace_entries(&snapshot)
-                .unwrap_err()
-                .starts_with("ENOSPC")
-        );
-        assert_eq!(fs.read_file("/old").unwrap(), b"four");
-        fs.set_max_total_bytes(8);
-        fs.replace_entries(&snapshot).unwrap();
-        fs.write_file("/new", b"five").unwrap();
-        assert_eq!(fd.read(0, 4), b"four");
-        drop(fd);
-        fs.write_file("/another", b"four").unwrap();
+    fn snapshot_replacement_counts_open_file_bytes_before_installing_names() {
+        for limit in [7, 8] {
+            let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+                max_total_bytes: limit,
+                ..Default::default()
+            })
+            .unwrap();
+            let fs = storage.fuse();
+            run_fuse_future(write_fuse_file(&fs, b"/old", b"four", &Default::default())).unwrap();
+            let mut reader = run_fuse_future(open_fuse_file(
+                &fs,
+                b"/old",
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    synchronization: None,
+                    special: None,
+                    write_operation: None,
+                },
+                &Default::default(),
+            ))
+            .unwrap();
+            let mut snapshot = storage.export_entries().unwrap();
+            snapshot[0].path = "/new".into();
+            let result = storage.replace_entries(&snapshot);
+            if limit == 7 {
+                assert!(result.unwrap_err().starts_with("ENOSPC:"));
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs, b"/old", &Default::default())).unwrap(),
+                    b"four"
+                );
+                assert!(
+                    fs.lookup(fs.root(), b"new", &Default::default())
+                        .unwrap_err()
+                        .starts_with("ENOENT:")
+                );
+            } else {
+                result.unwrap();
+                run_fuse_future(write_fuse_file(&fs, b"/new", b"five", &Default::default()))
+                    .unwrap();
+                assert!(
+                    fs.lookup(fs.root(), b"old", &Default::default())
+                        .unwrap_err()
+                        .starts_with("ENOENT:")
+                );
+                assert!(
+                    run_fuse_future(write_fuse_file(&fs, b"/another", b"x", &Default::default()))
+                        .unwrap_err()
+                        .starts_with("ENOSPC:")
+                );
+            }
+            assert_eq!(
+                fs.read(reader.path.entry.ino, reader.fh, 0, 4, &Default::default())
+                    .unwrap(),
+                b"four"
+            );
+            reader.release(&Default::default()).unwrap();
+            if limit == 8 {
+                run_fuse_future(write_fuse_file(
+                    &fs,
+                    b"/another",
+                    b"four",
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+        }
     }
+
     #[test]
     fn exclusive_output_acquisition_cannot_truncate_another_openers_file() {
-        use crate::vfs::RedirectAccess;
-        let fs = MemoryVfs::new();
-        let start = std::sync::Barrier::new(2);
-        std::thread::scope(|scope| {
-            let open = || {
-                start.wait();
-                match fs.open_redirect_file("/output", RedirectAccess::Exclusive, Some(0o600)) {
-                    Ok(Some(fd)) => {
-                        fd.write_at(Some(0), b"winner").unwrap();
-                        true
-                    }
-                    Err(e) if e.starts_with("EEXIST:") => false,
-                    other => panic!("{other:?}"),
+        let fs = MemoryVfs::new().fuse();
+        let options = OpenFuseOutputOptions {
+            flag: FuseCreateFlag::WriteExclusive,
+            mode: 0o600,
+            ..Default::default()
+        };
+        let start = std::sync::Barrier::new(4);
+        let winner = std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..4u8)
+                .map(|index| {
+                    let (fs, options, start) = (&fs, &options, &start);
+                    scope.spawn(move || {
+                        start.wait();
+                        (
+                            index,
+                            run_fuse_future(write_fuse_file(fs, b"/output", &[index], options)),
+                        )
+                    })
+                })
+                .collect();
+            let mut winners = Vec::new();
+            for job in jobs {
+                let (index, result) = job.join().unwrap();
+                match result {
+                    Ok(()) => winners.push(index),
+                    Err(reason) => assert!(reason.starts_with("EEXIST:"), "{reason}"),
                 }
-            };
-            let other = scope.spawn(open);
-            assert_ne!(open(), other.join().unwrap());
+            }
+            assert_eq!(winners.len(), 1);
+            winners[0]
         });
-        assert_eq!(fs.read_file("/output").unwrap(), b"winner");
-        fs.symlink("/missing", "/link").unwrap();
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs, b"/output", &Default::default())).unwrap(),
+            [winner]
+        );
+        assert_eq!(
+            stat_fuse_path(&fs, b"/output", &Default::default())
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o600
+        );
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            b"/missing",
+            b"/link",
+            &Default::default(),
+        ))
+        .unwrap();
         assert!(
-            fs.open_redirect_file("/link", RedirectAccess::Exclusive, Some(0o600))
+            run_fuse_future(write_fuse_file(&fs, b"/link", b"bad", &options))
                 .unwrap_err()
                 .starts_with("EEXIST:")
         );
-        assert!(!fs.exists("/missing"));
+        assert!(
+            fs.lookup(fs.root(), b"missing", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
     }
 
     #[test]
-    fn unlinked_file_remains_charged_until_last_close() {
-        let fs = MemoryVfs::new();
-        fs.set_max_total_bytes(7);
-        fs.write_file("/entry", b"abcd").unwrap();
-        let a = fs.retain_file("/entry").unwrap();
-        let b = fs.retain_file("/entry").unwrap();
-        fs.remove_path("/entry").unwrap();
-        fs.write_file("/entry", b"new").unwrap();
-        assert!(a.write(None, b"!").unwrap_err().starts_with("ENOSPC"));
-        drop(a);
-        assert!(fs.write_file("/other", b"x").is_err());
-        assert_eq!(b.read(0, 4), b"abcd");
-        drop(b);
-        fs.write_file("/other", b"1234").unwrap();
+    fn unlinked_file_remains_charged_until_last_handle_closes() {
+        let fs = MemoryVfs::with_limits(MemoryVfsLimits {
+            max_total_bytes: 7,
+            ..Default::default()
+        })
+        .unwrap()
+        .fuse();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/entry",
+            b"abcd",
+            &Default::default(),
+        ))
+        .unwrap();
+        let entry = fs.lookup(fs.root(), b"entry", &Default::default()).unwrap();
+        let options = FuseOpenOptions {
+            access: FuseAccess::ReadWrite,
+            synchronization: None,
+            special: None,
+            write_operation: None,
+        };
+        let a = run_fuse_future(fs.open(entry.ino, &options, &Default::default())).unwrap();
+        let b = run_fuse_future(fs.open(entry.ino, &options, &Default::default())).unwrap();
+        run_fuse_future(fs.unlink(fs.root(), b"entry", &Default::default())).unwrap();
+        fs.forget(entry.ino, 1).unwrap();
+        run_fuse_future(write_fuse_file(&fs, b"/entry", b"new", &Default::default())).unwrap();
+        assert!(
+            fs.append(entry.ino, a, b"!", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOSPC:")
+        );
+        fs.release(entry.ino, a, &Default::default()).unwrap();
+        assert!(
+            run_fuse_future(write_fuse_file(&fs, b"/other", b"x", &Default::default()))
+                .unwrap_err()
+                .starts_with("ENOSPC:")
+        );
+        assert_eq!(
+            fs.read(entry.ino, b, 0, 4, &Default::default()).unwrap(),
+            b"abcd"
+        );
+        fs.release(entry.ino, b, &Default::default()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/other",
+            b"1234",
+            &Default::default(),
+        ))
+        .unwrap();
     }
 }

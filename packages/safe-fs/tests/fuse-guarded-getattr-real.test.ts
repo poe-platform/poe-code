@@ -62,7 +62,7 @@ test.each(["write", "append", "setattr", "truncate-create"])("real %s cannot val
     else if (operation === "append") assert.deepEqual(await fs.append!(file.ino, fh, bytes("after!")), { count: 6, position: 12n });
     else if (operation === "setattr") await fs.setattr!(file.ino, { mode: 0o600 }, fh);
     else await fs.create!(fs.root, bytes("file"), { flag: "w" });
-    await assert.rejects(fs.getattr(file.ino, fh, { expected: before.revision }), { code: operation === "append" ? "EAGAIN" : "ENOTSUP" });
+    await assert.rejects(fs.getattr(file.ino, fh, { expected: before.revision }), { code: operation === "append" || operation === "write" ? "EAGAIN" : "ENOTSUP" });
     const current = await fs.getattr(file.ino, fh);
     assert.ok(current.revision);
     await assert.rejects(fs.getattr(file.ino, fh, { expected: current.revision }), { code: "ENOTSUP" });
@@ -91,7 +91,7 @@ test("real guarded metadata refuses aliases and unlinked handles after all looku
     const fh = await fs.open(file.ino, { access: "readwrite" });
     assert.ok(alias.attr.revision);
     await fs.write!(file.ino, fh, 0n, bytes("after!"));
-    await assert.rejects(fs.getattr(alias.ino, undefined, { expected: alias.attr.revision }), { code: "ENOTSUP" });
+    await assert.rejects(fs.getattr(alias.ino, undefined, { expected: alias.attr.revision }), { code: "EAGAIN" });
     await fs.unlink!(fs.root, bytes("file"));
     await fs.unlink!(fs.root, bytes("alias"));
     await fs.forget(file.ino, 2);
@@ -100,7 +100,7 @@ test("real guarded metadata refuses aliases and unlinked handles after all looku
     assert.ok(retained.revision);
     await assert.rejects(fs.getattr(file.ino, fh, { expected: alias.attr.revision }), { code: "EAGAIN" });
     await fs.write!(file.ino, fh, 0n, bytes("again!"));
-    await assert.rejects(fs.getattr(file.ino, fh, { expected: retained.revision }), { code: "ENOTSUP" });
+    await assert.rejects(fs.getattr(file.ino, fh, { expected: retained.revision }), { code: "EAGAIN" });
     assert.equal(binding.realGetattr.mock.lastCall![0], 12);
     assert.equal(binding.realLookup.mock.calls.length, 2);
     assert.equal((await fs.getattr(file.ino, fh)).size, 6n);
@@ -136,7 +136,7 @@ test.each(["zero-byte", "zero-count", "failed", "cancelled", "committed-then-can
       assert.equal(binding.realWrite.mock.calls.length, 0);
     } else assert.equal(await writing, outcome === "committed-then-cancelled" ? 6 : 0);
     assert.deepEqual(await fs.getattr(file.ino, fh), before);
-    await assert.rejects(fs.getattr(file.ino, fh, { expected: before.revision }), { code: "ENOTSUP" });
+    await assert.rejects(fs.getattr(file.ino, fh, { expected: before.revision }), { code: outcome === "committed-then-cancelled" ? "EAGAIN" : "ENOTSUP" });
   } finally { await fs.destroy(); }
 });
 
@@ -180,5 +180,87 @@ test.each(["matching", "stale"])("real guarded metadata preserves native errors 
       return { errno: 0, stat: nativeRealStat() };
     });
     await assert.rejects(fs.getattr(fs.root, undefined, { expected, signal: controller.signal }), error => error === false);
+  } finally { await fs.destroy(); }
+});
+
+for (const operation of ["write", "append"] as const) {
+  test(`real ${operation} invalidates frozen-metadata receipts only after bytes commit`, async () => {
+    const stat = nativeRealStat({ ino: 2n, mode: 0o100600, size: 6n });
+    const binding = {
+      ...nativeRealBinding(),
+      realWrite: vi.fn<NativeRealBinding["realWrite"]>(async () => ({ errno: 0, count: 6 })),
+      realAppend: vi.fn<NativeRealBinding["realAppend"]>(async () => ({ errno: 0, count: 6, position: 12n })),
+    };
+    binding.realLookup.mockResolvedValue({ errno: 0, fd: 11, stat });
+    binding.realOpen.mockResolvedValue({ errno: 0, fd: 12, stat });
+    binding.realGetattr.mockResolvedValue({ errno: 0, stat });
+    vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+    const fs = await openRealFuseFileSystem("/machine");
+    try {
+      const file = await fs.lookup(fs.root, new TextEncoder().encode("file"));
+      const fh = await fs.open(file.ino, { access: "readwrite" });
+      await fs.forget(file.ino, 1);
+      const before = (await fs.getattr(file.ino, fh)).revision!;
+      const mutate = (bytes: Uint8Array, signal?: AbortSignal) => operation === "write"
+        ? fs.write!(file.ino, fh, 0n, bytes, signal ? { signal } : {})
+        : fs.append!(file.ino, fh, bytes, signal ? { signal } : {});
+      const native = operation === "write" ? binding.realWrite : binding.realAppend;
+      native.mockResolvedValueOnce({ errno: 0, count: 0, position: 6n });
+      await mutate(new Uint8Array());
+      assert.equal((await fs.getattr(file.ino, fh)).revision, before);
+      native.mockResolvedValueOnce({ errno: 0, count: 0, position: 6n });
+      await mutate(new Uint8Array(6));
+      assert.equal((await fs.getattr(file.ino, fh)).revision, before);
+      native.mockResolvedValueOnce({ errno: 5, count: 0, position: 6n });
+      await assert.rejects(mutate(new Uint8Array(6)), { code: "EIO" });
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(mutate(new Uint8Array(6), controller.signal));
+      assert.equal((await fs.getattr(file.ino, fh)).revision, before);
+      // A successful short write still changes content, even if cancellation
+      // arrives after the native operation has committed.
+      const committed = new AbortController();
+      native.mockImplementationOnce(async () => {
+        committed.abort();
+        return { errno: 0, count: 3, position: 9n };
+      });
+      await mutate(new Uint8Array(6), committed.signal);
+      await assert.rejects(fs.getattr(file.ino, fh, { expected: before }), { code: "EAGAIN" });
+      const fresh = (await fs.getattr(file.ino, fh)).revision!;
+      assert.equal((await fs.getattr(file.ino, fh)).revision, fresh);
+      await assert.rejects(fs.getattr(file.ino, fh, { expected: fresh }), { code: "ENOTSUP" });
+      await fs.release(file.ino, fh);
+    } finally { await fs.destroy(); }
+  });
+}
+
+test("real resize snapshots distinguish size changes without clock changes", async () => {
+  let stat = nativeRealStat({ ino: 2n, mode: 0o100600, size: 6n });
+  const binding = {
+    ...nativeRealBinding(),
+    realSetattr: vi.fn<NativeRealBinding["realSetattr"]>(async (_fd, changes) => {
+      stat = { ...stat, size: changes.size ?? stat.size };
+      return { errno: 0, stat };
+    }),
+  };
+  binding.realLookup.mockResolvedValue({ errno: 0, fd: 11, stat });
+  binding.realOpen.mockResolvedValue({ errno: 0, fd: 12, stat });
+  binding.realGetattr.mockImplementation(async () => ({ errno: 0, stat }));
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
+  try {
+    const file = await fs.lookup(fs.root, new TextEncoder().encode("file"));
+    const fh = await fs.open(file.ino, { access: "readwrite" });
+    const before = (await fs.getattr(file.ino, fh)).revision!;
+    assert.equal((await fs.setattr!(file.ino, {}, fh)).revision, before);
+    assert.equal((await fs.setattr!(file.ino, { size: 6n }, fh)).revision, before);
+    const smaller = await fs.setattr!(file.ino, { size: 3n }, fh);
+    assert.notEqual(smaller.revision, before);
+    const restored = await fs.setattr!(file.ino, { size: 6n }, fh);
+    assert.notEqual(restored.revision, smaller.revision);
+    await assert.rejects(fs.getattr(file.ino, fh, { expected: before }), { code: "EAGAIN" });
+    assert.equal((await fs.getattr(file.ino, fh)).revision, restored.revision);
+    await assert.rejects(fs.getattr(file.ino, fh, { expected: restored.revision! }), { code: "ENOTSUP" });
+    await fs.release(file.ino, fh);
   } finally { await fs.destroy(); }
 });

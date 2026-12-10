@@ -102,7 +102,11 @@ function directoryPage(result: NativeRealResult, maximum: number): FuseDirectory
 }
 
 /** Native retained-inode authority. The caller owns destroy(), including the
- * permanently held root. Linux uses O_PATH and procfs descriptor reopening.
+ * permanently held root. Revisions track this session's committed writes and
+ * observed native metadata changes. Native writers can evade observation when
+ * timestamps collide; receipts are not OS-wide content versions. Guarded getattr
+ * rejects unchanged observations with ENOTSUP rather than certifying equality.
+ * Linux uses O_PATH and procfs descriptor reopening.
  * Darwin retains regular files with the read/write rights admitted at lookup
  * and search/readable directories. Later opens recheck current effective access
  * but cannot acquire rights absent from the retained description. Its lookup
@@ -574,6 +578,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       return run(held.node, controls, async () => {
         const result = success(await binding.realWrite(held.fd, offset, owned));
         if (!Number.isSafeInteger(result.count) || result.count! < 0 || result.count! > owned.length) throw new FsError("EIO");
+        if (result.count! > 0) held.node.revision = {} as FuseRevision;
         return result.count!;
       }, undefined, held, true);
     },
@@ -592,6 +597,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
           const result = success(await binding.realAppend(held.fd, owned));
           if (!Number.isSafeInteger(result.count) || result.count! < 0 || result.count! > owned.length
             || result.position !== undefined && (typeof result.position !== "bigint" || result.position < 0n || result.position > 0x7fffffffffffffffn)) throw new FsError("EIO");
+          if (result.count! > 0) held.node.revision = {} as FuseRevision;
           return { count: result.count!, ...(result.position === undefined ? {} : { position: result.position }) };
         });
         held.appendQueue = appending.then(() => {}, () => {});

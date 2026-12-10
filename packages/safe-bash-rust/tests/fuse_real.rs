@@ -75,6 +75,10 @@ fn real_clone_file_preserves_inode_links_and_open_handles() {
         b"same size new contents!",
     ] {
         std::fs::write(&source_path, bytes).unwrap();
+        let guard = FuseGetattrOptions {
+            expected: fs.getattr(destination.ino, Some(destination_fh), &Default::default()).unwrap().revision,
+            ..Default::default()
+        };
         fuse_async::block_on(fs.clone_file(
             source.ino,
             source_fh,
@@ -83,6 +87,7 @@ fn real_clone_file_preserves_inode_links_and_open_handles() {
             &Default::default(),
         ))
         .unwrap();
+        assert!(fs.getattr(destination.ino, Some(observer_fh), &guard).unwrap_err().starts_with("EAGAIN:"));
         assert_eq!(std::fs::read(&destination_path).unwrap(), bytes);
         assert_eq!(std::fs::read(tree.0.join("alias")).unwrap(), bytes);
         assert_eq!(
@@ -1702,7 +1707,7 @@ fn guarded_getattr_checks_real_retained_handle_after_unlink() {
         expected: fs.getattr(ino, Some(file.fh), &Default::default()).unwrap().revision,
         ..Default::default()
     };
-    assert!(fs.getattr(ino, Some(file.fh), &guard).is_ok());
+    assert!(fs.getattr(ino, Some(file.fh), &guard).unwrap_err().starts_with("ENOTSUP:"));
     fs.write(ino, file.fh, 0, b"after!", &Default::default()).unwrap();
     assert!(fs.getattr(ino, Some(file.fh), &guard).unwrap_err().starts_with("EAGAIN:"));
     std::fs::remove_file(tree.0.join("file")).unwrap();
@@ -1711,7 +1716,8 @@ fn guarded_getattr_checks_real_retained_handle_after_unlink() {
         ..Default::default()
     };
     file.path.forget().unwrap();
-    assert!(fs.getattr(ino, Some(file.fh), &retained).is_ok());
+    assert_eq!(fs.getattr(ino, Some(file.fh), &Default::default()).unwrap().revision, retained.expected);
+    assert!(fs.getattr(ino, Some(file.fh), &retained).unwrap_err().starts_with("ENOTSUP:"));
     file.release(&Default::default()).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
 }

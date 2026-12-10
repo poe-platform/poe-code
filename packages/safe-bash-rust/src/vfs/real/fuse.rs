@@ -276,6 +276,10 @@ impl Session {
         self.next += 1;
         self.next
     }
+    fn content_changed(&mut self, id: u64) {
+        let revision = self.allocate();
+        self.nodes.get_mut(&id).unwrap().revision = revision;
+    }
     fn collect(&mut self, id: u64) -> Result<(), String> {
         if id != 1
             && self
@@ -294,6 +298,10 @@ impl Session {
 
 /// An independently owned session over real host descriptors. Explicit destroy
 /// closes handles and lookup pins; it never removes the backing host files.
+/// Revisions track committed session mutations and observed native metadata.
+/// External writes can evade observation when timestamps collide: these are not
+/// OS-wide content versions. Guarded getattr rejects unchanged observations with
+/// ENOTSUP rather than certifying exact content equality.
 pub struct RealFuse {
     scope: u64,
     closing: AtomicBool,
@@ -375,7 +383,7 @@ impl RealFuse {
         options: &'a FuseOptions<'a>,
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move {
-            let state = self.admit()?;
+            let mut state = self.admit()?;
             options.check()?;
             let source = self.handle(&state, source, source_fh)?;
             let destination = self.handle(&state, destination, destination_fh)?;
@@ -402,6 +410,7 @@ impl RealFuse {
             options.check()?;
             // SAFETY: the session lock pins both descriptors for this FICLONE.
             // No truncation or writes precede the single whole-file ioctl.
+            let destination_id = destination.ino;
             status(
                 unsafe {
                     ioctl(
@@ -411,7 +420,11 @@ impl RealFuse {
                     )
                 },
                 options,
-            )
+            )?;
+            if source_stat.len() > 0 {
+                state.content_changed(destination_id);
+            }
+            Ok(())
         })
     }
 
@@ -709,6 +722,7 @@ impl FuseFileSystem for RealFuse {
         if let Some(expected) = &options.expected {
             let current = stat.revision.as_ref().ok_or("ENOTSUP: retained revision unavailable")?;
             if current != expected { return Err("EAGAIN: retained revision changed".into()); }
+            return Err("ENOTSUP: native filesystem cannot compare exact revisions".into());
         }
         Ok(stat)
     }
@@ -833,14 +847,24 @@ impl FuseFileSystem for RealFuse {
                     let file = reopen(&pinned, access)?;
                     close_file(pinned)?;
                     let creation = if options.flag == FuseCreateFlag::Write {
-                        if options.access == FuseAccess::Read {
-                            let writable = reopen(&file, 1)?;
-                            let resized = writable.set_len(0).map_err(error);
-                            let closed = close_file(writable);
-                            resized.and(closed)?;
+                        let writable = if options.access == FuseAccess::Read {
+                            Some(reopen(&file, 1)?)
                         } else {
-                            file.set_len(0).map_err(error)?;
+                            None
+                        };
+                        let resized = writable.as_ref().unwrap_or(&file).set_len(0).map_err(error);
+                        if resized.is_ok() && metadata.len() > 0 {
+                            if let Some(id) = state
+                                .identities
+                                .get(&(metadata.dev(), metadata.ino()))
+                                .copied()
+                            {
+                                state.content_changed(id);
+                            }
                         }
+                        let closed = writable.map(close_file).transpose();
+                        resized?;
+                        closed?;
                         FuseCreation::Truncated
                     } else {
                         FuseCreation::Opened
@@ -1175,9 +1199,11 @@ impl FuseFileSystem for RealFuse {
                 return Err("ENOTSUP: symlink modes unavailable".into());
             }
             let path = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
+            let mut resized = false;
             let changing = (|| {
                 if let Some(size) = changes.size {
                     file.set_len(size).map_err(error)?;
+                    resized = size != metadata.len();
                 }
                 if let Some(mode) = changes.mode {
                     status(
@@ -1222,6 +1248,9 @@ impl FuseFileSystem for RealFuse {
                 file.metadata().map_err(error)
             })();
             let closing = opened.map(close_file).transpose();
+            if resized {
+                state.content_changed(ino.id);
+            }
             let metadata = changing?;
             closing?;
             self.snapshot(&mut state, ino.id, metadata)
@@ -1296,16 +1325,21 @@ impl FuseFileSystem for RealFuse {
         bytes: &[u8],
         options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
-        let state = self.admit()?;
+        let mut state = self.admit()?;
         let held = self.handle(&state, ino, fh)?;
         if !held.access.writable() {
             return Err("EBADF: file is not writable".into());
         }
         validate_offset(offset)?;
         mutation(options)?;
-        held.file
+        let count = held
+            .file
             .write_at(&bytes[..bytes.len().min(65536)], offset)
-            .map_err(error)
+            .map_err(error)?;
+        if count > 0 {
+            state.content_changed(ino.id);
+        }
+        Ok(count)
     }
     fn append(
         &self,
@@ -1314,7 +1348,7 @@ impl FuseFileSystem for RealFuse {
         bytes: &[u8],
         options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
-        let state = self.admit()?;
+        let mut state = self.admit()?;
         let held = self.handle(&state, ino, fh)?;
         if !held.access.writable() {
             return Err("EBADF: file is not writable".into());
@@ -1331,6 +1365,9 @@ impl FuseFileSystem for RealFuse {
             return Err(error(std::io::Error::last_os_error()));
         }
         let position = (&held.file).stream_position().ok();
+        if count > 0 {
+            state.content_changed(ino.id);
+        }
         Ok(FuseAppendResult {
             count: count as usize,
             position,
@@ -1560,3 +1597,6 @@ impl FuseFileSystem for RealFuse {
         result.and(cleanup)
     }
 }
+
+#[cfg(test)]
+mod tests;

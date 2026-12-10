@@ -770,21 +770,35 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         const attributes: Record<string, string> = controls.mode === undefined ? {} : { 'virtual-bash-mode': String(controls.mode) };
         let metadata: S3HeadOutput;
         if (client.capabilities?.streamingWrite && client.putObjectStream) {
-          let length = 0, sourceFailed = false, sourceError: unknown;
-          const input: ByteSource = { async *[Symbol.asyncIterator]() {
+          let length = 0, complete = false, sourceFailed = false, sourceError: unknown;
+          const controller = new AbortController();
+          const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
+          const scoped = { ...controls, signal: cancellation?.signal ?? controller.signal };
+          const producer = readBytes(source, scoped.signal);
+          const input = (async function* () {
             try {
-              for await (const bytes of readBytes(source, controls.signal)) {
+              for await (const bytes of producer) {
                 if (bytes.length > limit - length) throw new FsError('EFBIG');
                 for (let offset = 0; offset < bytes.length; offset += 65536) {
-                  const chunk = bytes.subarray(offset, offset + 65536); length += chunk.length; yield chunk;
+                  const chunk = bytes.slice(offset, offset + 65536); length += chunk.length; yield chunk;
                 }
               }
+              complete = true;
             } catch (error) { sourceFailed = true; sourceError = error; throw error; }
-          } };
+          })();
           let output: unknown;
-          try { output = await request(controls, () => client.putObjectStream!({ Bucket: bucket, Key: key, Body: input, Metadata: attributes,
-            ...(receipt === null ? { IfNoneMatch: '*' as const } : { IfMatch: receipt.etag }) }, transportOptions(controls))); }
+          try {
+            output = await request(scoped, () => abortable(client.putObjectStream!({ Bucket: bucket, Key: key, Body: input, Metadata: attributes,
+              ...(receipt === null ? { IfNoneMatch: '*' as const } : { IfMatch: receipt.etag }) }, transportOptions(scoped)), scoped.signal));
+            if (sourceFailed) throw sourceError;
+            if (!complete) throw new FsError('EIO', { message: 'S3 transport did not consume the complete upload' });
+          }
           catch (error) { if (sourceFailed) throw sourceError; throw error; }
+          finally {
+            controller.abort(); cancellation?.dispose();
+            await producer.return(undefined);
+            await input.return(undefined);
+          }
           const etag = (output as { ETag?: unknown } | undefined)?.ETag;
           metadata = { ContentLength: length, LastModified: new Date(), Metadata: attributes, ...(typeof etag === 'string' ? { ETag: etag } : {}) };
         } else {

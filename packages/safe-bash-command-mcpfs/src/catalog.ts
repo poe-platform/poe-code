@@ -139,7 +139,12 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
       for (const [uri, data] of files) {
         const parts = uriPath(uri);
         entries.push({ path: ["resources", ...parts], data });
-        if (skillFiles.has(uri) && [...manifests].every(([root, files]) => !uri.startsWith(root) || files.has(uri)))
+        let admitted = skillFiles.has(uri);
+        for (let end = uri.indexOf("/"); admitted && end !== -1; end = uri.indexOf("/", end + 1)) {
+          const manifest = manifests.get(uri.slice(0, end + 1));
+          if (manifest !== undefined && !manifest.has(uri)) admitted = false;
+        }
+        if (admitted)
           entries.push({ path: ["skills", ...(uri.startsWith("skill://") ? parts.slice(1) : ["~scheme", ...parts])], data });
       }
     }

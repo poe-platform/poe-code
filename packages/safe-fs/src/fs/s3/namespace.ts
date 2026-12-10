@@ -410,9 +410,25 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       return run(node, forwarded, async () => { await refresh(node, forwarded); return nativeStat(node); }, fh === undefined ? undefined : handles.get(fh));
     },
     async access(ino, mask, forwarded = {}) {
-      const node = inode(ino);
+      const node = inode(ino), growth = forwarded.appendBytes;
       if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL');
-      await run(node, forwarded, async () => { await refresh(node, forwarded); });
+      if (growth !== undefined && (typeof growth !== 'bigint' || growth < 0n || growth > 0xffffffffffffffffn)) throw new FsError('EINVAL');
+      await run(node, forwarded, async () => {
+        if (!(mask & 2) || growth === undefined) { await refresh(node, forwarded); return; }
+        const {value} = await read(forwarded);
+        synchronize(value);
+        admitSize(BigInt(node.snapshot.bytes.length) + growth);
+        if (maxBytes !== Infinity) {
+          let total = Object.values(value.nodes).reduce((size, current) => size + BigInt(current.bytes.length), 0n);
+          for (const held of retained.values()) if (!held.linked) total += BigInt(held.snapshot.bytes.length);
+          if (total + growth > BigInt(maxBytes)) throw new FsError('ENOSPC');
+        }
+        if (node.snapshot.type === 'directory') {
+          const pages = BigInt(stagedPages) + (growth + BigInt(chunkBytes) - 1n) / BigInt(chunkBytes);
+          if (options.maxStagedPages !== undefined && options.maxStagedPages !== Infinity && pages > BigInt(options.maxStagedPages)
+            || options.maxStagedBytes !== undefined && options.maxStagedBytes !== Infinity && pages * BigInt(chunkBytes) > BigInt(options.maxStagedBytes)) throw new FsError('ENOSPC');
+        }
+      });
     },
     async open(ino, forwarded = {}) {
       const node = inode(ino), access = forwarded.access ?? 'read';

@@ -393,7 +393,15 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       return new BytePath(new TextEncoder().encode('/' + (relative.endsWith('/') ? relative.slice(0, -1) : relative)));
     }); },
     async access(ino, mask, controls = {}) {
-      if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino); if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL'); if (mask & 2) writable(); await run(node, controls, async () => {}); },
+      if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL");
+      const node = inode(ino), growth = controls.appendBytes;
+      if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL');
+      if (growth !== undefined && (typeof growth !== 'bigint' || growth < 0n || growth > 0xffffffffffffffffn)) throw new FsError('EINVAL');
+      if (mask & 2) writable();
+      await run(node, controls, async () => {
+        if (mask & 2 && growth !== undefined && stat(node).size + growth > BigInt(Math.min(maximum, options.maxReadBytes ?? Infinity))) throw new FsError('EFBIG');
+      });
+    },
     async open(ino, controls = {}) {
       unguarded(controls);
         if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; held.closeRead?.(); await held.iterator?.return?.(); retire(node); }); },

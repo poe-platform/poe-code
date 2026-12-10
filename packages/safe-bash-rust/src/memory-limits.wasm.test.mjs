@@ -98,12 +98,14 @@ test("WASM Bash forceNative enforces memoryFsOptions quotas and execution limits
     memoryFsOptions: { maxFileBytes: 32, maxMetadataUnits: 16 },
     limits: { maxLoopIterations: 25 },
   });
-  await mkdirFusePath(bash.fs, "/work", { recursive: true });
+  try {
+    await mkdirFusePath(bash.fs, "/work", { recursive: true });
 
-  const bigWrite = await bash.exec("head -c 64 /dev/zero > /work/too_big.bin; echo ec=$?");
-  assert.match(bigWrite.stdout, /ec=[1-9]/);
+    const bigWrite = await bash.exec("head -c 64 /dev/zero > /work/too_big.bin; echo ec=$?");
+    assert.match(bigWrite.stdout, /ec=[1-9]/);
 
-  await assert.rejects(() => bash.exec("i=0; while [ $i -lt 100 ]; do i=$((i + 1)); done"), /maxLoopIterations/);
+    await assert.rejects(() => bash.exec("i=0; while [ $i -lt 100 ]; do i=$((i + 1)); done"), /maxLoopIterations/);
+  } finally { await bash.dispose(); }
 });
 
 
@@ -122,7 +124,7 @@ test("Wasm memory options reject malformed records without invoking accessors", 
     }
     for (const value of [undefined, Infinity]) {
       const shell = new RustWasmBash({memoryFsOptions: {[key]: value}});
-      shell.dispose();
+      await shell.dispose();
     }
   }
   const shell = new RustWasmBash({memoryFsOptions: Object.assign(Object.create(null), {maxBytes: 0})});

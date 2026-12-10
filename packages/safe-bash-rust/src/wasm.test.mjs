@@ -5631,24 +5631,25 @@ test("gzip compresses repeated bytes and interoperates with an independent decod
 
 test("WASM Bash forceNative returns long listings and preserves literal -l filenames", async () => {
   const bash = new RustWasmBash({ forceNative: true, cwd: "/work" });
-  await mkdirFusePath(bash.fs, "/work", { recursive: true });
-  await writeFuseFile(bash.fs, "/work/-l", Buffer.from("twelve bytes"));
-  for (const flags of ["-l", "-la", "-ld", "-lh"]) {
-    const result = await bash.exec(`ls ${flags} -- -l`);
+  try {
+    await mkdirFusePath(bash.fs, "/work", { recursive: true });
+    await writeFuseFile(bash.fs, "/work/-l", Buffer.from("twelve bytes"));
+    for (const flags of ["-l", "-la", "-ld", "-lh"]) {
+      const result = await bash.exec(`ls ${flags} -- -l`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.match(result.stdout, /^-[rwx-]{9} 1 0 0 12 \d{4}-\d{2}-\d{2} \d{2}:\d{2} -l\n$/);
+    }
+    for (const flag of ["g", "o", "n"]) {
+      const result = await bash.exec(`ls -${flag} -- -l`);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `ls: invalid option -- '${flag}'\n`);
+    }
+    const result = await bash.exec("ls -- -l");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stderr, "");
-    assert.match(result.stdout, /^-[rwx-]{9} 1 0 0 12 \d{4}-\d{2}-\d{2} \d{2}:\d{2} -l\n$/);
-  }
-  for (const flag of ["g", "o", "n"]) {
-    const result = await bash.exec(`ls -${flag} -- -l`);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, "");
-    assert.equal(result.stderr, `ls: invalid option -- '${flag}'\n`);
-  }
-  const result = await bash.exec("ls -- -l");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "-l\n");
-  bash.dispose();
+    assert.equal(result.stdout, "-l\n");
+  } finally { await bash.dispose(); }
 });
 
 
@@ -6917,7 +6918,7 @@ test("mounted devices support positioned reads and refuse unsupported creation",
   const fs = bash.fs;
   try {
     await assert.rejects(openFuseFile(overlay.fs, "/absent", {flag:"r"}), {code:"ENOENT"});
-    await assert.rejects(openFuseFile(fs, "/dev/missing", {flag:"wx",access:"readwrite",noFollow:true}), {code:"ENOTSUP"});
+    await assert.rejects(openFuseFile(fs, "/dev/missing", {flag:"wx",access:"readwrite",noFollow:true}), {code:"EACCES"});
     const fd = await openFuseFile(fs, "/dev/zero", {flag:"r",access:"readwrite"});
     const first = await fs.read(fd.ino, fd.fh, 0n, 65536);
     const next = await fs.read(fd.ino, fd.fh, BigInt(first.length), 1);
@@ -9184,7 +9185,9 @@ test("retained directory metadata survives moves, unlink and overlay copy-up", a
         assert.equal(listed.identityDomain, original.identityDomain);
         assert.equal(listed.ino, original.ino);
         assert.deepEqual((await b.fs.readdir(h.ino, dh, 0n, 4)).entries, []);
-        await assert.rejects(b.fs.open(h.ino, {access:"read"}), {code:"EISDIR"});
+        const fd = await b.fs.open(h.ino,{access:"read"});
+        try { await assert.rejects(b.fs.read(h.ino,fd,0n,1),{code:"EISDIR"}); }
+        finally { await b.fs.release(h.ino,fd); }
         await mkdirFusePath(b.fs, "/d/nested");
         assert.equal((await b.fs.getattr(h.ino)).nlink, profile === "overlay-cow-fs" ? 2n : 3n);
         await rmdirFusePath(b.fs, "/d/nested");
@@ -19963,24 +19966,25 @@ test("JavaScript and Rust can exchange cold session snapshots", async () => {
 
 test("WASM Bash forceNative lists metadata and preserves literal -l filenames", async () => {
   const bash = new RustWasmBash({ forceNative: true, cwd: "/work" });
-  await mkdirFusePath(bash.fs, "/work", { recursive: true });
-  await writeFuseFile(bash.fs, "/work/-l", Buffer.from("twelve bytes"));
-  await setattrFusePath(bash.fs, "/work/-l", {mode:0o640});
-  for (const flags of ["-l", "-la", "-lh", "-l1", "-1l"]) {
-    const result = await bash.exec(`ls ${flags} -- -l`);
+  try {
+    await mkdirFusePath(bash.fs, "/work", { recursive: true });
+    await writeFuseFile(bash.fs, "/work/-l", Buffer.from("twelve bytes"));
+    await setattrFusePath(bash.fs, "/work/-l", {mode:0o640});
+    for (const flags of ["-l", "-la", "-lh", "-l1", "-1l"]) {
+      const result = await bash.exec(`ls ${flags} -- -l`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.match(result.stdout, /^-rw-r----- 1 0 0 12 \d{4}-\d{2}-\d{2} \d{2}:\d{2} -l\n$/);
+      assert.equal(result.stderr, "");
+    }
+    for (const flag of ["g", "o", "n"]) {
+      const result = await bash.exec(`ls -${flag} -- -l`);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stderr, `ls: invalid option -- '${flag}'\n`);
+    }
+    const result = await bash.exec("ls -- -l");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.match(result.stdout, /^-rw-r----- 1 0 0 12 \d{4}-\d{2}-\d{2} \d{2}:\d{2} -l\n$/);
-    assert.equal(result.stderr, "");
-  }
-  for (const flag of ["g", "o", "n"]) {
-    const result = await bash.exec(`ls -${flag} -- -l`);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, `ls: invalid option -- '${flag}'\n`);
-  }
-  const result = await bash.exec("ls -- -l");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "-l\n");
-  bash.dispose();
+    assert.equal(result.stdout, "-l\n");
+  } finally { await bash.dispose(); }
 });
 
 

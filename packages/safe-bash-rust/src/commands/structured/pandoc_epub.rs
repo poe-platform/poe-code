@@ -1,5 +1,5 @@
 use super::{PandocBlock, XmlElement, XmlNode, parse_pandoc_html, serialize_xml_pretty, xml};
-use crate::{commands::codecs::zip_directory, vfs::SafeBashFs};
+use crate::{commands::codecs::zip_directory, vfs::fuse::FuseFileSystem};
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
@@ -38,7 +38,7 @@ pub(super) fn write(
     blocks: &[PandocBlock],
     title: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     let html =
         super::render_pandoc_html(blocks, false, false, false, false, title, "", "", "", false);
@@ -48,7 +48,7 @@ pub(super) fn write(
     let mut count = 0usize;
     while let Some(node) = pending.pop() {
         count += 1;
-        if count > fs.shell_limits().max_parse_units {
+        if count > budget.limits.max_parse_units {
             return Err("E_LIMIT: EPUB document node limit exceeded".into());
         }
         if let super::HtmlNode::Element(element) = node {
@@ -63,7 +63,7 @@ pub(super) fn write(
     let resources = super::pandoc_binary_json::read_resources(
         sources.iter().map(|source| source.to_string()).collect(),
         cwd,
-        fs,
+        fs, budget,
     )?;
     let mut paths = HashMap::new();
     let mut images = Vec::new();
@@ -332,7 +332,7 @@ pub(super) fn read(data: &[u8], limit: usize) -> Result<Vec<PandocBlock>, Error>
 #[cfg(test)]
 mod tests {
     use super::super::{cmd_pandoc, write_zip_stored};
-    use crate::vfs::{MemoryVfs, SafeBashFs};
+    use crate::vfs::MemoryVfs;
 
     fn book() -> Vec<(&'static str, String)> {
         vec![
@@ -355,12 +355,12 @@ mod tests {
     }
 
     fn run(bytes: &[u8]) -> (super::super::BuiltinOutcome, Vec<u8>) {
-        let fs = MemoryVfs::new();
-        fs.write_file("/book.epub", bytes).unwrap();
-        fs.write_file("/out.txt", b"KEEP").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/book.epub", bytes, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt", b"KEEP", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let args = ["-f", "epub", "-t", "plain", "/book.epub", "-o", "/out.txt"].map(String::from);
-        let result = cmd_pandoc(&args, "", "/", &fs);
-        (result, fs.read_file("/out.txt").unwrap())
+        let result = cmd_pandoc(&args, "", "/", &fs, &crate::ExecutionBudget::default());
+        (result, crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt").unwrap())
     }
 
     #[test]

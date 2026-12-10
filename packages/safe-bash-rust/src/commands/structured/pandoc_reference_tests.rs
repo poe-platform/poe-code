@@ -41,12 +41,12 @@ fn reference_links_match_native_pandoc_fixtures() {
         ) else {
             panic!("missing fixture fields")
         };
-        let fs = crate::MemoryVfs::new();
+        let fs = crate::MemoryVfs::new().fuse();
         let result = cmd_pandoc(
             &["-f", "markdown", "-t", "json"].map(str::to_owned),
             source,
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{name}: {}", result.stderr);
         let mut actual = Vec::new();
@@ -62,7 +62,7 @@ fn reference_links_match_native_pandoc_fixtures() {
             &["-f", "markdown", "-t", "plain"].map(str::to_owned),
             source,
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         let Some(JVal::Str(expected)) = jval_obj_get(&fields, "plain") else {
             panic!("missing plain output")
@@ -73,7 +73,7 @@ fn reference_links_match_native_pandoc_fixtures() {
 
 #[test]
 fn duplicate_precedence_follows_the_reader_dialect() {
-    let fs = crate::MemoryVfs::new();
+    let fs = crate::MemoryVfs::new().fuse();
     for from in [
         "markdown",
         "markdown_strict",
@@ -87,7 +87,7 @@ fn duplicate_precedence_follows_the_reader_dialect() {
             &["-f", from, "-t", "json"].map(str::to_owned),
             "[a][id]\n\n[id]: /first\n[id]: /second",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{from}: {}", result.stderr);
         let mut actual = Vec::new();
@@ -107,9 +107,9 @@ fn duplicate_precedence_follows_the_reader_dialect() {
 
 #[test]
 fn definitions_follow_combined_and_file_scope_inputs() {
-    let fs = crate::MemoryVfs::new();
-    crate::SafeBashFs::write_file(&fs, "/a.md", b"[a][id]").unwrap();
-    crate::SafeBashFs::write_file(&fs, "/b.md", b"[id]: /target").unwrap();
+    let fs = crate::MemoryVfs::new().fuse();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/a.md", b"[a][id]", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/b.md", b"[id]: /target", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     for (flag, expected) in [(false, "a\n"), (true, "[a][id]\n")] {
         let mut args = ["-f", "markdown", "-t", "plain", "/a.md", "/b.md"]
             .map(str::to_owned)
@@ -117,7 +117,7 @@ fn definitions_follow_combined_and_file_scope_inputs() {
         if flag {
             args.push("--file-scope".into());
         }
-        let result = cmd_pandoc(&args, "", "/", &fs);
+        let result = cmd_pandoc(&args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(result.stdout, expected);
     }

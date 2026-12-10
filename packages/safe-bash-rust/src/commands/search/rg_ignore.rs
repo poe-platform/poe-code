@@ -1,4 +1,4 @@
-use super::{BTreeMap, IgnoreFile, RgFiles, RuleError, SafeBashFs};
+use super::{BTreeMap, FuseFileSystem, IgnoreFile, RgFiles, RuleError};
 use std::rc::Rc;
 
 #[derive(Default, Clone)]
@@ -8,12 +8,13 @@ pub(super) struct Rules {
 }
 
 pub(super) fn read(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &crate::ExecutionBudget,
     path: &str,
     base: &str,
     priority: u8,
 ) -> Result<IgnoreFile, RuleError> {
-    let bytes = super::rg_auxiliary_bytes(fs, path, priority == 0).map_err(RuleError::Read)?;
+    let bytes = super::read_search_file(fs, budget, path, "readFile").map_err(RuleError::Read)?;
     IgnoreFile::parse(String::from_utf8_lossy(&bytes).lines(), base, priority)
         .map_err(RuleError::Pattern)
 }
@@ -24,10 +25,6 @@ pub(super) struct Local {
 }
 
 impl Rules {
-    pub(super) fn has_explicit(&self) -> bool {
-        !self.files.is_empty()
-    }
-
     pub(super) fn add(&mut self, file: IgnoreFile) {
         Rc::make_mut(&mut self.files).push(Rc::new(file));
     }
@@ -49,22 +46,23 @@ impl Rules {
     pub(super) fn load(
         &mut self,
         options: &RgFiles,
-        fs: &dyn SafeBashFs,
+        fs: &dyn FuseFileSystem,
+        budget: &crate::ExecutionBudget,
         directory: &str,
-        entries: Option<&[(String, u32)]>,
-        cache: &mut BTreeMap<(String, bool), Local>,
+        base: &str,
+        entries: Option<&[(String, super::VfsEntryKind)]>,
+        cache: &mut BTreeMap<(String, String, bool), Local>,
         errors: &mut Vec<String>,
     ) {
         let local = cache
-            .entry((directory.to_owned(), self.repository))
+            .entry((directory.to_owned(), base.to_owned(), self.repository))
             .or_insert_with(|| {
                 let path = |name: &str| format!("{}/{name}", directory.trim_end_matches('/'));
                 let present = |name: &str| {
-                    entries
-                        .map(|names| names.binary_search_by(|s| s.0.as_str().cmp(name)).is_ok())
-                        .or_else(|| fs.indexed_directory_entry(&path(name)))
+                    entries.map(|names| names.binary_search_by(|s| s.0.as_str().cmp(name)).is_ok())
                 };
-                let root = present(".git").unwrap_or_else(|| repository_marker(fs, directory));
+                let root =
+                    present(".git").unwrap_or_else(|| repository_marker(fs, budget, directory));
                 let mut files = Vec::new();
                 if options.respect_ignore {
                     for (priority, name) in [(1, ".gitignore"), (2, ".ignore"), (3, ".rgignore")] {
@@ -76,7 +74,7 @@ impl Rules {
                         {
                             continue;
                         }
-                        match read(fs, &path(name), directory, priority) {
+                        match read(fs, budget, &path(name), base, priority) {
                             Ok(file) => files.push(Rc::new(file)),
                             Err(RuleError::Read(e)) if e.starts_with("ENOENT:") => {}
                             Err(e) => errors.push(e.message()),
@@ -97,10 +95,11 @@ impl Rules {
     }
 }
 
-pub(super) fn repository_marker(fs: &dyn SafeBashFs, directory: &str) -> bool {
+pub(super) fn repository_marker(
+    fs: &dyn FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+    directory: &str,
+) -> bool {
     let path = format!("{}/.git", directory.trim_end_matches('/'));
-    if fs.indexed_directory_entry(&path).is_none() && fs.command_descriptor_op().is_err() {
-        return false;
-    }
-    fs.inspect_command_entry(&path, false, "lstat").is_ok()
+    super::super::operand_stat(fs, budget, &path, false).is_ok()
 }

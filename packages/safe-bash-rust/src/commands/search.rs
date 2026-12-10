@@ -12,10 +12,14 @@ mod office_regex;
 use super::{ChildIo, ChildRun, CommandInput, CommandWriter};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::shell::expand::glob_match;
+use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem};
+use crate::vfs::fuse_runtime::{FuseReadDirectoryOptions, read_fuse_directory, resolve_fuse_path};
+use crate::vfs::path::absolute_operand;
 use crate::vfs::{
-    SafeBashFs, VfsEntryKind, basename_posix_path, bytes_to_stream_string, resolve_posix_path,
-    stream_byte_len, stream_string_to_bytes,
+    VfsEntryKind, basename_posix_path, bytes_to_stream_string, resolve_posix_path, stream_byte_len,
+    stream_string_to_bytes,
 };
+use crate::{ExecutionBudget, ShellLimits};
 pub(super) use expr_bre::expr_match;
 use std::collections::BTreeMap;
 
@@ -25,7 +29,8 @@ pub fn try_run_search_command<F>(
     stdin: &str,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     mut exec_sub: F,
 ) -> Option<BuiltinOutcome>
 where
@@ -41,6 +46,7 @@ where
         cwd,
         env,
         fs,
+        budget,
         &mut super::capture_write,
         |words, input, cwd, env, io| Ok(io.captured(exec_sub(words, input, cwd, env))),
     )
@@ -53,7 +59,8 @@ pub(super) fn try_run_search_command_with_input<F>(
     input: CommandInput,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut CommandWriter<'_>,
     mut exec_sub: F,
 ) -> Option<BuiltinOutcome>
@@ -68,21 +75,16 @@ where
 {
     let stdin = &mut *input.text;
     match cmd {
-        "grep" | "egrep" | "fgrep" | "rgrep" | "zgrep" => Some(cmd_grep(
-            cmd,
-            args,
-            input,
-            cwd,
-            !cfg!(target_arch = "wasm32") || env.contains_key("\0has_finite_input_quota"),
-            fs,
-            write,
-        )),
-        "rg" => Some(cmd_rg(args, input, cwd, env, fs, write)),
+        "grep" | "egrep" | "fgrep" | "rgrep" | "zgrep" => {
+            Some(cmd_grep(cmd, args, input, cwd, fs, budget, write))
+        }
+        "rg" => Some(cmd_rg(args, input, cwd, env, fs, budget, write)),
         "find" => Some(cmd_find(
             args,
             cwd,
             env,
             fs,
+            budget,
             write,
             &mut |words, cwd, env| {
                 exec_sub(
@@ -94,7 +96,7 @@ where
                 )
             },
         )),
-        "fd" => Some(cmd_fd(args, cwd, fs, write, &mut |words, cwd| {
+        "fd" => Some(cmd_fd(args, cwd, fs, budget, write, &mut |words, cwd| {
             exec_sub(
                 words,
                 &mut String::new(),
@@ -103,8 +105,8 @@ where
                 ChildIo::Inherit { stderr_before: "" },
             )
         })),
-        "xargs" => Some(cmd_xargs(args, input, cwd, env, fs, &mut exec_sub)),
-        "which" => Some(cmd_which(args, cwd, env, fs, |_| false)),
+        "xargs" => Some(cmd_xargs(args, input, cwd, env, fs, budget, &mut exec_sub)),
+        "which" => Some(cmd_which(args, cwd, env, fs, budget, |_| false)),
         _ => None,
     }
 }
@@ -121,7 +123,8 @@ pub(crate) fn cmd_which(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     registered: impl Fn(&str) -> bool,
 ) -> BuiltinOutcome {
     const USAGE: &str = "usage: which [-as] program ...\n";
@@ -184,8 +187,8 @@ pub(crate) fn cmd_which(
         let mut found = Vec::new();
         if name.contains('/') {
             if !(name.ends_with('/') || name.ends_with("/.") || name.ends_with("/..")) {
-                let full = resolve_posix_path(cwd, name);
-                if is_which_executable(fs, &full, &registered) {
+                let full = absolute_operand(cwd, name);
+                if is_which_executable(fs, budget, &full, &registered) {
                     found.push(name.clone());
                 }
             }
@@ -199,8 +202,8 @@ pub(crate) fn cmd_which(
                 {
                     continue;
                 }
-                let lookup = resolve_posix_path(cwd, &candidate);
-                if is_which_executable(fs, &lookup, &registered) {
+                let lookup = absolute_operand(cwd, &candidate);
+                if is_which_executable(fs, budget, &lookup, &registered) {
                     found.push(candidate);
                     if !show_all {
                         break;
@@ -225,7 +228,8 @@ pub(crate) fn cmd_which(
 }
 
 fn is_which_executable(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     full_path: &str,
     registered: &impl Fn(&str) -> bool,
 ) -> bool {
@@ -241,7 +245,8 @@ fn is_which_executable(
             return true;
         }
     }
-    fs.stat(full_path)
+    super::operand_stat(fs, budget, full_path, true)
+        .map(|st| st.metadata)
         .is_ok_and(|st| st.kind == VfsEntryKind::File && st.mode & 0o111 != 0)
 }
 
@@ -1877,7 +1882,9 @@ fn parse_rx_branches(
                                 vec![
                                     vec![token(RxAtom::Char('\r')), token(RxAtom::Char('\n'))],
                                     vec![token(RxAtom::MdqClass(
-                                        std::borrow::Cow::Borrowed(&[0xa, 0xe, 0x85, 0x86, 0x2028, 0x202a]),
+                                        std::borrow::Cow::Borrowed(&[
+                                            0xa, 0xe, 0x85, 0x86, 0x2028, 0x202a,
+                                        ]),
                                         false,
                                     ))],
                                 ],
@@ -4348,8 +4355,8 @@ fn cmd_grep(
     args: &[String],
     mut stdin: CommandInput,
     cwd: &str,
-    finite_input_quota: bool,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
     let ascii_pattern = invoked_as == "grep"
@@ -4423,7 +4430,7 @@ fn cmd_grep(
             if file == "-" {
                 if zgrep_stdin_patterns.is_none() {
                     let mut bytes = Vec::new();
-                    let limits = fs.shell_limits();
+                    let limits = &budget.limits;
                     let mut exceeded = None;
                     stdin.read_stdin(|chunk| {
                         for (name, limit) in [
@@ -4431,7 +4438,9 @@ fn cmd_grep(
                             ("maxMemoryBytes", limits.max_memory_bytes),
                         ] {
                             if chunk.len() > limit.saturating_sub(bytes.len()) {
-                                exceeded = Some(fs.limit_error(name, limit));
+                                exceeded = Some(
+                                    budget.record_exceeded(ShellLimits::limit_error(name, limit)),
+                                );
                                 return false;
                             }
                         }
@@ -4444,12 +4453,12 @@ fn cmd_grep(
                     zgrep_stdin_patterns = Some(bytes);
                 }
             } else {
-                let path = search_path(cwd, file);
-                let stat = fs
-                    .stat(&path)
+                let path = absolute_operand(cwd, file);
+                let stat = super::operand_stat(fs, budget, &path, true)
+                    .map(|st| st.metadata)
                     .map_err(|e| search_fs_error(&e, "stat", &path))?;
                 if stat.kind != VfsEntryKind::File {
-                    read_search_file(fs, &path, "readStream")?;
+                    read_search_file(fs, budget, &path, "readStream")?;
                 }
             }
             Ok(())
@@ -4734,7 +4743,7 @@ fn cmd_grep(
             }
             bytes
         } else {
-            match read_search_file(fs, &search_path(cwd, &file), "readStream") {
+            match read_search_file(fs, budget, &absolute_operand(cwd, &file), "readStream") {
                 Ok(bytes) => bytes,
                 Err(e) => return error(e),
             }
@@ -4905,10 +4914,12 @@ fn cmd_grep(
         match key {
             "exclude-dir" => excluded_dirs.push(value),
             "exclude-from" => {
-                let bytes = match read_search_file(fs, &search_path(cwd, value), "readStream") {
-                    Ok(bytes) => bytes,
-                    Err(e) => return error(e),
-                };
+                let bytes =
+                    match read_search_file(fs, budget, &absolute_operand(cwd, value), "readStream")
+                    {
+                        Ok(bytes) => bytes,
+                        Err(e) => return error(e),
+                    };
                 for line in bytes.split_inclusive(|&b| b == b'\n') {
                     rules.push((
                         String::from_utf8_lossy(line.strip_suffix(b"\n").unwrap_or(line))
@@ -4978,7 +4989,7 @@ fn cmd_grep(
         stats: false,
     };
     if literal {
-        run_grep_engine(rx, targets, stdin, cwd, fs, cfg, write)
+        run_grep_engine(rx, targets, stdin, cwd, fs, budget, cfg, write)
     } else {
         grep_stream::run(
             rx,
@@ -4986,9 +4997,9 @@ fn cmd_grep(
             stdin,
             cwd,
             fs,
+            budget,
             &cfg,
             line_buffered,
-            finite_input_quota,
             write,
         )
     }
@@ -4999,7 +5010,8 @@ fn cmd_rg(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
     let mut has_no_config = false;
@@ -5017,8 +5029,8 @@ fn cmd_rg(
         && let Some(cfg_path) = env.get("RIPGREP_CONFIG_PATH")
         && !cfg_path.is_empty()
     {
-        let resolved = resolve_posix_path(cwd, cfg_path);
-        let Ok(bytes) = fs.read_file(&resolved) else {
+        let resolved = absolute_operand(cwd, cfg_path);
+        let Ok(bytes) = super::collect_operand(fs, budget, &resolved) else {
             return BuiltinOutcome {
                 stdout: String::new(),
                 stderr: format!("rg: ENOENT: no such file or directory, readStream '{resolved}'\n"),
@@ -5701,18 +5713,11 @@ fn cmd_rg(
                 }
                 bytes
             } else {
-                let path = search_path(cwd, pf);
+                let path = absolute_operand(cwd, pf);
                 if pf.is_empty() {
-                    return pattern_error(
-                        if fs.has_path_capabilities() {
-                            "invalid empty or NUL-containing path"
-                        } else {
-                            "ENOENT: no such file or directory ''"
-                        }
-                        .into(),
-                    );
+                    return pattern_error("ENOENT: no such file or directory ''".into());
                 }
-                match rg_auxiliary_bytes(fs, &path, true) {
+                match read_search_file(fs, budget, &path, "readFile") {
                     Ok(bytes) => bytes,
                     Err(e) => return pattern_error(e),
                 }
@@ -5751,7 +5756,7 @@ fn cmd_rg(
     let mut explicit = rg_ignore::Rules::default();
     if use_ignore_files {
         for operand in custom_ignore_files {
-            let path = search_path(cwd, &operand);
+            let path = absolute_operand(cwd, &operand);
             if path.is_empty() || path.contains('\0') {
                 return BuiltinOutcome {
                     stdout: String::new(),
@@ -5763,7 +5768,7 @@ fn cmd_rg(
                     exit_code: 2,
                 };
             }
-            match rg_ignore::read(fs, &path, cwd, 0) {
+            match rg_ignore::read(fs, budget, &path, cwd, 0) {
                 Ok(file) => explicit.add(file),
                 Err(e) => {
                     return BuiltinOutcome {
@@ -5798,7 +5803,7 @@ fn cmd_rg(
         let mut out = rg_stream::Output::new(write);
         let mut found = false;
         let mut failed = false;
-        for input in files.inputs(&targets, cwd, fs, false) {
+        for input in files.inputs(&targets, cwd, fs, budget, false) {
             let input = match input {
                 Ok(i) => i,
                 Err(e) => return out.abort(&e, no_messages),
@@ -5991,6 +5996,7 @@ fn cmd_rg(
         stdin,
         cwd,
         fs,
+        budget,
         GrepConfig {
             grep_input: GrepInput::Bytes,
             ascii_record_rx,
@@ -6110,11 +6116,17 @@ impl RgFiles {
         &'a self,
         targets: &[String],
         cwd: &'a str,
-        fs: &'a dyn SafeBashFs,
+        fs: &'a dyn FuseFileSystem,
+        budget: &'a ExecutionBudget,
         stdin: bool,
     ) -> impl Iterator<Item = Result<SearchInput, String>> + 'a {
         enum Visit {
-            Entry(String, usize, Option<(u32, String)>, rg_ignore::Rules),
+            Entry(
+                String,
+                usize,
+                Option<(VfsEntryKind, String)>,
+                rg_ignore::Rules,
+            ),
             Leave(String),
             Error(String),
         }
@@ -6149,17 +6161,7 @@ impl RgFiles {
                 if explicit && label == "-" {
                     return Some(Ok(SearchInput::Stdin));
                 }
-                let path = search_path(cwd, &label);
-                if explicit
-                    && fs.has_path_capabilities()
-                    && let Err(e) = fs.inspect_command_entry(&path, true, "capabilitiesFor")
-                    && !(e.starts_with("ENOENT:") || e.starts_with("ENOTDIR:"))
-                {
-                    return Some(Err(format!(
-                        "rg: {}\n",
-                        super::coreutils::stream_file_error(e, "capabilitiesFor", &path)
-                    )));
-                }
+                let path = absolute_operand(cwd, &label);
                 let report = |e, op| {
                     let message = format!(
                         "rg: {}\n",
@@ -6172,58 +6174,18 @@ impl RgFiles {
                     })
                 };
                 let logical = resolve_posix_path(cwd, &label);
-                let parent = crate::vfs::dirname_posix_path(&logical);
-                let mut indexed_root = false;
-                if explicit
-                    && fs.indexed_directory_entry(&path) == Some(true)
-                    && let Ok(st) = fs.lstat(&path)
-                {
-                    if !self.list_files_only
-                        && !path.ends_with('/')
-                        && st.kind == VfsEntryKind::File
-                    {
-                        return Some(Ok(SearchInput::File(label, path, true)));
-                    }
-                    indexed_root = st.kind == VfsEntryKind::Directory
-                        && st.mode & 0o400 != 0
-                        && parent == "/"
-                        && !self.explicit.has_explicit()
-                        && fs.indexed_directory_entry("/.git") == Some(false)
-                        && (!self.respect_ignore
-                            || ["/.gitignore", "/.ignore", "/.rgignore"]
-                                .iter()
-                                .all(|p| fs.indexed_directory_entry(p) == Some(false)));
-                }
-                let link = matches!(mode, Some((0o120000, _)));
-                let (mut resolved, kind) = match mode {
-                    Some((0o120000, _)) if !self.follow => continue,
-                    Some((0o120000, _)) | None if !indexed_root => {
-                        if !explicit
-                            && fs.has_path_capabilities()
-                            && let Err(e) = fs.command_descriptor_op()
-                        {
-                            return report(e, "stat");
-                        }
-                        match fs.inspect_command_entry(&path, true, "stat") {
-                            Ok((entry, st)) => (entry, st.mode & 0o170000),
+                let (resolved, kind) = match mode {
+                    Some((VfsEntryKind::Symlink, _)) if !self.follow => continue,
+                    Some((VfsEntryKind::Symlink, _)) | None => {
+                        match inspect_search_entry(fs, budget, &path, true) {
+                            Ok((entry, st)) => (entry, st.kind),
                             Err(e) => return report(e, "stat"),
                         }
                     }
                     Some((kind, child)) => (child, kind),
-                    None => (logical.clone(), 0o040000),
                 };
-                let directory = kind == 0o040000;
+                let directory = kind == VfsEntryKind::Directory;
                 if !explicit {
-                    if link && directory {
-                        if fs.has_path_capabilities()
-                            && let Err(e) = fs.command_descriptor_op()
-                        {
-                            return report(e, "realpath");
-                        }
-                        if let Err(e) = fs.access_path(&path, true) {
-                            return report(e, "realpath");
-                        }
-                    }
                     if directory && let Some(ancestor) = ancestors.get(&resolved) {
                         return Some(Ok(SearchInput::Error(format!(
                             "rg: File system loop found: {label} points to an ancestor {ancestor}\n"
@@ -6259,65 +6221,51 @@ impl RgFiles {
                             }
                         }
                     }
-                    if !directory && kind != 0o100000 {
+                    if !directory && kind != VfsEntryKind::File {
                         continue;
                     }
                     if !directory && let Some(max) = self.max_filesize {
-                        if fs.has_path_capabilities()
-                            && let Err(e) = fs.command_descriptor_op()
-                        {
-                            return report(e, "stat");
-                        }
-                        match fs.inspect_command_entry(&path, true, "stat") {
-                            Ok((_, st)) if st.size > max as u64 => continue,
+                        match super::operand_stat(fs, budget, &path, true) {
+                            Ok(st) if st.metadata.size > max => continue,
                             Err(e) => return report(e, "stat"),
                             _ => {}
                         }
                     }
                 }
                 if !directory {
-                    return Some(Ok(SearchInput::File(label, resolved, explicit)));
+                    return Some(Ok(SearchInput::File(label, path, explicit)));
                 }
                 let mut errors = Vec::new();
-                if explicit && !indexed_root {
-                    let mut parents = Vec::new();
-                    let mut dir = parent;
-                    loop {
-                        parents.push(dir.clone());
-                        if dir == "/" {
-                            break;
-                        }
-                        dir = crate::vfs::dirname_posix_path(&dir);
-                    }
+                if explicit {
+                    let parents = search_parents(&resolved, &logical);
                     if self.ignore_parent {
-                        for parent in parents.iter().rev() {
-                            rules.load(self, fs, parent, None, &mut cache, &mut errors);
+                        for (directory, base) in parents.iter().rev() {
+                            rules.load(
+                                self,
+                                fs,
+                                budget,
+                                directory,
+                                base,
+                                None,
+                                &mut cache,
+                                &mut errors,
+                            );
                         }
                     } else if self.respect_ignore && !self.no_ignore_vcs && self.require_git {
-                        rules.repository =
-                            parents.iter().any(|p| rg_ignore::repository_marker(fs, p));
+                        rules.repository = parents
+                            .iter()
+                            .any(|(dir, _)| rg_ignore::repository_marker(fs, budget, dir));
                     }
                 }
                 if self.max_depth.is_some_and(|max| depth >= max) {
                     pending.extend(errors.into_iter().rev().map(Visit::Error));
                     continue;
                 }
-                // readdir already supplies the type of every child. Only followed links and
-                // size-filtered files need a further stat; a routed directory needs a realpath.
-                if fs.has_path_capabilities() {
-                    if let Err(e) = fs.command_descriptor_op() {
-                        return report(e, "capabilitiesFor");
-                    }
-                    resolved = match fs.access_path(&path, true) {
-                        Ok(p) => p,
-                        Err(e) => return report(e, "realpath"),
-                    };
-                }
-                if let Err(e) = fs.command_descriptor_op() {
-                    return report(e, "readdir");
-                }
-                let mut entries = match fs.directory_entries(&resolved, usize::MAX) {
-                    Ok(entries) => entries,
+                let mut entries = match search_directory(fs, budget, &path) {
+                    Ok(entries) => entries
+                        .into_iter()
+                        .map(|entry| (bytes_to_stream_string(&entry.name), entry.kind))
+                        .collect::<Vec<_>>(),
                     Err(e) => {
                         errors.push(super::coreutils::stream_file_error(e, "readdir", &path));
                         pending.extend(errors.into_iter().rev().map(Visit::Error));
@@ -6325,7 +6273,16 @@ impl RgFiles {
                     }
                 };
                 entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-                rules.load(self, fs, &logical, Some(&entries), &mut cache, &mut errors);
+                rules.load(
+                    self,
+                    fs,
+                    budget,
+                    &path,
+                    &logical,
+                    Some(&entries),
+                    &mut cache,
+                    &mut errors,
+                );
                 ancestors.insert(resolved.clone(), label.clone());
                 pending.push(Visit::Leave(resolved.clone()));
                 let prefix = label.strip_suffix('/').unwrap_or(&label);
@@ -6365,36 +6322,17 @@ struct GrepFiles<'a> {
     follow: bool,
 }
 
-fn search_path(cwd: &str, name: &str) -> String {
-    if name.is_empty() || name.starts_with('/') {
-        name.to_owned()
-    } else {
-        format!("{}/{name}", cwd.trim_end_matches('/'))
+// Ignore files are read from the resolved ancestors. Their patterns match the
+// spelling used to select the search root, including a symlink alias.
+fn search_parents(resolved: &str, logical: &str) -> Vec<(String, String)> {
+    let mut parents = Vec::new();
+    let (mut directory, mut base) = (resolved.to_owned(), logical.to_owned());
+    while directory != "/" && base != "/" {
+        directory = crate::vfs::dirname_posix_path(&directory);
+        base = crate::vfs::dirname_posix_path(&base);
+        parents.push((directory.clone(), base.clone()));
     }
-}
-
-// Explicit -f and --ignore-file operands query capabilities first. For discovered
-// ignore files the walker already knows the capabilities of direct memory directories.
-fn rg_auxiliary_bytes(fs: &dyn SafeBashFs, path: &str, explicit: bool) -> Result<Vec<u8>, String> {
-    let routed = fs.has_path_capabilities();
-    if routed || explicit && fs.indexed_directory_entry(path).is_none() {
-        let admission = if !routed && !path.is_empty() {
-            resolve_posix_path("/", path)
-        } else {
-            path.to_owned()
-        };
-        if let Err(e) = fs.inspect_command_entry(&admission, true, "capabilitiesFor")
-            && !(e.starts_with("ENOENT:") || e.starts_with("ENOTDIR:"))
-        {
-            return Err(super::coreutils::stream_file_error(
-                e,
-                "capabilitiesFor",
-                path,
-            ));
-        }
-    }
-    fs.read_file(path)
-        .map_err(|e| super::coreutils::stream_file_error(e, "readFile", path))
+    parents
 }
 
 fn search_fs_error(error: &str, op: &str, path: &str) -> String {
@@ -6408,33 +6346,48 @@ fn search_fs_error(error: &str, op: &str, path: &str) -> String {
     format!("{reason}, {op} '{path}'")
 }
 
-fn rg_record_chunks<'a>(
-    fs: &'a dyn SafeBashFs,
-    entry: &str,
-    path: String,
-) -> Result<crate::vfs::ChunkReader<'a>, String> {
-    if fs.has_path_capabilities() {
-        super::coreutils::open_record_input(&path, "/", fs, false)
-    } else {
-        super::coreutils::record_chunks(fs, entry, path)
-    }
+fn inspect_search_entry(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow: bool,
+) -> Result<(String, crate::vfs::FileStat), String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = follow;
+    let mut resolved = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
+    let entry = (
+        bytes_to_stream_string(&resolved.canonical_path),
+        resolved.entry.stat.metadata.clone(),
+    );
+    resolved.forget()?;
+    Ok(entry)
 }
 
-fn read_memory_search_file(fs: &dyn SafeBashFs, path: &str) -> Result<Vec<u8>, String> {
-    let limit = fs.max_input_bytes();
-    let bytes = fs
-        .open_read_file(path, false)?
-        .read(0, limit.saturating_add(1))?;
-    if bytes.len() > limit {
-        return Err(fs.limit_error("maxInputBytes", limit));
-    }
-    Ok(bytes)
+fn search_directory(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+) -> Result<Vec<FuseDirectoryEntry>, String> {
+    read_fuse_directory(
+        fs,
+        &stream_string_to_bytes(path),
+        &FuseReadDirectoryOptions {
+            resolution: budget.fuse_path_options(path)?,
+            max_entries: Some(
+                budget.limits.max_memory_bytes / std::mem::size_of::<FuseDirectoryEntry>(),
+            ),
+            max_bytes: Some(budget.limits.max_memory_bytes),
+        },
+    )
 }
 
-fn read_search_file(fs: &dyn SafeBashFs, path: &str, op: &str) -> Result<Vec<u8>, String> {
-    fs.access_path(path, true)
-        .and_then(|resolved| fs.read_file(&resolved))
-        .map_err(|e| search_fs_error(&e, op, path))
+fn read_search_file(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    op: &str,
+) -> Result<Vec<u8>, String> {
+    super::collect_operand(fs, budget, path).map_err(|e| search_fs_error(&e, op, path))
 }
 
 impl GrepFiles<'_> {
@@ -6442,7 +6395,8 @@ impl GrepFiles<'_> {
         &'a self,
         targets: &'a [String],
         cwd: &'a str,
-        fs: &'a dyn SafeBashFs,
+        fs: &'a dyn FuseFileSystem,
+        budget: &'a ExecutionBudget,
     ) -> impl Iterator<Item = SearchInput> + 'a {
         enum Visit {
             Entry(String, bool),
@@ -6474,11 +6428,11 @@ impl GrepFiles<'_> {
                     return Some(SearchInput::Stdin);
                 }
                 let base = label.rsplit('/').next().unwrap_or("");
-                let path = search_path(cwd, &label);
+                let path = absolute_operand(cwd, &label);
                 if self.inspect {
                     let follow = explicit || self.follow;
                     let op = if follow { "stat" } else { "lstat" };
-                    let (resolved, st) = match fs.inspect_command_entry(&path, follow, op) {
+                    let (resolved, st) = match inspect_search_entry(fs, budget, &path, follow) {
                         Ok(entry) => entry,
                         Err(e) => {
                             return Some(SearchInput::Error(format!(
@@ -6505,7 +6459,7 @@ impl GrepFiles<'_> {
                                     self.name
                                 )));
                             }
-                            let children = match fs.read_dir(&resolved) {
+                            let children = match search_directory(fs, budget, &path) {
                                 Ok(children) => children,
                                 Err(e) => {
                                     return Some(SearchInput::Error(format!(
@@ -6518,12 +6472,12 @@ impl GrepFiles<'_> {
                             ancestors.insert(resolved.clone());
                             pending.push(Visit::Leave(resolved));
                             let prefix = label.strip_suffix('/').unwrap_or(&label);
-                            pending.extend(
-                                children
-                                    .into_iter()
-                                    .rev()
-                                    .map(|c| Visit::Entry(format!("{prefix}/{c}"), false)),
-                            );
+                            pending.extend(children.into_iter().rev().map(|c| {
+                                Visit::Entry(
+                                    format!("{prefix}/{}", bytes_to_stream_string(&c.name)),
+                                    false,
+                                )
+                            }));
                             continue;
                         }
                         return Some(SearchInput::File(label, path, explicit));
@@ -6785,7 +6739,8 @@ fn run_grep_engine(
     targets: Vec<String>,
     mut stdin: CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     cfg: GrepConfig<'_>,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
@@ -6822,11 +6777,12 @@ fn run_grep_engine(
             .unwrap_or(if is_rg { "<stdin>" } else { "(standard input)" });
     let multiple_files = targets.len() > 1;
     let inputs: Box<dyn Iterator<Item = Result<SearchInput, String>> + '_> = match &cfg.files {
-        SearchFiles::Grep(files) => Box::new(files.inputs(&targets, cwd, fs).map(Ok)),
+        SearchFiles::Grep(files) => Box::new(files.inputs(&targets, cwd, fs, budget).map(Ok)),
         SearchFiles::Rg(files) => Box::new(files.inputs(
             &targets,
             cwd,
             fs,
+            budget,
             stdin.file.is_some() || !stdin.text.is_empty(),
         )),
     };
@@ -6839,7 +6795,7 @@ fn run_grep_engine(
             multiple_files,
             stdin,
             fs,
-            cwd,
+            budget,
             replacement.as_deref(),
             capture,
             write,
@@ -7017,12 +6973,7 @@ fn run_grep_engine(
                     if cfg.max_count == Some(0) && !label.is_empty() {
                         Vec::new()
                     } else {
-                        let read = if fast && op == "readFile" && fs.supplies_single_chunk_input() {
-                            read_memory_search_file(fs, path)
-                                .map_err(|e| search_fs_error(&e, op, path))
-                        } else {
-                            read_search_file(fs, path, op)
-                        };
+                        let read = read_search_file(fs, budget, path, op);
                         match read {
                             Ok(bytes) => bytes,
                             Err(e) => {
@@ -7038,7 +6989,8 @@ fn run_grep_engine(
                     // Cross-line matching needs the complete operand. Use the same
                     // bounded streaming read as the record matcher.
                     let read = (|| {
-                        let mut reader = rg_record_chunks(fs, path, search_path(cwd, label))?;
+                        let mut reader =
+                            super::coreutils::open_record_input(path, "/", fs, budget, false)?;
                         let (mut bytes, mut chunk) = (Vec::new(), Vec::new());
                         loop {
                             reader(&mut chunk)?;
@@ -8273,7 +8225,8 @@ struct FindParseContext<'a> {
     args: &'a [String],
     idx: usize,
     cwd: &'a str,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     reference_ms: i64,
     max_depth: Option<usize>,
     min_depth: usize,
@@ -8505,13 +8458,17 @@ impl<'a> FindParseContext<'a> {
             }
             "-newer" => {
                 let raw = take_arg(self, tok)?;
-                let ref_full = resolve_posix_path(self.cwd, raw);
-                let st = self.fs.lstat(&ref_full).map_err(|_| {
-                    (
-                        1,
-                        format!("find: ENOENT: no such file or directory, lstat '{ref_full}'\n"),
-                    )
-                })?;
+                let ref_full = absolute_operand(self.cwd, raw);
+                let st = super::operand_stat(self.fs, self.budget, &ref_full, false)
+                    .map(|st| st.metadata)
+                    .map_err(|_| {
+                        (
+                            1,
+                            format!(
+                                "find: ENOENT: no such file or directory, lstat '{ref_full}'\n"
+                            ),
+                        )
+                    })?;
                 FindPred::Newer(st.mtime_ms)
             }
             "-prune" => {
@@ -8613,7 +8570,8 @@ where
 {
     cwd: &'a mut String,
     env: &'a mut BTreeMap<String, String>,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     exec_sub: &'a mut F,
     exec_batches: Vec<FindExecBatch>,
     write: &'a mut CommandWriter<'a>,
@@ -8676,7 +8634,6 @@ struct FindEntry<'a> {
     root: &'a str,
     relative: &'a str,
     path: &'a str,
-    physical: &'a str,
     stat: &'a crate::vfs::FileStat,
     symlink: bool,
     depth: usize,
@@ -8718,14 +8675,19 @@ where
         }
         FindPred::Type(types) => types.iter().any(|t| match t {
             'f' => st.kind == VfsEntryKind::File && (st.mode & 0o170000) != 0o020000,
-            'c' => st.kind == VfsEntryKind::File && (st.mode & 0o170000) == 0o020000,
+            'c' => {
+                st.kind == VfsEntryKind::Character
+                    || (st.kind == VfsEntryKind::File && (st.mode & 0o170000) == 0o020000)
+            }
             'd' => st.kind == VfsEntryKind::Directory,
             'l' => st.kind == VfsEntryKind::Symlink,
             _ => false,
         }),
         FindPred::Empty => match st.kind {
             VfsEntryKind::File => st.size == 0,
-            VfsEntryKind::Directory => state.fs.read_dir(entry.physical)?.is_empty(),
+            VfsEntryKind::Directory => {
+                search_directory(state.fs, state.budget, full_path)?.is_empty()
+            }
             _ => false,
         },
         FindPred::Size { op, count, unit } => {
@@ -8788,7 +8750,25 @@ where
                 return Ok(true);
             }
             let directory = entry.stat.kind == VfsEntryKind::Directory && !entry.symlink;
-            if let Err(e) = state.fs.remove_one(full_path, directory) {
+            let resolution = state.budget.fuse_path_options(full_path)?;
+            let raw = stream_string_to_bytes(full_path);
+            let result = if directory {
+                crate::vfs::fuse_runtime::run_fuse_future(
+                    crate::vfs::fuse_runtime::rmdir_fuse_path(state.fs, &raw, None, &resolution),
+                )
+            } else {
+                crate::vfs::fuse_runtime::run_fuse_future(
+                    crate::vfs::fuse_runtime::remove_fuse_path(
+                        state.fs,
+                        &raw,
+                        &crate::vfs::fuse_runtime::FuseRemovePathOptions {
+                            resolution,
+                            ..Default::default()
+                        },
+                    ),
+                )
+            };
+            if let Err(e) = result {
                 let op = if directory { "rmdir" } else { "rm" };
                 state.emit(2, &format!("find: {e}, {op} '{full_path}'\n"));
                 state.result.exit_code = 1;
@@ -8855,7 +8835,8 @@ fn cmd_find<F>(
     args: &[String],
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut CommandWriter<'_>,
     exec_sub: &mut F,
 ) -> BuiltinOutcome
@@ -8927,6 +8908,7 @@ where
         idx,
         cwd,
         fs,
+        budget,
         reference_ms: now_ms,
         max_depth: None,
         min_depth: 0,
@@ -8981,6 +8963,7 @@ where
         cwd,
         env,
         fs,
+        budget,
         exec_sub,
         exec_batches,
         write,
@@ -9066,11 +9049,7 @@ fn walk_find<F>(
         }
     }
 
-    let inspect = |follow| {
-        state
-            .fs
-            .inspect_command_entry(full, follow, if follow { "stat" } else { "lstat" })
-    };
+    let inspect = |follow| inspect_search_entry(state.fs, state.budget, full, follow);
     let report = |error: String, op: &str| {
         if error.starts_with("ELOOP:") && !error.contains(", ") {
             format!("find: ELOOP: too many symbolic links encountered '{full}'\n")
@@ -9118,7 +9097,6 @@ fn walk_find<F>(
         root: root_disp,
         relative: rel,
         path: full,
-        physical: &physical,
         stat: &st,
         symlink,
         depth,
@@ -9166,7 +9144,7 @@ fn walk_find<F>(
         }
         ancestors.insert(physical.clone());
         let parent = disp.trim_end_matches('/');
-        match state.fs.read_dir(&physical) {
+        match search_directory(state.fs, state.budget, full) {
             Err(e) => {
                 state.emit(2, &report(e, "readdir"));
                 state.result.exit_code = 1;
@@ -9174,7 +9152,8 @@ fn walk_find<F>(
                 return;
             }
             Ok(entries) => {
-                for e in entries {
+                for entry in entries {
+                    let e = bytes_to_stream_string(&entry.name);
                     if state.quit {
                         break;
                     }
@@ -9406,7 +9385,8 @@ struct FdConfig {
 fn cmd_fd<F>(
     args: &[String],
     cwd: &mut String,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut CommandWriter<'_>,
     exec_sub: &mut F,
 ) -> BuiltinOutcome
@@ -9713,12 +9693,12 @@ where
     let fold_subject = ignore_case && mode != FdMode::Regex;
 
     let effective_cwd = match &base_dir {
-        Some(b) => resolve_posix_path(cwd, b),
+        Some(b) => absolute_operand(cwd, b),
         None => cwd.clone(),
     };
 
     if base_dir.is_some() {
-        match fs.stat(&effective_cwd) {
+        match super::operand_stat(fs, budget, &effective_cwd, true).map(|st| st.metadata) {
             Ok(st) if st.kind == VfsEntryKind::Directory => {}
             Ok(_) => {
                 return BuiltinOutcome {
@@ -9742,8 +9722,8 @@ where
 
     let mut rules = Vec::new();
     for name in &custom_ignore_files {
-        let path = resolve_posix_path(&effective_cwd, name);
-        match IgnoreFile::read(fs, &path, &effective_cwd, 3) {
+        let path = absolute_operand(&effective_cwd, name);
+        match IgnoreFile::read(fs, budget, &path, &effective_cwd, 3) {
             Ok(file) => rules.push(file),
             Err(error) => {
                 return BuiltinOutcome {
@@ -9919,9 +9899,13 @@ where
 
     'roots: for r in &roots {
         rules.truncate(explicit_rules);
-        let full = resolve_posix_path(&effective_cwd, r);
-        match fs.stat(&full) {
-            Ok(st) if st.kind == VfsEntryKind::Directory => {}
+        let full = if r == "." {
+            effective_cwd.clone()
+        } else {
+            absolute_operand(&effective_cwd, r)
+        };
+        let resolved = match inspect_search_entry(fs, budget, &full, true) {
+            Ok((resolved, st)) if st.kind == VfsEntryKind::Directory => resolved,
             Ok(_) => {
                 if visit(Err(format!("search path '{r}' is not a directory"))) {
                     break;
@@ -9934,22 +9918,25 @@ where
                 }
                 continue;
             }
-        }
+        };
         let mut git_start = (!cfg.require_git).then_some(0);
         if cfg.respect_ignore && (!no_ignore_parent || (cfg.require_git && !cfg.no_ignore_vcs)) {
-            for (slash, _) in full.match_indices('/') {
-                if full == "/" {
-                    break;
-                }
-                let dir = if slash == 0 { "/" } else { &full[..slash] };
-                if cfg.require_git && !cfg.no_ignore_vcs && rg_ignore::repository_marker(fs, dir) {
+            let logical = resolve_posix_path("/", &full);
+            let parents = search_parents(&resolved, &logical);
+            for (dir, base) in parents.iter().rev() {
+                if cfg.require_git
+                    && !cfg.no_ignore_vcs
+                    && rg_ignore::repository_marker(fs, budget, dir)
+                {
                     git_start = Some(rules.len());
                 }
                 if !no_ignore_parent
                     && let Err(e) = IgnoreFile::load(
                         &mut rules,
                         fs,
+                        budget,
                         dir,
+                        base,
                         None,
                         cfg.no_ignore_vcs || git_start.is_none(),
                     )
@@ -9973,6 +9960,7 @@ where
             &mut rules,
             git_start,
             fs,
+            budget,
             &mut std::collections::BTreeSet::new(),
             &mut visit,
         ) {
@@ -10005,7 +9993,8 @@ fn walk_fd(
     cfg: &FdConfig,
     rules: &mut Vec<IgnoreFile>,
     mut git_start: Option<usize>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     ancestors: &mut std::collections::BTreeSet<String>,
     visit: &mut dyn FnMut(Result<(&str, bool, bool), String>) -> bool,
 ) -> Result<bool, String> {
@@ -10014,26 +10003,20 @@ fn walk_fd(
             return Ok(false);
         }
     }
-    let st = if cfg.follow || depth == 0 {
-        fs.stat(full).or_else(|e| {
-            if e.starts_with("ENOENT:") {
-                fs.lstat(full)
-            } else {
-                Err(e)
-            }
-        })
-    } else {
-        fs.lstat(full)
-    };
-    let st = match st {
-        Ok(st) => st,
+    let follow = cfg.follow || depth == 0;
+    let entry = inspect_search_entry(fs, budget, full, follow).or_else(|e| {
+        if follow && e.starts_with("ENOENT:") {
+            inspect_search_entry(fs, budget, full, false)
+        } else {
+            Err(e)
+        }
+    });
+    let (path, st) = match entry {
+        Ok(entry) => entry,
         Err(e) => return Ok(visit(Err(e))),
     };
     let is_dir = st.kind == VfsEntryKind::Directory;
     let canonical = if cfg.follow && is_dir {
-        let Ok(path) = fs.access_path(full, true) else {
-            return Ok(false);
-        };
         if ancestors.contains(&path) {
             return Ok(false);
         }
@@ -10044,6 +10027,7 @@ fn walk_fd(
 
     let mut matched_here = false;
     if depth > 0 {
+        let logical = resolve_posix_path("/", full);
         let base = basename_posix_path(disp);
         if !cfg.show_hidden && base.starts_with('.') {
             return Ok(false);
@@ -10055,7 +10039,7 @@ fn walk_fd(
         {
             return Ok(false);
         }
-        if IgnoreFile::ignored(rules, full, is_dir, git_start) {
+        if IgnoreFile::ignored(rules, &logical, is_dir, git_start) {
             return Ok(false);
         }
 
@@ -10085,8 +10069,7 @@ fn walk_fd(
                 if matches && wants_empty {
                     matches = match st.kind {
                         VfsEntryKind::File => st.size == 0,
-                        VfsEntryKind::Directory => fs
-                            .read_dir(full)
+                        VfsEntryKind::Directory => search_directory(fs, budget, full)
                             .map(|entries| entries.is_empty())
                             .unwrap_or(false),
                         _ => false,
@@ -10133,7 +10116,7 @@ fn walk_fd(
             }
 
             if matches && !cfg.patterns.is_empty() {
-                let subject = if cfg.full_path { full } else { &base };
+                let subject = if cfg.full_path { &logical } else { &base };
                 let folded;
                 let subject = if cfg.fold_subject {
                     folded = subject.to_lowercase();
@@ -10151,7 +10134,7 @@ fn walk_fd(
             if matches {
                 matched_here = true;
                 if visit(Ok((
-                    if cfg.absolute_path { full } else { disp },
+                    if cfg.absolute_path { &logical } else { disp },
                     is_dir,
                     prefix_cwd,
                 ))) {
@@ -10171,7 +10154,7 @@ fn walk_fd(
                 return Ok(false);
             }
         }
-        let mut entries = match fs.read_dir(full) {
+        let mut entries = match search_directory(fs, budget, full) {
             Err(e) => {
                 return Ok(visit(Err(if e.starts_with("ENOENT:") {
                     format!("ENOENT: no such file or directory, realpath '{full}'")
@@ -10179,7 +10162,10 @@ fn walk_fd(
                     e
                 })));
             }
-            Ok(entries) => entries,
+            Ok(entries) => entries
+                .into_iter()
+                .map(|e| bytes_to_stream_string(&e.name))
+                .collect::<Vec<_>>(),
         };
         if cfg.require_git && entries.iter().any(|name| name == ".git") {
             git_start = Some(rules.len());
@@ -10188,8 +10174,10 @@ fn walk_fd(
             && let Err(error) = IgnoreFile::load(
                 rules,
                 fs,
+                budget,
                 full,
-                (depth > 0).then_some(entries.as_slice()),
+                &resolve_posix_path("/", full),
+                Some(entries.as_slice()),
                 cfg.no_ignore_vcs || git_start.is_none(),
             )
         {
@@ -10230,6 +10218,7 @@ fn walk_fd(
                 rules,
                 git_start,
                 fs,
+                budget,
                 ancestors,
                 visit,
             )? {
@@ -10341,7 +10330,8 @@ fn cmd_xargs<F>(
     input: CommandInput,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     exec_sub: &mut F,
 ) -> BuiltinOutcome
 where
@@ -10669,8 +10659,8 @@ where
     }
 
     let input_buf = if let Some(ref af) = arg_file {
-        let p = resolve_posix_path(cwd, af);
-        match fs.read_file(&p) {
+        let p = absolute_operand(cwd, af);
+        match super::collect_operand(fs, budget, &p) {
             Ok(b) => String::from_utf8_lossy(&b).into_owned(),
             Err(_) => {
                 return BuiltinOutcome {
@@ -11144,6 +11134,33 @@ fn parse_xargs_whitespace_items(
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+    use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag};
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, run_fuse_future, setattr_fuse_path,
+        symlink_fuse_path,
+    };
+
+    fn mkdir(fs: &dyn FuseFileSystem, path: &str) -> Result<Option<Vec<u8>>, String> {
+        run_fuse_future(mkdir_fuse_path(
+            fs,
+            &stream_string_to_bytes(path),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+    }
+
+    fn write_file(fs: &dyn FuseFileSystem, path: &str, bytes: &[u8]) -> Result<(), String> {
+        mkdir(fs, &crate::vfs::dirname_posix_path(path))?;
+        super::super::write_operand(
+            fs,
+            &ExecutionBudget::default(),
+            path,
+            bytes,
+            FuseCreateFlag::Write,
+        )
+    }
 
     #[test]
     fn re2_assertions_and_control_escapes() {
@@ -11453,8 +11470,9 @@ mod tests {
 
     #[test]
     fn rg_pattern_files_and_stdin_use_strict_utf8_and_preserve_blank_patterns() {
-        let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/rows", b"alpha\nbeta\n").unwrap();
+        let (mut shell, memory) = crate::shell::Shell::with_memory_fs();
+        let fs = memory.fuse();
+        write_file(&fs, "/rows", b"alpha\nbeta\n").unwrap();
         for (bytes, output, code) in [
             (b"".as_slice(), "", 1),
             (b"\n", "alpha\nbeta\n", 0),
@@ -11462,7 +11480,7 @@ mod tests {
             ("\u{feff}alpha\r".as_bytes(), "alpha\n", 0),
             (b"\xff", "", 2),
         ] {
-            fs.write_file("/patterns", bytes).unwrap();
+            write_file(&fs, "/patterns", bytes).unwrap();
             for file in ["/patterns", "-"] {
                 let r = shell
                     .exec_with_stream(
@@ -11489,10 +11507,11 @@ mod tests {
 
     #[test]
     fn rg_rejects_nul_patterns_in_the_bounded_matcher_before_opening_targets() {
-        let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/lit", b"a\0b").unwrap();
-        fs.write_file("/expr", b"a.\0b").unwrap();
-        fs.write_file("/rows", b"a\0b\n").unwrap();
+        let (mut shell, memory) = crate::shell::Shell::with_memory_fs();
+        let fs = memory.fuse();
+        write_file(&fs, "/lit", b"a\0b").unwrap();
+        write_file(&fs, "/expr", b"a.\0b").unwrap();
+        write_file(&fs, "/rows", b"a\0b\n").unwrap();
         for (args, expected) in [
             (
                 "-f /lit",
@@ -11530,7 +11549,7 @@ mod tests {
         assert!(is_known_command("zstd"));
         assert!(!is_known_command("definitely_not_a_cmd"));
 
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let which_out = try_run_search_command(
@@ -11540,6 +11559,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| BuiltinOutcome {
                 stdout: String::new(),
                 stderr: String::new(),
@@ -11552,10 +11572,85 @@ mod tests {
     }
 
     #[test]
+    fn rg_resolves_parent_after_following_the_operand_symlink() {
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work/real/child").unwrap();
+        write_file(&fs, "/work/real/needle", b"target\n").unwrap();
+        write_file(&fs, "/work/needle", b"decoy\n").unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            b"real/child",
+            b"/work/alias",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = try_run_search_command(
+            "rg",
+            &args(&["target", "alias/../needle"]),
+            "",
+            &mut "/work".to_owned(),
+            &mut BTreeMap::new(),
+            &fs,
+            &ExecutionBudget::default(),
+            |_, _, _, _| unreachable!(),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "target\n", "")
+        );
+    }
+
+    #[test]
+    fn discovered_ignore_files_use_the_resolved_search_parent() {
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work/real/child").unwrap();
+        write_file(&fs, "/work/real/tree/drop", b"").unwrap();
+        write_file(&fs, "/work/real/tree/keep", b"").unwrap();
+        write_file(&fs, "/work/real/.ignore", b"/tree/drop\n").unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            b"real/child",
+            b"/work/alias",
+            &Default::default(),
+        ))
+        .unwrap();
+        for (command, argv) in [
+            ("rg", vec!["--files", "alias/../tree"]),
+            ("fd", vec!["-tf", ".", "alias/../tree"]),
+        ] {
+            let result = try_run_search_command(
+                command,
+                &args(&argv),
+                "",
+                &mut "/work".to_owned(),
+                &mut BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+                |_, _, _, _| unreachable!(),
+            )
+            .unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, "alias/../tree/keep\n", ""),
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
     fn fd_ignore_rules_keep_their_base_and_source_priority() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work/.git").unwrap();
-        fs.mkdir_all("/work/sub").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work/.git").unwrap();
+        mkdir(&fs, "/work/sub").unwrap();
         for (path, data) in [
             (".fdignore", "!sub/pinned\n/local\n"),
             ("sub/.gitignore", "pinned\nignored\n"),
@@ -11566,8 +11661,7 @@ mod tests {
             ("sub/ignored", ""),
             ("sub/drop", ""),
         ] {
-            fs.write_file(&format!("/work/{path}"), data.as_bytes())
-                .unwrap();
+            write_file(&fs, &format!("/work/{path}"), data.as_bytes()).unwrap();
         }
         for (flags, stdout) in [
             ("-tf", "rules\nsub/local\nsub/pinned\n"),
@@ -11580,6 +11674,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11593,9 +11688,9 @@ mod tests {
 
     #[test]
     fn fd_counted_unrestricted_profile() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for dir in ["/work/src", "/work/blocked"] {
-            fs.mkdir_all(dir).unwrap();
+            mkdir(&fs, dir).unwrap();
         }
         for (path, data) in [
             (".ignore", "*.tmp\nblocked/\n"),
@@ -11605,8 +11700,7 @@ mod tests {
             ("blocked/secret", ""),
             (".hidden", ""),
         ] {
-            fs.write_file(&format!("/work/{path}"), data.as_bytes())
-                .unwrap();
+            write_file(&fs, &format!("/work/{path}"), data.as_bytes()).unwrap();
         }
         let visible = "blocked/secret\nkeep.tmp\nsrc/keep.tmp\n";
         let all = ".hidden\n.ignore\nblocked/secret\nkeep.tmp\nsrc/.ignore\nsrc/keep.tmp\n";
@@ -11647,6 +11741,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11660,17 +11755,17 @@ mod tests {
 
     #[test]
     fn fd_gitignore_outside_repositories_is_opt_in() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work/sub").unwrap();
-        fs.write_file("/work/sub/.gitignore", b"needle\n").unwrap();
-        fs.write_file("/work/sub/needle", b"").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work/sub").unwrap();
+        write_file(&fs, "/work/sub/.gitignore", b"needle\n").unwrap();
+        write_file(&fs, "/work/sub/needle", b"").unwrap();
         for (marker, opts, expected) in [
             (false, vec!["needle", "sub"], "sub/needle\n"),
             (false, vec!["--no-require-git", "needle", "sub"], ""),
             (true, vec!["--no-ignore-parent", "needle", "sub"], ""),
         ] {
             if marker {
-                fs.write_file("/work/.git", b"gitdir: elsewhere\n").unwrap();
+                write_file(&fs, "/work/.git", b"gitdir: elsewhere\n").unwrap();
             }
             let r = try_run_search_command(
                 "fd",
@@ -11679,6 +11774,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11692,14 +11788,14 @@ mod tests {
 
     #[test]
     fn fd_bad_nested_rule_stops_only_that_root() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for dir in ["/w/a", "/w/b", "/w/c", "/v"] {
-            fs.mkdir_all(dir).unwrap();
+            mkdir(&fs, dir).unwrap();
         }
         for path in ["/w/a/good", "/w/b/bad", "/w/c/later", "/v/second"] {
-            fs.write_file(path, b"").unwrap();
+            write_file(&fs, path, b"").unwrap();
         }
-        fs.write_file("/w/b/.ignore", b"x{").unwrap();
+        write_file(&fs, "/w/b/.ignore", b"x{").unwrap();
         let r = try_run_search_command(
             "fd",
             &args(&["-tf", "", ".", "/v"]),
@@ -11707,6 +11803,7 @@ mod tests {
             &mut "/w".to_owned(),
             &mut BTreeMap::new(),
             &fs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -11722,12 +11819,21 @@ mod tests {
 
     #[test]
     fn fd_ignore_read_errors_report_the_file_and_preserve_preceding_matches() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work/z").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work/z").unwrap();
         for path in ["a", "z/a", "z/.ignore"] {
-            fs.write_file(&format!("/work/{path}"), b"").unwrap();
+            write_file(&fs, &format!("/work/{path}"), b"").unwrap();
         }
-        fs.chmod("/work/z/.ignore", 0).unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &fs,
+            "/work/z/.ignore".as_bytes(),
+            &FuseAttributes {
+                mode: Some(0),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         for (opts, stdout, stderr) in [
             (
                 vec!["-tf"],
@@ -11752,6 +11858,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11764,10 +11871,10 @@ mod tests {
 
     #[test]
     fn fd_compiles_patterns_in_the_last_selected_mode_and_matches_absolute_paths() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w/b").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/w/b").unwrap();
         for name in ["AÄ.txt", "aä.txt", "a.X", "b/a.x", "b/b.x"] {
-            fs.write_file(&format!("/w/{name}"), b"").unwrap();
+            write_file(&fs, &format!("/w/{name}"), b"").unwrap();
         }
         for (argv, stdout, stderr) in [
             (vec!["-gp", "*.x"], "", ""),
@@ -11795,6 +11902,7 @@ mod tests {
                 &mut "/w".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11808,10 +11916,10 @@ mod tests {
 
     #[test]
     fn fd_glob_classes_preserve_literal_backslashes_and_portable_diagnostics() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/w").unwrap();
         for name in [r"\", "n", "z"] {
-            fs.write_file(&format!("/w/{name}"), b"").unwrap();
+            write_file(&fs, &format!("/w/{name}"), b"").unwrap();
         }
         for (pattern, stdout, stderr) in [
             (r"[\n]", "\\\nn\n", ""),
@@ -11855,6 +11963,7 @@ mod tests {
                 &mut "/w".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11868,10 +11977,10 @@ mod tests {
 
     #[test]
     fn fd_exclude_globs_match_components_directories_and_alternatives() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work/sub/deep").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work/sub/deep").unwrap();
         for name in ["keep", "sub/item.txt", "sub/deep/item.log"] {
-            fs.write_file(&format!("/work/{name}"), b"").unwrap();
+            write_file(&fs, &format!("/work/{name}"), b"").unwrap();
         }
         for (glob, stdout, stderr) in [
             ("sub/*.{txt,log}", "keep\nsub/deep/item.log\n", ""),
@@ -11887,6 +11996,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11900,10 +12010,10 @@ mod tests {
 
     #[test]
     fn fd_limits_results_in_javascript_filename_order() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work").unwrap();
         for file in ["\u{e000}", "😀"] {
-            fs.write_file(&format!("/work/{file}"), b"").unwrap();
+            write_file(&fs, &format!("/work/{file}"), b"").unwrap();
         }
         let result = try_run_search_command(
             "fd",
@@ -11912,6 +12022,7 @@ mod tests {
             &mut "/work".to_owned(),
             &mut BTreeMap::new(),
             &fs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -11920,10 +12031,10 @@ mod tests {
 
     #[test]
     fn fd_aliases_share_operand_parsing_and_validate_flags_before_help() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/w").unwrap();
         for name in ["a.txt", "b.c"] {
-            fs.write_file(&format!("/w/{name}"), b"").unwrap();
+            write_file(&fs, &format!("/w/{name}"), b"").unwrap();
         }
         for (argv, stdout, error) in [
             (vec!["--one"], "a.txt\n", ""),
@@ -11963,6 +12074,7 @@ mod tests {
                 &mut "/w".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -11981,9 +12093,9 @@ mod tests {
 
     #[test]
     fn fd_keeps_explicit_root_spelling_and_always_marks_directories() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w/d_").unwrap();
-        fs.write_file("/w/d_/a", b"").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/w/d_").unwrap();
+        write_file(&fs, "/w/d_/a", b"").unwrap();
         for (opts, stdout) in [
             (vec!["--strip-cwd-prefix", "", "./d_"], "./d_/a\n"),
             (vec!["-0", "--strip-cwd-prefix", "", "./d_"], "./d_/a\0"),
@@ -11997,6 +12109,7 @@ mod tests {
                 &mut "/w".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -12006,9 +12119,9 @@ mod tests {
 
     #[test]
     fn fd_size_units_do_not_depend_on_pointer_width() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work").unwrap();
-        fs.write_file("/work/needle", &[0; 1024]).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work").unwrap();
+        write_file(&fs, "/work/needle", &[0; 1024]).unwrap();
         for (spec, code, output) in [
             ("1KiB", 0, "needle\n"),
             ("1KB", 0, ""),
@@ -12025,6 +12138,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -12039,10 +12153,19 @@ mod tests {
 
     #[test]
     fn fd_compares_modification_times_at_exclusive_cutoffs() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work").unwrap();
-        fs.write_file("/work/needle", b"").unwrap();
-        fs.set_mtime("/work/needle", 1000).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir(&fs, "/work").unwrap();
+        write_file(&fs, "/work/needle", b"").unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &fs,
+            "/work/needle".as_bytes(),
+            &FuseAttributes {
+                mtime_ns: Some(1000 * 1_000_000),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         for (flag, spec, code, output) in [
             ("--changed-before", "@1", 0, ""),
             ("--changed-within", "@1", 0, ""),
@@ -12065,6 +12188,7 @@ mod tests {
                 &mut "/work".to_owned(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -12079,11 +12203,29 @@ mod tests {
 
     #[test]
     fn fd_follow_skips_active_directory_cycles_and_keeps_independent_aliases() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/work/tree/file", b"ok").unwrap();
-        fs.symlink("tree", "/work/alias").unwrap();
-        fs.symlink("..", "/work/tree/back").unwrap();
-        fs.symlink(".", "/work/tree/self").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        write_file(&fs, "/work/tree/file", b"ok").unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            "tree".as_bytes(),
+            "/work/alias".as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            "..".as_bytes(),
+            "/work/tree/back".as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            ".".as_bytes(),
+            "/work/tree/self".as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         for (argv, expected) in [
             (vec!["-LI", "-d4"], "alias/\nalias/file\ntree/\ntree/file\n"),
             (vec!["-I", "-tl"], "alias\ntree/back\ntree/self\n"),
@@ -12096,6 +12238,7 @@ mod tests {
                 &mut "/work".into(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |_, _, _, _| unreachable!(),
             )
             .unwrap();
@@ -12108,12 +12251,12 @@ mod tests {
 
     #[test]
     fn find_flushes_exec_batches_at_the_path_count_and_byte_boundaries() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (path, count, first) in [
             ("a".to_owned(), 1001, 1000),
             ("é".repeat(63) + "x", 513, 512),
         ] {
-            fs.write_file(&format!("/{path}"), b"").unwrap();
+            write_file(&fs, &format!("/{path}"), b"").unwrap();
             let mut words = vec![path; count];
             words.extend(args(&["-exec", "process", "{}", "+"]));
             let mut batches = Vec::new();
@@ -12124,6 +12267,7 @@ mod tests {
                 &mut "/".into(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |argv, _, _, _| {
                     batches.push(argv.len() - 1);
                     BuiltinOutcome {
@@ -12144,7 +12288,7 @@ mod tests {
 
     #[test]
     fn xargs_size_limits_distinguish_initial_arguments_records_and_expanded_batches() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (options, input, output, error) in [
             ("-s Infinity echo", "abc", "abc\n", ""),
             (
@@ -12195,6 +12339,7 @@ mod tests {
                 &mut "/".into(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |words, _, _, _| ok_out(&format!("{}\n", words[1..].join(" "))),
             )
             .unwrap();
@@ -12213,7 +12358,7 @@ mod tests {
 
     #[test]
     fn xargs_replaces_only_initial_arguments_of_an_explicit_command() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (operands, expected) in [
             (vec![], vec!["echo", "abc"]),
             (vec!["show"], vec!["show"]),
@@ -12230,6 +12375,7 @@ mod tests {
                 &mut "/".into(),
                 &mut BTreeMap::new(),
                 &fs,
+                &ExecutionBudget::default(),
                 |words, _, _, _| {
                     invocations.push(words.to_vec());
                     ok_out("")
@@ -12243,12 +12389,15 @@ mod tests {
 
     #[test]
     fn unit_grep_rg_find_fd_and_xargs() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/sub").unwrap();
-        vfs.write_file("/work/a.txt", b"alpha:10\nbeta:20\nALPHA:30\n")
-            .unwrap();
-        vfs.write_file("/work/sub/b.rs", b"fn main() { println!(\"beta\"); }\n")
-            .unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir(&vfs, "/work/sub").unwrap();
+        write_file(&vfs, "/work/a.txt", b"alpha:10\nbeta:20\nALPHA:30\n").unwrap();
+        write_file(
+            &vfs,
+            "/work/sub/b.rs",
+            b"fn main() { println!(\"beta\"); }\n",
+        )
+        .unwrap();
 
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
@@ -12260,6 +12409,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12273,6 +12423,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12287,6 +12438,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12300,6 +12452,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |sub_words, _, _, _| BuiltinOutcome {
                 stdout: format!("{}\n", sub_words[1..].join(" ")),
                 stderr: String::new(),
@@ -12313,11 +12466,15 @@ mod tests {
 
     #[test]
     fn unit_rg_count_invert_and_find_maxdepth() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/a/b").unwrap();
-        vfs.write_file("/work/a/top.txt", b"match_me\nskip_me\nmatch_me_too\n")
-            .unwrap();
-        vfs.write_file("/work/a/b/deep.txt", b"match_me\n").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir(&vfs, "/work/a/b").unwrap();
+        write_file(
+            &vfs,
+            "/work/a/top.txt",
+            b"match_me\nskip_me\nmatch_me_too\n",
+        )
+        .unwrap();
+        write_file(&vfs, "/work/a/b/deep.txt", b"match_me\n").unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
 
@@ -12328,6 +12485,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| BuiltinOutcome {
                 stdout: String::new(),
                 stderr: String::new(),
@@ -12345,6 +12503,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| BuiltinOutcome {
                 stdout: String::new(),
                 stderr: String::new(),
@@ -12358,11 +12517,10 @@ mod tests {
 
     #[test]
     fn unit_fd_extension_filter_and_fgrep_fixed_strings() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/repo/pkg").unwrap();
-        vfs.write_file("/repo/pkg/lib.ts", b"a.b*c\nplain\n")
-            .unwrap();
-        vfs.write_file("/repo/pkg/readme.md", b"docs\n").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir(&vfs, "/repo/pkg").unwrap();
+        write_file(&vfs, "/repo/pkg/lib.ts", b"a.b*c\nplain\n").unwrap();
+        write_file(&vfs, "/repo/pkg/readme.md", b"docs\n").unwrap();
         let mut cwd = "/repo".to_string();
         let mut env = BTreeMap::new();
 
@@ -12373,6 +12531,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12386,6 +12545,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12399,13 +12559,11 @@ mod tests {
 
     #[test]
     fn unit_grep_context_rg_replace_find_prune_printf_fd_placeholders_and_xargs_eof() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/keep").unwrap();
-        vfs.mkdir_all("/work/skip").unwrap();
-        vfs.write_file("/work/keep/mod.ts", b"id=42 name=alice\n")
-            .unwrap();
-        vfs.write_file("/work/skip/ign.ts", b"id=99 name=bob\n")
-            .unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir(&vfs, "/work/keep").unwrap();
+        mkdir(&vfs, "/work/skip").unwrap();
+        write_file(&vfs, "/work/keep/mod.ts", b"id=42 name=alice\n").unwrap();
+        write_file(&vfs, "/work/skip/ign.ts", b"id=99 name=bob\n").unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
 
@@ -12416,6 +12574,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12435,6 +12594,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12450,6 +12610,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12463,6 +12624,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |sub_words, _, _, _| BuiltinOutcome {
                 stdout: format!("{}\n", sub_words[1..].join(" ")),
                 stderr: String::new(),
@@ -12480,6 +12642,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |sub_words, _, _, _| BuiltinOutcome {
                 stdout: format!("{}\n", sub_words[1..].join(" ")),
                 stderr: String::new(),
@@ -12493,14 +12656,32 @@ mod tests {
 
     #[test]
     fn unit_grep_byte_offsets_group_separator_and_find_perm_prune() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/keep").unwrap();
-        vfs.mkdir_all("/work/vendor").unwrap();
-        vfs.write_file("/work/pats.txt", b"WARN\nFATAL\n").unwrap();
-        vfs.write_file("/work/keep/run.sh", b"123456").unwrap();
-        vfs.chmod("/work/keep/run.sh", 0o755).unwrap();
-        vfs.write_file("/work/vendor/skip.sh", b"999").unwrap();
-        vfs.chmod("/work/vendor/skip.sh", 0o755).unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir(&vfs, "/work/keep").unwrap();
+        mkdir(&vfs, "/work/vendor").unwrap();
+        write_file(&vfs, "/work/pats.txt", b"WARN\nFATAL\n").unwrap();
+        write_file(&vfs, "/work/keep/run.sh", b"123456").unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &vfs,
+            "/work/keep/run.sh".as_bytes(),
+            &FuseAttributes {
+                mode: Some(0o755),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        write_file(&vfs, "/work/vendor/skip.sh", b"999").unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &vfs,
+            "/work/vendor/skip.sh".as_bytes(),
+            &FuseAttributes {
+                mode: Some(0o755),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
 
@@ -12519,6 +12700,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12539,6 +12721,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12548,11 +12731,10 @@ mod tests {
 
     #[test]
     fn unit_search_diagnostics_help_version_and_ripgrep_config_match_typescript() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/rg.conf", b"# comment\n--ignore-case\n")
-            .unwrap();
-        vfs.write_file("/work/data.txt", b"HELLO\nworld\n").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir(&vfs, "/work").unwrap();
+        write_file(&vfs, "/work/rg.conf", b"# comment\n--ignore-case\n").unwrap();
+        write_file(&vfs, "/work/data.txt", b"HELLO\nworld\n").unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
 
@@ -12563,6 +12745,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12576,6 +12759,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12597,6 +12781,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12610,6 +12795,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12623,6 +12809,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();
@@ -12636,6 +12823,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &ExecutionBudget::default(),
             |_, _, _, _| unreachable!(),
         )
         .unwrap();

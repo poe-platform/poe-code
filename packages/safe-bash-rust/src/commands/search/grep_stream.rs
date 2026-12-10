@@ -197,10 +197,10 @@ pub(super) fn run(
     targets: Vec<String>,
     mut stdin: CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &crate::ExecutionBudget,
     cfg: &GrepConfig,
     line_buffered: bool,
-    finite_input_quota: bool,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
     let SearchFiles::Grep(files) = &cfg.files else {
@@ -216,10 +216,10 @@ pub(super) fn run(
     let mut selected = false;
     let mut group = false;
     let compressed = files.name == "zgrep";
-    let mut input_remaining = fs.shell_limits().max_input_bytes;
-    let mut decoded_remaining = fs.shell_limits().max_memory_bytes;
+    let mut input_remaining = budget.limits.max_input_bytes;
+    let mut decoded_remaining = budget.limits.max_memory_bytes;
     let delimiter = if cfg.null_data { 0 } else { b'\n' };
-    for input in files.inputs(&targets, cwd, fs) {
+    for input in files.inputs(&targets, cwd, fs, budget) {
         let (label, path, explicit) = match input {
             SearchInput::Stdin => (
                 if compressed && (cfg.files_with_matches || cfg.files_without_match) {
@@ -335,38 +335,21 @@ pub(super) fn run(
                 &mut stdin,
                 path.as_deref().unwrap_or("-"),
                 fs,
+                budget,
                 &mut input_remaining,
                 &mut decoded_remaining,
                 &mut scan,
             )
         } else if let Some(path) = path {
             (|| {
-                let memory = fs.supplies_single_chunk_input()
-                    && path != "/dev"
-                    && !path.starts_with("/dev/");
+                if path.is_empty() {
+                    return Err("ENOENT: no such file or directory ''".into());
+                }
                 if cfg.max_count == Some(0) {
-                    // An unbounded memory source is prepared eagerly, but read errors are
-                    // only delivered when pulled. An empty operand fails during path lookup.
-                    if memory && !finite_input_quota {
-                        if path.is_empty() {
-                            return Err("ENOENT: no such file or directory ''".into());
-                        }
-                        let _ = fs.access_path(&path, true);
-                    }
                     return Ok(());
                 }
-                let mut next = if memory {
-                    if path.is_empty() {
-                        return Err("ENOENT: no such file or directory ''".into());
-                    }
-                    // The metered source queries capabilities before opening its byte stream.
-                    if finite_input_quota {
-                        let _ = fs.access_path(&path, true);
-                    }
-                    super::super::coreutils::record_chunks(fs, &path, path.clone())?
-                } else {
-                    super::super::coreutils::open_record_input(&path, "/", fs, false)?
-                };
+                let mut next =
+                    super::super::coreutils::open_record_input(&path, "/", fs, budget, false)?;
                 let mut bytes = Vec::new();
                 loop {
                     next(&mut bytes)?;

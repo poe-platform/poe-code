@@ -635,6 +635,8 @@ pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
     } else {
         let reason = if reason.starts_with("ENOENT:") || error.ends_with("(os error 2)") {
             "ENOENT: no such file or directory"
+        } else if reason.starts_with("EACCES:") {
+            "EACCES: permission denied"
         } else if reason.starts_with("EIO:") {
             "EIO: input/output error"
         } else {

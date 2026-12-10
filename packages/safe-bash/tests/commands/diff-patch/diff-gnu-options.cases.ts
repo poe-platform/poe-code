@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
@@ -142,7 +143,7 @@ for (const fixture of [
   { flags: "-u0", format: "unified", width: 0 },
 ] as const) test(`context selectors through Shell plugin: ${fixture.flags}`, async () => {
   const fs = await filesystem(files);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
   const actual = await shell.exec(`cat left | diff ${fixture.flags} --label='BEFORE name' -L 'AFTER name' - right`);
   assert.equal(actual.exitCode, 1, actual.stderr);
   assert.equal(actual.stdout, expected(fixture.width, fixture.format));
@@ -157,8 +158,8 @@ for (const options of [
     assert.equal(actual.exitCode, 2);
     assert.equal(actual.stdout, "");
     assert.match(actual.stderr, /limit|maxBytes/u);
-    assert.equal(Buffer.from(await actual.fs.readFile("/work/left")).toString(), left);
-    assert.equal(Buffer.from(await actual.fs.readFile("/work/right")).toString(), right);
+    assert.equal(Buffer.from(await readFuseFile(actual.fs, "/work/left")).toString(), left);
+    assert.equal(Buffer.from(await readFuseFile(actual.fs, "/work/right")).toString(), right);
   });
 }
 

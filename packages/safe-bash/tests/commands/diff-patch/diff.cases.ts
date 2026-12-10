@@ -1,3 +1,4 @@
+import { statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, run } from "./helpers.js";
@@ -52,7 +53,7 @@ test("recursive new-file diffs create, delete, and update with strip", async () 
   assert.equal(patched.exitCode, 0, patched.stderr);
   assert.equal(await contents(patched.fs, "common"), "new\n");
   assert.equal(await contents(patched.fs, "fresh"), "fresh\n");
-  await assert.rejects(patched.fs.stat("/work/gone"));
+  await assert.rejects(statFusePath(patched.fs, "/work/gone"));
 });
 
 test("recursive order is deterministic and nonrecursive subdirectories stay unvisited", async () => {
@@ -98,8 +99,8 @@ test("missing paths require -N; both missing remains an error", async () => {
 
 test("diff dereferences symlinks including ancestors", async () => {
   const fs = await filesystem({ target: "old\n", "dir/item": "new\n" });
-  await fs.symlink("target", "/work/link");
-  await fs.symlink("dir", "/work/alias");
+  await symlinkFusePath(fs, "target", "/work/link");
+  await symlinkFusePath(fs, "dir", "/work/alias");
   for (const [path, expected] of [["link", ""], ["alias/item", "1c1\n< new\n---\n> old\n"]] as const) {
     const result = await run("diff", [path, "target"], { fs });
     assert.equal(result.exitCode, expected ? 1 : 0, result.stderr);
@@ -163,12 +164,12 @@ test("recursive binary differences continue to byte-text and UTF-8 siblings", as
 
 test("--no-dereference compares link targets, including dangling links, and file types", async () => {
   const fs = await filesystem({ file: "same\n" });
-  await fs.symlink("missing", "/work/left");
-  await fs.symlink("missing", "/work/right");
+  await symlinkFusePath(fs, "missing", "/work/left");
+  await symlinkFusePath(fs, "missing", "/work/right");
   const same = await run("diff", ["--no-dereference", "-s", "left", "right"], { fs });
   assert.equal(same.exitCode, 0, same.stderr);
   assert.equal(same.stdout, "Files left and right are identical\n");
-  await fs.symlink("file", "/work/other");
+  await symlinkFusePath(fs, "file", "/work/other");
   for (const flags of [[], ["-q"], ["-a"]]) {
     const different = await run("diff", ["--no-dereference", ...flags, "left", "other"], { fs });
     assert.equal(different.exitCode, 1, different.stderr);
@@ -181,8 +182,8 @@ test("--no-dereference compares link targets, including dangling links, and file
 
 test("recursive diff follows directory links, and no-dereference still follows parent links", async () => {
   const fs = await filesystem({ "old/item": "old\n", "new/item": "new\n" });
-  await fs.symlink("old", "/work/left");
-  await fs.symlink("new", "/work/right");
+  await symlinkFusePath(fs, "old", "/work/left");
+  await symlinkFusePath(fs, "new", "/work/right");
   const recursive = await run("diff", ["-r", "left", "right"], { fs });
   assert.equal(recursive.exitCode, 1, recursive.stderr);
   assert.equal(recursive.stdout, "diff -r left/item right/item\n1c1\n< old\n---\n> new\n");
@@ -193,8 +194,8 @@ test("recursive diff follows directory links, and no-dereference still follows p
 
 test("recursive directory links detect ancestry cycles without suppressing siblings", async () => {
   const fs = await filesystem({ "left/z": "old\n", "right/z": "new\n" });
-  await fs.symlink(".", "/work/left/loop");
-  await fs.symlink(".", "/work/right/loop");
+  await symlinkFusePath(fs, ".", "/work/left/loop");
+  await symlinkFusePath(fs, ".", "/work/right/loop");
   const result = await run("diff", ["-r", "left", "right"], { fs });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /left\/loop: recursive directory loop/u);
@@ -206,7 +207,7 @@ test("recursive directory links detect ancestry cycles without suppressing sibli
 
 test("dangling symlinks respect new-file modes and recursive comparisons continue on errors", async () => {
   const fs = await filesystem({ "left/z": "old\n", "right/z": "new\n", b: "new\n" });
-  for (const path of ["a", "left/a", "right/a"]) await fs.symlink("missing", `/work/${path}`);
+  for (const path of ["a", "left/a", "right/a"]) await symlinkFusePath(fs, "missing", `/work/${path}`);
   for (const flag of ["-N", "-P"]) {
     const empty = await run("diff", [flag, "a", "b"], { fs });
     assert.equal(empty.exitCode, 1, empty.stderr);
@@ -224,8 +225,8 @@ test("dangling symlinks respect new-file modes and recursive comparisons continu
 
 test("no-dereference reports unmatched directory links and uses actual link names", async () => {
   const fs = await filesystem({ "left/z": "same\n", "right/z": "same\n", empty: "" });
-  await fs.symlink("missing", "/work/right/link");
-  await fs.symlink("other", "/work/other");
+  await symlinkFusePath(fs, "missing", "/work/right/link");
+  await symlinkFusePath(fs, "other", "/work/other");
   const only = await run("diff", ["-r", "--no-dereference", "left", "right"], { fs });
   assert.equal(only.exitCode, 1, only.stderr);
   assert.equal(only.stdout, "Only in right: link\n");
@@ -239,7 +240,7 @@ test("no-dereference reports unmatched directory links and uses actual link name
 
 for (const flag of ["-N", "-P"]) test(`recursive ${flag} diagnoses an existing dangling entry`, async () => {
   const fs = await filesystem({ "left/z": "same\n", "right/z": "same\n", "right/a": "new\n" });
-  await fs.symlink("missing", "/work/left/a");
+  await symlinkFusePath(fs, "missing", "/work/left/a");
   const result = await run("diff", ["-r", flag, "left", "right"], { fs });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");

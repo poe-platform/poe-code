@@ -1,3 +1,4 @@
+import { linkFusePath, mkdirFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
@@ -7,10 +8,10 @@ import { contents, filesystem, replacement, run } from "./helpers.js";
 
 test("exact comparator absolute-target integration uses virtual root", async () => {
   const fs = await filesystem();
-  await fs.mkdir("/fixture");
-  await fs.writeFile("/fixture/old", Buffer.from("a\nb\n"));
-  await fs.writeFile("/fixture/new", Buffer.from("a\nc\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(standardCommands()).use(diffPatchCommands());
+  await mkdirFusePath(fs, "/fixture");
+  await writeFuseFile(fs, "/fixture/old", Buffer.from("a\nb\n"));
+  await writeFuseFile(fs, "/fixture/new", Buffer.from("a\nc\n"));
+  const shell = new Shell({ fs, cwd: "/fixture" }).use(standardCommands()).use(diffPatchCommands());
   const result = await shell.exec("diff -u --label old --label new old new > change; patch /fixture/old < change; cat old");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -25,7 +26,7 @@ for (const target of ["target", "/work/target", "/work//./target"]) {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(await contents(fs, "target"), args.length ? "old\n" : "new\n");
     }
-    await assert.rejects(fs.stat("/unrelated"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/unrelated"), { code: "ENOENT" });
   });
 }
 
@@ -51,19 +52,19 @@ test("authorized absolute target preserves dev-null creation and reverse deletio
   const fs = await filesystem();
   const input = "--- /dev/null\n+++ /ignored/label\n@@ -0,0 +1 @@\n+new\n";
   assert.equal((await run("patch", ["--dry-run", "/work/target"], { fs, input })).exitCode, 0);
-  await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
   assert.equal((await run("patch", ["/work/target"], { fs, input })).exitCode, 0);
   assert.equal(await contents(fs, "target"), "new\n");
   assert.equal((await run("patch", ["-R", "/work/target"], { fs, input })).exitCode, 0);
-  await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
 });
 
 test("authorized target still rejects symlink, ancestor, hardlink and input aliases", async () => {
   const fs = await filesystem({ target: "old\n", changes: replacement });
-  await fs.symlink("/work/target", "/work/link");
-  await fs.symlink("/work", "/alias");
-  await fs.link("/work/target", "/work/hard");
-  await fs.symlink("/work/changes", "/work/input-link");
+  await symlinkFusePath(fs, "/work/target", "/work/link");
+  await symlinkFusePath(fs, "/work", "/alias");
+  await linkFusePath(fs, "/work/target", "/work/hard");
+  await symlinkFusePath(fs, "/work/changes", "/work/input-link");
   for (const args of [["/work/link"], ["/alias/target"], ["/work/hard"], ["/work/target"], ["-i", "/work/input-link", "/work/target"]]) {
     assert.equal((await run("patch", args, { fs, input: replacement })).exitCode, 2);
   }

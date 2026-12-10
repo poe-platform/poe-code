@@ -1,3 +1,4 @@
+import { readFuseDirectory, setattrFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
@@ -16,7 +17,7 @@ for (const args of [["-b"], ["--backup"], ["--binary"], ["-g0"], ["--get=0"], ["
 
 test("Shell combines directory, input, output, backup, forward, binary and get options", async () => {
   const fs = await filesystem({ "dir/target": "old\n", "dir/change": replacement });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
   const result = await shell.exec("patch --batch -p0 -d dir -i change -o result -b -N --binary -g0");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(fs, "dir/target"), "old\n");
@@ -55,7 +56,7 @@ for (const atomic of [[], ["--atomic"]]) {
 test("patch dry-run with backup and output does not create files", async () => {
   const result = await run("patch", ["--dry-run", "-b", "-oresult"], { files: { target: "old\n" }, input: replacement });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["target"]);
   assert.equal(await contents(result.fs, "target"), "old\n");
 });
 
@@ -164,7 +165,7 @@ test("--atomic preflights all files before modifying any file", async () => {
   assert.equal(result.exitCode, 1);
   assert.equal(await contents(result.fs, "target"), "old\n");
   assert.equal(await contents(result.fs, "other"), "wrong\n");
-  assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name).sort(), ["other", "target"]);
+  assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), ["other", "target"]);
 });
 
 test("multifile creation/deletion reverses without reject files", async () => {
@@ -173,11 +174,11 @@ test("multifile creation/deletion reverses without reject files", async () => {
   const fs = await filesystem({ gone: "gone\n" });
   const actual = await run("patch", [], { fs, input });
   assert.equal(actual.exitCode, 0, actual.stderr);
-  await assert.rejects(fs.stat("/work/gone"));
+  await assert.rejects(statFusePath(fs, "/work/gone"));
   const reverse = await run("patch", ["--reverse"], { fs, input });
   assert.equal(reverse.exitCode, 0, reverse.stderr);
   assert.equal(await contents(fs, "gone"), "gone\n");
-  await assert.rejects(fs.stat("/work/fresh"));
+  await assert.rejects(statFusePath(fs, "/work/fresh"));
 });
 
 test("--atomic create/delete failures preserve preexisting content", async () => {
@@ -274,7 +275,7 @@ for (const style of ["merge", "diff3"]) {
     const result = await run("patch", [`--merge=${style}`], { files: { target: "local\n" }, input: replacement });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(await contents(result.fs, "target"), `<<<<<<<\n${style === "diff3" ? "|||||||\nold\n" : ""}=======\nnew\n>>>>>>>\nlocal\n`);
-    assert.equal((await result.fs.readdir("/work")).some(entry => entry.name === "target.rej"), false);
+    assert.equal((await readFuseDirectory(result.fs, "/work")).some(entry => Buffer.from(entry.name).toString() === "target.rej"), false);
   });
 }
 
@@ -288,7 +289,7 @@ test("patch POSIX picks the first existing header instead of ranking names", asy
 for (const behavior of ["ignore", "warn", "fail"]) {
   test(`patch read-only ${behavior} respects filesystem permissions`, async () => {
     const fs = await filesystem({ target: "old\n" });
-    await fs.chmod("/work/target", 0o444);
+    await setattrFusePath(fs, "/work/target", { mode: 0o444 });
     const result = await run("patch", [`--read-only=${behavior}`], { fs, input: replacement });
     assert.equal(result.exitCode, behavior === "fail" ? 1 : 0, result.stderr);
     assert.equal(await contents(fs, "target"), behavior === "fail" ? "old\n" : "new\n");
@@ -299,13 +300,13 @@ for (const behavior of ["ignore", "warn", "fail"]) {
 for (const utc of ["-Z", "--set-utc", "-T", "--set-time"]) {
   test(`patch ${utc} restores timestamps for an exact matching original`, async () => {
     const fs = await filesystem({ target: "old\n" });
-    const oldTime = Date.parse("2020-01-01T00:00:00Z");
-    const newTime = Date.parse("2021-01-01T00:00:00Z");
-    await fs.utimes("/work/target", oldTime, oldTime);
+    const oldTime = BigInt(Date.parse("2020-01-01T00:00:00Z")) * 1_000_000n;
+    const newTime = BigInt(Date.parse("2021-01-01T00:00:00Z")) * 1_000_000n;
+    await setattrFusePath(fs, "/work/target", { atimeNs: oldTime, mtimeNs: oldTime });
     const input = replacement.replace("--- target", "--- target\t2020-01-01 00:00:00 +0000").replace("+++ target", "+++ target\t2021-01-01 00:00:00 +0000");
     const result = await run("patch", [utc], { fs, input });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.stat("/work/target")).mtimeMs, newTime);
+    assert.equal((await statFusePath(fs, "/work/target")).mtimeNs, newTime);
   });
 }
 
@@ -347,14 +348,14 @@ test("patch explicit context reject format changes reject bytes", async () => {
 test("patch POSIX refuses missing creation targets", async () => {
   const result = await run("patch", ["--posix"], { input: "--- /dev/null\n+++ target\n@@ -0,0 +1 @@\n+new\n" });
   assert.equal(result.exitCode, 1, result.stderr);
-  assert.deepEqual(await result.fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(result.fs, "/work"), []);
 });
 
 test("patch POSIX suppresses default mismatch backups but permits an explicit request", async () => {
   for (const extra of [[], ["--backup-if-mismatch"]]) {
     const result = await run("patch", ["--posix", ...extra], { files: { target: "prefix\nold\n" }, input: replacement });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await result.fs.readdir("/work")).some(entry => entry.name === "target.orig"), extra.length > 0);
+    assert.equal((await readFuseDirectory(result.fs, "/work")).some(entry => Buffer.from(entry.name).toString() === "target.orig"), extra.length > 0);
   }
 });
 
@@ -370,12 +371,12 @@ test("patch timestamp mismatch retains normal write time and reports the mismatc
   const result = await run("patch", ["-Z"], { files: { target: "old\n" }, input: replacement.replace("--- target", "--- target\t2020-01-01 00:00:00 +0000").replace("+++ target", "+++ target\t2021-01-01 00:00:00 +0000") });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /time mismatch/u);
-  assert.notEqual((await result.fs.stat("/work/target")).mtimeMs, Date.parse("2021-01-01T00:00:00Z"));
+  assert.notEqual((await statFusePath(result.fs, "/work/target")).mtimeNs, BigInt(Date.parse("2021-01-01T00:00:00Z")) * 1_000_000n);
 });
 
 test("Shell applies combined remaining GNU options without changing its cwd", async () => {
   const fs = await filesystem({ "dir/target": "old\n", "dir/change": replacement });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
   const result = await shell.exec("patch --batch --posix --verbose --ifdef=CHANGE --read-only=ignore --quoting-style=c --reject-format=unified -Z -d dir -i change");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(fs, "dir/target"), "#ifndef CHANGE\nold\n#else\nnew\n#endif\n");
@@ -384,7 +385,7 @@ test("Shell applies combined remaining GNU options without changing its cwd", as
 
 test("patch read-only refusal saves ignored hunks as rejects", async () => {
   const fs = await filesystem({ target: "old\n" });
-  await fs.chmod("/work/target", 0o444);
+  await setattrFusePath(fs, "/work/target", { mode: 0o444 });
   const result = await run("patch", ["--read-only=fail"], { fs, input: replacement });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(await contents(fs, "target.rej"), replacement);

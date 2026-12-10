@@ -283,6 +283,13 @@ fn walk_fuse_path<'a>(
     let mut followed = 0;
     let mut expansions: Vec<(FuseInode, FuseInode, usize)> = Vec::new();
     let result = (|| -> Result<(), String> {
+        let access_error = |error: String, operation: &str| {
+            if matches!(error.as_str(), "EACCES: access denied" | "EACCES: permission denied" | "EACCES: directory search denied") {
+                format!("EACCES: permission denied, {operation} '{}'", super::bytes_to_stream_string(path))
+            } else {
+                error
+            }
+        };
         while !pending.is_empty() {
             while expansions
                 .last()
@@ -297,7 +304,8 @@ fn walk_fuse_path<'a>(
             }
             let name = pending.pop_front().unwrap();
             if name == b"." || name == b".." {
-                fs.access(parent.ino, 1, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
+                fs.access(parent.ino, 1, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })
+                    .map_err(|error| access_error(error, "stat"))?;
                 controls.check()?;
                 if name == b".." {
                     if options.root.is_some() && chain.len() == 1
@@ -323,7 +331,7 @@ fn walk_fuse_path<'a>(
                     absent = Some((parent.ino, name));
                     break;
                 }
-                Err(error) => return Err(error),
+                Err(error) => return Err(access_error(error, "lstat")),
             };
             references.owned.push(entry.ino);
             ancestors.push(FuseAncestorBinding {

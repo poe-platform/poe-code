@@ -1223,14 +1223,13 @@ mod tests {
     fn only_one_publisher_can_use_a_file_revision() {
         let fs = MemoryVfs::new().fuse();
         run_fuse_future(write_fuse_file(&fs, b"/out", b"old", &Default::default())).unwrap();
-        let options = FusePublicationOptions {
-            expected: stat_fuse_path(&fs, b"/out", &Default::default())
-                .unwrap()
-                .revision,
-            ..Default::default()
-        };
+        let expected = stat_fuse_path(&fs, b"/out", &Default::default()).unwrap().revision;
         let start = std::sync::Barrier::new(2);
         let publish = |bytes: &'static [u8]| {
+            let options = FusePublicationOptions {
+                expected: expected.clone(),
+                ..Default::default()
+            };
             start.wait();
             run_fuse_future(fs.publish(
                 fs.root(),

@@ -122,8 +122,34 @@ test("caller cancellation reaches publication and conditional removal signals", 
   });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/", signal: controller.signal });
   assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(seen, ["copy", "remove"]); await assert.rejects(statFusePath(left, "/source"), { code: "ENOENT" });
-  const reason = new Error("caller cancellation"); controller.abort(reason);
-  for (const signal of signals) assert.equal(signal.reason, reason);
+  for (const signal of signals) assert.equal(signal.aborted, false);
+  await fs.destroy();
+
+  for (const phase of ["copy", "remove"]) {
+    const { fs, left, right } = await pair(), controller = new AbortController();
+    const reason = new Error("caller cancellation");
+    const signals: AbortSignal[] = [];
+    const wrapped = proxy(fs, {
+      async publish(parent, name, source, options) {
+        assert.ok(options.signal); assert.equal(options.signal.aborted, false);
+        if (phase === "copy") { signals.push(options.signal); controller.abort(reason); }
+        return fs.publish!(parent, name, source, options);
+      },
+      async unlink(parent, name, options) {
+        assert.ok(options?.signal); assert.ok(options.expected); assert.equal(options.signal.aborted, false);
+        signals.push(options.signal); controller.abort(reason);
+        return fs.unlink!(parent, name, options);
+      },
+    });
+    try {
+      await assert.rejects(run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/", signal: controller.signal }), error => error === reason);
+      assert.equal(signals.length, 1);
+      for (const signal of signals) assert.equal(signal.reason, reason);
+      assert.equal(await contents(left, "/source"), "payload");
+      if (phase === "copy") await assert.rejects(statFusePath(right, "/target"), { code: "ENOENT" });
+      else assert.equal(await contents(right, "/target"), "payload");
+    } finally { await fs.destroy(); }
+  }
 });
 
 test("cross-mount symlink moves the link, not its referent", async () => {

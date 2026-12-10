@@ -257,8 +257,9 @@ test("lines retains eight one-byte fragments in one owned segment", async () => 
 
 test("sort retains eight one-byte fragments without per-fragment owned copies", async () => {
   const commands = textCommands();
+  const fs = await fixture();
   await withAllocations(async allocations => {
-    const result = await run("sort", [], { stdin: reusedBytes(), commands });
+    const result = await run("sort", [], { fs, stdin: reusedBytes(), commands });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "ABCDEFGH\n");
     assert.equal(allocations.filter(length => length === 1).length, 0);
@@ -306,6 +307,7 @@ for (const count of [8, 16]) {
     test(`${command} directly finalizes ${count} complete short records without scratch segments`, async () => {
       const input = Buffer.from("a\n".repeat(count));
       const commands = textCommands();
+      const fs = await fixture();
       await withAllocations(async allocations => {
         let inputAllocations: number[] | undefined;
         async function* source(): ByteSource {
@@ -324,7 +326,7 @@ for (const count of [8, 16]) {
             assert.equal(record.terminated, true);
           }
         } else {
-          const result = await run("sort", command === "sort -c" ? ["-c"] : [], { stdin: source(), commands });
+          const result = await run("sort", command === "sort -c" ? ["-c"] : [], { fs, stdin: source(), commands });
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(result.stdout, command === "sort" ? "a\n".repeat(count) : "");
         }

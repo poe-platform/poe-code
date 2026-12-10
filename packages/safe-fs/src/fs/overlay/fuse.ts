@@ -644,8 +644,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         const originalSide = selected(entry);
         const lowInspection = expected?.side.core === lower ? fuseAtomicInspections.get(lower) : undefined;
         if (expected?.side.core === lower && (!lowInspection || !fuseAtomicInspections.has(upper))) fail("ENOTSUP");
+        if (!upper.setattr) return fail("ENOTSUP");
         const side = held?.side.core === upper ? held.side : await ensureUpper(entry, options);
-        if (!side.core.setattr) return fail("ENOTSUP");
         const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
         const revision = expected && (expected.side.core === side.core ? expected.revision : side.copy?.attr.revision);
         if (expected && !revision) return fail("ENOTSUP");
@@ -654,7 +654,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             ancestorGuard?.();
             if (lowInspection.getattr(originalSide.ino).revision !== expected!.revision) fail("EAGAIN");
           } } : {}) };
-        return qualify(entry, side, await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined, controls));
+        return qualify(entry, side, await upper.setattr(side.ino, changes, held?.side === side ? held.fh : undefined, controls));
       };
       for (const retainedNode of retained) retainedNode.references++;
       try { return await mutate(options, operation); }
@@ -1168,7 +1168,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           guard();
           options = { ...options, [fuseCommitGuard]: guard } as typeof options;
         }
-        const side = await ensureUpper(parentNode, options); if (!upper.symlink) return fail("ENOTSUP");
+        if (!upper.symlink) return fail("ENOTSUP");
+        const side = await ensureUpper(parentNode, options);
         const created = await upper.symlink(side.ino, bytes, ownedTarget, options);
         const entry = adoptUpper(parentNode, bytes, name, created); invalidate(); return describe(entry, qualify(entry, entry.upper!, created.attr));
       }); } finally { for (const retainedNode of retained) await cleanupAfterFailure(() => forget(retainedNode, 1)); }

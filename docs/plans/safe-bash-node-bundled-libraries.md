@@ -873,3 +873,20 @@ support from import-only smoke tests or substitute APIs.
   after syntax errors. Combined optional payload: 21,158,502 JS bytes, 6,548,462
   compressed bytes, five WASM modules. Standalone branch was rebased on latest main.
   No npm publication or deployed-worker acceptance is claimed.
+
+- React JSX bundle support is verified on remote main as 89fef8dbc6. Added guest
+  Web Crypto random fills/UUIDs using the existing host cryptographic RNG bridge,
+  shared by global crypto and node:crypto.webcrypto. Integer-view identity/offsets,
+  quota/receiver errors and fatal invocation budgets are tested; SubtleCrypto
+  remains unavailable. No network or host-module access is added.
+- PDFKit generates RC4, AES-128 and AES-256 encrypted virtual files that PDF.js
+  decrypts with user/owner passwords, asynchronous retries and cancelled prompts.
+  Native PDF.js confirms cancellation rejects PasswordException (NEED_PASSWORD).
+  AES-256 Unicode passwords work within PDFKit's SASLprep restrictions; emoji
+  rejected as Unicode 3.2 unassigned characters also fail in native PDFKit.
+- Verification passes 305 units, 67 integrations, 18 public boundary cases,
+  scoped lint/typecheck and the maintained workspace build. The extracted
+  standalone artifact passes actual workerd including AES-256 file decryption
+  and all prior optional probes: 21,160,374 JS bytes, 6,548,743 compressed bytes,
+  five WASM modules. Package CI is pending; standalone PR 365 checks passed.
+  No npm publication or deployed-worker acceptance is claimed.

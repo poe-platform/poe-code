@@ -69,3 +69,39 @@ for (const customFont of [false, true]) test(`prepared PDFKit Node entry streams
     }
   } finally { await fs.destroy(); }
 });
+
+for(const version of ['1.4','1.7','1.7ext3'])test(`PDFKit ${version} encryption and PDF.js password retries work over virtual files`,async()=>{
+  const fs=createMemoryFuseFileSystem();let stdout='',stderr='';
+  const password=version==='1.7ext3'?'sëcret Ω':'secret';
+  try {
+    const result=await createNodeCommand({libraries:[{pdfkit:async()=>({source:outputFiles[0]!.text,names:['PDFDocument']})},pdfjs],limits:{operations:10000}}).execute({
+      command:'node',args:['--input-type=module','-e',`
+        const {PDFDocument}=require('pdfkit'),{getDocument,PasswordResponses}=require('pdfjs-dist'),fs=require('fs'),a=require('assert/strict');
+        const password=${JSON.stringify(password)};
+        const pdf=new PDFDocument({pdfVersion:${JSON.stringify(version)},userPassword:password,ownerPassword:'owner password',info:{Title:'Protected café'},permissions:{printing:'lowResolution',copying:false}});
+        const written=require('stream/promises').pipeline(pdf,fs.createWriteStream('/encrypted.pdf'));pdf.text('Encrypted PDF workflow');pdf.end();await written;
+        const missing=getDocument({url:'/encrypted.pdf'});
+        try{await missing.promise;throw new Error('accepted missing password');}catch(error){a.equal(error.name,'PasswordException');a.equal(error.code,PasswordResponses.NEED_PASSWORD);}finally{await missing.destroy();}
+        const wrong=getDocument({url:'/encrypted.pdf',password:'incorrect'});
+        try{await wrong.promise;throw new Error('accepted wrong password');}catch(error){a.equal(error.name,'PasswordException');a.equal(error.code,PasswordResponses.INCORRECT_PASSWORD);}finally{await wrong.destroy();}
+        const task=getDocument({url:'/encrypted.pdf'}),reasons=[];let attempt=0;
+        task.onPassword=(update,reason)=>{reasons.push(reason);setImmediate(()=>update(attempt++===0?'wrong':password));};
+        const document=await task.promise;a.equal((await document.getMetadata()).info.Title,'Protected café');
+        a.equal(reasons.join(','),[PasswordResponses.NEED_PASSWORD,PasswordResponses.INCORRECT_PASSWORD].join(','));
+        console.log((await (await document.getPage(1)).getTextContent()).items.map(item=>item.str).join(' '));await task.destroy();
+        if(${JSON.stringify(version)}==='1.7ext3'){
+          const cancelled=getDocument({url:'/encrypted.pdf'});cancelled.onPassword=()=>setImmediate(()=>cancelled.destroy());
+          try{await cancelled.promise;throw new Error('cancelled password prompt resolved');}catch(error){a.equal(error.name,'PasswordException');a.equal(error.code,PasswordResponses.NEED_PASSWORD);}
+          await cancelled.destroy();
+        }
+        const owner=getDocument({data:new Uint8Array(fs.readFileSync('/encrypted.pdf')),password:'owner password'});
+        a.equal((await owner.promise).numPages,1);await owner.destroy();
+      `],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),
+      stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
+    });
+    assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'Encrypted PDF workflow\n');
+    const document=await PDFDocument.load(await readFuseFile(fs,'/encrypted.pdf'),{ignoreEncryption:true});
+    assert.ok(document.isEncrypted);const encryption=document.context.lookup(document.context.trailerInfo.Encrypt!,PDFDict);
+    assert.equal(encryption.get(PDFName.of('V'))!.toString(),version==='1.4'?'2':version==='1.7'?'4':'5');
+  } finally {await fs.destroy();}
+});

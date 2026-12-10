@@ -24,6 +24,22 @@ const crypto = {
   randomUUID: () => call('randomUUID'),
   randomBytes: size => Buffer.from(call('randomBytes', size)),
 };
+const webcrypto = {
+  getRandomValues(value) {
+    if (this !== webcrypto) throw Object.assign(new TypeError('Expected a Crypto receiver'), {code:'ERR_INVALID_THIS'});
+    if (!ArrayBuffer.isView(value) || ![Int8Array,Uint8Array,Uint8ClampedArray,Int16Array,Uint16Array,Int32Array,Uint32Array,BigInt64Array,BigUint64Array].some(Type => value instanceof Type)) throw new DOMException('Expected an integer TypedArray', 'TypeMismatchError');
+    if (value.byteLength > 65536) throw new DOMException('Random values exceed 65536 bytes', 'QuotaExceededError');
+    new Uint8Array(value.buffer, value.byteOffset, value.byteLength).set(call('randomBytes', value.byteLength));
+    return value;
+  },
+  randomUUID() {
+    if (this !== webcrypto) throw Object.assign(new TypeError('Expected a Crypto receiver'), {code:'ERR_INVALID_THIS'});
+    return call('randomUUID');
+  },
+};
+crypto.webcrypto = webcrypto;
+crypto.getRandomValues = webcrypto.getRandomValues.bind(webcrypto);
+globalThis.crypto = webcrypto;
 const os = {
   constants: {errno},
   EOL:'\n', devNull:'/dev/null', platform:()=>process.platform, arch:()=>process.arch,

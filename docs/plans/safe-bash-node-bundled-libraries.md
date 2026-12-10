@@ -1057,3 +1057,35 @@ support from import-only smoke tests or substitute APIs.
   CPU expiry plus all previous probes: 25,506,712 JS bytes, 7,563,711 compressed
   bytes, five WASM modules. The 16,384-invocation concurrent endurance audit is
   running separately against this implementation; its final result is pending.
+
+- CPU deadline diagnostics are verified on remote main as d96039ca0a.
+- Additional prepared PDFMake 0.3.16 browser and Node entries generate table/SVG
+  documents. The Node entry writes directly to virtual paths when PDFKit's
+  browser-compatible font assets are prepared and Helvetica is registered.
+  PDF.js reads the resulting two-page text; native pdf-lib checks pages/title.
+- Jimp 2.3.0's browser build transforms images through getBuffer/fromBuffer and
+  explicit virtual file reads/writes. Native Sharp verifies PNG pixels exactly
+  and JPEG pixels within three channel values. The Node build still needs the
+  timers module and an unsupported zlib compression strategy; these are genuine
+  remaining gaps. No additional libraries enter the baseline package.
+- Actual workerd passes those PDFMake/Jimp workflows plus previous probes:
+  26,977,166 JS bytes, 8,056,947 compressed bytes, five WASM modules, without
+  nodejs_compat. This aggregate intentionally includes many optional packages.
+- Minimal command-only worker builds verify selection/tree-shaking against the
+  extracted standalone artifact. Total compressed JS + WASM: core 797,469 bytes;
+  pdf-lib 993,173; pdf-lib + docx 1,083,206; complete baseline with one Font Awesome
+  catalog 2,302,352; baseline with every icon catalog 13,254,659. All five profiles
+  execute in local workerd. Unselected payloads disappear from emitted modules;
+  this is not a deployment-size or CPU-limit certification for the full app.
+- Generated two-page PDF/DOCX and three-slide PPTX fixtures through the embedded
+  runtime, rendered Office files using native LibreOffice, then inspected all
+  page images with Poppler. Tables, headers/footers, PNG icons, editable charts
+  and Unicode render correctly. LibreOffice initially lacked the system font
+  configuration; explicitly supplying it restored Japanese glyphs. PptxGenJS's
+  default chart labels round decimals; setting dataLabelFormatCode to 0.0 renders
+  12.5 correctly. Both are renderer/caller configuration, not byte corruption.
+- 256 concurrent HTTP requests to one workerd instance pass document/PDF/icon
+  workflows with fresh guest/module state and independent artifact checks;
+  all 1,024 retained file handles release. A persistent shell also passes 1,024
+  Unicode pipelines with nested Node dispatch and ZIP verification, releasing
+  all 2,048 file handles. Longer direct/shell endurance checks remain in flight.

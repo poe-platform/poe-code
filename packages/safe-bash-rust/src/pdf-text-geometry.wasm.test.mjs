@@ -125,8 +125,16 @@ for (const runtime of ["TypeScript", "Rust"]) {
               words = rows.filter((row) => row.tag === "word");
             assert.equal(words.length, 1);
             assert.equal(words[0].text, "BodyInsideCropBox");
-            assert.equal(words[0].xMin, "20.000000");
-            assert.equal(words[0].yMin, "51.384000");
+            assert.deepEqual(rows[0], { tag: "page", width: "200.000000", height: "120.000000" });
+            // Page dimensions stay unrotated; word bounds use displayed coordinates.
+            const expected = {
+              0: [20, 51.384, 126.044, 62.484],
+              90: [57.516, 20, 68.616, 126.044],
+              180: [73.956, 57.516, 180, 68.616],
+              270: [51.384, 73.956, 62.484, 180]
+            }[rotation];
+            for (const [index, key] of ["xMin", "yMin", "xMax", "yMax"].entries())
+              assert.equal(words[0][key], expected[index].toFixed(6), `${rotation}: ${flags}: ${key}`);
             if (runtime === "Rust")
               assert.deepEqual(rows, boxes((await run("TypeScript", pdf, flags)).stdout));
           } else {
@@ -361,7 +369,7 @@ for (const runtime of ["TypeScript", "Rust"])
       const result = await run(runtime, doc.save(), "-bbox");
       if (runtime === "TypeScript") {
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.equal(boxes(result.stdout).find((row) => row.tag === "word").text, "ﬁ");
+        assert.equal(boxes(result.stdout).find((row) => row.tag === "word").text, "fi");
       } else {
         assert.notEqual(result.exitCode, 0);
         assert.equal(result.stdout, "");

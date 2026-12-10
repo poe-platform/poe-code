@@ -1,15 +1,27 @@
 use super::{
-    BuiltinOutcome, SafeBashFs, err_out, office, office_docx, office_odf, office_pptx, ok_out,
-    read_office_source, resolve_posix_path,
+    BuiltinOutcome, err_out, office, office_docx, office_odf, office_pptx, ok_out,
+    read_office_source,
 };
+use crate::ExecutionBudget;
+use crate::commands::collect_operand;
+use crate::vfs::fuse::FuseFileSystem;
+use crate::vfs::path::absolute_operand;
 
-pub(super) fn run(files: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+pub(super) fn run(
+    files: &[String],
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut out = String::new();
     for file in files {
-        let full = resolve_posix_path(cwd, file);
-        let bytes = match fs.read_file(&full) {
+        let full = absolute_operand(cwd, file);
+        let bytes = match collect_operand(fs, budget, &full) {
             Ok(bytes) => bytes,
             Err(_) => {
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("{error}\n"), 1);
+                }
                 return err_out(
                     &format!("Error: source file could not be loaded: {file}\n"),
                     1,
@@ -21,21 +33,23 @@ pub(super) fn run(files: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOu
             .rsplit_once('.')
             .map_or("", |(_, extension)| extension);
         let text = match extension {
-            "docx" => office_docx::read(&bytes, "txt", fs.max_input_bytes()).map(|blocks| {
-                format!(
-                    "\u{feff}{}",
-                    office::text(&office::plain_blocks(&blocks), "\n")
-                )
-            }),
-            "odt" | "ods" | "odp" => office_odf::read(&bytes, fs.max_input_bytes())
+            "docx" => {
+                office_docx::read(&bytes, "txt", budget.limits.max_input_bytes).map(|blocks| {
+                    format!(
+                        "\u{feff}{}",
+                        office::text(&office::plain_blocks(&blocks), "\n")
+                    )
+                })
+            }
+            "odt" | "ods" | "odp" => office_odf::read(&bytes, budget.limits.max_input_bytes)
                 .map(|blocks| office::text(&office::plain_blocks(&blocks), "\n")),
-            "pptx" => office_pptx::read(&bytes, false, fs.max_input_bytes())
+            "pptx" => office_pptx::read(&bytes, false, budget.limits.max_input_bytes)
                 .map(|slides| office_pptx::text(&slides, false)),
-            "xlsx" => office::read_xlsx_text(&bytes, false, fs.max_input_bytes())
+            "xlsx" => office::read_xlsx_text(&bytes, false, budget.limits.max_input_bytes)
                 .map(|rows| office::text(&[office::Block::Table(rows)], "\n"))
                 .map_err(|error| format!("Error: conversion failed: {error}\n")),
             "rtf" => Ok(rtf(&bytes)),
-            "pdf" => read_office_source(extension, &bytes, fs, None, "txt")
+            "pdf" => read_office_source(extension, &bytes, fs, budget, None, "txt")
                 .map(|(paragraphs, _)| paragraphs.join("\n") + "\n"),
             "html" | "htm" => {
                 let source = String::from_utf8_lossy(&bytes);
@@ -54,7 +68,19 @@ pub(super) fn run(files: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOu
             }
         };
         match text {
-            Ok(text) => out.push_str(&text),
+            Ok(text) => {
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("{error}\n"), 1);
+                }
+                if text.len() > budget.remaining_output_bytes().saturating_sub(out.len()) {
+                    let error = budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxOutputBytes",
+                        budget.limits.max_output_bytes,
+                    ));
+                    return err_out(&format!("{error}\n"), 1);
+                }
+                out.push_str(&text);
+            }
             Err(error) => return err_out(&error, 1),
         }
     }
@@ -162,8 +188,119 @@ fn rtf(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::cmd_soffice;
+    use crate::MemoryVfs;
     use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
-    use crate::{MemoryVfs, SafeBashFs};
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
+    };
+
+    #[test]
+    fn cat_resolves_symlinks_before_parent_components() {
+        use crate::vfs::fuse_runtime::symlink_fuse_path;
+        let fs = MemoryVfs::new().fuse();
+        for path in [b"/actual".as_slice(), b"/actual/nested", b"/logical"] {
+            run_fuse_future(mkdir_fuse_path(&fs, path, &Default::default())).unwrap();
+        }
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            b"/actual/nested",
+            b"/logical/link",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/actual/input.txt",
+            b"retained",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/logical/input.txt",
+            b"wrong",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = super::run(
+            &["link/../input.txt".into()],
+            "/logical",
+            &fs,
+            &crate::ExecutionBudget::default(),
+        );
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, "retained\n");
+    }
+
+    #[test]
+    fn cat_obeys_input_output_and_operation_budgets() {
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/input.txt",
+            b"hello",
+            &Default::default(),
+        ))
+        .unwrap();
+        for (limits, files, error) in [
+            (
+                crate::ShellLimits {
+                    max_input_bytes: 4,
+                    ..Default::default()
+                },
+                vec!["input.txt".into()],
+                "maxInputBytes",
+            ),
+            (
+                crate::ShellLimits {
+                    max_output_bytes: 5,
+                    ..Default::default()
+                },
+                vec!["input.txt".into()],
+                "maxOutputBytes",
+            ),
+            (
+                crate::ShellLimits {
+                    max_filesystem_operations: 1,
+                    ..Default::default()
+                },
+                vec!["input.txt".into(), "input.txt".into()],
+                "maxFileSystemOperations",
+            ),
+        ] {
+            let budget = crate::ExecutionBudget::new(limits, None);
+            let result = super::run(&files, "/", &fs, &budget);
+            assert_ne!(result.exit_code, 0, "{error}");
+            assert!(result.stdout.is_empty(), "{error}");
+            assert!(budget.check_exceeded().unwrap_err().contains(error));
+        }
+        let budget = crate::ExecutionBudget::new(
+            crate::ShellLimits {
+                max_input_bytes: 5,
+                max_output_bytes: 6,
+                max_filesystem_operations: 1,
+                ..Default::default()
+            },
+            None,
+        );
+        let result = super::run(&["input.txt".into()], "/", &fs, &budget);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, "hello\n");
+        // The shell charges the returned output once when delivering it.
+        budget.record_stdout(result.stdout.len()).unwrap();
+    }
+
+    #[test]
+    fn cat_observes_cancellation_before_loading() {
+        let fs = MemoryVfs::new().fuse();
+        let budget = crate::ExecutionBudget::default();
+        budget.cancel_token.cancel();
+        let result = super::run(&["input.txt".into()], "/", &fs, &budget);
+        assert_ne!(result.exit_code, 0);
+        assert!(result.stdout.is_empty());
+        assert_eq!(result.stderr, "Execution aborted: cancelled\n");
+        assert!(budget.check_cancelled().is_err());
+    }
 
     #[test]
     fn text_operands_match_public_file_command() {
@@ -216,14 +353,41 @@ mod tests {
                     let JVal::Str(data) = data else {
                         panic!("input")
                     };
-                    fs.write_file(&format!("/{name}"), &decode(data)).unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        format!("/{name}").as_bytes(),
+                        &decode(data),
+                        &Default::default(),
+                    ))
+                    .unwrap();
                 }
-                fs.write_file("/unrelated", b"keep").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/unrelated",
+                    b"keep",
+                    &Default::default(),
+                ))
+                .unwrap();
                 if let Some((_, JVal::Str(output))) = fields.iter().find(|(k, _)| k == "output") {
-                    fs.mkdir_all("/output").unwrap();
-                    fs.write_file(output, b"destination sentinel").unwrap();
+                    run_fuse_future(mkdir_fuse_path(
+                        &fs.fuse(),
+                        b"/output",
+                        &FuseMkdirPathOptions {
+                            recursive: true,
+                            ..Default::default()
+                        },
+                    ))
+                    .unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        output.as_bytes(),
+                        b"destination sentinel",
+                        &Default::default(),
+                    ))
+                    .unwrap();
                 }
-                let result = cmd_soffice(&args, "/", &fs);
+                let result =
+                    cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("exitCode")
                 };
@@ -242,7 +406,12 @@ mod tests {
                     ));
                 }
                 if let Some((_, JVal::Str(output))) = fields.iter().find(|(k, _)| k == "output") {
-                    let actual = fs.read_file(output).unwrap();
+                    let actual = run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        output.as_bytes(),
+                        &Default::default(),
+                    ))
+                    .unwrap();
                     let expected = decode(text("hex"));
                     let equal = if (output.ends_with(".docx") || output.ends_with(".xlsx"))
                         && actual.starts_with(b"PK\x03\x04")
@@ -261,9 +430,25 @@ mod tests {
                     let JVal::Str(data) = data else {
                         panic!("input")
                     };
-                    assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), decode(data));
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            format!("/{name}").as_bytes(),
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        decode(data)
+                    );
                 }
-                assert_eq!(fs.read_file("/unrelated").unwrap(), b"keep");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/unrelated",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"keep"
+                );
             }
             assert!(failures.is_empty(), "{}", failures.join("\n"));
         }
@@ -282,7 +467,7 @@ mod tests {
         shell.register_command(
             "writer-cat",
             std::sync::Arc::new(|context| {
-                let result = cmd_soffice(context.args, context.cwd, context.fs);
+                let result = cmd_soffice(context.args, context.cwd, context.fs, context.budget);
                 Ok(crate::CommandResult {
                     stdout: result.stdout,
                     stderr: result.stderr,
@@ -292,9 +477,27 @@ mod tests {
                 })
             }),
         );
-        fs.write_file("/first.docx", &source).unwrap();
-        fs.write_file("/second.docx", &source).unwrap();
-        fs.write_file("/first.txt", b"keep").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/first.docx",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/second.docx",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/first.txt",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 18,
             ..Default::default()
@@ -313,9 +516,33 @@ mod tests {
             result.is_err()
                 || result.is_ok_and(|result| result.exit_code != 0 && result.stdout.is_empty())
         );
-        assert_eq!(fs.read_file("/first.docx").unwrap(), source);
-        assert_eq!(fs.read_file("/second.docx").unwrap(), source);
-        assert_eq!(fs.read_file("/first.txt").unwrap(), b"keep");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/first.docx",
+                &Default::default()
+            ))
+            .unwrap(),
+            source
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/second.docx",
+                &Default::default()
+            ))
+            .unwrap(),
+            source
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/first.txt",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"keep"
+        );
     }
 
     #[test]
@@ -363,10 +590,36 @@ mod tests {
             let fs = MemoryVfs::new();
             let source = format!("/{name}");
             let dest = format!("/out/{}.txt", name.rsplit_once('.').unwrap().0);
-            fs.mkdir_all("/out").unwrap();
-            fs.write_file(&source, &bytes).unwrap();
-            fs.write_file(&dest, b"old").unwrap();
-            fs.write_file("/unrelated", b"keep").unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/out",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                source.as_bytes(),
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                dest.as_bytes(),
+                b"old",
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/unrelated",
+                b"keep",
+                &Default::default(),
+            ))
+            .unwrap();
             let args = if target == "cat" {
                 vec!["--cat".into(), source.clone()]
             } else {
@@ -374,7 +627,7 @@ mod tests {
                     .map(String::from)
                     .to_vec()
             };
-            let result = cmd_soffice(&args, "/", &fs);
+            let result = cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
             let JVal::Number(code, _) = field("exitCode") else {
                 panic!("exitCode")
             };
@@ -401,7 +654,12 @@ mod tests {
             let actual = if target == "cat" {
                 result.stdout.into_bytes()
             } else {
-                fs.read_file(&dest).unwrap()
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    dest.as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap()
             };
             if actual != expected {
                 failures.push(format!(
@@ -411,10 +669,34 @@ mod tests {
                 ));
             }
             if target == "cat" {
-                assert_eq!(fs.read_file(&dest).unwrap(), b"old");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        dest.as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"old"
+                );
             }
-            assert_eq!(fs.read_file(&source).unwrap(), bytes);
-            assert_eq!(fs.read_file("/unrelated").unwrap(), b"keep");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    source.as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap(),
+                bytes
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/unrelated",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"keep"
+            );
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }

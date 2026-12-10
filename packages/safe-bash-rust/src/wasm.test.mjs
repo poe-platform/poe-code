@@ -6221,7 +6221,7 @@ test("moving a host file across mounts preserves bytes and metadata when creatin
 
 test("a cross-mount move preserves a raced source and never overwrites a raced destination", {skip: !WebAssembly.Suspending}, async () => {
 
-  for (const race of ["read", "publish", "unlink"]) {
+  for (const race of ["read", "publish", "unlink", "destination"]) {
     const src = createMemoryFuseFileSystem(), dest = createMemoryFuseFileSystem();
     const fs = createMountFuseFileSystem([{path:"/", core:createMemoryFuseFileSystem(), readOnly:false}, {path:"/src", core:src, readOnly:false}, {path:"/dest", core:dest, readOnly:false}]);
     const bytes = value => new TextEncoder().encode(value);
@@ -6237,8 +6237,10 @@ test("a cross-mount move preserves a raced source and never overwrites a raced d
       injected = true; await writeFuseFile(dest, "/file",bytes("new destination"));
       return publish(...args);
     };
-    if (race === "unlink") fs.unlink = async (...args) => {
-      injected = true; await writeFuseFile(src, "/file",bytes("new source"));
+    if (race === "unlink" || race === "destination") fs.unlink = async (...args) => {
+      injected = true;
+      if (race === "destination") await writeFuseFile(dest, "/file",bytes("new destination"));
+      else await writeFuseFile(src, "/file",bytes("new source"));
       return unlink(...args);
     };
     const sh = new RustWasmBash({fs,cwd:"/"});
@@ -6246,11 +6248,57 @@ test("a cross-mount move preserves a raced source and never overwrites a raced d
       const result = await sh.exec("mv /src/file /dest/file");
       assert.equal(injected,true,race);
       assert.equal(result.exitCode,1,race);
-      assert.deepEqual(await readFuseFile(src, "/file"),bytes(race === "publish" ? "original" : "new source"),race);
+      assert.deepEqual(await readFuseFile(src, "/file"),bytes(race === "publish" || race === "destination" ? "original" : "new source"),race);
       if (race === "read") assert.deepEqual(await readFuseDirectory(dest, "/"),[]);
-      else assert.deepEqual(await readFuseFile(dest, "/file"),bytes(race === "publish" ? "new destination" : "original"));
+      else assert.deepEqual(await readFuseFile(dest, "/file"),bytes(race === "unlink" ? "original" : "new destination"));
     } finally { await sh.dispose(); }
   }
+});
+
+
+test("a cross-mount directory move checks its source before reusing an existing destination", {skip: !WebAssembly.Suspending}, async () => {
+  const src = createMemoryFuseFileSystem(), dest = createMemoryFuseFileSystem();
+  const fs = createMountFuseFileSystem([{path:"/", core:createMemoryFuseFileSystem(), readOnly:false}, {path:"/src", core:src, readOnly:false}, {path:"/dest", core:dest, readOnly:false}]);
+  await mkdirFusePath(src, "/tree");
+  await writeFuseFile(src, "/tree/file", Uint8Array.of(1));
+  await mkdirFusePath(dest, "/tree");
+  const checkEntries = fs.checkEntries.bind(fs);
+  let checks = 0;
+  fs.checkEntries = async options => {
+    if (!checks++) await writeFuseFile(src, "/tree/raced", Uint8Array.of(2));
+    return checkEntries(options);
+  };
+  const sh = new RustWasmBash({fs,cwd:"/"});
+  try {
+    const result = await sh.exec("mv -T /src/tree /dest/tree");
+    assert.equal(checks, 1);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /EAGAIN/);
+    assert.deepEqual(await readFuseDirectory(dest, "/tree"), []);
+    assert.deepEqual(await readFuseFile(src, "/tree/file"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(src, "/tree/raced"), Uint8Array.of(2));
+  } finally { await sh.dispose(); }
+});
+
+
+test("a cross-mount move does not retry refused host publication guards or consume its source", {skip: !WebAssembly.Suspending}, async () => {
+  const { FsError } = await import("@poe-code/safe-fs/contracts");
+  const src = createMemoryFuseFileSystem(), dest = createMemoryFuseFileSystem();
+  const fs = createMountFuseFileSystem([{path:"/", core:createMemoryFuseFileSystem(), readOnly:false}, {path:"/src", core:src, readOnly:false}, {path:"/dest", core:dest, readOnly:false}]);
+  await writeFuseFile(src, "/file", Uint8Array.of(1));
+  const read = fs.read.bind(fs);
+  let publications = 0, reads = 0;
+  fs.read = (...args) => { reads++; return read(...args); };
+  fs.publish = async () => { publications++; throw new FsError("ENOTSUP"); };
+  const sh = new RustWasmBash({fs,cwd:"/"});
+  try {
+    const result = await sh.exec("mv /src/file /dest/file");
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /ENOTSUP/);
+    assert.deepEqual([publications, reads], [1, 0]);
+    assert.deepEqual(await readFuseFile(src, "/file"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseDirectory(dest, "/"), []);
+  } finally { await sh.dispose(); }
 });
 
 

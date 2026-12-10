@@ -2,8 +2,7 @@ import { basename } from "node:path";
 import { createTwoFilesPatch } from "diff";
 import chalk from "chalk";
 import { posixPath, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FsOptions } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
+import { createPreviewFileSystem } from "./preview-filesystem.js";
 
 const REDACTED_PLACEHOLDER = "<redacted>";
 const SENSITIVE_KEYS = [
@@ -100,8 +99,7 @@ export function createDryRunFileSystem(
   base: FuseFileSystem,
   recorder: DryRunRecorder
 ): FuseFileSystem {
-  const upper = createMemoryFuseFileSystem();
-  const fs = createOverlayFuseFileSystem({ lower: base, upper });
+  const fs = createPreviewFileSystem(base);
   // Names are diagnostics only. Keep their lineage so retained handles follow
   // preview renames without ever resolving a diagnostic name for authority.
   interface DisplayEntry { parent?: DisplayEntry; name: string }
@@ -263,13 +261,8 @@ export function createDryRunFileSystem(
     },
     destroy() {
       return destruction ??= (async () => {
-        let failed = false;
         try { await fs.destroy(); }
-        catch (error) { failed = true; throw error; }
-        finally {
-          pending.clear();
-          await upper.destroy().catch(error => { if (!failed) throw error; });
-        }
+        finally { pending.clear(); }
       })();
     }
   };

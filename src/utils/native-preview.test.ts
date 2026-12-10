@@ -4,6 +4,31 @@ import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, symlinkFu
 import { createDryRunFileSystem, DryRunRecorder, formatDryRunOperations } from "./dry-run.js";
 
 describe("native preview storage", () => {
+  it("removes and lists copied directories without resurrecting deleted entries", async ({ onTestFinished }) => {
+    const base = await createFs({ "/repo/old/file": "keep", "/repo/stay": "stay" });
+    const recorder = new DryRunRecorder(), fs = createDryRunFileSystem({ ...base }, recorder);
+    onTestFinished(() => fs.destroy());
+    await removeFusePath(fs, "/repo/old", { recursive: true });
+    await expect(statFusePath(fs, "/repo/old/file")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readText(base, "/repo/old/file")).toBe("keep");
+    expect(await readText(fs, "/repo/stay")).toBe("stay");
+  });
+
+  it("previews config updates over an external backend without atomic inspection", async ({ onTestFinished }) => {
+    const base = await createFs({ "/home/test/config.json": '{"existing":1}' });
+    const recorder = new DryRunRecorder();
+    // A native/external backend has no in-process atomic inspection capability.
+    const fs = createDryRunFileSystem({ ...base }, recorder);
+    onTestFinished(() => fs.destroy());
+    await mkdirFusePath(fs, "/home/test/new", { recursive: true });
+    await writeFuseFile(fs, "/home/test/staged", new TextEncoder().encode('{"existing":1,"added":2}'), { flag: "wx" });
+    await renameFusePath(fs, "/home/test/staged", "/home/test/config.json");
+    expect(await readText(fs, "/home/test/config.json")).toBe('{"existing":1,"added":2}');
+    expect(await readText(base, "/home/test/config.json")).toBe('{"existing":1}');
+    await expect(statFusePath(base, "/home/test/new")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(recorder.drain()).toContainEqual({ type: "writeFile", path: "/home/test/config.json", previousContent: '{"existing":1}', nextContent: '{"existing":1,"added":2}' });
+  });
+
   it("keeps the baseline when native create truncates an existing entry", async ({ onTestFinished }) => {
     const base = await createFs({ "/config": "old" });
     const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);

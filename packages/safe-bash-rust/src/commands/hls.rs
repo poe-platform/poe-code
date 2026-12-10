@@ -160,7 +160,7 @@ pub(super) fn segments(
         }
         let data = serialize(&tracks)?;
         let name = filename(pattern, index)?;
-        let path = resolve_posix_path(
+        let path = crate::vfs::path::absolute_operand(
             if hls.pattern.is_some() {
                 hls.cwd
             } else {
@@ -168,7 +168,7 @@ pub(super) fn segments(
             },
             &name,
         );
-        write_streaming_file(hls.fs, &path, &data)?;
+        write_streaming_file(hls.fs, hls.budget, &path, &data)?;
         let uri = path
             .strip_prefix(hls.dir.trim_end_matches('/'))
             .and_then(|p| p.strip_prefix('/'))

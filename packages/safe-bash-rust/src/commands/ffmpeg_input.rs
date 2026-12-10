@@ -1,6 +1,6 @@
 use super::{
-    InputTime, MediaInput, SafeBashFs, avi_input, frame_output, media_format, media_stdin, mp4,
-    read_media_stdin, resolve_posix_path, streaming_input,
+    InputTime, MediaInput,  avi_input, frame_output, media_format, media_stdin, mp4,
+    read_media_stdin,  streaming_input,
 };
 #[path = "concat_manifest.rs"]
 mod concat_manifest;
@@ -36,24 +36,35 @@ impl From<&str> for Error {
     fn from(message: &str) -> Self { message.to_owned().into() }
 }
 
-pub(super) fn concat_bytes(fs: &dyn SafeBashFs, cwd: &str, paths: &str, limit: usize) -> Result<Vec<u8>, Error> {
+pub(super) fn concat_bytes(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, cwd: &str, paths: &str, limit: usize) -> Result<Vec<u8>, Error> {
     let mut bytes = Vec::new();
     let mut paths = paths.split('|').filter(|s| !s.is_empty()).peekable();
     if paths.peek().is_none() { return Err("concat: no files".into()); }
     for path in paths {
-        let full = resolve_posix_path(cwd, path.strip_prefix("file:").unwrap_or(path));
-        let part = fs.read_file(&full).map_err(|e| Error {
+        let full = crate::vfs::path::absolute_operand(cwd, path.strip_prefix("file:").unwrap_or(path));
+        let mut part = crate::vfs::fuse_runtime::run_fuse_future(
+            crate::vfs::fuse_runtime::read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&full),
+                &crate::vfs::fuse_runtime::FuseReadOptions {
+                    resolution: budget.fuse_path_options(&full)?,
+                    max_bytes: Some(limit.saturating_sub(bytes.len())),
+                    ..Default::default()
+                })
+        ).map_err(|e| Error {
             status: 254,
             message: format!("{}, readFile '{full}'", e.split_once(", ").map_or(e.as_str(), |(reason, _)| reason)),
         })?;
-        if part.len() > limit.saturating_sub(bytes.len()) { return Err("input byte limit exceeded".into()); }
-        bytes.extend_from_slice(&part);
+        for chunk in &mut part {
+            let chunk = chunk?;
+            bytes.extend_from_slice(&chunk);
+        }
+        part.close()?;
     }
     Ok(bytes)
 }
 
 pub(super) struct Reader<'a, 'b> {
-    pub fs: &'a dyn SafeBashFs,
+    pub fs: &'a dyn crate::vfs::fuse::FuseFileSystem,
+    pub budget: &'a crate::ExecutionBudget,
     pub cwd: &'a str,
     pub stdin: &'a mut super::super::CommandInput<'b>,
     pub auto_convert: bool,
@@ -81,7 +92,7 @@ impl Reader<'_, '_> {
         let concat = path.strip_prefix("concat:");
         if concat.is_none() && let Some(pattern) = frame_output::sequence(path)? {
             return frame_output::ImageSequence::read(
-                self.fs,
+                self.fs, self.budget,
                 self.cwd,
                 path,
                 pattern,
@@ -91,13 +102,18 @@ impl Reader<'_, '_> {
             )
             .map(|seq|(MediaInput::Images(seq), InputTime::default())).map_err(Into::into);
         }
-        let full = resolve_posix_path(self.cwd, path.strip_prefix("file:").unwrap_or(path));
+        let full = crate::vfs::path::absolute_operand(self.cwd, path.strip_prefix("file:").unwrap_or(path));
         let mut bytes = if let Some(paths) = concat {
-            concat_bytes(self.fs, self.cwd, paths, limit)?
+            concat_bytes(self.fs, self.budget, self.cwd, paths, limit)?
         } else if media_stdin(path) {
             read_media_stdin(self.stdin)?
         } else {
-            self.fs.read_file(&full).map_err(|e| Error {
+            crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::read_fuse_file(self.fs,
+                &crate::vfs::stream_string_to_bytes(&full), &crate::vfs::fuse_runtime::FuseReadOptions {
+                    resolution: self.budget.fuse_path_options(&full)?,
+                    max_bytes: Some(limit.min(self.budget.limits.max_input_bytes)),
+                    ..Default::default()
+                })).map_err(|e| Error {
                 status: 254,
                 message: format!(
                     "{}, readFile '{full}'",
@@ -151,7 +167,7 @@ impl Reader<'_, '_> {
             }
             "dash" | "hls" => {
                 let (kind, data) =
-                    streaming_input::read(id, &bytes, &full, self.fs)?.into_media(limit)?;
+                    streaming_input::read(id, &bytes, &full, self.fs, self.budget)?.into_media(limit)?;
                 return Ok((MediaInput::Bytes(kind, data), InputTime::default()));
             }
             _ => {}
@@ -227,18 +243,21 @@ impl Reader<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{commands::{archive::cmd_media_doc, structured::{JVal,parse_json_stream}}, vfs::{MemoryVfs,SafeBashFs}};
+    use crate::vfs::fuse_runtime as fuse_io;
+    use crate::vfs::stream_string_to_bytes as path_bytes;
+
+    use crate::{commands::{archive::cmd_media_doc, structured::{JVal,parse_json_stream}}, vfs::{MemoryVfs}};
 
     #[test]
     fn concat_protocol_and_cropped_dimensions_match_native() {
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/media-concat-protocol.json")).unwrap().remove(0) else {panic!("fixture")};
         let JVal::Object(inputs) = &fixture.iter().find(|(k,_)| k == "inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases) = &fixture.iter().find(|(k,_)| k == "cases").unwrap().1 else {panic!("cases")};
-        let fs = MemoryVfs::new();
-        fs.mkdir("/clips", true, 0o755).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/clips", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else {panic!("hex")};
-            fs.write_file(&format!("/clips/{name}"), &super::super::hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/clips/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -247,13 +266,13 @@ mod tests {
             let text = |key| match field(key) {JVal::Str(s) => s.as_str(), _ => panic!("text")};
             let JVal::Array(args) = field("args") else {panic!("args")};
             let args = args.iter().map(|v| match v {JVal::Str(s) => s.clone(), _ => panic!("arg")}).collect::<Vec<_>>();
-            let r = cmd_media_doc(text("command"), &args, "", "/clips", &fs);
+            let r = cmd_media_doc(text("command"), &args, "", "/clips", &fs, &crate::ExecutionBudget::default());
             if r.exit_code != 0 || r.stdout != text("stdout") {
                 failures.push(format!("{args:?}: {} {:?} != {:?}", r.stderr, r.stdout, text("stdout")));
                 continue;
             }
             if let Some((_, JVal::Str(hash))) = fields.iter().find(|(k,_)| k == "sha256") {
-                let actual = super::super::hex_enc(&super::super::sha256_bytes(&fs.read_file("/clips/output").unwrap()));
+                let actual = super::super::hex_enc(&super::super::sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/clips/output", &Default::default())).unwrap()));
                 if &actual != hash {failures.push(format!("{args:?}: decoded PCM differs"));}
             }
         }
@@ -265,8 +284,8 @@ mod tests {
         let JVal::Object(fixture)=parse_json_stream(include_str!("../../tests/fixtures/chapter-preservation.json")).unwrap().remove(0) else {panic!("fixture")};
         let JVal::Object(inputs)=&fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases)=&fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else {panic!("cases")};
-        let fs=MemoryVfs::new();
-        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fs.write_file(&format!("/{name}"),&super::super::hex_dec(hex)).unwrap();}
+        let fs=MemoryVfs::new().fuse();
+        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();}
         let mut failures=Vec::new();
         for case in cases {
             let JVal::Object(fields)=case else{panic!("case")};
@@ -274,28 +293,28 @@ mod tests {
             let text=|key|match field(key){JVal::Str(s)=>s.as_str(),_=>panic!("text")};
             let JVal::Array(args)=field("args") else{panic!("args")};
             let args=args.iter().map(|v|match v{JVal::Str(s)=>s.clone(),_=>panic!("arg")}).collect::<Vec<_>>();
-            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs);
+            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             if fields.iter().any(|(k,_)|k=="error") {
                 if r.exit_code==0 || !r.stderr.contains(text("error")) {failures.push(format!("{}: expected rejection: {}",text("name"),r.stderr));}
                 continue;
             }
             if r.exit_code!=0 {failures.push(format!("{}: {}",text("name"),r.stderr));continue;}
             if fields.iter().any(|(k,_)|k=="metadata") {
-                let bytes=fs.read_file("/output").unwrap();
+                let bytes=fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                 let value=String::from_utf8(bytes).unwrap();
                 let chapters=value.find("[CHAPTER]").map_or("",|at|&value[at..]);
                 if chapters!=text("metadata") {failures.push(format!("{}: metadata {chapters:?} != {:?}",text("name"),text("metadata")));}
             } else {
-                fs.write_file("/native",&super::super::hex_dec(text("native"))).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native", &super::super::hex_dec(text("native")), &Default::default())).unwrap();
                 for path in ["native","output"] {
-                    let r=cmd_media_doc("ffprobe",&["-show_chapters","-of","json",path].map(str::to_owned),"","/",&fs);
+                    let r=cmd_media_doc("ffprobe",&["-show_chapters","-of","json",path].map(str::to_owned),"","/",&fs, &crate::ExecutionBudget::default());
                     let actual=parse_json_stream(&r.stdout).ok().and_then(|mut v|v.pop());
                     let expected=JVal::Object(vec![("chapters".into(),field("chapters").clone())]);
                     if r.exit_code!=0 || actual!=Some(expected) {failures.push(format!("{} ({path}): chapters differ: {} {}",text("name"),r.stderr,r.stdout));}
-                    let r=cmd_media_doc("ffprobe",&["-select_streams","d","-show_packets","-show_entries","stream=codec_name,codec_type,codec_tag_string,time_base,start_pts,duration_ts:packet=pts,dts,duration","-of","json",path].map(str::to_owned),"","/",&fs);
+                    let r=cmd_media_doc("ffprobe",&["-select_streams","d","-show_packets","-show_entries","stream=codec_name,codec_type,codec_tag_string,time_base,start_pts,duration_ts:packet=pts,dts,duration","-of","json",path].map(str::to_owned),"","/",&fs, &crate::ExecutionBudget::default());
                     if parse_json_stream(&r.stdout).ok().and_then(|mut v|v.pop()).as_ref()!=Some(field("data")) {failures.push(format!("{} ({path}): data track differs: {}",text("name"),r.stdout));}
                     if fields.iter().any(|(k,_)|k=="audio") {
-                        let r=cmd_media_doc("ffprobe",&["-select_streams","a:0","-show_packets","-show_entries","packet=pts,dts,duration","-of","json",path].map(str::to_owned),"","/",&fs);
+                        let r=cmd_media_doc("ffprobe",&["-select_streams","a:0","-show_packets","-show_entries","packet=pts,dts,duration","-of","json",path].map(str::to_owned),"","/",&fs, &crate::ExecutionBudget::default());
                         if parse_json_stream(&r.stdout).ok().and_then(|mut v|v.pop()).as_ref()!=Some(field("audio")) {failures.push(format!("{} ({path}): audio packets differ: {}",text("name"),r.stdout));}
                     }
                 }
@@ -309,8 +328,8 @@ mod tests {
         let JVal::Object(fixture)=parse_json_stream(include_str!("../../tests/fixtures/concat-chapter-containers.json")).unwrap().remove(0) else {panic!("fixture")};
         let JVal::Object(inputs)=&fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases)=&fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else {panic!("cases")};
-        let fs=MemoryVfs::new();
-        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fs.write_file(&format!("/{name}"),&super::super::hex_dec(hex)).unwrap();}
+        let fs=MemoryVfs::new().fuse();
+        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();}
         let mut failures=Vec::new();
         for case in cases {
             let JVal::Object(fields)=case else{panic!("case")};
@@ -319,13 +338,13 @@ mod tests {
             let JVal::Array(args)=field("args") else{panic!("args")};
             let args=args.iter().map(|v|match v{JVal::Str(s)=>s.clone(),_=>panic!("arg")}).collect::<Vec<_>>();
             let output=args.last().unwrap();
-            fs.write_file("/list",text("list").as_bytes()).unwrap();
-            fs.write_file("/native",&super::super::hex_dec(text("native"))).unwrap();
-            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/list", text("list").as_bytes(), &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native", &super::super::hex_dec(text("native")), &Default::default())).unwrap();
+            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             if r.exit_code!=0 {failures.push(format!("{}: {}",text("name"),r.stderr));continue;}
             for path in ["native",output] {
                 let args=["-show_chapters","-of","json",path].map(str::to_owned);
-                let r=cmd_media_doc("ffprobe",&args,"","/",&fs);
+                let r=cmd_media_doc("ffprobe",&args,"","/",&fs, &crate::ExecutionBudget::default());
                 let actual=parse_json_stream(&r.stdout).ok().and_then(|mut v|v.pop());
                 let expected=JVal::Object(vec![("chapters".into(),field("chapters").clone())]);
                 if r.exit_code!=0 || actual!=Some(expected) {failures.push(format!("{} ({path}): chapters differ: {}",text("name"),r.stderr));}
@@ -337,8 +356,8 @@ mod tests {
             let text=|key|match &fields.iter().find(|(k,_)|k==key).unwrap().1 {JVal::Str(s)=>s.as_str(),_=>panic!("text")};
             let JVal::Array(args)=&fields.iter().find(|(k,_)|k=="args").unwrap().1 else{panic!("args")};
             let args=args.iter().map(|v|match v{JVal::Str(s)=>s.clone(),_=>panic!("arg")}).collect::<Vec<_>>();
-            fs.write_file(&format!("/{}",args.last().unwrap()),&super::super::hex_dec(text("input"))).unwrap();
-            let r=cmd_media_doc("ffprobe",&args,"","/",&fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}",args.last().unwrap())), &super::super::hex_dec(text("input")), &Default::default())).unwrap();
+            let r=cmd_media_doc("ffprobe",&args,"","/",&fs, &crate::ExecutionBudget::default());
             let matched=if args.iter().any(|a|a=="json") {parse_json_stream(&r.stdout).ok()==parse_json_stream(text("output")).ok()}else{r.stdout==text("output")};
             if r.exit_code!=0 || !matched {failures.push(format!("{name}: probe writer differs: {}",r.stderr));}
         }
@@ -350,8 +369,8 @@ mod tests {
         let JVal::Object(fixture)=parse_json_stream(include_str!("../../tests/fixtures/concat-chapters.json")).unwrap().remove(0) else {panic!("fixture")};
         let JVal::Object(inputs)=&fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases)=&fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else {panic!("cases")};
-        let fs=MemoryVfs::new();
-        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fs.write_file(&format!("/{name}"),&super::super::hex_dec(hex)).unwrap();}
+        let fs=MemoryVfs::new().fuse();
+        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();}
         let mut failures=Vec::new();
         for case in cases {
             let JVal::Object(fields)=case else{panic!("case")};
@@ -360,10 +379,10 @@ mod tests {
             let Some(JVal::Array(args))=field("args") else{panic!("args")};
             let args=args.iter().map(|v|match v{JVal::Str(s)=>s.clone(),_=>panic!("arg")}).collect::<Vec<_>>();
             let Some(JVal::Number(status,_))=field("exit") else{panic!("exit")};
-            fs.write_file("/list",text("list").as_bytes()).unwrap();
-            fs.write_file("/output",b"keep").unwrap();
-            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs);
-            let bytes=fs.read_file("/output").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/list", text("list").as_bytes(), &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
+            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
+            let bytes=fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
             let matches=if *status!=0. {bytes==super::super::hex_dec(text("output"))}
                 else if let Some(JVal::Str(expected))=field("chapters") {String::from_utf8_lossy(&bytes).split("\n[CHAPTER]").skip(1).collect::<Vec<_>>().join("\n[CHAPTER]")==*expected}
                 else {super::super::hex_enc(&crate::commands::archive::sha256_bytes(&bytes))==text("sha256")};
@@ -379,22 +398,22 @@ mod tests {
         let JVal::Object(fixture)=parse_json_stream(include_str!("../../tests/fixtures/concat-manifests.json")).unwrap().remove(0) else {panic!("fixture")};
         let JVal::Object(inputs)=&fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases)=&fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else {panic!("cases")};
-        let fs=MemoryVfs::new();
-        fs.mkdir("/sub",true,0o755).unwrap();
-        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fs.write_file(&format!("/{name}"),&super::super::hex_dec(hex)).unwrap();}
+        let fs=MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/sub", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();}
         let mut failures=Vec::new();
         for case in cases {
             let JVal::Object(fields)=case else{panic!("case")};
             let field=|key|&fields.iter().find(|(k,_)|k==key).unwrap().1;
             let text=|key|match field(key){JVal::Str(s)=>s.as_str(),_=>panic!("text")};
             let num=|key|match field(key){JVal::Number(n,_)=>*n as i32,_=>panic!("number")};
-            fs.write_file("/list",text("list").as_bytes()).unwrap();
-            fs.write_file("/out.pcm",b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/list", text("list").as_bytes(), &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.pcm", b"keep", &Default::default())).unwrap();
             let args=["-y","-f","concat","-safe",if num("safe")==0{"0"}else{"1"},"-i","list","-c:a","pcm_s16le","-f","s16le","out.pcm"].map(str::to_owned);
-            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs);
+            let r=cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             if num("exit")==0 {
-                if r.exit_code!=0 || fs.read_file("/out.pcm").unwrap()!=super::super::hex_dec(text("pcm")) {failures.push(format!("{}: PCM or status differs: {}",text("name"),r.stderr));}
-            } else if r.exit_code!=num("exit") || fs.read_file("/out.pcm").unwrap()!=b"keep" || fields.iter().any(|(k,v)|k=="error" && matches!(v,JVal::Str(s) if !r.stderr.contains(s))) {
+                if r.exit_code!=0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pcm", &Default::default())).unwrap()!=super::super::hex_dec(text("pcm")) {failures.push(format!("{}: PCM or status differs: {}",text("name"),r.stderr));}
+            } else if r.exit_code!=num("exit") || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pcm", &Default::default())).unwrap()!=b"keep" || fields.iter().any(|(k,v)|k=="error" && matches!(v,JVal::Str(s) if !r.stderr.contains(s))) {
                 failures.push(format!("{}: expected failure preserving output: {}",text("name"),r.stderr));
             }
         }

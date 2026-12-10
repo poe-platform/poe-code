@@ -1,5 +1,5 @@
 use safe_bash_checksum_engine::crc32;
-use crate::vfs::SafeBashFs;
+
 use std::collections::BTreeSet;
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
@@ -246,7 +246,7 @@ fn timestamp(value: &str) -> Option<[u8; 7]> {
 pub(super) fn edit(
     bytes: &[u8],
     updates: &[(String, String)],
-    fs: &dyn SafeBashFs,
+    budget: &crate::ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     struct Op<'a> {
         key: &'a str,
@@ -343,7 +343,7 @@ pub(super) fn edit(
     }
     let at = insertion.unwrap();
     let mut added = Vec::new();
-    let limit = fs.shell_limits().max_output_bytes;
+    let limit = budget.limits.max_output_bytes;
     for op in ops {
         let Some(v) = op.set.filter(|v| !v.is_empty() && !op.remove.contains(v)) else {
             continue;
@@ -371,7 +371,7 @@ pub(super) fn edit(
         let size = data.len() + 12;
         if size.saturating_mul(count) > limit.saturating_sub(kept.len()).saturating_sub(added.len())
         {
-            return Err(fs.limit_error("maxOutputBytes", limit));
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)));
         }
         let start = added.len();
         added.extend_from_slice(&(data.len() as u32).to_be_bytes());

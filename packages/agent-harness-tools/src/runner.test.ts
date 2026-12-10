@@ -483,10 +483,10 @@ describe("runDocumentWorkflow", () => {
   it("runs setup, stages, and teardown in execution order", async () => {
     const operations: string[] = [];
     const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
-    const open = fs.open.bind(fs);
-    fs.open = async (...args) => {
+    const openSnapshot = fs.openSnapshot.bind(fs);
+    fs.openSnapshot = async (...args) => {
       operations.push("readFile:/repo/workflow.md");
-      return open(...args);
+      return openSnapshot(...args);
     };
     const options = await createOptions({
       fs,

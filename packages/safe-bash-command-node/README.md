@@ -20,7 +20,7 @@ console.log(result.stdout); // 42
 | Libraries | Consumer-selected guest bundles; ordinary `import ... from 'package'` and `require('package')`; no runtime installation |
 | Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`, `realpathSync`, `openSync`, `readSync`, `writeSync`, `closeSync`; callback-based and promise-based `readFile`/`writeFile`; `createReadStream`/`createWriteStream`; `node:` aliases |
 | Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding`, `input`, `cwd`, and `env` options |
-| Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
+| Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices, signed/unsigned 8/16/32-bit reads/writes; `TextEncoder`, streaming `TextDecoder` |
 | Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`; `node:path` alias |
 | Builtins | Incremental MD5/SHA-1/SHA-256/SHA-384/SHA-512 and HMAC, random bytes/UUIDs, virtual `os`, `util.inherits`, basic `util.format`/`inspect`, file URLs and basic assertions |
 | Streams | `stream` / `stream/promises`: Readable, Writable, Transform, Duplex, PassThrough, pipelines, backpressure and async iteration; `events` and `string_decoder` |

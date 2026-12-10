@@ -519,3 +519,14 @@ support from import-only smoke tests or substitute APIs.
   WASM modules). ExcelJS advances to missing Buffer.writeUInt32LE in unzipper.
   Explicit codec flush/reset controls, dictionaries and custom window sizes
   remain unsupported. Prior CI was superseded by newer main activity.
+- Streaming compression is verified on remote main as 111aa20b5a. Added guest
+  Buffer signed/unsigned 8/16/32-bit integer methods and Uint aliases; 460 native
+  Node value/offset comparisons cover overflow, coercion, errors and shared-view
+  boundaries. The explicit SafeJS Buffer source remains unchanged. Verification
+  passes 200 unit tests, 37 integrations, scoped lint/typecheck/build and local
+  workerd (3,910,548 compressed bytes, five WASM modules).
+- ExcelJS's complete Node entry now reaches process.umask in fstream; its
+  standalone streaming-writer subpath reaches Buffer.write during XML assembly.
+  These are distinct remaining gaps; neither workflow is counted as supported.
+  The streaming-writer probe includes independent ZIP/shared-string/cell-value
+  checks for when execution succeeds. Latest Package CI remains pending.

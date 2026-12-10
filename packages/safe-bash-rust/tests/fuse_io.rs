@@ -321,6 +321,7 @@ struct IoFs {
     releases: std::sync::atomic::AtomicUsize,
     forgets: std::sync::atomic::AtomicUsize,
     read_error: bool,
+    file_mode: Option<u32>,
     oversized: bool,
     fail_release: bool,
     cancel_after_open: Option<CancellationToken>,
@@ -340,6 +341,7 @@ impl IoFs {
             releases: 0.into(),
             forgets: 0.into(),
             read_error: false,
+            file_mode: None,
             oversized: false,
             fail_release: false,
             cancel_after_open: None,
@@ -395,7 +397,11 @@ impl FuseFileSystem for IoFs {
             token.cancel();
             return Err("EIO: admission failed".into());
         }
-        self.inner.getattr(ino, fh, options)
+        let mut stat = self.inner.getattr(ino, fh, options)?;
+        if fh.is_some() && let Some(mode) = self.file_mode {
+            stat.metadata.mode = mode;
+        }
+        Ok(stat)
     }
     fn open<'a>(
         &'a self,
@@ -853,4 +859,31 @@ fn read_helpers_honor_retained_root_and_final_symlink_refusal() {
             .starts_with("EACCES:")
     );
     root.forget().unwrap();
+}
+
+#[test]
+fn qpdf_argument_files_reject_special_modes_before_reading() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::{Arc, atomic::Ordering};
+
+    for mode in [0o020600, 0o010600, 0o140600] {
+        let storage = MemoryVfs::new();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(), b"/args", b"--version\n", &Default::default(),
+        )).unwrap();
+        let mut fs = IoFs::new(&storage, true);
+        fs.file_mode = Some(mode);
+        // A regression fails promptly even if an argument-file read is attempted.
+        fs.read_error = true;
+        let fs = Arc::new(fs);
+        let mut shell = Shell::new(fs.clone(), ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        });
+        let result = shell.exec("qpdf @/args").unwrap();
+        assert_eq!(result.exit_code, 2, "mode {mode:o}: {}", result.stderr);
+        assert_eq!(result.stderr, "qpdf: cannot open /args\n");
+        assert_eq!(fs.reads.load(Ordering::Relaxed), 0, "mode {mode:o}");
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 1, "mode {mode:o}");
+    }
 }

@@ -1,7 +1,7 @@
 use super::{HybridBackend, ShellBindings, from_jstr, jstr};
 use crate::budget::ShellLimits;
 use crate::shell::{
-    eval::format_function_display,
+    eval::{format_function_display, initialize_shell_variables},
     parser::{CommandNode, parse_script_with_extglob},
 };
 use crate::vfs::{host_text, shell_text, stream_byte_len};
@@ -18,6 +18,20 @@ const SET: &[&str] = &[
     "pipefail",
     "errexit",
     "nounset",
+    "emacs",
+    "histexpand",
+    "history",
+    "ignoreeof",
+    "interactive-comments",
+    "keyword",
+    "monitor",
+    "nolog",
+    "notify",
+    "onecmd",
+    "posix",
+    "privileged",
+    "verbose",
+    "vi",
 ];
 const SHOPT: &[&str] = &[
     "cdable_vars",
@@ -216,6 +230,7 @@ impl HybridBackend {
             ),
             ("variables", object(variables)),
             ("aliases", Value::Object(aliases)),
+            ("disabledBuiltins", Value::Array(vec![])),
             ("arrays", arrays),
             ("variableAttributes", Value::Object(attrs)),
             ("readonlyVariables", Value::Array(readonly)),
@@ -266,6 +281,7 @@ impl HybridBackend {
             return Err("Shell limit exceeded: maxExpansionBytes".into());
         }
         let exported: BTreeSet<_> = list(v.get("exported")).into_iter().collect();
+        initialize_shell_variables(env);
         let optind_exported = env.contains_key("OPTIND") && !env.contains_key("\0unexported__OPTIND");
         env.insert("OPTIND".into(), "1".into());
         if !optind_exported { env.insert("\0unexported__OPTIND".into(), "1".into()); }
@@ -327,9 +343,9 @@ impl HybridBackend {
             {
                 env.insert(format!("\0nameref__{k}"), target);
             }
-            env.entry(format!("\0attr__{k}"))
-                .or_default()
-                .extend(flags.chars().filter(|c| "ilnu".contains(*c)));
+            let attributes = env.entry(format!("\0attr__{k}")).or_default();
+            attributes.retain(|c| !"ilnu".contains(c));
+            attributes.extend(flags.chars().filter(|c| "ilnu".contains(*c)));
         }
         if let Some(attrs) = v.get("variableAttributes") {
             let integer = attrs
@@ -407,6 +423,57 @@ mod tests {
     use crate::shell::fixtures::{seed_directory};
     use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
+
+    #[test]
+    fn cold_session_identity_defaults_survive_restore() {
+        let (mut original, fs) = Shell::with_memory_fs();
+        original.exec(":").unwrap();
+        let state = original.session_snapshot(0);
+        let snapshot = super::parse(state.as_bytes(), super::Limits::default()).unwrap();
+        let variables = snapshot.get("variables").unwrap();
+        for (name, expected) in [
+            ("UID", "1000"), ("EUID", "1000"), ("PPID", "0"), ("SHLVL", "1"),
+            ("PS4", "+ "), ("OSTYPE", "linux-gnu"), ("HOSTTYPE", "x86_64"),
+            ("MACHTYPE", "x86_64-pc-linux-gnu"), ("HOSTNAME", "sandbox"),
+        ] {
+            assert_eq!(variables.get(name).and_then(super::text).as_deref(), Some(expected), "{name}");
+        }
+        for name in ["UID", "EUID", "PPID"] {
+            assert_eq!(snapshot.get("variableAttributes").unwrap().get(name).and_then(super::text).as_deref(), Some("i"));
+            assert!(super::list(snapshot.get("readonlyVariables")).contains(&name.to_string()));
+        }
+        assert!(super::list(snapshot.get("exported")).contains(&"SHLVL".to_string()));
+        assert_eq!(snapshot.get("disabledBuiltins"), Some(&super::Value::Array(vec![])));
+        for name in ["emacs", "histexpand", "history", "ignoreeof", "interactive-comments", "keyword", "monitor", "nolog", "notify", "onecmd", "posix", "privileged", "verbose", "vi"] {
+            assert_eq!(snapshot.get("options").unwrap().get(name), Some(&super::Value::Bool(false)), "{name}");
+        }
+        let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
+        restored.restore_session(state.as_bytes()).unwrap();
+        restored.exec(":").unwrap();
+        let restored_state = restored.session_snapshot(0);
+        assert_eq!(super::parse(restored_state.as_bytes(), super::Limits::default()).unwrap(), snapshot);
+        for sh in [&mut original, &mut restored] {
+            let result = sh.exec("printf '%s:%s:%s\\n' \"$SHLVL\" \"$PPID\" \"$UID\"; bash -c 'printf \"%s:%s\\n\" \"$SHLVL\" \"$PPID\"'").unwrap();
+            assert_eq!(result.stdout, "1:0:1000\n2:1\n", "{result:?}");
+            let readonly = sh.exec("UID=7").unwrap();
+            assert_ne!(readonly.exit_code, 0);
+            assert!(readonly.stderr.contains("readonly"), "{readonly:?}");
+        }
+    }
+
+    #[test]
+    fn cold_session_initializes_identity_after_environment_bindings() {
+        for (inherited, expected) in [("7", "8"), ("-2", "0"), ("bad", "1"), ("9007199254740992", "1")] {
+            let (mut shell, _) = Shell::with_memory_fs();
+            shell.set_env("UID", "42");
+            shell.set_env("PPID", "999");
+            shell.set_env("SHLVL", inherited);
+            let result = shell.exec("printf '%s:%s:%s:%s\\n' \"$UID\" \"$EUID\" \"$PPID\" \"$SHLVL\"").unwrap();
+            assert_eq!(result.stdout, format!("42:42:0:{expected}\n"), "{result:?}");
+            let result = shell.exec("printf '%s\\n' \"$SHLVL\"").unwrap();
+            assert_eq!(result.stdout, format!("{expected}\n"));
+        }
+    }
 
     #[test]
     fn cold_session_snapshot_uses_the_hashall_default() {

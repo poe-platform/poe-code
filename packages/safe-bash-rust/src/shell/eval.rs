@@ -947,6 +947,48 @@ pub struct EvalState<'a> {
     pub(crate) provided_devices: bool,
 }
 
+pub(crate) fn initialize_shell_variables(env: &mut BTreeMap<String, String>) {
+    if env.contains_key("\0shell_variables_initialized") {
+        return;
+    }
+    for (name, value) in [
+        ("PS4", "+ "),
+        ("UID", "1000"),
+        ("OSTYPE", "linux-gnu"),
+        ("HOSTTYPE", "x86_64"),
+        ("MACHTYPE", "x86_64-pc-linux-gnu"),
+        ("HOSTNAME", "sandbox"),
+    ] {
+        if !env.contains_key(name) {
+            env.insert(name.into(), value.into());
+            env.insert(format!("\0unexported__{name}"), "1".into());
+        }
+    }
+    if !env.contains_key("EUID") {
+        env.insert("EUID".into(), env["UID"].clone());
+        env.insert("\0unexported__EUID".into(), "1".into());
+    }
+    if !env.contains_key("PPID") {
+        env.insert("\0unexported__PPID".into(), "1".into());
+    }
+    let parent = env.remove("\0parent_pid").unwrap_or_else(|| "0".into());
+    env.insert("PPID".into(), parent);
+    for name in ["UID", "EUID", "PPID"] {
+        env.entry(format!("\0attr__{name}")).or_default().push_str("ir");
+    }
+    let level = env.get("SHLVL")
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .filter(|value| (-9_007_199_254_740_991..=9_007_199_254_740_991).contains(value))
+        .unwrap_or(0);
+    env.insert("SHLVL".into(), (level + 1).max(0).to_string());
+    env.remove("\0unexported__SHLVL");
+    let flags = env.entry("\0attr__SHLVL".into()).or_default();
+    if !flags.contains('x') {
+        flags.push('x');
+    }
+    env.insert("\0shell_variables_initialized".into(), "1".into());
+}
+
 impl<'a> EvalState<'a> {
     pub fn new(
         cwd: &'a mut String,
@@ -956,6 +998,7 @@ impl<'a> EvalState<'a> {
         custom_commands: &'a BTreeMap<String, RustCommand>,
         allow_unported_fallback: bool,
     ) -> Self {
+        initialize_shell_variables(env);
         if !env.contains_key("\0bash_argv0_initialized") {
             if !env.contains_key("BASH_ARGV0") { env.insert("\0unexported__BASH_ARGV0".into(), "1".into()); }
             env.insert("BASH_ARGV0".into(), env.get("0").cloned().unwrap_or_else(|| "virtual-bash".into()));
@@ -7546,6 +7589,7 @@ impl<'a> EvalState<'a> {
         sub_env.insert("BASH_ARGV0".into(), arg0.to_string());
         sub_env.insert("\0bash_argv0_initialized".into(), "1".into());
         sub_env.insert("0".to_string(), arg0.to_string());
+        sub_env.insert("\0parent_pid".into(), self.env.get("BASHPID").or_else(|| self.env.get("$")).cloned().unwrap_or_else(|| "1".into()));
         sub_env
     }
 

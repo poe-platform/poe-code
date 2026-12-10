@@ -2,7 +2,7 @@ import { registerFuseIdentity } from "../fuse-identity.js";
 
 import type { FuseBatchFile, FusePublicationBackup, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 
-import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus } from "../fuse-atomic.js";
 
 import { BytePath, fileOffset } from "../../contracts/object.js";
 
@@ -741,7 +741,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         let name: string;
         try { name = decoder.decode(bytes); } catch { return fail("ENOTSUP", "lookup"); }
         if (name === "." || name === "..") return fail("EINVAL", "lookup");
-        this.permission(directory, 1, "lookup", name);
+        if (Reflect.get(options, fuseQuotaCensus) !== true) this.permission(directory, 1, "lookup", name);
         const node = directory.entries.get(name);
         if (!node) return fail("ENOENT", "lookup");
         return retain(node);
@@ -1479,7 +1479,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const retained = inode(ino, "opendir");
         options.signal?.throwIfAborted();
         if (retained.node.type !== "directory") return fail("ENOTDIR", "opendir");
-        this.permission(retained.node, 4, "opendir", "");
+        if (Reflect.get(options, fuseQuotaCensus) !== true) this.permission(retained.node, 4, "opendir", "");
         const generation = (retained.node.entries as FastDirectoryEntriesMap)._generation;
         if (!Number.isSafeInteger(generation)) return fail("ENOSPC", "opendir");
         this.ledger.reserve(0, 1, "opendir", "");
@@ -1559,7 +1559,6 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const enter = (node: DirectoryNode) => {
           if (ancestors.has(node)) return fail("ELOOP", "opendir");
           if (stack.length > limits.maxDepth) return fail("EFBIG", "opendir");
-          this.permission(node, 4, "opendir", "");
           if (!Number.isSafeInteger((node.entries as FastDirectoryEntriesMap)._generation)) return fail("ENOSPC", "opendir");
           this.ledger.reserve(0, 1, "opendir", "");
           stack.push({ node, entries: node.entries.entries() });
@@ -1576,8 +1575,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
               continue;
             }
             if (--remaining < 0) return fail("EFBIG", "readdir");
-            const [name, node] = next.value;
-            this.permission(directory.node, 1, "lookup", name);
+            const [, node] = next.value;
             if (node.type === "directory") enter(node);
             else {
               total += size(node);

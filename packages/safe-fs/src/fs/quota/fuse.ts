@@ -5,7 +5,7 @@ import { FsError, isFsError } from '../../contracts/errors.js';
 import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
-import { fuseAtomicInspections, fuseCommitGuard } from '../fuse-atomic.js';
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus } from '../fuse-atomic.js';
 import { budgetKey } from '../../platform/transport-budget.js';
 export interface FuseQuotaOptions {
   readonly maxBytes?: number;
@@ -88,7 +88,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     return {};
   };
   const scan = async (controls: FsOptions) => {
-    controls = metadataOptions(controls);
+    controls = { ...metadataOptions(controls), [fuseQuotaCensus]: true } as FsOptions;
     for (;;) {
     const started = retirementVersion;
     const sizes = new Map<FuseInode, bigint>(), counts = new Map<FuseInode, bigint>();
@@ -563,7 +563,6 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     attributes = { ...attributes };
     return wrap(controls, async () => {
       if (attributes.size !== undefined) { if (typeof attributes.size !== 'bigint' || attributes.size < 0n) throw new FsError('EINVAL'); await resize(ino, attributes.size, controls, fh); }
-      else if (fh === undefined && Object.keys(attributes).length) await resize(ino, (await owned.getattr(ino, undefined, metadataOptions(controls))).size, controls);
       try { return await owned.setattr!(ino, attributes, fh, controls); }
       finally { if (fh !== undefined && attributes.size !== undefined) await observe(ino, fh, privateHandles.get(fh)?.synchronized === true, attributes.size); }
     });

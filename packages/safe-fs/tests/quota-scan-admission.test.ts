@@ -213,7 +213,7 @@ for (const mutation of ["grow", "shrink"] as const) test(`quota owns returned pa
   } finally { await quota.destroy(); }
 });
 
-for (const operation of ["create", "write", "metadata"] as const) test(`quota forwards inherited cancellation during ${operation} with the remaining page allowance`, async () => {
+for (const operation of ["create", "write", "resize"] as const) test(`quota forwards inherited cancellation during ${operation} with the remaining page allowance`, async () => {
   const raw = createMemoryFuseFileSystem(), controller = new AbortController(), signal = controller.signal, readdir = raw.readdir;
   let calls = 0;
   raw.readdir = async (ino, dh, offset, maximum, controls) => {
@@ -227,7 +227,7 @@ for (const operation of ["create", "write", "metadata"] as const) test(`quota fo
   try {
     await assert.rejects(operation === "create" ? quota.create!(quota.root, bytes("a"), new CreateOptions())
       : operation === "write" ? writeFuseFile(quota, "/a", bytes("a"), new Options())
-      : quota.setattr!(quota.root, { mode: 0o700 }, undefined, new Options()), error => error === false);
+      : quota.setattr!(quota.root, { size: 0n }, undefined, new Options()), error => error === false);
     assert.equal(calls, 1);
     await assert.rejects(statFusePath(raw, "/a"), { code: "ENOENT" });
   }

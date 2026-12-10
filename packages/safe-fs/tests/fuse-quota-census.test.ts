@@ -44,17 +44,17 @@ test("quota memory admissions do not re-encode every stored filename", async () 
   }
 });
 
-test("quota memory census preserves permission refusal and releases directory reservations", async () => {
+test("quota memory census counts locked directories and releases directory reservations", async () => {
   const raw = createMemoryFuseFileSystem({ maxMetadataUnits: 8 });
   await mkdirFusePath(raw, "/dir");
   await writeFuseFile(raw, "/file", bytes("a"));
   const quota = createQuotaFuseFileSystem(raw, { maxBytes: 4 });
   try {
     await setattrFusePath(raw, "/dir", { mode: 0 });
-    await assert.rejects(writeFuseFile(quota, "/file", bytes("b"), { flag: "a" }), { code: "EACCES" });
+    await writeFuseFile(quota, "/file", bytes("b"), { flag: "a" });
     await setattrFusePath(raw, "/dir", { mode: 0o755 });
     await writeFuseFile(quota, "/file", bytes("b"), { flag: "a" });
-    assert.deepEqual(await readFuseFile(raw, "/file"), bytes("ab"));
+    assert.deepEqual(await readFuseFile(raw, "/file"), bytes("abb"));
   } finally { await quota.destroy(); await raw.destroy(); }
 });
 

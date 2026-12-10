@@ -1,6 +1,6 @@
 import { copyFuseStat } from "../fuse-stat.js";
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
-import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus } from "../fuse-atomic.js";
 import { FsError, isFsError, toFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -493,7 +493,8 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const node = inode(parent), name = component(input), route = node.route?.children.get(key(name));
         if (node.type !== "directory") fail("ENOTDIR");
         return invoke(async () => {
-          if (node.backing !== undefined) await dispatch(node.mount, node.mount.core.access!, options, node.backing, 1, options);
+          if (node.backing !== undefined && Reflect.get(options, fuseQuotaCensus) !== true)
+            await dispatch(node.mount, node.mount.core.access!, options, node.backing, 1, options);
           options.signal?.throwIfAborted();
           if (route?.mount) {
             const attr = await dispatch(route.mount, route.mount.core.getattr!, options, route.mount.core.root, undefined, options);

@@ -20,6 +20,11 @@ Aggregate exhaustion reports `FileSystemQuotaError` with `code: "ENOSPC"`.
 Census limits report `EFBIG`. Aggregate usage does not prevent ordinary reads;
 an explicit per-file size limit independently governs admission. Unlimited
 aggregate quotas do not require namespace scans for per-file enforcement.
+Metadata-only changes, including permission recovery, do not run byte admission.
+Memory-backed accounting counts locked directory contents without requiring
+read/search permission; ordinary access still enforces those permissions. A
+backend that cannot inspect inaccessible storage must refuse the census rather
+than omit its bytes.
 
 Mutations and their admission scans share one queue. Queued creations reserve
 handle capacity only when they reach acquisition, so a publication can consume

@@ -4,7 +4,7 @@ import type { FsOptions } from "../contracts/filesystem.js";
 import type { FuseBatchFile, FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FusePublicationBackup, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
 import { composeAbortSignals } from "../contracts/abort.js";
-import { fuseAtomicInspections } from "./fuse-atomic.js";
+import { fuseAtomicInspections, fuseQuotaCensus } from "./fuse-atomic.js";
 import { runScopedTransportBudget } from "#safe-fs-platform";
 import { budgetKey, hasRegisteredS3FileSystem, scopeTransportOptions } from "../platform/transport-budget.js";
 
@@ -151,7 +151,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
   const directoryOptions = (settings: FsOptions = {}): FsOptions => {
     if (closed) throw new FsError("EBADF");
     const { signal, pathLimits } = settings;
-    return { ...(settings.removal === undefined ? {} : { removal: settings.removal }), [budgetKey]: Reflect.get(settings, budgetKey), ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) } as FsOptions;
+    return { ...(settings.removal === undefined ? {} : { removal: settings.removal }), [budgetKey]: Reflect.get(settings, budgetKey), [fuseQuotaCensus]: Reflect.get(settings, fuseQuotaCensus), ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) } as FsOptions;
   };
   const signals = new WeakMap<AbortSignal, AbortSignal>();
   const invoke = async <Value>(settings: FuseMutationOptions | undefined,

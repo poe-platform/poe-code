@@ -62,15 +62,19 @@ test('child input, cwd and environment reach the real shell without changing its
     try { cp.execSync('printf out; printf err >&2; exit 7', {encoding:'utf8'}); }
     catch(e) { console.log(e.status, e.stdout, e.stderr); }
     console.log(process.cwd());
+    process.chdir('/work');
+    fs.writeFileSync('after-chdir', 'changed');
+    process.stdout.write(cp.execSync('pwd'));
   `));
   const shell = new Shell({ fs, env: { MARK: 'parent' } }).use(standardCommands()).use(nodeCommands());
   try {
-    const result = await shell.exec('node /child.cjs; printf "%s" "$MARK"');
+    const result = await shell.exec('node /child.cjs; printf "%s:" "$MARK"; pwd');
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, 'replacement:\n7 out err\n/\nparent');
+    assert.equal(result.stdout, 'replacement:\n7 out err\n/\n/work\nparent:/\n');
     assert.equal(result.stderr, 'err');
     assert.deepEqual(await readFuseFile(fs, '/work/result'), Uint8Array.of(0, 255, 128));
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/env')), 'guest');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/after-chdir')), 'changed');
   } finally { await shell.dispose(); }
 });
 

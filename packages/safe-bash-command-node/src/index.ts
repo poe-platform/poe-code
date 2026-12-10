@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -71,6 +71,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let sourceBytes = 0;
     let operations = 0;
     let stdinConsumed = false;
+    let cwd = context.cwd;
     let limitFailure: Error | undefined;
     const loadedLibraries = new Map<string, Awaited<ReturnType<NodeLibrary[string]>>>();
     const loadLibrary = async (name: string) => {
@@ -86,7 +87,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     };
     const check = () => { signal.throwIfAborted(); if (closeRequested || Date.now() > deadline) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
-    const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(context.cwd, value); };
+    const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(cwd, value); };
     const fs = context.fs;
     const readInput = async (source = false) => {
       check();
@@ -236,6 +237,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
             case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size) }; break; }
+            case 'chdir': {
+              const directory = values[0];
+              if (typeof directory !== 'string' || directory.includes('\0')) throw new TypeError('Expected a virtual path');
+              if (!directory) throw Object.assign(new Error('No such directory'), { code: 'ENOENT' });
+              const next = await realpathFusePath(fs, directory.startsWith('/') ? directory : cwd + '/' + directory, { signal });
+              const stat = await statFusePath(fs, next, { signal });
+              if (stat.type !== 'directory') throw Object.assign(new Error('Not a directory'), { code: 'ENOTDIR' });
+              cwd = next; value = cwd; break;
+            }
             case 'mkdir': await mkdirFusePath(fs, path(values[0]), { signal, recursive: values[1] === true }); break;
             case 'output': await emit(Array.isArray(values[0]) ? new Uint8Array(values[0]) : String(values[0]), values[1] === true); break;
             case 'encode': {

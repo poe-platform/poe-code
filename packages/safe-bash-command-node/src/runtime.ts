@@ -125,6 +125,7 @@ const child = {
 };
 function __setup(config) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
+    chdir(directory) { config.cwd = call('chdir', directory); },
     release: { name: 'node' },
     stdin: {fd: 0},
     stdout: {fd: 1, write(value, enc) {call('output', Array.from(Buffer.from(value, enc)), false); return true;}},

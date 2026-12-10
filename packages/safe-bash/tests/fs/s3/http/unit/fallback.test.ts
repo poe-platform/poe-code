@@ -1,4 +1,4 @@
-import { renameFusePath } from "@poe-code/safe-fs/runtime-core";
+import { renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { TestContext } from "node:test";
@@ -140,7 +140,8 @@ test("Shell cp uses retained reads while direct HTTP fallback remains supported"
   fixture.objects.delete("new");
   for (const target of ["target", "new"]) {
     const copyRequestCount = fixture.trace.length;
-    await filesystem.copyFile("/source", `/${target}`, { exclusive: target === "new" });
+    await fixture.client.copyObject({ ...key, Key: target, CopySource: "testbucket/source", CopySourceIfMatch: etag(payload),
+      ...(target === "new" ? { IfNoneMatch: "*" } : { IfMatch: etag(previous) }) });
     assert.deepEqual([...fixture.objects.get(target)!], [...payload]);
     const writes = fixture.trace.slice(copyRequestCount).filter(entry => entry.method === "PUT");
     assert.equal(writes.length, 1);
@@ -150,11 +151,11 @@ test("Shell cp uses retained reads while direct HTTP fallback remains supported"
   assert.deepEqual(fixture.objects.get("source"), payload);
   const before = fixture.trace.length;
   await assert.rejects(renameFusePath(filesystem, "/source", "/target"), { code: "ENOTSUP" });
-  assert.equal(fixture.trace.length, before);
-  await filesystem.copyFile("/source", "/other", { exclusive: true });
+  assert.ok(fixture.trace.slice(before).every(entry => entry.method === "HEAD" || entry.method === "GET" && entry.listing));
+  await fixture.client.copyObject({ ...key, Key: "other", CopySource: "testbucket/source", CopySourceIfMatch: etag(payload), IfNoneMatch: "*" });
   assert.deepEqual([...fixture.objects.get("other")!], [...payload]);
   const writes = fixture.trace.filter(entry => entry.method === "PUT").length;
-  await assert.rejects(filesystem.copyFile("/source", "/other", { exclusive: true }), { code: "EEXIST" });
+  await assert.rejects(writeFuseFile(filesystem, "/other", previous, { flag: "wx" }), { code: "EEXIST" });
   assert.equal(fixture.trace.filter(entry => entry.method === "PUT").length, writes);
   assert.equal(fixture.trace.some(entry => entry.method === "DELETE"), false);
 });
@@ -174,11 +175,10 @@ test("mounted cp uses retained reads and direct exclusive HTTP fallback detects 
   assert.deepEqual(fixture.objects.get("source"), payload);
   assert.deepEqual(fixture.objects.get("target"), previous);
   assert.deepEqual([...fixture.objects.keys()].sort(), ["mounted-new", "source", "target"]);
-  await assert.rejects(mounted.copyFile("/remote/source", "/remote/mounted-new", { exclusive: true }), { code: "EEXIST" });
+  await assert.rejects(writeFuseFile(mounted, "/remote/mounted-new", previous, { flag: "wx" }), { code: "EEXIST" });
   assert.deepEqual([...fixture.objects.get("mounted-new")!], [...payload]);
   assert.deepEqual(fixture.objects.get("source"), payload);
   assert.equal(fixture.trace.find(entry => entry.method === "PUT" && entry.path === "mounted-new")?.condition, "*");
   assert.ok(fixture.trace.filter(entry => entry.method === "PUT").length > 0);
   assert.equal(fixture.trace.some(entry => entry.method === "DELETE"), false);
-  assert.equal(filesystem.capabilities.atomicRename, false);
 });

@@ -3,6 +3,7 @@
 The default `createYqCommand()`, `createYqCommands()`, and `yqCommands()`
 use the Mike-yq profile with document, comment, alias and in-place editing support. Commands execute
 against the shell's virtual filesystem, using Web APIs in Workers without a global `Buffer`.
+XML input uses the strict UTF-8 parser; declarations naming other encodings are rejected.
 YAML recognizes NEL, LS and PS line breaks with Go YAML folding and chomping semantics.
 Valid unquoted dates and timestamps have `!!timestamp` tags; quoted dates stay strings.
 Explicit timestamps preserve their original text, including offsets, in JSON and YAML.

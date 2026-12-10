@@ -6534,10 +6534,9 @@ fn parse_yq_input_docs_with_meta(
     let is_xml = matches!(fmt, Some("xml") | Some("x"))
         || filename.map(|f| f.ends_with(".xml")).unwrap_or(false);
     if is_xml {
-        xml::validate_utf8_declaration(input.as_bytes())?;
         return Ok(vec![(
             xml::to_json(
-                &xml::parse(input, None, None)
+                &xml::parse(input, Some("UTF-8"), None)
                     .map_err(|e| format!("bad xml input: {e}"))?
                     .nodes,
                 use_plus_xml,
@@ -56692,6 +56691,33 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     }
 
     #[test]
+    fn unit_yq_strict_xml_parser_checks_utf8_declarations() {
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        for encoding in ["UTF-16", "utf-16le", "UTF-16BE", "ISO-8859-1", "latin1", "UTF-8", "utf-8", ""] {
+            let declaration = if encoding.is_empty() { String::new() }
+                else { format!("<?xml version='1.0' encoding = '{encoding}'?>") };
+            let input = format!("{declaration}<r>é😀</r>");
+            write_operand(&vfs, &budget, "/doc", input.as_bytes(), FuseCreateFlag::Write).unwrap();
+            for operand in ["/doc", "-"] {
+                let result = try_run_structured_command(
+                    "yq", &args(&["-p", "xml", "-o", "json", "-I", "0", ".", operand]),
+                    &input, "/", &BTreeMap::new(), &vfs, &budget,
+                ).unwrap();
+                if !matches!(encoding, "UTF-8" | "utf-8" | "") {
+                    assert_eq!(result.exit_code, 1, "{encoding}: {result:?}");
+                    assert_eq!(result.stdout, "");
+                    assert_eq!(result.stderr, "Error: bad xml input: Invalid XML: unsupported XML declaration\n");
+                } else {
+                    assert_eq!(result.exit_code, 0, "{encoding}: {result:?}");
+                    assert_eq!(result.stdout, "{\"r\":\"é😀\"}\n");
+                    assert_eq!(result.stderr, "");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn unit_xml_rejects_utf16_declarations_in_utf8_bytes() {
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
@@ -56708,7 +56734,6 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             }
             for (command, arguments) in [
                 ("xq", args(&["-c", ".", "/doc"])),
-                ("yq", args(&["-p", "xml", "-o", "json", "-I", "0", ".", "/doc"])),
                 ("xmllint", args(&["--noout", "/doc"])),
             ] {
                 let result = try_run_structured_command(

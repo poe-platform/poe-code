@@ -130,7 +130,7 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
       value = new TextDecoder("utf-8", { fatal: true }).decode(data);
     } else if (format === "uri") value = decodeURIComponent(text.split("+").join(" "));
     else if (format === "xml") {
-      const parser = parseXmlSteps(text, { maxDepth: work.limits.maxDepth, maxNodes: work.limits.maxParserNodes, maxTextLength: work.limits.maxScalarBytes });
+      const parser = parseXmlSteps(text, { expectedEncoding: "UTF-8", maxDepth: work.limits.maxDepth, maxNodes: work.limits.maxParserNodes, maxTextLength: work.limits.maxScalarBytes });
       let step = parser.next();
       while (!step.done) { { const t = work.tick(step.value); if (t) await t; } step = parser.next(); }
       value = { [step.value.name]: await xmlValue(step.value, work) };

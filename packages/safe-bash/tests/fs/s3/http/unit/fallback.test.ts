@@ -1,10 +1,11 @@
+import { renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { TestContext } from "node:test";
 import test from "node:test";
-import { S3FileSystem } from "../../../../../src/fs/s3/index.js";
-import { MemoryFileSystem } from "../../../../../src/fs/memory/index.js";
-import { MountFileSystem } from "../../../../../src/fs/mount/index.js";
+import { createS3FuseFileSystem } from "../../../../../src/fs/s3/index.js";
+import { createMemoryFuseFileSystem } from "../../../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../../../src/fs/mount/index.js";
 import { Shell } from "../../../../../src/shell/index.js";
 import { standardCommands } from "../../../../../src/commands/index.js";
 import { date, key, serverFor } from "./helpers.js";
@@ -120,8 +121,8 @@ test("fallback self-copy REPLACE preserves bytes and replaces metadata under IfM
 
 test("Shell cp uses retained reads while direct HTTP fallback remains supported", async context => {
   const fixture = await provider(context);
-  const filesystem = new S3FileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
-  const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+  const filesystem = createS3FuseFileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
+  const shell = new Shell({ fs: filesystem }).use(standardCommands());
   try {
     for (const target of ["target", "new"]) {
       const offset = fixture.trace.length;
@@ -148,7 +149,7 @@ test("Shell cp uses retained reads while direct HTTP fallback remains supported"
   }
   assert.deepEqual(fixture.objects.get("source"), payload);
   const before = fixture.trace.length;
-  await assert.rejects(filesystem.rename("/source", "/target"), { code: "ENOTSUP" });
+  await assert.rejects(renameFusePath(filesystem, "/source", "/target"), { code: "ENOTSUP" });
   assert.equal(fixture.trace.length, before);
   await filesystem.copyFile("/source", "/other", { exclusive: true });
   assert.deepEqual([...fixture.objects.get("other")!], [...payload]);
@@ -160,9 +161,9 @@ test("Shell cp uses retained reads while direct HTTP fallback remains supported"
 
 test("mounted cp uses retained reads and direct exclusive HTTP fallback detects collision", async context => {
   const fixture = await provider(context);
-  const filesystem = new S3FileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
-  const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": filesystem } });
-  const shell = new Shell({ fs: mounted.fuse! }).use(standardCommands());
+  const filesystem = createS3FuseFileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
+  const mounted = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/remote",core:filesystem,readOnly:false}]);
+  const shell = new Shell({ fs: mounted }).use(standardCommands());
   try {
     const result = await shell.exec("cp /remote/source /remote/mounted-new");
     assert.equal(result.exitCode, 0, result.stderr);

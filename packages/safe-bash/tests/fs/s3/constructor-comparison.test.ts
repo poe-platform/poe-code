@@ -1,13 +1,16 @@
+import { compareEntries } from "../public-comparison.js";
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, type EntryComparison, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { FsOptions } from "../../../src/contracts/filesystem.js";
-import type { EntryComparison, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { MountFileSystem } from "../../../src/fs/mount/index.js";
-import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
-import { MockS3Client, S3FileSystem, createS3Transport } from "../../../src/fs/s3/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
+import { MockS3Client, createS3FuseFileSystem, createS3Transport } from "../../../src/fs/s3/index.js";
 import type { S3FileSystemOptions, S3HeadOutput } from "../../../src/fs/s3/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -26,10 +29,10 @@ async function fixture(marked = false) {
   await service.putObject({ Bucket: "bucket", Key: "root/nested/source", Body: sourceBytes });
   await service.putObject({ Bucket: "bucket", Key: "root/nested/target", Body: oldBytes });
   await service.putObject({ Bucket: "bucket", Key: "root/nested/keep", Body: oldBytes });
-  const bindings = new WeakMap<FileSystem, { store: object; prefix: string }>();
+  const bindings = new WeakMap<FuseFileSystem, { store: object; prefix: string }>();
   const store = (service as unknown as { buckets: Map<string, object> }).buckets.get("bucket")!;
-  const calls: { receiver: FileSystem; path: string; peer: FileSystem; peerPath: string; signal: AbortSignal | undefined }[] = [];
-  const resolve = async (filesystem: FileSystem, path: string, options: FsOptions) => {
+  const calls: { receiver: FuseFileSystem; path: string; peer: FuseFileSystem; peerPath: string; signal: AbortSignal | undefined }[] = [];
+  const resolve = async (filesystem: FuseFileSystem, path: string, options: FsOptions) => {
     options.signal?.throwIfAborted();
     const binding = bindings.get(filesystem);
     if (!binding) return undefined;
@@ -49,7 +52,7 @@ async function fixture(marked = false) {
   const make = (prefix: string, compareEntry?: Comparison) => {
     const transport = createS3Transport(service, { ...service.capabilities, streamingRead: false, streamingWrite: false });
     if (!marked) transport.headObject = async (input, options) => serialized(await service.headObject(input, options));
-    const filesystem = new S3FileSystem({ bucket: "bucket", prefix, transport, ...(compareEntry ? { compareEntry } : {}) });
+    const filesystem = createS3FuseFileSystem({ bucket: "bucket", prefix, transport, ...(compareEntry ? { compareEntry } : {}) });
     bindings.set(filesystem, { store, prefix: `${prefix}/` });
     return filesystem;
   };
@@ -57,8 +60,8 @@ async function fixture(marked = false) {
   return { service, make, comparison, calls, bytes };
 }
 
-function mount(first: FileSystem, second: FileSystem) {
-  return new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/first": first, "/second": second } });
+function mount(first: FuseFileSystem, second: FuseFileSystem) {
+  return createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/first",core:first,readOnly:false},{path:"/second",core:second,readOnly:false}]);
 }
 
 function metadataOnly(service: MockS3Client, offset: number) {
@@ -72,13 +75,13 @@ for (const command of ["cp", "mv"] as const) test(`serialized SDK native ${comma
   const filesystem = mount(first, second);
   const offset = example.service.requests.length;
   const controller = new AbortController();
-  assert.equal(await filesystem.compareEntry("/first/nested/./source", filesystem, "/second/target", { signal: controller.signal }), "distinct");
+  assert.equal(await compareEntries(filesystem, "/first/nested/./source", filesystem, "/second/target", { signal: controller.signal }), "distinct");
   assert.deepEqual(example.calls, [
     { receiver: first, path: "/nested/source", peer: second, peerPath: "/target", signal: controller.signal },
     { receiver: second, path: "/target", peer: first, peerPath: "/nested/source", signal: controller.signal },
   ]);
   metadataOnly(example.service, offset);
-  const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: filesystem }).use(standardCommands());
   try {
     const result = await shell.exec(`${command} /first/nested/source /second/target`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -89,7 +92,7 @@ for (const command of ["cp", "mv"] as const) test(`serialized SDK native ${comma
   assert.deepEqual(await example.bytes("target"), oldBytes);
   assert.deepEqual(await example.bytes("keep"), oldBytes);
   assert.deepEqual(await example.bytes("source"), sourceBytes);
-  assert.deepEqual(await second.readdir("/"), ["keep", "source", "target"].map(name => ({ name, type: "file" })));
+  assert.deepEqual(await readFuseDirectory(second, "/"), ["keep", "source", "target"].map(name => ({ name, type: "file" })));
 
 });
 
@@ -100,7 +103,7 @@ for (const authority of ["present", "absent", "unknown"] as const) test(`seriali
   const second = example.make("root/nested", comparison);
   const filesystem = mount(first, second);
   const offset = example.service.requests.length;
-  assert.equal(await filesystem.compareEntry("/first/nested/source", filesystem, "/second/source"), authority === "present" ? "same" : "unknown");
+  assert.equal(await compareEntries(filesystem, "/first/nested/source", filesystem, "/second/source"), authority === "present" ? "same" : "unknown");
   await assert.rejects(filesystem.copyFile("/first/nested/source", "/second/source"), { code: authority === "present" ? "EINVAL" : "ENOTSUP" });
   if (authority !== "present") await assert.rejects(filesystem.copyFile("/first/nested/source", "/second/target"), { code: "ENOTSUP" });
   metadataOnly(example.service, offset);
@@ -142,7 +145,7 @@ test("explicit unknown does not revive built-in distinctness", async () => {
   const first = example.make("root", async () => "unknown");
   const second = example.make("root/nested");
   const filesystem = mount(first, second);
-  assert.equal(await filesystem.compareEntry("/first/nested/source", filesystem, "/second/target"), "unknown");
+  assert.equal(await compareEntries(filesystem, "/first/nested/source", filesystem, "/second/target"), "unknown");
   await assert.rejects(filesystem.copyFile("/first/nested/source", "/second/target"), { code: "ENOTSUP" });
   assert.deepEqual(await example.bytes("source"), sourceBytes);
   assert.deepEqual(await example.bytes("target"), oldBytes);
@@ -188,28 +191,28 @@ test("constructor authority cannot bypass readonly, exclusive creation or metada
   const example = await fixture();
   const first = example.make("root", example.comparison);
   const second = example.make("root/nested", example.comparison);
-  const filesystem = mount(first, new ReadOnlyFileSystem(second));
+  const filesystem = mount(first, createReadOnlyFuseFileSystem(second));
   await assert.rejects(filesystem.copyFile("/first/nested/source", "/second/target"), { code: "EROFS" });
   await assert.rejects(mount(first, second).copyFile("/first/nested/source", "/second/target", { exclusive: true }), { code: "EEXIST" });
   assert.equal(example.calls.length, 0);
   const reason = new FsError("EACCES");
   first.stat = async () => { throw reason; };
-  await assert.rejects(first.compareEntry("/nested/source", second, "/target"), error => error === reason);
+  await assert.rejects(compareEntries(first, "/nested/source", second, "/target"), error => error === reason);
   assert.equal(example.calls.length, 0);
   assert.deepEqual(await example.bytes("target"), oldBytes);
 });
 
 test("invalid constructor callback fails EINVAL before provider requests", () => {
   const service = new MockS3Client({ buckets: ["bucket"] });
-  assert.throws(() => new S3FileSystem({ bucket: "bucket", transport: service, compareEntry: 42 as unknown as Comparison }), { code: "EINVAL" });
+  assert.throws(() => createS3FuseFileSystem({ bucket: "bucket", transport: service, compareEntry: 42 as unknown as Comparison }), { code: "EINVAL" });
   assert.equal(service.requests.length, 0);
 });
 
 test("constructor callback leaves public negotiation intact and runs once for one operand", async () => {
   const example = await fixture();
   const filesystem = example.make("root", example.comparison);
-  assert.equal(filesystem.compareEntry, S3FileSystem.prototype.compareEntry);
-  assert.equal(await filesystem.compareEntry("/nested/source", filesystem, "/nested/target"), "distinct");
+  assert.equal(filesystem.compareEntry, createS3FuseFileSystem.prototype.compareEntry);
+  assert.equal(await compareEntries(filesystem, "/nested/source", filesystem, "/nested/target"), "distinct");
   assert.equal(example.calls.length, 1);
   assert.equal(example.calls[0]!.receiver, filesystem);
 });
@@ -223,7 +226,7 @@ test("recursive constructor forwarding stays unknown rather than negotiating aga
   };
   const first = example.make("root", callback);
   const second = example.make("root/nested");
-  assert.equal(await first.compareEntry("/nested/source", second, "/target"), "unknown");
+  assert.equal(await compareEntries(first, "/nested/source", second, "/target"), "unknown");
   assert.equal(calls, 1);
   assert.deepEqual(await example.bytes("source"), sourceBytes);
   assert.deepEqual(await example.bytes("target"), oldBytes);
@@ -232,19 +235,19 @@ test("recursive constructor forwarding stays unknown rather than negotiating aga
 for (const route of ["/remote", "/outer/remote"]) for (const nested of [false, true]) test(`native S3 source removal admission: mount=${route}, nested=${nested}`, async () => {
   const example = await fixture();
   const source = example.make(nested ? "root" : "root/nested");
-  const destination = new MemoryFileSystem();
-  await destination.writeFile("/target", oldBytes);
-  const filesystem = new MountFileSystem({ root: destination, mounts: { [route]: source } });
+  const destination = createMemoryFuseFileSystem();
+  await writeFuseFile(destination, "/target", oldBytes);
+  const filesystem = createMountFuseFileSystem([{path:'/',core:destination,readOnly:false},{path:route,core:source,readOnly:false}]);
   const offset = example.service.requests.length;
   const origin = `${route}/${nested ? "nested/" : ""}source`, supported = route === "/remote" && !nested;
-  const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: filesystem }).use(standardCommands());
   try {
     const result = await shell.exec(`mv ${origin} /target`);
     assert.equal(result.exitCode, supported ? 0 : 1, result.stderr);
     assert.equal(result.stderr, supported ? "" : `mv: ENOTSUP: conditional source removal unavailable '${origin}'\n`);
     if (!supported) metadataOnly(example.service, offset);
-    assert.deepEqual(await destination.readFile("/target"), supported ? sourceBytes : oldBytes);
-    if (supported) await assert.rejects(source.stat("/source"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(destination, "/target"), supported ? sourceBytes : oldBytes);
+    if (supported) await assert.rejects(statFusePath(source, "/source"), { code: "ENOENT" });
     else assert.deepEqual(await example.bytes("source"), sourceBytes);
   } finally { await shell.dispose(); }
 });

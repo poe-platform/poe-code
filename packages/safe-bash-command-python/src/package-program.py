@@ -11,8 +11,14 @@ class _SafeNames(_SafeMutableSet):
   self.root = tempfile.mkdtemp(dir=_safe_installation_root, prefix='.names-')
   self.journal = os.path.join(self.root, 'journal')
   self.count = self.serial = 0
+  self.output = None
   with open(self.journal, 'w', encoding='utf-8'):pass
-  self.update(names)
+  try:self.update(names)
+  except BaseException:
+   if self.output is not None:
+    try:self.output.close()
+    except BaseException:pass
+   raise
  def path(self, name, filename='entry'):
   import os
   key = name.encode('utf-8', 'surrogatepass').hex()
@@ -28,6 +34,9 @@ class _SafeNames(_SafeMutableSet):
  def __len__(self):return self.count
  def __iter__(self):
   import json
+  if self.output is not None:
+   self.output.close()
+   self.output = None
   with open(self.journal, encoding='utf-8') as source:
    for line in source:
     ordinal, name = json.loads(line)
@@ -38,7 +47,9 @@ class _SafeNames(_SafeMutableSet):
   self.serial += 1
   ordinal = str(self.serial)
   # Journal first so installation-root retirement can recover partial writes.
-  with open(self.journal, 'a', encoding='utf-8') as output:output.write(json.dumps([ordinal, name]) + '\n')
+  if self.output is None:self.output = open(self.journal, 'a', encoding='utf-8')
+  self.output.write(json.dumps([ordinal, name]) + '\n')
+  self.output.flush()
   path = self.path(name)
   os.makedirs(os.path.dirname(path), exist_ok=True)
   with open(path, 'w', encoding='utf-8') as output:output.write(ordinal)
@@ -52,6 +63,9 @@ class _SafeNames(_SafeMutableSet):
   self.count -= 1
  def close(self):
   import errno, json, os
+  if self.output is not None:
+   self.output.close()
+   self.output = None
   # Replay owned paths; do not mutate a directory under an active scandir.
   with open(self.journal, encoding='utf-8') as source:
    for line in source:

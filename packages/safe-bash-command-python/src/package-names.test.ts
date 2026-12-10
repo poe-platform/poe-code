@@ -27,17 +27,29 @@ class Requirement(NativeRequirement):
  def __del__(self):Requirement.live-=1
  def __str__(self):return Source(super().__str__())
 files={};directories={'/owned'};children={};serial=0;denied=False
+opened={};live_files=set();peak_files=0;flush_failure=None;entry_failure=None;close_failure=None;deferred_journal=False
 class File(io.StringIO):
  def __init__(self,path,mode):
+  global peak_files
   if denied:raise PermissionError('denied')
+  if entry_failure is not None and path.endswith('/entry') and mode=='w':raise entry_failure
   if mode=='r' and path not in files:raise FileNotFoundError(path)
-  self.path,self.mode=path,mode
+  self.path,self.mode=path,mode;self.closing=False
   super().__init__(files.get(path,'') if mode in ('r','a') else '')
   if mode=='a':self.seek(0,2)
- def close(self):
-  if not self.closed and self.mode!='r':
+  opened[path]=opened.get(path,0)+1;live_files.add(self);peak_files=max(peak_files,len(live_files))
+ def flush(self):
+  if self.closed:return
+  if self.path.endswith('/journal') and self.mode=='a' and flush_failure is not None:raise flush_failure
+  if deferred_journal and self.path.endswith('/journal') and self.mode=='a' and not self.closing:return
+  if self.mode!='r':
    files[self.path]=self.getvalue();children.setdefault(os.path.dirname(self.path),set()).add(self.path)
-  super().close()
+ def close(self):
+  if self.closed:return
+  self.closing=True
+  try:self.flush()
+  finally:live_files.discard(self);super().close()
+  if self.path.endswith('/journal') and self.mode=='a' and close_failure is not None:raise close_failure
  def read(self,size=-1):
   if self.path.endswith('/entry'):assert 0<=size<=5,('unbounded ordinal read',size)
   return super().read(size)
@@ -114,6 +126,47 @@ with contextlib.ExitStack() as stack:
  else:raise AssertionError('oversized ordinal admitted')
  files[path]=original
  managed.close();assert not files and directories=={'/owned'},(len(files),directories)
+ assert not live_files
+ # A batch retains one canonical journal handle, flushes before publishing
+ # entries, and closes that handle when traversal or retirement takes over.
+ batch=namespace['_SafeNames']()
+ for i in range(128):
+  batch.add(str(i))
+  assert json.loads(files[batch.journal].splitlines()[-1])==[str(i+1),str(i)]
+ assert opened[batch.journal]<=2,('journal reopened for every insertion',opened[batch.journal])
+ assert len(live_files)==1
+ assert list(batch)==[str(i) for i in range(128)] and not live_files
+ batch.add('later');assert list(batch)[-1]=='later' and not live_files
+ batch.add('last');batch.close();assert not live_files
+ # Some canonical providers publish a writable handle only at close.
+ deferred_journal=True
+ batch=namespace['_SafeNames'](str(i) for i in range(128))
+ assert files[batch.journal]==''
+ assert list(batch)==[str(i) for i in range(128)] and not live_files
+ batch.add('later');batch.close()
+ assert not live_files and not files and directories=={'/owned'}
+ deferred_journal=False
+ # Failed publication must retain its original error and no committed entry.
+ for failure in (PermissionError('journal denied'),asyncio.CancelledError()):
+  batch=namespace['_SafeNames'](['before'])
+  flush_failure=failure
+  try:batch.add('unpublished')
+  except BaseException as error:assert error is failure
+  else:raise AssertionError('journal failure swallowed')
+  flush_failure=None
+  assert 'unpublished' not in batch and list(batch)==['before']
+  batch.close();assert not live_files
+ # A constructor has no caller to retire its writer if an entry write fails.
+ # Even a secondary close failure must leave the entry error unchanged.
+ for failure in (PermissionError('entry denied'),asyncio.CancelledError()):
+  batch=namespace['_SafeNames'].__new__(namespace['_SafeNames'])
+  entry_failure=failure;close_failure=OSError('journal close failed')
+  try:batch.__init__(['unpublished'])
+  except BaseException as error:assert error is failure
+  else:raise AssertionError('entry failure swallowed')
+  entry_failure=close_failure=None
+  assert not live_files
+  batch.close();assert not files and directories=={'/owned'}
  for size in (0,1,65,129):
   names=namespace['_SafeNames'](str(i) for i in range(size))
   with patch('builtins.sorted',bounded_sorted):assert list(names.ordered())==native_sorted(names)
@@ -208,6 +261,7 @@ with contextlib.ExitStack() as stack:
   asyncio.run(check_failure())
   assert calls==['  Successfully uninstalled package-0-1\n']
   assert not files and directories=={'/owned'},(len(files),directories)
+ assert not live_files and peak_files<=32,('unbounded retained descriptors',peak_files)
 `],{input:JSON.stringify(source),encoding:'utf8',timeout:5000});
  assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
 });

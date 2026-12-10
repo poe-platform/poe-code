@@ -197,3 +197,35 @@ fn backup_codec_places_rename_after_guards_and_rejects_invalid_flags() {
         }
     }
 }
+
+#[test]
+fn backup_cancellation_during_source_close_cannot_commit() {
+    struct CancelOnClose<'a> { token: &'a CancellationToken, closed: &'a AtomicUsize, pending: bool }
+    impl FuseByteSource for CancelOnClose<'_> {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> { Poll::Ready(None) }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            self.closed.fetch_add(1, Ordering::SeqCst);
+            self.token.cancel();
+            if self.pending { Poll::Pending } else { Poll::Ready(Ok(())) }
+        }
+    }
+    for pending in [false, true] {
+        let mut fs = host();
+        fs.call = commit_at_eof;
+        let token = CancellationToken::new();
+        let closed = AtomicUsize::new(0);
+        let options = FusePublicationOptions {
+            backup: Some(FusePublicationBackup {
+                rename: true, parent: fs.root(), name: b"backup".to_vec(), expected: None,
+                mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&token), ..Default::default() }, ..Default::default() },
+            }),
+            ..Default::default()
+        };
+        let mut future = fs.publish(fs.root(), b"name", Box::new(CancelOnClose { token: &token, closed: &closed, pending }), &options);
+        match future.as_mut().poll(&mut Context::from_waker(std::task::Waker::noop())) {
+            Poll::Ready(Err(reason)) => assert!(reason.starts_with("ECANCELED:"), "{reason}"),
+            other => panic!("cancelled source close must abort publication: {other:?}"),
+        }
+        assert_eq!(closed.load(Ordering::SeqCst), 1);
+    }
+}

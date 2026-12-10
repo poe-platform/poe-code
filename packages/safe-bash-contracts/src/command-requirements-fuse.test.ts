@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { assertCommandRequirements, evaluateCommandSupport, type CommandFileSystemRequirement } from "./command-requirements.js";
 import type { FileSystemFactory } from "./filesystem.js";
 
@@ -11,7 +11,7 @@ const requirements: readonly CommandFileSystemRequirement[] = [
 ];
 
 test("plugin filesystem factories return the same inode core supplied by the host", async () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const factory: FileSystemFactory = options => {
     assert.deepEqual(options, { root: "/work" });
     return fs;
@@ -20,7 +20,7 @@ test("plugin filesystem factories return the same inode core supplied by the hos
 });
 
 test("FUSE command requirements inspect operation availability without performing filesystem work", () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const support = evaluateCommandSupport({ filesystemRequirements: requirements }, fs);
   assert.equal(support.status, "partial");
   assert.equal(support.modes[0]!.status, "supported");
@@ -33,7 +33,7 @@ test("FUSE command requirements inspect operation availability without performin
 });
 
 test("missing optional FUSE operations are unsupported and rejected at admission", () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const restricted = { ...fs };
   Reflect.deleteProperty(restricted, "publish");
   const support = evaluateCommandSupport({ filesystemRequirements: requirements }, restricted);
@@ -44,7 +44,7 @@ test("missing optional FUSE operations are unsupported and rejected at admission
 });
 
 test("FUSE admission preserves deferred inode-specific denial and cancellation", () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   let calls = 0;
   const restricted = { ...fs, publish: async () => { calls++; throw Object.assign(new Error("read-only mount"), { code: "EROFS" }); } };
   const context = { fs: restricted, command: "example", signal: new AbortController().signal };
@@ -58,7 +58,7 @@ test("FUSE admission preserves deferred inode-specific denial and cancellation",
 });
 
 test("alternative operation groups admit a complete group and reject only when every group lacks an operation", () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const alternatives: readonly CommandFileSystemRequirement[] = [
     { id: "output", description: "Write an output", operations: [], anyOf: [["publish"], ["create", "write"]] },
   ];

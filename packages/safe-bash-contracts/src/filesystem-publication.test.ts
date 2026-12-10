@@ -1,13 +1,14 @@
+import { writeFuseFile, readFuseFile, mkdirFusePath, renameFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { publishFileOutput } from "./filesystem-output.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 for (const failure of ["none", "producer", "destination", "cancel"] as const) test(`atomic command publication owns direct core resources: ${failure}`, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/output", bytes("old"));
-  const raw = memory.fuse!, controller = new AbortController(), reason = new Error("producer failed");
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/output", bytes("old"));
+  const raw = memory, controller = new AbortController(), reason = new Error("producer failed");
   let lookups = 0, forgets = 0;
   const fs = { ...raw,
     async lookup(...args: Parameters<typeof raw.lookup>) { const entry = await raw.lookup(...args); lookups++; return entry; },
@@ -21,30 +22,32 @@ for (const failure of ["none", "producer", "destination", "cancel"] as const) te
     yield bytes("new");
     if (failure === "producer") throw reason;
     if (failure === "cancel") controller.abort(reason);
-    if (failure === "destination") await memory.writeFile("/output", bytes("concurrent"));
+    if (failure === "destination") await writeFuseFile(memory, "/output", bytes("concurrent"));
   })();
   const pending = publishFileOutput({ fs, signal: controller.signal }, "/output", source);
   if (failure === "none") await pending;
   else if (failure === "destination") await assert.rejects(pending, { code: "EAGAIN" });
   else await assert.rejects(pending, error => error === reason);
-  assert.deepEqual(await memory.readFile("/output"), bytes(failure === "none" ? "new" : failure === "destination" ? "concurrent" : "old"));
+  assert.deepEqual(await readFuseFile(memory, "/output"), bytes(failure === "none" ? "new" : failure === "destination" ? "concurrent" : "old"));
   assert.equal(lookups, forgets);
 });
 
 test("publication guards the retained parent and preserves existing permissions", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.mkdir("/dir");
-  await memory.writeFile("/dir/output", bytes("old"), { mode: 0o640 });
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/dir");
+  await writeFuseFile(memory, "/dir/output", bytes("old"), { mode: 0o640 });
   const signal = new AbortController().signal;
-  await publishFileOutput({ fs: memory.fuse!, signal }, "/dir/output", [bytes("new")]);
-  assert.equal((await memory.stat("/dir/output")).mode & 0o7777, 0o640);
-  const raw = memory.fuse!;
+  await publishFileOutput({ fs: memory, signal }, "/dir/output", [bytes("new")]);
+  const stat = await statFusePath(memory, "/dir/output");
+  assert.notEqual(stat.mode, undefined);
+  assert.equal(stat.mode! & 0o7777, 0o640);
+  const raw = memory;
   const fs = { ...raw, async publish(...args: Parameters<NonNullable<typeof raw.publish>>) {
-    await memory.rename("/dir", "/moved");
-    await memory.mkdir("/dir");
+    await renameFusePath(memory, "/dir", "/moved");
+    await mkdirFusePath(memory, "/dir");
     return raw.publish!(...args);
   } };
   await assert.rejects(publishFileOutput({ fs, signal }, "/dir/output", [bytes("bad")]), { code: "EAGAIN" });
-  assert.deepEqual(await memory.readFile("/moved/output"), bytes("new"));
-  await assert.rejects(memory.stat("/dir/output"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(memory, "/moved/output"), bytes("new"));
+  await assert.rejects(statFusePath(memory, "/dir/output"), { code: "ENOENT" });
 });

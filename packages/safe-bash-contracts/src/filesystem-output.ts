@@ -1,5 +1,5 @@
 import { scopeFuseFileSystem, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
-import type { FsOptions, FuseEntry } from "@poe-code/safe-fs";
+import type { FsOptions, FuseEntry, FuseReleaseOptions } from "@poe-code/safe-fs";
 import { FsError } from "./errors.js";
 import { yieldTurn } from "./yield.js";
 import { outputFailure, type ByteSink } from "./io.js";
@@ -38,6 +38,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
   let accepting = true;
   let acquiring = true;
   let completed = false;
+  let discarded = false;
   let failure: { reason: unknown; cancellation: boolean } | undefined;
   let retirementFailure: { reason: unknown } | undefined;
   let closeFailureAcknowledged = false;
@@ -56,7 +57,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     if (failure) throw failure.reason;
     signal.throwIfAborted();
   };
-  const retire = (): Promise<void> => {
+  const retire = (options?: FuseReleaseOptions): Promise<void> => {
     accepting = false;
     closing ??= (async () => {
       if (acquiring) {
@@ -64,7 +65,8 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
         await acquisition;
       }
       await writes;
-      try { await descriptor?.release(); }
+      discarded = options?.discard === true || failure !== undefined || signal.aborted;
+      try { await descriptor?.release({ discard: discarded }); }
       catch (reason) { retirementFailure = { reason }; throw reason; }
       finally {
         if (isManagedAbortSignal(context.signal)) removeAbortSignalWaiter(context.signal, interrupted);
@@ -78,10 +80,10 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     if (!controller.signal.aborted) {
       abortManagedController(controller, context.signal.reason);
     }
-    void retire().catch(() => {});
+    void retire({ discard: true }).catch(() => {});
   };
   const cleanup = async (): Promise<void> => {
-    await retire().catch(() => {});
+    await retire({ discard: !completed }).catch(() => {});
     if (retirementFailure && !closeFailureAcknowledged && (!failure || cleanupFailurePrioritySignal !== undefined && failure.cancellation)) {
       (cleanupFailurePrioritySignal ?? context.signal).throwIfAborted();
       throw retirementFailure.reason;
@@ -182,10 +184,11 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
             check();
             if (!closing) await descriptor!.flush();
           } catch (reason) { finishFailure = { reason }; }
-          try { await retire(); }
+          try { await retire(finishFailure ? { discard: true } : undefined); }
           catch (reason) { finishFailure ??= { reason }; }
           check();
           if (finishFailure) throw finishFailure.reason;
+          if (discarded) throw new FsError("EBADF", { path });
           completed = true;
         })();
         return finishing;

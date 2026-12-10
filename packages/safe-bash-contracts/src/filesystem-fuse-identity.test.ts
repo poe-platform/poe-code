@@ -1,15 +1,16 @@
+import { writeFuseFile, linkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareCopyIdentity, compareObservedEntries } from "./filesystem-identity.js";
 
 test("file identity uses retained inode tokens and preserves unknown between filesystem views", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/first", Uint8Array.of(1));
-  await backing.link("/first", "/alias");
-  await backing.writeFile("/other", Uint8Array.of(1));
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/first", Uint8Array.of(1));
+  await linkFusePath(backing, "/first", "/alias");
+  await writeFuseFile(backing, "/other", Uint8Array.of(1));
+  const fs = backing;
   const first = await resolveFusePath(fs, "/first");
   const alias = await resolveFusePath(fs, "/alias");
   const other = await resolveFusePath(fs, "/other");

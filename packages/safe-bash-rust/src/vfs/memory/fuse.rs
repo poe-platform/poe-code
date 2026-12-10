@@ -1898,6 +1898,18 @@ impl FuseFileSystem for MemoryFuse {
         })
     }
 
+    fn fsyncdir(
+        &self, ino: FuseInode, dh: FuseDirectoryHandle, _data_only: bool, options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let session = self.admit()?;
+        if ino.scope != self.scope || dh.scope != self.scope
+            || !session.directories.get(&dh.id).is_some_and(|dir| dir.ino == ino.id)
+        {
+            return Err("EBADF: invalid directory handle".into());
+        }
+        options.check()
+    }
+
     fn readdir(
         &self,
         ino: FuseInode,

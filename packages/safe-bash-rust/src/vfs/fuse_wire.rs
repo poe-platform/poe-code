@@ -408,6 +408,16 @@ pub(crate) fn dispatch<'source>(
             acquire(&mut resources.lock().unwrap().directories, (ino, dh))?;
             out.dh(dh);
         }
+        "fsyncdir" => {
+            let ino = r.ino()?;
+            let dh = r.dh()?;
+            if !resources.lock().unwrap().directories.contains_key(&(ino, dh)) {
+                return Err("EBADF: unknown directory handle".into());
+            }
+            let data_only = r.flag()?;
+            r.end()?;
+            fs.fsyncdir(ino, dh, data_only, &controls)?;
+        }
         "readdir" => {
             let ino = r.ino()?;
             let dh = r.dh()?;

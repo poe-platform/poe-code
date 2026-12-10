@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTsortCommand } from "./index.js";
 
@@ -24,13 +25,13 @@ for (const [env, unicode] of [
     ["\u0085", "''$'\\302\\205'"], ["\u2028", "''$'\\342\\200\\250'"],
   ] as const) {
     test(`tsort filename diagnostics: ${JSON.stringify(name)}, ${JSON.stringify(env)}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile(`/${name}`, new TextEncoder().encode("a b b a"));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, `/${name}`, new TextEncoder().encode("a b b a"));
       const values = createCommandArguments([name]);
       const stdout: Buffer[] = [], stderr: Buffer[] = [];
       const result = await createTsortCommand().execute({
         command: "tsort", args: values.args, argumentValues: values, cwd: "/", env,
-        fs: fs.fuse!, stdin: toByteSource(""),
+        fs: fs, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
         signal: new AbortController().signal,
@@ -49,14 +50,14 @@ for (const [name, locale, quoted] of [["a,b", "C", "a,b"], ["é", "C.UTF-8", "é
     ["directory", "read error: Is a directory"],
   ] as const) {
     test(`tsort quotes filenames consistently for ${kind}: ${name}`, async () => {
-      const fs = createMemoryFileSystem();
-      if (kind === "odd") await fs.writeFile(`/${name}`, new TextEncoder().encode("a b c"));
-      if (kind === "directory") await fs.mkdir(`/${name}`);
+      const fs = createMemoryFuseFileSystem();
+      if (kind === "odd") await writeFuseFile(fs, `/${name}`, new TextEncoder().encode("a b c"));
+      if (kind === "directory") await mkdirFusePath(fs, `/${name}`);
       const values = createCommandArguments([name]);
       const stdout: Buffer[] = [], stderr: Buffer[] = [];
       const result = await createTsortCommand().execute({
         command: "tsort", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: locale },
-        fs: fs.fuse!, stdin: toByteSource(""),
+        fs: fs, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
         signal: new AbortController().signal,

@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 import { parse, ParsedArguments } from "./options.js";
@@ -18,14 +19,14 @@ test("max-columns validates values and resets reused arguments", () => {
 });
 
 test("max-columns preserves file prefixes, match limits and JSON records", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/ci.log", Buffer.from("FAIL " + "x".repeat(300) + "\nFAIL short\nFAIL last\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/ci.log", Buffer.from("FAIL " + "x".repeat(300) + "\nFAIL short\nFAIL last\n"));
   const command = createRgCommand();
   for (const json of [false, true]) {
     const values = createCommandArguments(["-Hn", "-m", "2", "-M", "240", ...(json ? ["--json"] : []), "FAIL", "/ci.log"]);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // Output failure statuses: qpdf 12.4.2, pdftk-java 3.3.3, Poppler 26.09.0.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createPdfinfoCommand, createPdfuniteCommand, createPdfseparateCommand, createPdfdetachCommand } from "./index.js";
@@ -26,23 +27,23 @@ async function execute(command: ReturnType<typeof createPdfuniteCommand>, args: 
   const paths=new Map<unknown,string>();
   const reads: string[] = [], errors: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
-  const retained=createMemoryFileSystem();
+  const retained=createMemoryFuseFileSystem();
   let context = {
     command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/work", env: {},
     signal: new AbortController().signal, registerCleanup() {},
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-    fs:retained.fuse!
+    fs:retained
   } as unknown as CommandContext;
   if (!missing && command.name === "pdfdetach") { volume.unlinkSync("/work/out"); volume.mkdirSync("/work/out"); }
   if (retained) {
-    await retained.mkdir("/work"); await retained.mkdir("/tmp");
+    await mkdirFusePath(retained, "/work"); await mkdirFusePath(retained, "/tmp");
     for (const name of volume.readdirSync("/work") as string[]) {
       const path = `/work/${name}`;
-      if (volume.statSync(path).isDirectory()) await retained.mkdir(path);
-      else await retained.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
+      if (volume.statSync(path).isDirectory()) await mkdirFusePath(retained, path);
+      else await writeFuseFile(retained, path, new Uint8Array(volume.readFileSync(path) as Buffer));
     }
-    context = { ...context, fs: new Proxy(retained.fuse!,{get(target,key){
+    context = { ...context, fs: new Proxy(retained,{get(target,key){
       if(key==='lookup')return async(...args:Parameters<typeof target.lookup>)=>{const entry=await target.lookup(...args),parent=new TextDecoder().decode((await target.getpath!(args[0])).bytes());paths.set(entry.ino,(parent==='/'?'':parent)+'/'+new TextDecoder().decode(args[1]));return entry;};
       if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const path=paths.get(args[0]);if(path?.startsWith('/work/'))reads.push(path);return target.open(...args);};
       const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -51,14 +52,14 @@ async function execute(command: ReturnType<typeof createPdfuniteCommand>, args: 
   const result = await command.execute(context);
   if (retained) {
     async function copy(directory: string) {
-      for (const entry of await retained!.readdir(directory)) {
-        const path = `${directory}/${entry.name}`;
-        if ((await retained!.stat(path)).type === "directory") { volume.mkdirSync(path, { recursive: true }); await copy(path); }
-        else volume.writeFileSync(path, await retained!.readFile(path));
+      for (const entry of await readFuseDirectory(retained, directory)) {
+        const path = `${directory}/${new TextDecoder().decode(entry.name)}`;
+        if ((await statFusePath(retained, path)).type === "directory") { volume.mkdirSync(path, { recursive: true }); await copy(path); }
+        else volume.writeFileSync(path, await readFuseFile(retained, path));
       }
     }
     await copy("/work");
-    assert.deepEqual(await retained.readdir("/tmp"), []);
+    assert.deepEqual(await readFuseDirectory(retained, "/tmp"), []);
   }
   return { result, reads, volume, stderr: Buffer.concat(errors).toString() };
 }

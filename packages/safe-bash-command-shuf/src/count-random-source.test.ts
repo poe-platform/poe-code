@@ -1,16 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createShufCommand, evalSyncShuf } from "./index.js";
 
 async function shuffle(args: string[], input = "") {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/one", new TextEncoder().encode("only_one\n"));
-  await fs.writeFile("/random", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one", new TextEncoder().encode("only_one\n"));
+  await writeFuseFile(fs, "/random", new Uint8Array());
   let stdout = "", stderr = "";
   const result = await createShufCommand().execute({
-    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
+    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

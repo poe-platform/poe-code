@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createBytePipe, createCommandArguments, type CommandContext } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Diagnostic, parse } from "./args.js";
 
 test("shuf parses integer options and preserves diagnostic bytes without Buffer", () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   const context = (args: string[]): CommandContext => ({
-    command: "shuf", cwd: "/", fs: createMemoryFileSystem().fuse!,
+    command: "shuf", cwd: "/", fs: createMemoryFuseFileSystem(),
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable, stderr: createBytePipe().writable,
     signal: new AbortController().signal,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPdffontsCommand, runPdffontsCli, runPdffontsCliSync } from "./index.js";
 
 const doc = PdfDocument.create();
@@ -25,10 +25,10 @@ for (const args of invalid) {
     assert.deepEqual(await runPdffontsCli(args, files), expected);
     assert.deepEqual(runPdffontsCliSync(args, files), expected);
     let stdout = "", stderr = "";
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     fs.mkdir = async () => { assert.fail("must not access storage for invalid arguments"); };
     const result = await createPdffontsCommand().execute({
-      command: "pdffonts", args, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "pdffonts", args, cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield assert.fail("must not consume stdin"); } },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

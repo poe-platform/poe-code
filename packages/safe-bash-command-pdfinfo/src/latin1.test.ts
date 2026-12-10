@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand } from "./index.js";
 
@@ -10,12 +11,12 @@ for (const custom of [false, true]) {
       const doc = PdfDocument.create();
       doc.addPage();
       doc.setMetadata({ title: "Résumé Über", author: "Zoë" });
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.pdf", doc.save());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const chunks: Uint8Array[] = [];
       const result = await createPdfinfoCommand().execute({
         command: "pdfinfo", args: ["-enc", encoding, ...(custom ? ["-custom"] : []), "in.pdf"],
-        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

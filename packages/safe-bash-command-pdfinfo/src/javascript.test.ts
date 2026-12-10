@@ -1,6 +1,7 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, inspectPdfBytes } from "./index.js";
 
@@ -60,16 +61,16 @@ for (const retained of [false, true]) {
         assert.deepEqual(inspectPdfBytes(bytes, args), { exitCode: 0, stdout: expected, stderr: "" });
         return;
       }
-      const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", bytes);
       let stdout = "", stderr = "";
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
       assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: "" });
-      assert.deepEqual(await fs.readdir("/tmp"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
     });
   }
 }

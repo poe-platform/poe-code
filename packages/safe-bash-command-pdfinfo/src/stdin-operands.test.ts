@@ -1,6 +1,7 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 import {
@@ -20,11 +21,11 @@ async function execute(command: CommandDefinition, args: string[]) {
   let context = {
     args, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { reads++; yield pdf; } },
-    fs:createMemoryFileSystem().fuse!,
+    fs:createMemoryFuseFileSystem(),
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
   } as unknown as CommandContext;
-  if ((command.name === "pdfdetach" || command.name === "pdffonts" || command.name === "pdfinfo")) { const fs = createMemoryFileSystem(); await fs.mkdir("/tmp"); context = { ...context, fs:fs.fuse! }; }
+  if ((command.name === "pdfdetach" || command.name === "pdffonts" || command.name === "pdfinfo")) { const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/tmp"); context = { ...context, fs:fs }; }
   const result = await command.execute(context);
   return { ...result, reads, stdout, stderr };
 }

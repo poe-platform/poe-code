@@ -1,6 +1,7 @@
+import { mkdirFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 import { parse, ParsedArguments } from "./options.js";
@@ -9,20 +10,20 @@ for (const fast of [false, true]) {
   for (const key of ["none", "path", "modified", "accessed", "created"]) {
     for (const reverse of [false, true]) {
       test(`sort ${key}, reverse=${reverse}, fast=${fast}`, async (t) => {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/work");
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work");
         t.mock.method(Date, "now", () => 1000);
-        await fs.writeFile("/work/b", Buffer.from("x\n"));
+        await writeFuseFile(fs, "/work/b", Buffer.from("x\n"));
         t.mock.method(Date, "now", () => 2000);
-        await fs.writeFile("/work/a", Buffer.from("x\n"));
+        await writeFuseFile(fs, "/work/a", Buffer.from("x\n"));
         for (const mode of ["-l", "-c", "-n", "--files"]) {
-          await fs.utimes("/work/b", 1000, 1000);
-          await fs.utimes("/work/a", 2000, 2000);
+          await setattrFusePath(fs, "/work/b", {atimeNs: BigInt(1000) * 1000000n, mtimeNs: BigInt(1000) * 1000000n});
+          await setattrFusePath(fs, "/work/a", {atimeNs: BigInt(2000) * 1000000n, mtimeNs: BigInt(2000) * 1000000n});
           const flags = reverse || key === "accessed" ? [`--${reverse ? "sortr" : "sort"}=${key}`] : ["--sort", key];
           const values = createCommandArguments([...flags, mode, ...(mode === "--files" ? [] : ["x"])]);
           let stdout = "", stderr = "";
           const result = await createRgCommand().execute({
-            command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
+            command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs,
             ...(fast ? { _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true } : {}),
             stdin: toByteSource(""), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -55,21 +56,21 @@ test("sort validates values, last flag wins and reused arguments reset", () => {
 });
 
 test("timestamp sorting preserves recursive traversal, filters and file limits", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work/sub", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/sub", { recursive: true });
   for (const name of ["a", "b", "sub/z", "sub/y", "ignored"]) {
-    await fs.writeFile(`/work/${name}`, Buffer.from("x\n"));
+    await writeFuseFile(fs, `/work/${name}`, Buffer.from("x\n"));
   }
-  await fs.writeFile("/work/.ignore", Buffer.from("ignored\n"));
+  await writeFuseFile(fs, "/work/.ignore", Buffer.from("ignored\n"));
   for (const [index, name] of ["b", "sub", "a", "sub/z", "sub/y"].entries()) {
-    await fs.utimes(`/work/${name}`, index, index);
+    await setattrFusePath(fs, `/work/${name}`, {atimeNs: BigInt(index) * 1000000n, mtimeNs: BigInt(index) * 1000000n});
   }
   for (const reverse of [false, true]) {
     for (const maxFiles of [100, 2]) {
       const values = createCommandArguments([reverse ? "--sortr=modified" : "--sort=modified", "-l", "x"]);
       let stdout = "", stderr = "";
       const result = await createRgCommand({ maxFiles }).execute({
-        command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
+        command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs,
         ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true },
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -91,21 +92,21 @@ for (const flag of ["--sort", "--sortr"]) {
   for (const key of ["none", "path", "modified", "accessed", "created"]) {
     for (const inline of [false, true]) {
       test(`${flag} ${key}, inline=${inline}`, async (t) => {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/work");
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work");
         const clock = t.mock.method(Date, "now");
         for (const [name, created, accessed, modified] of [
           ["b", 3000, 1000, 2000], ["a", 2000, 3000, 1000], ["c", 1000, 2000, 3000],
         ] as const) {
           clock.mock.mockImplementation(() => created);
-          await fs.writeFile(`/work/${name}`, new TextEncoder().encode("x\n"));
-          await fs.utimes(`/work/${name}`, accessed, modified);
+          await writeFuseFile(fs, `/work/${name}`, new TextEncoder().encode("x\n"));
+          await setattrFusePath(fs, `/work/${name}`, {atimeNs: BigInt(accessed) * 1000000n, mtimeNs: BigInt(modified) * 1000000n});
         }
         clock.mock.restore();
         const values = createCommandArguments([...(inline ? [`${flag}=${key}`] : [flag, key]), "-c", "x"]);
         let stdout = "", stderr = "";
         const context: CommandContext & { _fastMemoryBackingFs: typeof fs; _hasInfiniteFsOpsLimit: boolean } = {
-          command: "rg", args: values.args, argumentValues: values, fs: fs.fuse!, cwd: "/work", env: {},
+          command: "rg", args: values.args, argumentValues: values, fs: fs, cwd: "/work", env: {},
           _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
           stdin: toByteSource(""), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -144,10 +145,10 @@ test("sort flags override one another and reset between invocations", () => {
 
 for (const missingBirthTime of [false, true]) {
   test(`timestamp sorting rejects unavailable metadata and obeys file limits (missingBirthTime=${missingBirthTime})`, async (t) => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    for (const name of ["a", "b"]) await fs.writeFile(`/work/${name}`, new Uint8Array());
-    const core = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    for (const name of ["a", "b"]) await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
+    const core = fs;
     if (missingBirthTime) {
       const lookup = core.lookup;
       t.mock.method(core, "lookup", async (...args: Parameters<typeof lookup>) => {
@@ -159,7 +160,7 @@ for (const missingBirthTime of [false, true]) {
     const values = createCommandArguments(["--files", "--sort=created"]);
     let stdout = "", stderr = "";
     const result = await createRgCommand(missingBirthTime ? {} : { maxFiles: 2 }).execute({
-      command: "rg", args: values.args, argumentValues: values, fs: fs.fuse!, cwd: "/work", env: {},
+      command: "rg", args: values.args, argumentValues: values, fs: fs, cwd: "/work", env: {},
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

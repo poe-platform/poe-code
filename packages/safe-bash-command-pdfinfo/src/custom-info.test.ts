@@ -1,6 +1,7 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
@@ -26,17 +27,17 @@ for (const empty of [false, true]) {
       const expected = { exitCode: 0, stderr: "", stdout: empty ? "" : `Alpha:           first\nCreationDate:    ${creation}\nModDate:         ${modification}\nTitle:           Print\nZoo:             before lowercase\nzebra:           last\n` };
       assert.deepEqual(inspectPdfBytes(bytes, flags), expected);
       assert.deepEqual(await runPdfinfoCli([...flags, "in.pdf"], new Map([["in.pdf", bytes]])), expected);
-      const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", bytes);
       let stdout = "", stderr = "";
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: { TZ: "UTC" }, fs:fs.fuse!,
+        command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: { TZ: "UTC" }, fs:fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
       });
       assert.deepEqual({ ...result, stdout, stderr }, expected);
-      assert.deepEqual(await fs.readdir("/tmp"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
     });
   }
 }

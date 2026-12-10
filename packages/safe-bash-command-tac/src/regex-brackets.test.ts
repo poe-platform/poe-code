@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTacCommand } from "./index.js";
 
@@ -19,7 +19,7 @@ for (const [separator, input, expected] of [
   let output = "", errors = "";
   const result = await createTacCommand().execute({
    command: "tac", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource(input!),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(input!),
    stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,

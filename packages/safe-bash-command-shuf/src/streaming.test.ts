@@ -1,18 +1,19 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs";
 import { createShufCommand } from "./index.js";
 
 for (const args of [["/input"], ["--random-source=/entropy", "/input"], ["-r", "-n2", "/input"], ["/input", "-o", "/input"], ["-n1"]]) {
   test(`large records use bounded transfers and caller-authorized spill storage: ${args.join(" ")}`, async () => {
-    const backing = createMemoryFileSystem();
-    await backing.mkdir("/spill");
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/spill");
     const input = new Uint8Array(1_100_001).fill(120); input[input.length - 1] = 10;
-    await backing.writeFile("/input", input);
-    await backing.writeFile("/entropy", new Uint8Array(64));
+    await writeFuseFile(backing, "/input", input);
+    await writeFuseFile(backing, "/entropy", new Uint8Array(64));
     let opens = 0, writes = 0, reads = 0, output = 0;
     const scratch = new Set<FuseFileHandle>();
-    const core = backing.fuse!;
+    const core = backing;
     const fs: FuseFileSystem = new Proxy(core, { get(target, property) {
       if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
         const file = await target.createAnonymous!(...args); opens++; scratch.add(file.fh); return file;
@@ -37,17 +38,17 @@ for (const args of [["/input"], ["--random-source=/entropy", "/input"], ["-r", "
     });
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(output, args.includes("-o") ? 0 : input.length * (args.includes("-r") ? 2 : 1));
-    assert.deepEqual(await backing.readFile("/input"), input);
+    assert.deepEqual(await readFuseFile(backing, "/input"), input);
     assert.ok(opens > 0 && reads > 0 && writes > 0, "input never reached the supplied spill backend");
-    assert.deepEqual(await backing.readdir("/spill"), []);
+    assert.deepEqual(await readFuseDirectory(backing, "/spill"), []);
   });
 }
 
 test("scratch paths never fall back to the host filesystem", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stderr = "";
   const result = await createShufCommand().execute({
-    command: "shuf", args: [], fs: fs.fuse!, cwd: "/", env: { TMPDIR: "/private/tmp" },
+    command: "shuf", args: [], fs: fs, cwd: "/", env: { TMPDIR: "/private/tmp" },
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { for (let i = 0; i < 70; i++) yield new Uint8Array(16384).fill(120); } },
     stdout: { async write() { assert.fail("inaccessible backing storage must not produce output"); } },
@@ -55,15 +56,15 @@ test("scratch paths never fall back to the host filesystem", async () => {
   });
   assert.equal(result.exitCode, 1);
   assert.ok(stderr.includes("No such file or directory"), stderr);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("spilling cannot make a previously missing random-source alias readable", async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(1_100_001).fill(120); bytes[bytes.length - 1] = 10;
-  await backing.writeFile("/input", bytes);
+  await writeFuseFile(backing, "/input", bytes);
   let opened = false, stderr = "";
-  const core = backing.fuse!;
+  const core = backing;
   const fs = new Proxy(core, { get(target, key) {
     if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
       const file = await target.createAnonymous!(...args); opened = true; return file;
@@ -83,16 +84,16 @@ test("spilling cannot make a previously missing random-source alias readable", a
   });
   assert.equal(result.exitCode, 1);
   assert.equal(stderr, "shuf: /random-alias: No such file or directory\n");
-  assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input"]);
 });
 
 test("closing an owned random source does not fail registered command cleanup", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/entropy", new Uint8Array(64));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/entropy", new Uint8Array(64));
   const cleanups: (() => void | Promise<void>)[] = [];
   let stdout = "";
   const result = await createShufCommand().execute({
-    command: "shuf", args: ["--random-source=/entropy", "-i", "1-3"], fs: fs.fuse!, cwd: "/", env: {},
+    command: "shuf", args: ["--random-source=/entropy", "-i", "1-3"], fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     registerCleanup(cleanup) { cleanups.push(cleanup); },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

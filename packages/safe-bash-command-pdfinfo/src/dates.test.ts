@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
@@ -19,10 +20,10 @@ for (const [timeZone, creation, modification] of [
       const expected = mode === "normal" ? [creation, modification] : mode === "iso"
         ? ["2011-11-22T10:15:03-08", "2011-07-02T00:19:36Z"]
         : ["D:20111122101503-08'00'", "D:20110702001936Z"];
-      const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", bytes);
       let stdout = "", stderr = "";
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: { TZ: timeZone }, fs:fs.fuse!,
+        command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: { TZ: timeZone }, fs:fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

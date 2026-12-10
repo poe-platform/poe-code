@@ -1,12 +1,12 @@
 import { readFuseDirectory, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { ShufStorage, IntegerTable } from "./storage.js";
 
 function context(): CommandContext {
-  return { command: "shuf", args: [], fs: createMemoryFileSystem().fuse!, cwd: "/", env: {},
+  return { command: "shuf", args: [], fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} } };
 }

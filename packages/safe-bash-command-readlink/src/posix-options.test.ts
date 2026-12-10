@@ -1,20 +1,21 @@
+import { symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createReadlinkCommand } from "./index.js";
 
 async function run(args: readonly string[], env: Record<string, string> = {}) {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/file", new Uint8Array());
- for (const name of ["link", "-"]) await fs.symlink("file", `/${name}`);
- for (const name of ["-f", "--canonicalize", "-n", "-z", "--"]) await fs.symlink("p/x", `/${name}`);
- for (const name of ["--help", "--version"]) await fs.symlink("dir", `/${name}`);
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/file", new Uint8Array());
+ for (const name of ["link", "-"]) await symlinkFusePath(fs, "file", `/${name}`);
+ for (const name of ["-f", "--canonicalize", "-n", "-z", "--"]) await symlinkFusePath(fs, "p/x", `/${name}`);
+ for (const name of ["--help", "--version"]) await symlinkFusePath(fs, "dir", `/${name}`);
  const values = createCommandArguments(args);
  let stdout = "", stderr = "";
  const result = await createReadlinkCommand().execute({
   command: "readlink", args: values.args, argumentValues: values, cwd: "/", env,
-  fs: fs.fuse!, stdin: toByteSource(""),
+  fs: fs, stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

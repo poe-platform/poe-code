@@ -1,24 +1,25 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource, type ByteSource } from "safe-bash-contracts";
 import { createZgrepCommand, type ZgrepCommandsOptions } from "./index.js";
 
 async function run(args: string[], stdin: string | ByteSource, options: ZgrepCommandsOptions = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.gz", gzipSync("hit\nmiss\n"));
-  await fs.writeFile("/b.gz", gzipSync("miss\nhit again\n"));
-  await fs.writeFile("/patterns", Buffer.from("miss\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.gz", gzipSync("hit\nmiss\n"));
+  await writeFuseFile(fs, "/b.gz", gzipSync("miss\nhit again\n"));
+  await writeFuseFile(fs, "/patterns", Buffer.from("miss\n"));
   let stdout = "", stderr = "";
   const result = await createZgrepCommand(options).execute({
-    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
+    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs,
     stdin: typeof stdin === "string" ? toByteSource(stdin) : stdin,
     signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["a.gz", "b.gz", "patterns"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a.gz", "b.gz", "patterns"]);
   return { ...result, stdout, stderr };
 }
 

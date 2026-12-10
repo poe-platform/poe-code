@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
@@ -19,11 +20,10 @@ function pdf(attachments: readonly (readonly [string, string, string?])[]) {
   return doc.save();
 }
 async function fixture(attachments: readonly (readonly [string, string, string?])[], args = ["-saveall", "-o", "/work", "in.pdf"]) {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/tmp");
-  const bytes = pdf(attachments); await fs.writeFile("/work/in.pdf", bytes);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/tmp");
+  const bytes = pdf(attachments); await writeFuseFile(fs, "/work/in.pdf", bytes);
   const published: string[] = []; let reads = 0; let peakRead = 0;
-  const injected = new Proxy(fs.fuse!, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return async () => { throw new Error("payload-wide I/O forbidden"); };
+  const injected = new Proxy(fs, { get(target, key) {
     if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
       const result = await target.publish!(...args);
       const directory = new TextDecoder().decode((await target.getpath!(args[0])).bytes());
@@ -48,9 +48,9 @@ it("extracts colliding attachments through retained reads and atomic streamed pu
   const result = await createPdfdetachCommand().execute(f.context);
   assert.equal(result.exitCode, 0, f.errors);
   assert.deepEqual(f.published, ["/work/x.txt", "/work/y.txt"]);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/work/x.txt")), "new");
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/work/y.txt")), "middle");
-  assert.deepEqual(await f.fs.readdir("/tmp"), []);
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/work/x.txt")), "new");
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/work/y.txt")), "middle");
+  assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
 });
 
 it("admits input size before any payload read and does not charge rereads as new input", async () => {
@@ -65,23 +65,23 @@ it("stages stdin and lists through the same SDK handler", async () => {
   const f = await fixture([["x", "hello"], ["y", "world"]], ["-list", "-"]);
   assert.equal((await executePdfdetach(f.context)).exitCode, 0, f.errors);
   assert.equal(f.stdout, "2 embedded files\n1: x\n2: y\n");
-  assert.deepEqual(await f.fs.readdir("/tmp"), []);
+  assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
 });
 
 it("finishes validating later attachments before publishing any selected output", async () => {
   const f = await fixture([["x", "okay"], ["y", "broken", "Unsupported"]], ["-save", "1", "in.pdf"]);
   await assert.rejects(executePdfdetach(f.context), /filter/i);
-  assert.deepEqual(f.published, []); assert.deepEqual(await f.fs.readdir("/tmp"), []);
+  assert.deepEqual(f.published, []); assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
 });
 
 it("charges shared output budgets before staging writes and preserves the destination on failure", async () => {
-  const f = await fixture([["x", "hello"]]); await f.fs.writeFile("/work/x", new TextEncoder().encode("original"));
+  const f = await fixture([["x", "hello"]]); await writeFuseFile(f.fs, "/work/x", new TextEncoder().encode("original"));
   const failure = new Error("shared output exhausted");
   bindFileOutputBudget(f.context, () => ({ async write() { throw failure; } }));
   await assert.rejects(executePdfdetach(f.context), error => error === failure);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/work/x")), "original");
-  assert.deepEqual(f.published, []); assert.deepEqual(await f.fs.readdir("/tmp"), []);
-  assert.deepEqual((await f.fs.readdir("/work")).map(entry => entry.name).sort(), ["in.pdf", "x"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/work/x")), "original");
+  assert.deepEqual(f.published, []); assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
+  assert.deepEqual((await readFuseDirectory(f.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["in.pdf", "x"]);
 });
 
 it("observes cancellation after an admitted sink write without publishing partial output", async () => {
@@ -94,8 +94,8 @@ it("observes cancellation after an admitted sink write without publishing partia
   } }));
   await assert.rejects(executePdfdetach(f.context), error => error === failure);
   assert.ok(peak <= 65536); assert.ok(f.peakRead <= 65536); assert.equal(pending, 0);
-  assert.deepEqual(f.published, []); assert.deepEqual(await f.fs.readdir("/tmp"), []);
-  assert.deepEqual((await f.fs.readdir("/work")).map(entry => entry.name), ["in.pdf"]);
+  assert.deepEqual(f.published, []); assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
+  assert.deepEqual((await readFuseDirectory(f.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["in.pdf"]);
 });
 
 for (const mode of ["async", "sync", "retained"] as const) {
@@ -111,10 +111,10 @@ for (const mode of ["async", "sync", "retained"] as const) {
       if (args[0] === "-list") {
         assert.equal("stdout" in result ? result.stdout : f.stdout, `5 embedded files\n${expected.map((name, i) => `${i + 1}: ${name}\n`).join("")}`);
       } else {
-        const saved = mode === "retained" ? await f.fs.readFile("/work/saved") : files.get("/work/saved");
+        const saved = mode === "retained" ? await readFuseFile(f.fs, "/work/saved") : files.get("/work/saved");
         assert.equal(new TextDecoder().decode(saved), args[0] === "-savefile" ? "zeta.txt" : expected[Number(args[1]) - 1]);
       }
-      assert.deepEqual(await f.fs.readdir("/tmp"), []);
+      assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
     }
   });
 }
@@ -129,15 +129,15 @@ for (const mode of ["async", "sync", "retained"] as const) {
         const args = [...selection, "-o", "/work/saved", "in.pdf"];
         const f = await fixture(attachments, args);
         const original = new TextEncoder().encode("original");
-        await f.fs.writeFile("/work/saved", original);
+        await writeFuseFile(f.fs, "/work/saved", original);
         const files = new Map([["in.pdf", f.bytes], ["/work/saved", original]]);
         const result = mode === "retained" ? await executePdfdetach(f.context)
           : await (mode === "async" ? runPdfdetachCli : runPdfdetachCliSync)(args, files);
         assert.deepEqual({ ...result, stdout: "stdout" in result ? result.stdout : f.stdout,
           stderr: "stderr" in result ? result.stderr : f.errors }, { exitCode: 99, stdout: "", stderr: message });
-        assert.deepEqual(mode === "retained" ? await f.fs.readFile("/work/saved") : files.get("/work/saved"), original);
+        assert.deepEqual(mode === "retained" ? await readFuseFile(f.fs, "/work/saved") : files.get("/work/saved"), original);
         assert.deepEqual(f.published, []);
-        assert.deepEqual(await f.fs.readdir("/tmp"), []);
+        assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
       }
     });
   }

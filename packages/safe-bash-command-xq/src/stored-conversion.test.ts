@@ -1,12 +1,13 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createXqCommand } from "./index.js";
 
 for (const scenario of ["success", "cancel", "write", "early"] as const) test(`xq converts generated XML through caller-backed pages (${scenario})`, async () => {
-  const fs = createMemoryFileSystem(), encoder = new TextEncoder(), controller = new AbortController(), failure = new Error("conversion backing failed");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(), controller = new AbortController(), failure = new Error("conversion backing failed");
+  const core = fs;
   let inputFinished = false;
   let opened = 0, closed = 0, written = 0, output = "";
   const injected = {
@@ -46,5 +47,5 @@ for (const scenario of ["success", "cancel", "write", "early"] as const) test(`x
   else { await assert.rejects(result, error => error === failure); assert.equal(output, ""); }
   assert.ok(written > 1024 * 1024, "XML conversion must spill into caller backing");
   assert.ok(opened >= 1 && opened <= 3, "only source, ancestry and document backing may be opened"); assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

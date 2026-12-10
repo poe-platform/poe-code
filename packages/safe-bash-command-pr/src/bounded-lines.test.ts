@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPrCommand } from "./command.js";
 import { Budget } from "./internal.js";
 
@@ -20,7 +20,7 @@ for (const failure of ["none", "sink", "cancel"] as const) {
     } };
     let stderr = "";
     const result = await Promise.resolve(createPrCommand().execute({
-      command: "pr", args: ["-f", "-h", "diff"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: "pr", args: ["-f", "-h", "diff"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin, signal: controller.signal,
       stdout: { async write(bytes) {
         assert.ok(bytes.length <= 24576, `unbounded rendered chunk: ${bytes.length}`);

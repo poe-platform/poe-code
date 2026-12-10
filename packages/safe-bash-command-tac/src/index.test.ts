@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTacCommand } from "./index.js";
 
@@ -36,7 +36,7 @@ for (const { name, args, input, output = "", exitCode = 0, error = "" } of [
   let stdout = "", stderr = "";
   const result = await createTacCommand().execute({
    command: "tac", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource(input),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -62,7 +62,7 @@ for (const before of [false, true]) {
    const output: number[] = [], errors: number[] = [];
    const result = await createTacCommand().execute({
     command: "tac", args: values.args, argumentValues: values, cwd: "/", env,
-    fs: createMemoryFileSystem(), stdin: toByteSource("Aé😀B"),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource("Aé😀B"),
     stdout: { async write(bytes) { output.push(...bytes); } },
     stderr: { async write(bytes) { errors.push(...bytes); } },
     signal: new AbortController().signal,
@@ -88,7 +88,7 @@ for (const [args, input, expected] of [
   const output: number[] = [], errors: number[] = [];
   const result = await createTacCommand().execute({
    command: "tac", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C.UTF-8" },
-   fs: createMemoryFileSystem(), stdin: toByteSource(Uint8Array.from(input)),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(Uint8Array.from(input)),
    stdout: { async write(bytes) { output.push(...bytes); } },
    stderr: { async write(bytes) { errors.push(...bytes); } },
    signal: new AbortController().signal,
@@ -104,7 +104,7 @@ test("tac help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createTacCommand().execute({
   command: "tac", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

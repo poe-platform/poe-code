@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createReadlinkCommand } from "./index.js";
 
@@ -10,7 +10,7 @@ test("readlink help writes to stdout and succeeds", async () => {
  let stderr = "";
  const result = await createReadlinkCommand().execute({
   command: "readlink", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -32,7 +32,7 @@ for (const { name, args, diagnostic } of [
   let stderr = "";
   const result = await createReadlinkCommand().execute({
    command: "readlink", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" },
-   fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,

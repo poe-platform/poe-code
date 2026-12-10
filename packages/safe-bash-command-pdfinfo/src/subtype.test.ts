@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
@@ -28,10 +29,10 @@ for (const [version, part, abbreviation, subtitle, conformance] of [
       const bytes = version === "fixture" ? new Uint8Array(await readFile(new URL("../../pdf-ast/src/fixtures/pdfjs-issue18986.pdf", import.meta.url))) : doc.save();
       let result;
       if (retained) {
-        const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
+        const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", bytes);
         let stdout = "", stderr = "";
         const outcome = await createPdfinfoCommand().execute({
-          command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

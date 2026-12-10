@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, runPdfinfoCli } from "./index.js";
 
@@ -42,10 +43,10 @@ for (const flag of ["-struct", "-struct-text"]) {
           assert.deepEqual({ ...result, stdout: result.stdout.replace('"Test doc "', '"Test doc"') }, expected);
           return;
         }
-        const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
+        const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", bytes);
         let output = "", stderr = "";
         const result = await createPdfinfoCommand().execute({
-          command: "pdfinfo", args: [flag, "in.pdf"], cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdfinfo", args: [flag, "in.pdf"], cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

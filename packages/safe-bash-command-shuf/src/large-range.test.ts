@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createShufCommand } from "./index.js";
 
@@ -12,12 +13,12 @@ for (const { range, count, entropy, expected } of [
   { range: "9007199254740992-18446744073709551615", count: 3, entropy: Uint8Array.from({ length: 64 }, (_, i) => i), expected: "9290886207047175\n588012268911660560\n1166733651616273945\n" },
 ]) {
   test(`shuf samples ${range} exactly with storage bounded by the sample`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/entropy", entropy);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/entropy", entropy);
     let stdout = "";
     const result = await createShufCommand({ limits: { maxSampleSize: count, maxInputBytes: 64 } }).execute({
       command: "shuf", args: createCommandArguments(["-i", range, "-n", String(count), "--random-source=/entropy"]).args,
-      fs: fs.fuse!, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+      fs: fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
@@ -30,7 +31,7 @@ test("shuf samples 64-bit ranges with the synchronous secure entropy and unlimit
   let stdout = "";
   const result = await createShufCommand().execute({
     command: "shuf", args: ["-i", "9007199254740992-18446744073709551615", "-n", "3"],
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
@@ -45,7 +46,7 @@ test("shuf applies explicit sample quotas to selected count rather than range si
   let stderr = "";
   const result = await createShufCommand({ limits: { maxSampleSize: 2 } }).execute({
     command: "shuf", args: ["-i", "1-2000000", "-n", "3"],
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() { assert.fail("over-budget sample emitted output"); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });

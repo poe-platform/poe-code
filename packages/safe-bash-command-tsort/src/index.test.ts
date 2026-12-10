@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTsortCommand } from "./index.js";
 
@@ -12,7 +13,7 @@ for (const locale of ["C", "C.UTF-8"]) {
    let stderr = "";
    const result = await createTsortCommand().execute({
     command: "tsort", args: values.args, argumentValues: values, cwd: "/",
-    env: { LC_ALL: locale }, fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a b"),
+    env: { LC_ALL: locale }, fs: createMemoryFuseFileSystem(), stdin: toByteSource("a b"),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -31,14 +32,14 @@ for (const locale of ["C", "C.UTF-8"]) {
 
 for (const operand of [".", "empty"]) {
  test(`tsort distinguishes a directory from an empty file: ${operand}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
   const values = createCommandArguments([operand]);
   let stdout = "";
   let stderr = "";
   const result = await createTsortCommand().execute({
    command: "tsort", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: fs.fuse!, stdin: toByteSource(""),
+   fs: fs, stdin: toByteSource(""),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -115,16 +116,16 @@ for (const [args, posix, exitCode, expected] of [
   [["f", "--help=x"], true, 1, "extra operand '--help=x'"],
 ] as const) {
   test(`tsort respects parsing boundaries: ${args.join(" ")} (POSIX=${posix})`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     for (const file of ["f", "--help", "--version", "--help=x", "--ver=2"]) {
-      await fs.writeFile(`/${file}`, new TextEncoder().encode("a b"));
+      await writeFuseFile(fs, `/${file}`, new TextEncoder().encode("a b"));
     }
     const values = createCommandArguments([...args]);
     let stdout = "";
     let stderr = "";
     const result = await createTsortCommand().execute({
       command: "tsort", args: values.args, argumentValues: values, cwd: "/",
-      env: posix ? { POSIXLY_CORRECT: "1" } : {}, fs: fs.fuse!, stdin: toByteSource(""),
+      env: posix ? { POSIXLY_CORRECT: "1" } : {}, fs: fs, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

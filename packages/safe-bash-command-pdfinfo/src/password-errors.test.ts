@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import {
   createPdfdetachCommand, createPdffontsCommand,
@@ -20,19 +21,19 @@ for (const revision of [3, 6] as const) {
             const args = [...(command === "pdfdetach" ? ["-list"] : []), ...passwordArgs, input];
             let result;
             if (mode === "retained") {
-              const fs = createMemoryFileSystem();
-              await fs.writeFile("/in.pdf", bytes);
+              const fs = createMemoryFuseFileSystem();
+              await writeFuseFile(fs, "/in.pdf", bytes);
               let stdout = "", stderr = "";
               const definition = command === "pdffonts" ? createPdffontsCommand() : createPdfdetachCommand();
               const status = await definition.execute({
-                command, args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+                command, args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
                 stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
               });
               result = { exitCode: status.exitCode, stdout, stderr };
-              assert.deepEqual(await fs.readdir("/tmp"), []);
-              assert.deepEqual(await fs.readFile("/in.pdf"), bytes);
+              assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
+              assert.deepEqual(await readFuseFile(fs, "/in.pdf"), bytes);
             } else {
               const run = command === "pdffonts"
                 ? mode === "sync" ? runPdffontsCliSync : runPdffontsCli

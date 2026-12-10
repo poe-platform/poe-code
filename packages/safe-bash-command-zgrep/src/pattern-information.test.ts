@@ -1,18 +1,19 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource, type ByteSource} from "safe-bash-contracts";
 import {createZgrepCommand, type ZgrepCommandsOptions} from "./index.js";
 import cases from "./pattern-information-cases.json" with {type: "json"};
 
 async function run(args: string[], stdin: ByteSource, options: ZgrepCommandsOptions = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/patterns", Buffer.from("[\n"));
-  await fs.writeFile("/--help", Buffer.from("[\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/patterns", Buffer.from("[\n"));
+  await writeFuseFile(fs, "/--help", Buffer.from("[\n"));
   let stdout = "", stderr = "";
   const result = await createZgrepCommand(options).execute({
-    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!, stdin,
+    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs, stdin,
     signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createNumfmtCommand} from "./index.js";
 import {unit} from "./selection.js";
@@ -11,7 +11,7 @@ for (const entry of cases) test(`numfmt: ${JSON.stringify(entry.args)}`, async (
   const argumentValues = createCommandArguments(entry.args);
   let stdout = "", stderr = "";
   const result = await createNumfmtCommand().execute({command: "numfmt", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {LC_ALL: "C"}, fs: createMemoryFileSystem(), stdin: toByteSource(entry.stdin ?? ""),
+    cwd: "/", env: {LC_ALL: "C"}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(entry.stdin ?? ""),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     signal: new AbortController().signal});

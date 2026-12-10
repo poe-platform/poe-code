@@ -1,8 +1,9 @@
+import { mkdirFusePath, removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Matcher } from "./matcher.js";
 import { count, parse } from "./options.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { RegexSession } from "safe-bash-regex-engine/execution/portable";
 import { Walker } from "./walk.js";
 import type { CommandContext } from "safe-bash-contracts";
@@ -28,10 +29,10 @@ for (const external of [false, true]) {
 }
 
 test('walker awaits its entry checkpoint and preserves target paths across awaited callbacks', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/files');
-  for (const name of ['a', 'b']) await fs.writeFile(`/files/${name}`, new Uint8Array());
-  const context = { fs: fs.fuse!, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/files');
+  for (const name of ['a', 'b']) await writeFuseFile(fs, `/files/${name}`, new Uint8Array());
+  const context = { fs: fs, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
   const limits = new Limits(context, {});
   const walker = new Walker(context, parse(['--files', '/files']), limits, async error => { throw error; }, {} as RegexSession);
   for (let i = 0; i < 2047; i++) limits.tick();
@@ -70,14 +71,14 @@ for (const sorted of [true, false]) {
 
     for (const depth of [0, 1, 2, 3]) {
       test(`walker max depth ${depth}, sorted=${sorted}`, async () => {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         for (const dir of ['/d', '/d/sub', '/d/sub/deep']) {
-          await fs.mkdir(dir);
+          await mkdirFusePath(fs, dir);
           for (const name of sorted ? ['a', 'b'] : ['b', 'a']) {
-            await fs.writeFile(`${dir}/${name}`, new Uint8Array());
+            await writeFuseFile(fs, `${dir}/${name}`, new Uint8Array());
           }
         }
-        const context = { fs: fs.fuse!, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
+        const context = { fs: fs, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
         const walker = new Walker(context, parse(['--files', '--max-depth', String(depth), '/d']), new Limits(context, {}), async error => { throw error; }, {} as RegexSession);
         const visited: string[] = [];
         const result = walker.walkTargets(['/d'], false, target => { visited.push(target.path); return true; });
@@ -89,10 +90,10 @@ for (const sorted of [true, false]) {
 }
 
 test('walker sorts Unicode filenames by UTF-8 bytes without Buffer', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/d');
-  for (const name of ['𐀀', '\ue000', 'é', 'a']) await fs.writeFile(`/d/${name}`, new Uint8Array());
-  const context = { fs: fs.fuse!, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/d');
+  for (const name of ['𐀀', '\ue000', 'é', 'a']) await writeFuseFile(fs, `/d/${name}`, new Uint8Array());
+  const context = { fs: fs, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
   const walker = new Walker(context, parse(['--files', '/d']), new Limits(context, {}), async error => { throw error; }, {} as RegexSession);
   const visited: string[] = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'Buffer')!;
@@ -113,12 +114,12 @@ for (const flags of [['-d', '2'], ['-d2'], ['--max-depth=2'], ['--maxdepth', '2'
 
   for (const removedEntry of [false, true]) {
     test(`walker uses UTF-8 ordering for UTF-16-sorted entries (removed=${removedEntry})`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir('/d');
-      if (removedEntry) await fs.writeFile('/d/removed', new Uint8Array());
-      for (const name of ['🚀.txt', 'ﬀ.txt']) await fs.writeFile(`/d/${name}`, new Uint8Array());
-      if (removedEntry) await fs.rm('/d/removed');
-      const context = { fs: fs.fuse!, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, '/d');
+      if (removedEntry) await writeFuseFile(fs, '/d/removed', new Uint8Array());
+      for (const name of ['🚀.txt', 'ﬀ.txt']) await writeFuseFile(fs, `/d/${name}`, new Uint8Array());
+      if (removedEntry) await removeFusePath(fs, '/d/removed');
+      const context = { fs: fs, cwd: '/', signal: new AbortController().signal, _fastMemoryBackingFs: fs } as unknown as CommandContext;
       const makeWalker = () => new Walker(context, parse(['--files', '/d']), new Limits(context, {}), async error => { throw error; }, {} as RegexSession);
       const visited: string[] = [];
       const visit = (target: { path: string }) => { visited.push(target.path); return true; };

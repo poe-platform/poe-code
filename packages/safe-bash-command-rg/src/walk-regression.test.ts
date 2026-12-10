@@ -1,21 +1,22 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, type FuseInode } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseInode } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 import { Glob } from "./glob.js";
 import { RegexSession } from "safe-bash-regex-engine/execution/portable";
 
 test('file discovery validates ignore patterns once but skips impossible matches', async (t) => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/repo/src', { recursive: true });
-  await fs.writeFile('/repo/.ignore', new TextEncoder().encode('node_modules/\n/dist/\n*.log\n!keep.log\n'));
-  for (const name of ['index.ts', 'skip.log', 'keep.log']) await fs.writeFile(`/repo/src/${name}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo/src', { recursive: true });
+  await writeFuseFile(fs, '/repo/.ignore', new TextEncoder().encode('node_modules/\n/dist/\n*.log\n!keep.log\n'));
+  for (const name of ['index.ts', 'skip.log', 'keep.log']) await writeFuseFile(fs, `/repo/src/${name}`, new Uint8Array());
   const run = t.mock.method(RegexSession.prototype, 'run');
   const values = createCommandArguments(['--files', 'src']);
   let stdout = '', stderr = '';
   const result = await createRgCommand().execute({
-    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs: fs.fuse!,
+    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs: fs,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -31,17 +32,17 @@ test('file discovery validates ignore patterns once but skips impossible matches
 for (const sorted of [false, true]) {
   for (const depth of [0, 1, 2]) {
     test(`rg depth ${depth} is independent of insertion order (sorted=${sorted})`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir('/b_sub');
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, '/b_sub');
       const needle = new TextEncoder().encode('needle\n');
-      if (!sorted) await fs.writeFile('/b_sub/mid.txt', needle);
-      await fs.mkdir('/b_sub/deep');
-      await fs.writeFile('/b_sub/deep/bot.txt', needle);
-      if (sorted) await fs.writeFile('/b_sub/mid.txt', needle);
+      if (!sorted) await writeFuseFile(fs, '/b_sub/mid.txt', needle);
+      await mkdirFusePath(fs, '/b_sub/deep');
+      await writeFuseFile(fs, '/b_sub/deep/bot.txt', needle);
+      if (sorted) await writeFuseFile(fs, '/b_sub/mid.txt', needle);
       const values = createCommandArguments(['--max-depth', String(depth), 'needle', '/b_sub']);
       let stdout = '', stderr = '';
       const context = {
-        command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
+        command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs,
         _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
         stdin: toByteSource(''), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -56,15 +57,15 @@ for (const sorted of [false, true]) {
 }
 
 test('rg reads ignore rules and emits JSON paths without Buffer', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/d');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/d');
   for (const [name, content] of [['.ignore', 'ignored.txt\n'], ['ignored.txt', 'needle\n'], ['🚀.txt', 'needle\n'], ['ﬀ.txt', 'needle\n']]) {
-    await fs.writeFile(`/d/${name}`, new TextEncoder().encode(content));
+    await writeFuseFile(fs, `/d/${name}`, new TextEncoder().encode(content));
   }
   const values = createCommandArguments(['--json', 'needle', '/d']);
   let stdout = '', stderr = '';
   const context = {
-    command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
+    command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs,
     _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -84,20 +85,20 @@ test('rg reads ignore rules and emits JSON paths without Buffer', async () => {
 });
 
 test('recursive source scans use directory entries to avoid probing absent ignore files', async () => {
-  const memory = createMemoryFileSystem();
-  await memory.mkdir('/repo/.git', { recursive: true });
-  await memory.mkdir('/repo/packages/src', { recursive: true });
-  await memory.mkdir('/repo/packages/target', { recursive: true });
-  await memory.writeFile('/repo/.gitignore', new TextEncoder().encode('target/\n'));
-  await memory.writeFile('/repo/packages/src/.ignore', new TextEncoder().encode('skip/\n'));
-  await memory.mkdir('/repo/packages/src/skip');
-  await memory.writeFile('/repo/packages/src/skip/ignored.rs', new TextEncoder().encode('throw_syntax_error\n'));
-  await memory.writeFile('/repo/packages/src/lib.rs', new TextEncoder().encode('fn main() {}\n'));
-  await memory.writeFile('/repo/packages/src/unicode_categories.rs', new TextEncoder().encode('throw_syntax_error\n'));
-  await memory.writeFile('/repo/packages/target/generated.rs', new TextEncoder().encode('throw_syntax_error\n'));
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, '/repo/.git', { recursive: true });
+  await mkdirFusePath(memory, '/repo/packages/src', { recursive: true });
+  await mkdirFusePath(memory, '/repo/packages/target', { recursive: true });
+  await writeFuseFile(memory, '/repo/.gitignore', new TextEncoder().encode('target/\n'));
+  await writeFuseFile(memory, '/repo/packages/src/.ignore', new TextEncoder().encode('skip/\n'));
+  await mkdirFusePath(memory, '/repo/packages/src/skip');
+  await writeFuseFile(memory, '/repo/packages/src/skip/ignored.rs', new TextEncoder().encode('throw_syntax_error\n'));
+  await writeFuseFile(memory, '/repo/packages/src/lib.rs', new TextEncoder().encode('fn main() {}\n'));
+  await writeFuseFile(memory, '/repo/packages/src/unicode_categories.rs', new TextEncoder().encode('throw_syntax_error\n'));
+  await writeFuseFile(memory, '/repo/packages/target/generated.rs', new TextEncoder().encode('throw_syntax_error\n'));
   const reads: string[] = [];
   const listings: string[] = [];
-  const core = memory.fuse!;
+  const core = memory;
   const paths = new Map<FuseInode, string>([[core.root, ""]]);
   const fs = { ...core,
     async lookup(...args: Parameters<typeof core.lookup>) {
@@ -126,17 +127,17 @@ test('recursive source scans use directory entries to avoid probing absent ignor
 
 
 test('directory discovery drops ignore rules that cannot match its subtree', async (t) => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/repo/src/deep', { recursive: true });
-  await fs.writeFile('/repo/.ignore', new TextEncoder().encode('/docs/**/*.log\n/src/**/*.tmp\n'));
-  await fs.writeFile('/repo/src/deep/keep.ts', new Uint8Array());
-  await fs.writeFile('/repo/src/deep/café.ts', new Uint8Array());
-  await fs.writeFile('/repo/src/deep/skip.tmp', new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo/src/deep', { recursive: true });
+  await writeFuseFile(fs, '/repo/.ignore', new TextEncoder().encode('/docs/**/*.log\n/src/**/*.tmp\n'));
+  await writeFuseFile(fs, '/repo/src/deep/keep.ts', new Uint8Array());
+  await writeFuseFile(fs, '/repo/src/deep/café.ts', new Uint8Array());
+  await writeFuseFile(fs, '/repo/src/deep/skip.tmp', new Uint8Array());
   const match = t.mock.method(Glob.prototype, 'mayMatch');
   const values = createCommandArguments(['--files', 'src']);
   let stdout = '', stderr = '';
   const result = await createRgCommand().execute({
-    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs: fs.fuse!,
+    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs: fs,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

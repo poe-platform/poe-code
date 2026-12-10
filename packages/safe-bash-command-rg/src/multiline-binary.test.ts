@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 
@@ -13,14 +14,14 @@ for (const recursive of [false, true]) {
     [["--quiet"], "", recursive ? 1 : 0],
   ] as const) {
     test(`multiline only-matching honors binary policy: recursive=${recursive}, flags=${flags.join(" ")}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/dir");
-      await fs.writeFile("/dir/bin.dat", new TextEncoder().encode("foo\nbar\0x\n"));
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dir");
+      await writeFuseFile(fs, "/dir/bin.dat", new TextEncoder().encode("foo\nbar\0x\n"));
       const values = createCommandArguments(["-U", "-o", ...flags, "foo\\nbar", recursive ? "/dir" : "/dir/bin.dat"]);
       let stdout = "", stderr = "";
       const result = await createRgCommand().execute({
         command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+        fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });

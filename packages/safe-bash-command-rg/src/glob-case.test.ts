@@ -1,16 +1,17 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 
 for (const files of [false, true]) {
   for (const flagFirst of [false, true]) {
     test(`rg case-insensitive globs: files=${files}, flagFirst=${flagFirst}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/work/d", { recursive: true });
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work/d", { recursive: true });
       for (const name of ["A.TXT", "b.txt"]) {
-        await fs.writeFile(`/work/d/${name}`, new TextEncoder().encode("x\n"));
+        await writeFuseFile(fs, `/work/d/${name}`, new TextEncoder().encode("x\n"));
       }
       const glob = ["-g", files ? "*.txt" : "*.TXT"];
       const flag = ["--glob-case-insensitive"];
@@ -20,7 +21,7 @@ for (const files of [false, true]) {
       ]);
       let stdout = "", stderr = "";
       const result = await createRgCommand().execute({
-        command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
+        command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

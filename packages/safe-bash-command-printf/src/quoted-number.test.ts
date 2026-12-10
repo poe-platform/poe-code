@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { shellValueFromBytes } from "safe-bash-contracts/value";
 import { formatPrintf } from "./index.js";
@@ -17,7 +17,7 @@ test("quoted numeric operands use GNU multibyte decoding for integers, floats an
       const chunks: Uint8Array[] = [];
       const result = await formatPrintf({
         command: "printf", args: argumentValues.args, argumentValues, cwd: "/", env: {LC_ALL: locale, TZ: "UTC0"},
-        fs: createMemoryFileSystem(), stdin: toByteSource(new Uint8Array()), signal: new AbortController().signal,
+        fs: createMemoryFuseFileSystem(), stdin: toByteSource(new Uint8Array()), signal: new AbortController().signal,
         stdout: {async write(bytes) {chunks.push(bytes.slice());}},
         stderr: {async write(bytes) {assert.equal(bytes.length, 0);}},
       });

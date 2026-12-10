@@ -1,21 +1,22 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createZgrepCommand } from "./index.js";
 
 async function run(args: string[], files: Record<string, Uint8Array>, stdin = "") {
-  const fs = createMemoryFileSystem();
-  for (const [name, bytes] of Object.entries(files)) await fs.writeFile(name, bytes);
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, bytes] of Object.entries(files)) await writeFuseFile(fs, name, bytes);
   let stdout = "", stderr = "";
   const result = await createZgrepCommand().execute({
-    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
+    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(stdin), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
-  for (const [name, bytes] of Object.entries(files)) assert.deepEqual(await fs.readFile(name), new Uint8Array(bytes));
+  for (const [name, bytes] of Object.entries(files)) assert.deepEqual(await readFuseFile(fs, name), new Uint8Array(bytes));
   return { ...result, stdout, stderr };
 }
 

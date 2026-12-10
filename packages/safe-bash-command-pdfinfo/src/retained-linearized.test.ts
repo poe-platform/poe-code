@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosNumber } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
@@ -10,11 +11,11 @@ for (const linearize of [false, true]) it(`detects linearization from the first 
   // A later dictionary with this key is not the linearization dictionary.
   doc.cos.allocateObject(cosDict({ Unselected: cosNumber(1) }));
   const input = Buffer.from(Buffer.from(doc.save({ linearize })).toString("latin1").replace("/Unselected", "/Linearized"), "latin1");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   let output = "";
   const carrier = createCommandArguments(["in.pdf"]);
   const result = await createPdfinfoCommand().execute({ command: "pdfinfo", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
@@ -27,5 +28,5 @@ for (const linearize of [false, true]) it(`detects linearization from the first 
   assert.deepEqual(await runPdfinfoCli(["-"], new Map(), input), {
     ...expected, stdout: output.replace(`${input.length} bytes`, "0 bytes"),
   });
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

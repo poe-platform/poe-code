@@ -1,13 +1,14 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 
-async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFileSystem>, args: string[], env: Record<string, string> = {}) {
+async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFuseFileSystem>, args: string[], env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const counted = { ...core, async open(...args: Parameters<typeof core.open>) { charges++; return core.open(...args); } };
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: counted,
@@ -29,9 +30,9 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 test("count cache distinguishes middle bytes and filesystem tenants", async () => {
   const command = createRgCommand();
   for (const content of ["a_foo_z\n".repeat(10), "a_bar_z\n".repeat(3)]) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/dir");
-    await fs.writeFile("/dir/file", bytes(content));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/dir/file", bytes(content));
     for (const pattern of ["a_foo_z", "a_bar_z", "a_foo_z"]) {
       const result = await run(command, fs, ["-c", pattern, "/dir"]);
       const matches = content.includes(pattern);
@@ -44,9 +45,9 @@ test("count cache distinguishes middle bytes and filesystem tenants", async () =
 for (const [first, second] of [["FOO_1_BAR", "FOO_2_BAR"], ["alpha", "axxxa"], ["v1.0.0", "v2.0.0"], ["aXXb", "aYYb"], ["user_1_id", "user_2_id"]] as const) {
   for (const flags of [["-c"], ["-F", "-c"]]) {
     test(`repeated ${flags.join(" ")} counts distinguish ${first} and ${second}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/work");
-      await fs.writeFile("/work/data.txt", bytes(`${first}\n`.repeat(3)));
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      await writeFuseFile(fs, "/work/data.txt", bytes(`${first}\n`.repeat(3)));
       const command = createRgCommand();
       for (const pattern of [first, second, second, first]) {
         const result = await run(command, fs, [...flags, pattern, "/work"]);
@@ -54,7 +55,7 @@ for (const [first, second] of [["FOO_1_BAR", "FOO_2_BAR"], ["alpha", "axxxa"], [
         assert.equal(result.stdout, pattern === first ? "/work/data.txt:3\n" : "");
         assert.equal(result.stderr, "");
       }
-      await fs.writeFile("/work/data.txt", bytes(`${first}\n${first}\n${second}\n`));
+      await writeFuseFile(fs, "/work/data.txt", bytes(`${first}\n${first}\n${second}\n`));
       for (const pattern of [second, first, second]) {
         const result = await run(command, fs, [...flags, pattern, "/work"]);
         assert.equal(result.exitCode, 0);
@@ -66,10 +67,10 @@ for (const [first, second] of [["FOO_1_BAR", "FOO_2_BAR"], ["alpha", "axxxa"], [
 }
 
 test("directory counts distinguish cat and cut across repeated searches", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/a.txt", bytes("cat\ncat\n"));
-  await fs.writeFile("/work/b.txt", bytes("dog\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/a.txt", bytes("cat\ncat\n"));
+  await writeFuseFile(fs, "/work/b.txt", bytes("dog\n"));
   const command = createRgCommand();
   for (const pattern of ["cat", "cut", "cut", "cat"]) {
     const result = await run(command, fs, ["-c", pattern, "/work"]);
@@ -78,7 +79,7 @@ test("directory counts distinguish cat and cut across repeated searches", async 
     assert.equal(result.stderr, "");
   }
 
-  await fs.writeFile("/work/a.txt", bytes("cat\ncat\ncut\n"));
+  await writeFuseFile(fs, "/work/a.txt", bytes("cat\ncat\ncut\n"));
   for (const pattern of ["cat", "cut", "cat"]) {
     const result = await run(command, fs, ["-c", pattern, "/work"]);
     assert.equal(result.exitCode, 0);
@@ -88,10 +89,10 @@ test("directory counts distinguish cat and cut across repeated searches", async 
 });
 
 test("repeated 64-file counts honor maxFiles and charge reads", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (let d = 0; d < 8; d++) {
-    await fs.mkdir(`/src/d${d}`, { recursive: true });
-    for (let f = 0; f < 8; f++) await fs.writeFile(`/src/d${d}/f${f}`, bytes("needle\n"));
+    await mkdirFusePath(fs, `/src/d${d}`, { recursive: true });
+    for (let f = 0; f < 8; f++) await writeFuseFile(fs, `/src/d${d}/f${f}`, bytes("needle\n"));
   }
   const command = createRgCommand();
   const first = await run(command, fs, ["-c", "needle", "/src"]);
@@ -107,9 +108,9 @@ test("repeated 64-file counts honor maxFiles and charge reads", async () => {
 
 
 test("each invocation scans its input instead of replaying process-wide counts", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/file", bytes("needle\n".repeat(10)));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/file", bytes("needle\n".repeat(10)));
   const command = createRgCommand();
   const indexOf = Uint8Array.prototype.indexOf;
   let scannedLines = 0;
@@ -127,14 +128,14 @@ test("each invocation scans its input instead of replaying process-wide counts",
 
 test("caller buffer reuse cannot transfer counts or binary classification between files", async () => {
   const command = createRgCommand();
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const scratch = bytes("alpha_match\n");
-  for (const directory of ["text", "other", "binary"]) await fs.mkdir(`/${directory}`);
-  await fs.writeFile("/text/file", scratch);
+  for (const directory of ["text", "other", "binary"]) await mkdirFusePath(fs, `/${directory}`);
+  await writeFuseFile(fs, "/text/file", scratch);
   scratch.set(bytes("zzzzz_other\n"));
-  await fs.writeFile("/other/file", scratch);
+  await writeFuseFile(fs, "/other/file", scratch);
   scratch.set(bytes("alpha\0match\n"));
-  await fs.writeFile("/binary/file", scratch);
+  await writeFuseFile(fs, "/binary/file", scratch);
   for (let repeat = 0; repeat < 3; repeat++) {
     const text = await run(command, fs, ["-c", "alpha", "/text"]);
     assert.equal(text.exitCode, 0, text.stderr);
@@ -153,15 +154,15 @@ test("caller buffer reuse cannot transfer counts or binary classification betwee
 for (const mode of ["sync", "async"] as const) {
   for (const code of ["EPIPE", "EIO"] as const) {
     test(`count flush handles ${mode} ${code} and allows subsequent invocations`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/dir");
-      await fs.writeFile("/dir/file", bytes("needle\n"));
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dir");
+      await writeFuseFile(fs, "/dir/file", bytes("needle\n"));
       const command = createRgCommand();
       const values = createCommandArguments(["-c", "needle", "/dir"]);
       const failure = Object.assign(new Error("sink failed"), { code });
       let writes = 0, stderr = "";
       const context = {
-        command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+        command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
         _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { write() { writes++; if (mode === "sync") throw failure; return Promise.reject(failure); } },

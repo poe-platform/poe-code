@@ -1,8 +1,8 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, FuseFileSystem } from "safe-bash-contracts";
 import { createTruncateCommand, type TruncateCommandsOptions } from "./index.js";
 
-export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFuseFileSystem(), options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "truncate", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
@@ -22,11 +22,9 @@ export function wrapped(fs: FuseFileSystem, overrides: { [Key in keyof FuseFileS
   } });
 }
 
-export function withoutBlockMetadata(fs: ReturnType<typeof createMemoryFileSystem>) {
-  const core = fs.fuse!;
-  Object.defineProperty(fs, "fuse", { value: wrapped(core, { async getattr(...args) {
+export function withoutBlockMetadata(core: FuseFileSystem): FuseFileSystem {
+  return wrapped(core, { async getattr(...args) {
     const { ioBlockSize: ignoredIo, preferredIoBlockSize: ignoredPreferred, ...metadata } = await core.getattr(...args);
     return metadata;
-  } }) });
-  return fs;
+  } });
 }

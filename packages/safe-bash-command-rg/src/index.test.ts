@@ -1,19 +1,20 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 import { spawnSync } from "node:child_process";
 
 test('speculative search awaits a due yield before retrying', async () => {
- const fs = createMemoryFileSystem();
- await fs.mkdir('/files');
- await fs.writeFile('/files/a', new TextEncoder().encode('ab\n'.repeat(2050)));
+ const fs = createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/files');
+ await writeFuseFile(fs, '/files/a', new TextEncoder().encode('ab\n'.repeat(2050)));
  const values = createCommandArguments(['-v', '-c', 'zz', '/files']);
  const controller = new AbortController();
  let output = '';
  const context = {
-  command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
+  command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs,
   stdin: toByteSource(''), signal: controller.signal,
   _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
   stdout: {
@@ -54,7 +55,7 @@ for (const [args, input, expected] of replacementCases) test(`rg expands replace
  let stdout = "", stderr = "";
  const result = await createRgCommand().execute({
   command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -81,7 +82,7 @@ test("rg capture expansion enforces output byte limits and permits shrinking rep
   let stdout = "", stderr = "";
   const result = await createRgCommand({ maxOutputBytes: limit }).execute({
    command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -98,7 +99,7 @@ test("rg help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createRgCommand().execute({
   command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -108,18 +109,18 @@ test("rg help works through the standalone portable factory", async () => {
 });
 
 test("rg -a (--text) searches binary files containing NUL and non-UTF-8 bytes", async () => {
- const memFs = createMemoryFileSystem();
+ const memFs = createMemoryFuseFileSystem();
  const binaryPdf = new Uint8Array([
   ...Buffer.from("%PDF-1.7\n<< /Type /XObject /Subtype /Image /Width 320 /Height 140 >>\nstream\n"),
   0x00, 0xff, 0xfe, 0x80, 0x00, 0x0a,
   ...Buffer.from("endstream\n")
  ]);
- await memFs.writeFile("/report.pdf", binaryPdf);
+ await writeFuseFile(memFs, "/report.pdf", binaryPdf);
  const values = createCommandArguments(["-a", "/Subtype|/Width|/Height", "/report.pdf"]);
  let stdout = "", stderr = "";
  const result = await createRgCommand().execute({
   command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: memFs.fuse!, stdin: toByteSource(""),
+  fs: memFs, stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

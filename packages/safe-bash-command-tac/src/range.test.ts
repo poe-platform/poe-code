@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTacCommand } from "./index.js";
 
@@ -22,8 +23,8 @@ for (const [separator, range, byteOutput] of [
     test(`tac regex bracket ${separator} in ${locale}`, async () => {
       const values = createCommandArguments(["-rs", separator, "/f"]);
       const stdout: number[] = [], stderr: number[] = [];
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/f", new TextEncoder().encode("Xé:Z"));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/f", new TextEncoder().encode("Xé:Z"));
       const result = await createTacCommand().execute({
         command: "tac", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: locale },
         fs, stdin: toByteSource(""),

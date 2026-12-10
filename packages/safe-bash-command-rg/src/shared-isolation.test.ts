@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { Limits } from "./shared.js";
 
@@ -8,7 +8,7 @@ test("fresh output limits cannot replay another invocation's buffered bytes", as
   let output = "";
   const append = (bytes: Uint8Array) => { output += new TextDecoder().decode(bytes); };
   const context: CommandContext = {
-    command: "rg", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "rg", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {
       ...{

@@ -1,14 +1,15 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 
 test("rg searches the supplied inode namespace and honors native read rejection", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/tree");
-  await memory.writeFile("/tree/file", new TextEncoder().encode("needle\n"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/tree");
+  await writeFuseFile(memory, "/tree/file", new TextEncoder().encode("needle\n"));
+  const fs = memory;
   let stdout = "", stderr = "";
   try {
     const result = await createRgCommand().execute({ command: "rg", args: ["needle", "/tree"], cwd: "/", env: {}, fs,

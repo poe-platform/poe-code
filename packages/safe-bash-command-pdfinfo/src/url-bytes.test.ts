@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
@@ -23,11 +24,11 @@ for (const tail of ["input", "repaired", Buffer.from("a56f6374616cc76368617273",
         assert.deepEqual(result.stdoutBytes, new Uint8Array(expected));
         assert.equal(result.stdout, new TextDecoder().decode(expected));
       }
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.pdf", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pdf", bytes);
       const chunks: Uint8Array[] = [];
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

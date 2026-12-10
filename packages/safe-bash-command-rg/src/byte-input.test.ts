@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 
@@ -56,7 +57,7 @@ for (const [args, input, expected, exitCode] of cases) test(`rg searches arbitra
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createRgCommand().execute({
     command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     signal: new AbortController().signal,
@@ -73,17 +74,17 @@ for (const [args, input, expected, exitCode] of cases) test(`rg searches arbitra
 });
 
 test("recursive rg continues past non-UTF-8 and NUL-containing files", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/files");
-  await fs.writeFile("/files/a", Uint8Array.of(255));
-  await fs.writeFile("/files/b", Uint8Array.of(255, 120, 10));
-  await fs.writeFile("/files/c", Uint8Array.of(0, 120, 10));
-  await fs.writeFile("/files/d", Buffer.from("x\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/files");
+  await writeFuseFile(fs, "/files/a", Uint8Array.of(255));
+  await writeFuseFile(fs, "/files/b", Uint8Array.of(255, 120, 10));
+  await writeFuseFile(fs, "/files/c", Uint8Array.of(0, 120, 10));
+  await writeFuseFile(fs, "/files/d", Buffer.from("x\n"));
   for (const pattern of ["x", "x+"]) {
     const values = createCommandArguments(["--sort", "path", "-l", pattern, "/files"]);
     let stdout = "", stderr = "";
     const result = await createRgCommand().execute({
-      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
       stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

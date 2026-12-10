@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, serializeCosDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictDelete, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
@@ -47,17 +48,17 @@ for (const route of ["command", "buffered", "sync"] as const) {
       const args = ["-struct-text", "in.pdf"];
       let stdout = "", stderr = "", exitCode: number;
       if (route === "command") {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.pdf", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pdf", bytes);
         const result = await createPdfinfoCommand().execute({
-          command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdfinfo", args, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         });
         exitCode = result.exitCode;
-        assert.deepEqual(await fs.readdir("/tmp"), []);
+        assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
       } else {
         ({ stdout, stderr, exitCode } = route === "sync"
           ? inspectPdfBytes(bytes, args)

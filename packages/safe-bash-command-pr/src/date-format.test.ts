@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createPrCommand } from "./index.js";
 
@@ -21,7 +21,7 @@ for (const { args, input, expected } of [
     let stdout = "", stderr = "";
     const result = await createPrCommand({ clock: () => 946684800000 }).execute({
       command: "pr", args: values.args, argumentValues: values, cwd: "/work",
-      env: { LC_ALL: "C.UTF-8", TZ: "UTC" }, fs: createMemoryFileSystem().fuse!,
+      env: { LC_ALL: "C.UTF-8", TZ: "UTC" }, fs: createMemoryFuseFileSystem(),
       stdin: toByteSource(input), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -37,7 +37,7 @@ test("pr -D requires a format argument", async () => {
   let stdout = "", stderr = "";
   const result = await createPrCommand().execute({
     command: "pr", args: values.args, argumentValues: values, cwd: "/work", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a\n"),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource("a\n"),
     signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

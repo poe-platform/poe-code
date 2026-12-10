@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -10,10 +11,10 @@ for (const retained of [false, true]) {
     const args = ["-struct-text", "in.pdf"];
     let stdout = "", stderr = "", exitCode: number;
     if (retained) {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.pdf", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pdf", bytes);
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!,
+        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -41,17 +42,17 @@ for (const scope of ["crossed", "balanced"]) {
     const expected = { exitCode: 0, stderr: "", stdout: 'Document\n  P (block)\n    "Readable ASCII"\n' };
     assert.deepEqual(inspectPdfBytes(bytes, args), expected);
     assert.deepEqual(await runPdfinfoCli(args, new Map([["in.pdf", bytes]])), expected);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", bytes);
     let stdout = "", stderr = "";
     const result = await createPdfinfoCommand().execute({
-      command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "pdfinfo", args, cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     });
     assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, expected);
-    assert.deepEqual(await fs.readdir("/tmp"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
   });
 }

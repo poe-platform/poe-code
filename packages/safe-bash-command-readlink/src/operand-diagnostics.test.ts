@@ -1,14 +1,15 @@
+import { symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createReadlinkCommand } from "./index.js";
 
-async function run(args: string[], fs = createMemoryFileSystem(), env: Record<string, string> = {}) {
+async function run(args: string[], fs = createMemoryFuseFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createReadlinkCommand().execute({
-    command: "readlink", args: values.args, argumentValues: values, cwd: "/", env, fs: fs.fuse!,
+    command: "readlink", args: values.args, argumentValues: values, cwd: "/", env, fs: fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -20,9 +21,9 @@ async function run(args: string[], fs = createMemoryFileSystem(), env: Record<st
 // even if -q or -s was explicitly supplied. Outside POSIX mode, the last flag wins.
 for (const posix of [undefined, "1", ""]) {
   test(`readlink operand diagnostics with POSIXLY_CORRECT=${JSON.stringify(posix)}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/file", new Uint8Array());
-    await fs.symlink!("loop", "/loop");
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array());
+    await symlinkFusePath(fs, "loop", "/loop");
     const env = posix === undefined ? {} : { POSIXLY_CORRECT: posix };
     const options = [
       { flags: [], verbose: false },
@@ -61,8 +62,8 @@ for (const posix of [undefined, "1", ""]) {
 }
 
 test("readlink continues after failed operands and preserves successful output", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.symlink!("target", "/link");
+  const fs = createMemoryFuseFileSystem();
+  await symlinkFusePath(fs, "target", "/link");
   for (const env of [{}, { POSIXLY_CORRECT: "1" }]) {
     const result = await run(["missing", "link"], fs, env);
     assert.equal(result.exitCode, 1);

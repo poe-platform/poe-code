@@ -63,8 +63,8 @@ test("scoped comparisons retain authority, charge resolution and honor cancellat
   const left = await resolveFusePath(readonly, "/one"), right = await resolveFusePath(remote, "/two");
   try {
     const before = charges, requests = transport.requests.length;
-    assert.equal(await compareFuseInodes(readonly, left.ino, remote, right.ino, {}), undefined);
-    assert.equal(await compareFuseInodes(remote, right.ino, readonly, left.ino, {}), undefined);
+    assert.equal(await compareFuseInodes(readonly, left.ino, remote, right.ino, {}), false);
+    assert.equal(await compareFuseInodes(remote, right.ino, readonly, left.ino, {}), false);
     assert.equal(charges - before, 2);
     assert.equal(transport.requests.length, requests);
     controller.abort(false);

@@ -170,7 +170,23 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
         if (field === "peerDependencies") assert.ok(workspace.manifest.peerDependenciesMeta?.[name]?.optional === true, `Unsupported internal peer dependency: ${name}`);
         if (references.has(name)) assert.equal(references.get(name), specifier, `Conflicting local dependency ranges: ${name}`);
         references.set(name, specifier);
-        if (!matchesWorkspaceRange(specifier, byName.get(name).version)) continue;
+        if (specifier.startsWith("npm:")) {
+          // npm can link an alias key to a workspace. Follow the nearest installed
+          // package, preserving published copies that shadow the root link.
+          let current = path.join(root, workspace.path);
+          let installed;
+          while (true) {
+            const candidate = path.join(current, "node_modules", name);
+            if (fileSystem.existsSync(candidate)) {
+              installed = fileSystem.realpathSync(candidate);
+              break;
+            }
+            const parent = path.dirname(current);
+            if (parent === current) break;
+            current = parent;
+          }
+          if (installed !== path.join(root, byName.get(name).path)) continue;
+        } else if (!matchesWorkspaceRange(specifier, byName.get(name).version)) continue;
         dependencies.get(workspace.name).add(name);
       }
     }

@@ -1263,6 +1263,12 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-command-grep#test:unit": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": []
     }
   }
 }

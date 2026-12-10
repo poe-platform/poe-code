@@ -6197,6 +6197,30 @@ test("rm never retries an atomic refusal with an unguarded delete", {skip: !WebA
 });
 
 
+test("interactive rm refuses a real stale receipt without deleting the replacement", {skip: !WebAssembly.Suspending}, async () => {
+  const store = createMemoryFuseFileSystem(), fs = createMountFuseFileSystem([{path:"/", core:store, readOnly:false}]);
+  const sh = new RustWasmBash({fs,cwd:"/"});
+  try {
+    await writeFuseFile(store, "/file", Uint8Array.of(1));
+    const unlink = fs.unlink.bind(fs);
+    let calls = 0;
+    fs.unlink = async (parent, name, options) => {
+      calls++;
+      assert.ok(options.expected);
+      await renameFusePath(store, "/file", "/original");
+      await writeFuseFile(store, "/file", Uint8Array.of(2));
+      return unlink(parent, name, options);
+    };
+    const result = await sh.exec("rm -i /file", {stdin:"y\n"});
+    assert.equal(calls, 1);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /EAGAIN/);
+    assert.deepEqual(await readFuseFile(store, "/file"), Uint8Array.of(2));
+    assert.deepEqual(await readFuseFile(store, "/original"), Uint8Array.of(1));
+  } finally { await sh.dispose(); }
+});
+
+
 test("moving a host file across mounts preserves bytes and metadata when creating or replacing", {skip: !WebAssembly.Suspending}, async () => {
 
   const src = createMemoryFuseFileSystem(), dest = createMemoryFuseFileSystem();

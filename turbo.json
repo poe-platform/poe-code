@@ -1274,6 +1274,11 @@
         "^build"
       ],
       "outputs": []
+    },
+    "agent-code-review#test:unit": {
+      "dependsOn": [
+        "@poe-code/safe-fs#build"
+      ]
     }
   }
 }

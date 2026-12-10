@@ -412,7 +412,8 @@ export function createWorkspaceTestPlan(rootDirectory, options = {}) {
       if (task[field] !== undefined) assert.ok(Array.isArray(task[field]) && task[field].every(value => typeof value === "string"), 'Invalid unit ' + field);
     }
     if (task.dependsOn !== undefined) {
-      assert.ok(task.dependsOn.every(value => value === "build" || value === "^build"), 'Unsupported unit dependencies: ' + name);
+      assert.ok(task.dependsOn.every(value => value === "build" || value === "^build"
+        || (value.endsWith("#build") && names.has(value.slice(0, -6)))), 'Unsupported unit dependencies: ' + name);
       assert.equal(new Set(task.dependsOn).size, task.dependsOn.length, "Duplicate unit dependencies");
     }
     if (task.cache !== undefined) assert.equal(typeof task.cache, "boolean");
@@ -440,6 +441,7 @@ export function createWorkspaceTestPlan(rootDirectory, options = {}) {
     if (ciGroup === undefined) {
       for (const dependency of settings.dependsOn ?? []) {
         if (dependency === "build") buildRoots.add(workspace.name);
+        else if (dependency.endsWith("#build")) buildRoots.add(dependency.slice(0, -6));
         else for (const edge of plan.edges) if (edge.from === workspace.name) buildRoots.add(edge.to);
       }
     }

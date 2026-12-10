@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { encodeImage, type RgbaImage } from "../index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { encodeStoredImage } from "../image-encode.js";
 
 for (const gray of [false, true]) for (const depth of [8, 16]) {
@@ -50,13 +51,14 @@ for (const gray of [false, true]) for (const depth of [8, 16]) {
 }
 
 it("selects FITS through sharp file and explicit format output", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
   const input = Buffer.concat([Buffer.from("P5\n3 2\n255\n"), Buffer.from("8020100040ff", "hex")]);
-  await filesystem.writeFile("/in.pgm", input);
-  const result = await sharp("/in.pgm", { filesystem: filesystem.fuse! }).toFile("/out.fits");
+  await writeFuseFile(filesystem, "/in.pgm", input);
+  const result = await sharp("/in.pgm", { filesystem: filesystem }).toFile("/out.fits");
   const sync = sharp(input).toFormat("fits").toBufferSync();
   expect(result).toMatchObject({ format: "fits", channels: 1, size: 5760 });
-  expect(await filesystem.readFile("/out.fits")).toEqual(sync);
+  expect(await readFuseFile(filesystem, "/out.fits")).toEqual(sync);
 });
 
 it("does not add an empty FITS data block at an exact block boundary", () => {

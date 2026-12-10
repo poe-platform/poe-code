@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {RgbaImage} from "../ast.js";
 import {encodePpm, encodePgm, encodePbm} from "./netpbm.js";
@@ -22,7 +23,9 @@ it.each(["ppm", "pgm"] as const)("writes exact big-endian %s samples in both out
     const expected = Buffer.concat([Buffer.from(`${format === "ppm" ? "P6" : "P5"}\n${width} 1\n${maximum}\n`), raster]);
     expect(Buffer.from(format === "ppm" ? encodePpm(image, depth) : encodePgm(image, depth))).toEqual(expected);
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const storage = new PagedStorage({fs: fixtureFs1, cwd: "/", env: {}, signal}, 1);
     try {
       const position = storage.allocate(data.length);
       await storage.write(position, data);
@@ -44,7 +47,9 @@ it.each(["ppm", "pam", "pgm", "pbm"] as const)("writes %s comments without chang
     const expected = Buffer.concat([baseline.subarray(0, 3), Buffer.from(comment ? comment.split("\n").map(line => `#${line.split("\r").join("\r#")}\n`).join("") : ""), baseline.subarray(3)]);
     expect(Buffer.from(encode(image))).toEqual(expected);
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
+    const storage = new PagedStorage({fs: fixtureFs2, cwd: "/", env: {}, signal}, 1);
     try {
       const position = storage.allocate(image.data.length);
       await storage.write(position, image.data);
@@ -70,7 +75,9 @@ it.each(["ppm", "pgm", "pbm"] as const)("groups plain %s rows in both output pat
     }
     expect(Buffer.from(format === "ppm" ? encodePpm(image, 8, true) : format === "pgm" ? encodePgm(image, 8, true) : encodePbm(image, true)).toString()).toBe(expected);
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs3 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs3.destroy());
+    const storage = new PagedStorage({fs: fixtureFs3, cwd: "/", env: {}, signal}, 1);
     try {
       const position = storage.allocate(data.length);
       await storage.write(position, data);

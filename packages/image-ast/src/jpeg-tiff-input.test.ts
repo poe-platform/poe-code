@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeJpegImage } from "./codecs/jpeg.js";
 import { decodeTiffImage } from "./codecs/netpbm.js";
 import { decodeTiffToStorage } from "./codecs/tiff-input-storage.js";
@@ -197,9 +198,10 @@ it.each(cases)("decodes retained JPEG-in-TIFF %j", async (spec) => {
 it.each([false, true])(
   "publishes JPEG-in-TIFF tiles=%s through retained filesystem reads",
   async (tiles) => {
-    const { MemoryFileSystem } = await import("@poe-code/safe-fs/core"),
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core"),
       { default: sharp } = await import("./index.js"),
-      fs = new MemoryFileSystem();
+      fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const bytes = fixture({
       compression: 7,
       tables: true,
@@ -209,8 +211,8 @@ it.each([false, true])(
       predictor: 1,
       tablePadding: 20000
     });
-    await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", bytes);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -223,19 +225,20 @@ it.each([false, true])(
     const pipeline = (image: ReturnType<typeof sharp>) => image.resize(11, 9).rotate().png();
     const expected = pipeline(sharp(bytes)).toBufferWithObjectSync(),
       info = await pipeline(sharp("/in", { filesystem: guarded })).toFile("/out"),
-      actual = await fs.readFile("/out");
+      actual = await readFuseFile(fs, "/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
     expect(sharp(actual).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
-    expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["in", "out"]);
   }
 );
 it.each(["cancel", "identity"] as const)(
   "preserves destination and cleans JPEG-in-TIFF scratch after %s",
   async (mode) => {
-    const { MemoryFileSystem } = await import("@poe-code/safe-fs/core"),
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core"),
       { default: sharp } = await import("./index.js"),
-      fs = new MemoryFileSystem(),
-      controller = new AbortController(),
+      fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const controller = new AbortController(),
       reason = new Error("TIFF JPEG cancellation");
     const bytes = fixture({
       compression: 6,
@@ -245,11 +248,11 @@ it.each(["cancel", "identity"] as const)(
       bits: 8,
       predictor: 2
     });
-    await fs.writeFile("/in", bytes);
-    await fs.writeFile("/out", Uint8Array.of(42));
+    await writeFuseFile(fs, "/in", bytes);
+    await writeFuseFile(fs, "/out", Uint8Array.of(42));
     let reads = 0,
       closed = 0;
-    const guarded = new Proxy(fs.fuse!, {
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -257,7 +260,7 @@ it.each(["cancel", "identity"] as const)(
           };
         if (key === "read") return async (...args: Parameters<typeof target.read>) => {
           const result=await target.read(...args);
-          if(++reads===3){if(mode==="cancel")controller.abort(reason);else await fs.writeFile("/in",bytes);}
+          if(++reads===3){if(mode==="cancel")controller.abort(reason);else await writeFuseFile(fs, "/in", bytes);}
           return result;
         };
         if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
@@ -272,7 +275,7 @@ it.each(["cancel", "identity"] as const)(
     else await expect(pending).rejects.toThrow("changed while decoding");
     expect(reads).toBeGreaterThanOrEqual(3);
     expect(closed).toBe(1);
-    expect(await fs.readFile("/out")).toEqual(Uint8Array.of(42));
-    expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["in", "out"]);
+    expect(await readFuseFile(fs, "/out")).toEqual(Uint8Array.of(42));
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["in", "out"]);
   }
 );

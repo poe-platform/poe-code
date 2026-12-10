@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {decodeTiffImage} from "./codecs/netpbm.js";
 import {decodeTiffToStorage} from "./codecs/tiff-input-storage.js";
@@ -45,7 +46,9 @@ for (const retained of [false, true]) {
     it(`defaults omitted SamplesPerPixel to one for photometric=${photometric}, retained=${retained}`, async () => {
       const bytes = fixture(photometric);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
+      const fixtureFs1 = createMemoryFuseFileSystem();
+      onTestFinished(() => fixtureFs1.destroy());
+      const storage = new PagedStorage({fs: fixtureFs1, cwd: "/", env: {}, signal});
       try {
         for (const [page, value] of [0, 127, 255].entries()) {
           const source = {size: bytes.length, async read(at: number, length: number) {return bytes.subarray(at, at + length);}};
@@ -60,7 +63,9 @@ for (const retained of [false, true]) {
   }
   it.each([undefined, 3, 4])(`preserves strip validation and explicit samples=%s, retained=${retained}`, async samples => {
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
+    const storage = new PagedStorage({fs: fixtureFs2, cwd: "/", env: {}, signal});
     try {
       for (const truncated of [false, true]) {
         const bytes = fixture(samples === undefined ? 1 : 2, samples, truncated);
@@ -83,7 +88,9 @@ for (const retained of [false, true]) {
 for (const retained of [false, true]) {
   it(`scales 8-bit palette alpha independently of ColorMap precision, retained=${retained}`, async () => {
     const bytes = fixture(3, 2), signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
+    const fixtureFs3 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs3.destroy());
+    const storage = new PagedStorage({fs: fixtureFs3, cwd: "/", env: {}, signal});
     try {
       const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal, {page: 1}) : decodeTiffImage(bytes, 1);
       const data = "position" in image ? await storage.read(image.storedData16!.position, 16) : new Uint8Array(image.data16!.buffer);

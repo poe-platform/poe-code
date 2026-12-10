@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {createHash} from "node:crypto";
-import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage} from "./ast.js";
 import sharp from "./index.js";
@@ -70,16 +71,22 @@ it("preserves cancellation between encoder chunks",async()=>{const {storage}=bac
 it.each(["read","write","allocate"])("propagates BMP %s failures",async phase=>{const {storage}=backing(),input=source(fixture(vectors[0]!.spec)),reason=new Error(phase);if(phase==="read")input.read.mockResolvedValueOnce(new Uint8Array(3));if(phase==="write")storage.write.mockRejectedValueOnce(reason);if(phase==="allocate")storage.allocate.mockReturnValueOnce(-1);const result=decodeBmpToStorage(input,storage,new AbortController().signal);if(phase==="write")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toThrow(phase==="read"?"Truncated BMP source":"Invalid image backing allocation");});
 it("rejects explicit pixel limits before allocation",async()=>{const {storage}=backing();await expect(decodeBmpToStorage(source(fixture(vectors[0]!.spec)),storage,new AbortController().signal,{limitInputPixels:26})).rejects.toThrow("pixel limit");expect(storage.allocate).not.toHaveBeenCalled();});
 it.each(["signature","short","width","height"])("rejects BMP %s admission before allocation",async kind=>{const {storage}=backing(),bytes=fixture(vectors[0]!.spec);if(kind==="signature")bytes[0]=0;if(kind==="width"||kind==="height")new DataView(bytes.buffer).setInt32(kind==="width"?18:22,0,true);await expect(decodeBmpToStorage(source(kind==="short"?bytes.subarray(0,25):bytes),storage,new AbortController().signal)).rejects.toThrow();expect(storage.allocate).not.toHaveBeenCalled();});
-function guarded(fs:MemoryFileSystem,overrides:Partial<FuseFileSystem>={}):FuseFileSystem{return new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
-it.each([1,4,8,24,32])("infers BMP output and metadata for %i-bit files without extension",async bpp=>{const fs=new MemoryFileSystem(),bytes=fixture({bpp,topDown:true,truncated:0,density:11811});await fs.writeFile("/in",bytes);const expected=sharp(bytes).flip().toBufferWithObjectSync(),actual=await sharp("/in",{filesystem:guarded(fs)}).flip().toFile("/out");expect(actual).toEqual(expected.info);expect(await fs.readFile("/out")).toEqual(expected.data);});
-it.each(["version","read","abort"])("preserves destination after BMP %s failure and closes handle",async phase=>{const fs=new MemoryFileSystem(),bytes=fixture(vectors[0]!.spec),controller=new AbortController(),reason={cancel:"BMP"};await fs.writeFile("/in",bytes);await fs.writeFile("/out",Uint8Array.of(42));let closed=0;
+function guarded(fs:FuseFileSystem,overrides:Partial<FuseFileSystem>={}):FuseFileSystem{return new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
+it.each([1,4,8,24,32])("infers BMP output and metadata for %i-bit files without extension",async bpp=>{const fs=createMemoryFuseFileSystem();
+onTestFinished(() => fs.destroy());
+const bytes=fixture({bpp,topDown:true,truncated:0,density:11811});
+await writeFuseFile(fs, "/in", bytes);const expected=sharp(bytes).flip().toBufferWithObjectSync(),actual=await sharp("/in",{filesystem:guarded(fs)}).flip().toFile("/out");expect(actual).toEqual(expected.info);expect(await readFuseFile(fs, "/out")).toEqual(expected.data);});
+it.each(["version","read","abort"])("preserves destination after BMP %s failure and closes handle",async phase=>{const fs=createMemoryFuseFileSystem();
+onTestFinished(() => fs.destroy());
+const bytes=fixture(vectors[0]!.spec),controller=new AbortController(),reason={cancel:"BMP"};
+await writeFuseFile(fs, "/in", bytes);await writeFuseFile(fs, "/out", Uint8Array.of(42));let closed=0;
  let stats=0;
  const filesystem=guarded(fs,{
-  async getattr(ino,fh,options){const stat=await fs.fuse!.getattr(ino,fh,options);return fh && ++stats>2 && phase==="version"?{...stat,revision:{} as NonNullable<typeof stat.revision>}:stat;},
-  async read(ino,fh,position,length,options){if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():fs.fuse!.read(ino,fh,position,Math.min(length,7),options);},
-  async release(ino,fh){closed++;await fs.fuse!.release(ino,fh);throw new Error("secondary close failure");}
+  async getattr(ino,fh,options){const stat=await fs.getattr(ino,fh,options);return fh && ++stats>2 && phase==="version"?{...stat,revision:{} as NonNullable<typeof stat.revision>}:stat;},
+  async read(ino,fh,position,length,options){if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():fs.read(ino,fh,position,Math.min(length,7),options);},
+  async release(ino,fh){closed++;await fs.release(ino,fh);throw new Error("secondary close failure");}
  });
- const result=sharp("/in",{filesystem,signal:controller.signal}).png().toFile("/out");if(phase==="abort")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toMatchObject({code:phase==="read"?"EIO":"EAGAIN"});expect(closed).toBe(1);expect(await fs.readFile("/out")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["in","out"]);
+ const result=sharp("/in",{filesystem,signal:controller.signal}).png().toFile("/out");if(phase==="abort")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toMatchObject({code:phase==="read"?"EIO":"EAGAIN"});expect(closed).toBe(1);expect(await readFuseFile(fs, "/out")).toEqual(Uint8Array.of(42));expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in","out"]);
 });
 
 it.each([
@@ -91,9 +98,10 @@ it.each([
  const {storage,memory}=backing(),actual=await decodeBmpToStorage(source(bytes),storage,new AbortController().signal);
  expect(memory.subarray(actual.position,actual.position+24)).toEqual(expected);
  expect(decodeBmpImage(bytes).data).toEqual(expected);
- const fs=new MemoryFileSystem();await fs.writeFile("/input.bmp",bytes);
- await sharp("/input.bmp",{filesystem:fs.fuse!}).png().toFile("/output.png");
- expect(sharp(await fs.readFile("/output.png")).raw().toBufferSync()).toEqual(expected);
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input.bmp", bytes);
+ await sharp("/input.bmp",{filesystem:fs}).png().toFile("/output.png");
+ expect(sharp(await readFuseFile(fs, "/output.png")).raw().toBufferSync()).toEqual(expected);
 });
 
 it.each([false,true])("preserves a final nonzero alpha sample with topDown=%s",async topDown=>{

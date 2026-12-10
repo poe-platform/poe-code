@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodePngImage, readPngMetadata } from "./png.js";
 import { makeChunk } from "./png-chunks.js";
@@ -52,7 +53,9 @@ it("preserves Photoshop metadata and pixels when decoding into caller storage", 
   expect(buffered.xmp?.length).toBe(6118);
   expect(buffered.photoshop?.length).toBeGreaterThan(2048);
   expect(await readPngMetadataFromSource(source(native), signal)).toEqual(buffered);
-  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
+  const fixtureFs1 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs1.destroy());
+  const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal }, 1);
   try {
     const stored = await decodePngToStorage(source(native), storage, signal);
     const decoded = decodePngImage(native);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import sharp from "./index.js";
 
 const text = (value: string) => [...new TextEncoder().encode(value)];
@@ -18,9 +19,10 @@ for (const stored of [false, true]) {
         71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 0, 0, 0,
         ...first, ...extension
       ]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/image.gif", bytes);
-      const metadata = await (stored ? sharp("/image.gif", { filesystem:fs.fuse! }) : sharp(bytes)).metadata();
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/image.gif", bytes);
+      const metadata = await (stored ? sharp("/image.gif", { filesystem:fs }) : sharp(bytes)).metadata();
       expect(metadata.properties?.comment).toBe(expected);
     });
   }

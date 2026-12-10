@@ -1,6 +1,7 @@
-import {expect,it} from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 
 const pixels=()=>Uint8Array.from({length:53*37*4},(_,i)=>(i*17+(i>>>5)*31)%256);
 const operations=[
@@ -10,30 +11,34 @@ const operations=[
  (image:ReturnType<typeof sharp>)=>image.composite([{input:"/overlay.png",left:3,top:2}]).boolean("/operand.png","or"),
 ];
 for(const [index,operation] of operations.entries()) it(`computes file statistics through retained storage pipeline ${index}`,async()=>{
- const fs=new MemoryFileSystem(),data=pixels();
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const data=pixels();
  const bytes=await sharp(data,{raw:{width:53,height:37,channels:4}}).png().toBuffer();
- await fs.writeFile("/input.png",bytes);await fs.writeFile("/operand.png",bytes);
- await fs.writeFile("/overlay.png",await sharp({create:{width:11,height:7,channels:4,background:"red"}}).png().toBuffer());
- const expected=await operation(sharp(bytes,{filesystem:fs.fuse!})).stats();
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ await writeFuseFile(fs, "/input.png", bytes);await writeFuseFile(fs, "/operand.png", bytes);
+ await writeFuseFile(fs, "/overlay.png", await sharp({create:{width:11,height:7,channels:4,background:"red"}}).png().toBuffer());
+ const expected=await operation(sharp(bytes,{filesystem:fs})).stats();
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  const image=operation(sharp("/input.png",{filesystem:guarded}));
  expect(await image.stats()).toEqual(expected);
  expect(await image.clone().stats()).toEqual(expected);
- expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["input.png","operand.png","overlay.png"]);
+ expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["input.png","operand.png","overlay.png"]);
 });
 
 for(const mode of ["success","write","read","cancel","close"] as const) it(`owns spilled statistics handles on ${mode}`,async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController(),failure=new Error(`injected ${mode}`);
- await fs.mkdir("/scratch");
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const controller=new AbortController(),failure=new Error(`injected ${mode}`);
+ await mkdirFusePath(fs, "/scratch");
  const bytes=await sharp({create:{width:2053,height:129,channels:4,background:"red"}}).png().toBuffer();
- await fs.writeFile("/input.png",bytes);
+ await writeFuseFile(fs, "/input.png", bytes);
  const expected=await sharp(bytes).stats();
  let sourceHandles=0,scratchHandles=0,opens=0,reads=0,writes=0;
  const scratch=new Set<unknown>();
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="open")return async(...args:Parameters<typeof target.open>)=>{const fh=await target.open(...args);sourceHandles++;return fh;};
   if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);scratch.add(file.fh);scratchHandles++;opens++;return file;};
   if(key==="write")return async(...args:Parameters<NonNullable<typeof target.write>>)=>{writes++;if(writes===2 && mode==="write")throw failure;if(writes===2 && mode==="cancel")controller.abort(failure);return target.write!(...args);};
@@ -47,14 +52,16 @@ for(const mode of ["success","write","read","cancel","close"] as const) it(`owns
  });
  if(mode==="success") expect(await result).toEqual(expected);else await expect(result).rejects.toBe(failure);
  expect(callbackCount).toBe(1);expect(opens).toBe(1);expect(sourceHandles).toBe(0);expect(scratchHandles).toBe(0);
- expect(await fs.readdir("/scratch")).toEqual([]);
- expect(await fs.readFile("/input.png")).toEqual(bytes);
+ expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+ expect(await readFuseFile(fs, "/input.png")).toEqual(bytes);
 });
 
 for(const kind of ["raw-file","raw-bytes","text","create"] as const) it(`uses bounded statistics for ${kind}`,async()=>{
- const fs=new MemoryFileSystem(),data=pixels(),raw={width:53,height:37,channels:4 as const};
- await fs.writeFile("/raw",data);
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const data=pixels(),raw={width:53,height:37,channels:4 as const};
+ await writeFuseFile(fs, "/raw", data);
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -66,20 +73,24 @@ for(const kind of ["raw-file","raw-bytes","text","create"] as const) it(`uses bo
 });
 
 it("preserves explicitly cached file and resource snapshots",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).png().toBuffer();
- await fs.writeFile("/input.png",bytes);await fs.writeFile("/other.png",bytes);
- const image=sharp("/input.png",{filesystem:fs.fuse!}).boolean("/other.png","or");
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).png().toBuffer();
+ await writeFuseFile(fs, "/input.png", bytes);await writeFuseFile(fs, "/other.png", bytes);
+ const image=sharp("/input.png",{filesystem:fs}).boolean("/other.png","or");
  await image.toBuffer(); // This explicit buffering API retains its existing cache semantics.
  const expected=image.statsSync();
- await fs.writeFile("/input.png",new Uint8Array());await fs.writeFile("/other.png",new Uint8Array());
+ await writeFuseFile(fs, "/input.png", new Uint8Array());await writeFuseFile(fs, "/other.png", new Uint8Array());
  expect(await image.stats()).toEqual(expected);expect(await image.clone().stats()).toEqual(expected);
 });
 
 it("rejects a changed retained source and closes it",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).png().toBuffer();
- await fs.writeFile("/input.png",bytes);let closed=0;
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).png().toBuffer();
+ await writeFuseFile(fs, "/input.png", bytes);let closed=0;
  let calls=0;
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++calls>2?{...attr,size:attr.size+1n}:attr;};
   if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
@@ -89,10 +100,11 @@ it("rejects a changed retained source and closes it",async()=>{
 });
 
 for(const format of ["png","jpeg","webp","gif","tiff","ppm","pgm","pbm","bmp"] as const) it(`preserves ${format} decoded statistics`,async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
  const bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).toFormat(format).toBuffer();
- const expected=await sharp(bytes).stats();await fs.writeFile("/input",bytes);
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const expected=await sharp(bytes).stats();await writeFuseFile(fs, "/input", bytes);
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="readFile")return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -100,16 +112,17 @@ for(const format of ["png","jpeg","webp","gif","tiff","ppm","pgm","pbm","bmp"] a
 });
 
 it("honors the same scratch directory for retained file output",async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir("/scratch");let opens=0;
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());await mkdirFusePath(fs, "/scratch");let opens=0;
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{
-   const scratch=await fs.fuse!.lookup(fs.fuse!.root,new TextEncoder().encode("scratch"));
-   try {expect(args[0]).toBe(scratch.ino);}finally{await fs.fuse!.forget(scratch.ino,1);}
+   const scratch=await fs.lookup(fs.root,new TextEncoder().encode("scratch"));
+   try {expect(args[0]).toBe(scratch.ino);}finally{await fs.forget(scratch.ino,1);}
    opens++;return target.createAnonymous!(...args);
   };
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await sharp({create:{width:2053,height:129,channels:4,background:"red"},filesystem:guarded,workingDirectory:"/scratch"}).png().toFile("/output.png");
- expect(opens).toBe(1);expect(await fs.readdir("/scratch")).toEqual([]);
- expect((await sharp(await fs.readFile("/output.png")).metadata()).width).toBe(2053);
+ expect(opens).toBe(1);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+ expect((await sharp(await readFuseFile(fs, "/output.png")).metadata()).width).toBe(2053);
 });

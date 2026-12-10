@@ -1,4 +1,5 @@
-import {expect,test} from "vitest";
+import { readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, test } from "vitest";
 import * as svg from "./svg-storage.js";
 import {decodeSvgImage} from "./svg-pdf.js";
 import type {ImageByteStorage} from "./png-storage.js";
@@ -33,12 +34,13 @@ test("observes cancellation during surface initialization",async()=>{
 });
 
 test("keeps default PNG file output for explicit SVG bytes on the retained SDK path",async()=>{
- const {default:sharp}=await import("../index.js"),{MemoryFileSystem}=await import("@poe-code/safe-fs/core");
- const bytes=new TextEncoder().encode('<svg width="9" height="5"><rect width="9" height="5" fill="red"/></svg>'),fs=new MemoryFileSystem();
- const filesystem=new Proxy(fs.fuse!,{get(target,key){if(key==="writeFile")return()=>{throw new Error("whole image output");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const {default:sharp}=await import("../index.js"),{createMemoryFuseFileSystem}=await import("@poe-code/safe-fs/core");
+ const bytes=new TextEncoder().encode('<svg width="9" height="5"><rect width="9" height="5" fill="red"/></svg>'),fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const filesystem=new Proxy(fs,{get(target,key){if(key==="writeFile")return()=>{throw new Error("whole image output");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const info=await sharp(bytes,{filesystem}).toFile("/out");
  expect(info).toMatchObject({format:"png",width:9,height:5});
- expect(await sharp(await fs.readFile("/out")).raw().toBuffer()).toEqual(decodeSvgImage(bytes).data);
+ expect(await sharp(await readFuseFile(fs, "/out")).raw().toBuffer()).toEqual(decodeSvgImage(bytes).data);
 });
 
 test("yields to cancellation while a long stroke paints outside the canvas",async()=>{

@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {decodeNetpbmImage, readNetpbmMetadata} from "./netpbm.js";
 import {decodeNetpbmToStorage} from "./netpbm-storage.js";
@@ -23,7 +24,9 @@ for (const mode of ["buffered", "storage"] as const) {
       return;
     }
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const storage = new PagedStorage({fs: fixtureFs1, cwd: "/", env: {}, signal}, 1);
     try {
       const image = await decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal);
       const raw = await storage.read(image.storedData16!.position, expected.length * 2);
@@ -39,7 +42,9 @@ for (const mode of ["buffered", "storage"] as const) {
       return;
     }
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
+    const storage = new PagedStorage({fs: fixtureFs2, cwd: "/", env: {}, signal}, 1);
     try {
       const image = await decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal, {page: 1});
       expect(Array.from(await storage.read(image.position, 4))).toEqual([255, 0, 0, 255]);
@@ -53,7 +58,9 @@ for (const mode of ["buffered", "storage"] as const) {
       return;
     }
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs3 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs3.destroy());
+    const storage = new PagedStorage({fs: fixtureFs3, cwd: "/", env: {}, signal}, 1);
     try {
       await expect(decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal)).rejects.toThrow("Truncated PPM raster");
     } finally {await storage.close();}

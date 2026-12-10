@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import sharp, {decodeImage} from "./index.js";
 
 for (const ending of ["\r", "\n", "\r\n"]) it.each([
@@ -10,7 +11,8 @@ for (const ending of ["\r", "\n", "\r\n"]) it.each([
   const bytes = Buffer.from(`${header}${samples[0]} #note${ending}${samples[1]}\n`);
   const rgba = header.startsWith("P3") ? [...expected, 255] : expected.flatMap(value => [value, value, value, 255]);
   expect(Array.from(decodeImage(bytes).data)).toEqual(rgba);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.pnm", bytes);
-  expect(Array.from(await sharp("/input.pnm", {filesystem:fs.fuse!}).raw().toBuffer())).toEqual(expected);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.pnm", bytes);
+  expect(Array.from(await sharp("/input.pnm", {filesystem:fs}).raw().toBuffer())).toEqual(expected);
 });

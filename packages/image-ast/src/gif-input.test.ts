@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { onTestFinished, expect, it, vi } from "vitest";
 import { defaultRuntime } from "@poe-code/compression";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import sharp from "./index.js";
 import { decodeGifImage } from "./codecs/gif.js";
@@ -2827,9 +2828,10 @@ export const gifInputVectors: GifInputVector[] = [
 
 it.each(gifInputVectors)("retained GIF preserves $spec with $options", async (vector) => {
   const bytes = gifInputFixture(vector.spec),
-    fs = new MemoryFileSystem(),
-    signal = new AbortController().signal,
-    storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
+    fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const signal = new AbortController().signal,
+    storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal });
   try {
     const result = decodeGifToStorage(
       { size: bytes.length, read: async (at, length) => bytes.subarray(at, at + length) },
@@ -2857,8 +2859,9 @@ it.each(gifInputVectors)("retained GIF preserves $spec with $options", async (ve
 });
 it("honors the delay consumer signal independently of the decoder signal", async () => {
   const bytes = gifInputFixture({ frames: 1 }),
-    fs = new MemoryFileSystem(),
-    storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal });
+    fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal: new AbortController().signal });
   try {
     const image = await decodeGifToStorage(
       { size: bytes.length, read: async (at, length) => bytes.subarray(at, at + length) },
@@ -3233,16 +3236,17 @@ it("observes cancellation while scanning a large extension before allocating", a
 it.each([{}, { animated: true }, { page: 1, pages: 2 }, { page: 8, animated: true }])(
   "retains GIF file input and animated output with %j",
   async (options) => {
-    const fs = new MemoryFileSystem(),
-      bytes = gifInputFixture({
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const bytes = gifInputFixture({
         local: true,
         interlace: true,
         offset: true,
         transparent: true,
         loop: 2
       });
-    await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", bytes);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -3258,26 +3262,27 @@ it.each([{}, { animated: true }, { page: 1, pages: 2 }, { page: 8, animated: tru
           .flop()
           .toFormat(format)
           .toFile("/out");
-      const actual = await fs.readFile("/out");
+      const actual = await readFuseFile(fs, "/out");
       expect(info).toEqual({ ...expected.info, size: actual.length });
       if (format === "png") {
         // Streaming PNG uses different IDAT boundaries; pixels and metadata stay identical.
         expect(await sharp(actual).raw().toBuffer()).toEqual(await sharp(expected.data).raw().toBuffer());
       } else expect(Buffer.compare(actual, expected.data)).toBe(0);
     }
-    expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["in", "out"]);
   }
 );
 it("resolves GIF composite resources through the parent retained filesystem", async () => {
-  const fs = new MemoryFileSystem(),
-    bytes = gifInputFixture({ frames: 1 });
-  await fs.writeFile("/in", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const bytes = gifInputFixture({ frames: 1 });
+  await writeFuseFile(fs, "/in", bytes);
   const raw = new Uint8Array(9 * 11 * 4).fill(255),
     base = sharp(raw, { raw: { width: 9, height: 11, channels: 4 } })
       .png()
       .toBufferSync();
-  await fs.writeFile("/base", base);
-  const guarded = new Proxy(fs.fuse!, {
+  await writeFuseFile(fs, "/base", base);
+  const guarded = new Proxy(fs, {
     get(target, key) {
       if (key === "readFile" || key === "writeFile")
         return () => {
@@ -3295,5 +3300,5 @@ it("resolves GIF composite resources through the parent retained filesystem", as
     .composite([{ input: "/in" }])
     .png()
     .toFile("/out");
-  expect(await sharp(await fs.readFile("/out")).raw().toBuffer()).toEqual(await sharp(expected).raw().toBuffer());
+  expect(await sharp(await readFuseFile(fs, "/out")).raw().toBuffer()).toEqual(await sharp(expected).raw().toBuffer());
 });

@@ -3759,7 +3759,7 @@ export const jpegInputVectors: JpegInputVector[] = [
 ];
 
 import { createHash } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { onTestFinished, expect, it, vi } from "vitest";
 import { decodeJpegToStorage } from "./codecs/jpeg-input-storage.js";
 import type { ImageByteStorage } from "./codecs/png-storage.js";
 
@@ -3841,8 +3841,9 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
   "publishes retained JPEG as %s without whole-file I/O",
   async (format) => {
     const { default: sharp } = await import("./index.js");
-    const fs = createMemoryFuseFileSystem(),
-      bytes = jpegInputFixture({ kind: "encoded", width: 37, height: 29 });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const bytes = jpegInputFixture({ kind: "encoded", width: 37, height: 29 });
     await writeFuseFile(fs, "/in", bytes);
     const guarded = new Proxy(fs, {
       get(target, key) {
@@ -3870,8 +3871,9 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
 );
 it("resolves JPEG overlays only through the supplied parent filesystem", async () => {
   const { default: sharp } = await import("./index.js");
-  const fs = createMemoryFuseFileSystem(),
-    base = jpegInputFixture({ kind: "encoded", width: 37, height: 29 }),
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const base = jpegInputFixture({ kind: "encoded", width: 37, height: 29 }),
     overlay = jpegInputFixture({ kind: "encoded", width: 7, height: 9 });
   await writeFuseFile(fs, "/base", base);
   await writeFuseFile(fs, "/overlay", overlay);

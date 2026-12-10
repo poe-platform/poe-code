@@ -1,5 +1,6 @@
-import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import type {RgbaImage} from "../ast.js";
 import sharp from "../index.js";
 import type {StoredPixelOperation} from "./storage-pixels.js";
@@ -92,15 +93,16 @@ const chains:Record<string,(image:ReturnType<typeof sharp>)=>ReturnType<typeof s
   metadata:image=>image.withMetadata({density:144,orientation:6}).negate()
 };
 it.each(Object.entries(chains))("matches public PNG pixels and output metadata for %s",async(_name,chain)=>{
-  const {image}=fixture(),fs=new MemoryFileSystem();
-  const input=await sharp(image.data,{raw:{width:image.width,height:image.height,channels:4}}).png().toBuffer();await fs.writeFile("/in.png",input);
-  const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile" || key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const {image}=fixture(),fs=createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const input=await sharp(image.data,{raw:{width:image.width,height:image.height,channels:4}}).png().toBuffer();await writeFuseFile(fs, "/in.png", input);
+  const guarded=new Proxy(fs,{get(target,key){if(key==="readFile" || key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const expected=await chain(sharp(input)).png().toBuffer({resolveWithObject:true});
   const actual=await chain(sharp("/in.png",{filesystem:guarded})).png().toFile("/out.png");
-  const output=await fs.readFile("/out.png");
+  const output=await readFuseFile(fs, "/out.png");
   expect(Buffer.compare(await sharp(output).raw().toBuffer(),await sharp(expected.data).raw().toBuffer())).toBe(0);
   expect({...actual,size:0}).toEqual({...expected.info,size:0});
   expect({...await sharp(output).metadata(),size:0}).toEqual({...await sharp(expected.data).metadata(),size:0});
   expect(actual.size).toBe(output.length);
-  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["in.png","out.png"]);
+  expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in.png","out.png"]);
 });

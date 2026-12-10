@@ -1,9 +1,10 @@
-import { expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
 import sharp from "./index.js";
 import { decodeImage, encodeImage } from "./codecs/index.js";
 import { createGroup4Compressor } from "./codecs/tiff-group4.js";
 import { decodeCcittFax } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 
 for (const width of [1, 7, 9, 23, 3001, 8193]) {
   it(`roundtrips odd width ${width}, buffered and retained output`, async () => {
@@ -19,11 +20,12 @@ for (const width of [1, 7, 9, 23, 3001, 8193]) {
       expect(decodeImage(bytes).data).toEqual(expected);
     }
     for (const retained of [false, true]) {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.png", input);
-      const image = retained ? sharp("/in.png", { filesystem: filesystem.fuse! }) : sharp(input);
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      await writeFuseFile(filesystem, "/in.png", input);
+      const image = retained ? sharp("/in.png", { filesystem: filesystem }) : sharp(input);
       image.tiff({ compression: "ccittfax4" });
-      const bytes = retained ? (await image.toFile("/out.tif"), await filesystem.readFile("/out.tif")) : image.toBufferSync();
+      const bytes = retained ? (await image.toFile("/out.tif"), await readFuseFile(filesystem, "/out.tif")) : image.toBufferSync();
       expect(decodeImage(bytes).data).toEqual(expected);
     }
   });

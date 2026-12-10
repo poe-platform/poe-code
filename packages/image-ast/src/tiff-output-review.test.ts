@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {createHash} from "node:crypto";
-import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage} from "./ast.js";
 import sharp from "./index.js";
@@ -37,12 +38,18 @@ it.each(["start","header","read","directory"])("preserves TIFF %s cancellation",
 it.each(["short","throw"])("propagates TIFF %s backing failure",async kind=>{const {storage,image}=backing(),reason=new Error("backing failed");if(kind==="short")storage.read.mockResolvedValueOnce(new Uint8Array(1));else storage.read.mockRejectedValueOnce(reason);const stream=encodeTiffFromStorage(image,storage,new AbortController().signal);await stream.next();if(kind==="short")await expect(stream.next()).rejects.toThrow("Truncated TIFF backing storage");else await expect(stream.next()).rejects.toBe(reason);});
 it.each([{width:0},{height:1.5},{position:-1},{position:Number.MAX_SAFE_INTEGER}])("rejects invalid TIFF backing dimensions %j",async invalid=>{const {storage,image}=backing(),stream=encodeTiffFromStorage({...image,...invalid},storage,new AbortController().signal);await expect(stream.next()).rejects.toThrow();expect(storage.read).not.toHaveBeenCalled();});
 it.each([1073741776,1073741824])("rejects unrepresentable classic TIFF width %i before yielding a header",async width=>{const {storage,image}=backing(),stream=encodeTiffFromStorage({...image,width,height:1,hasAlpha:true},storage,new AbortController().signal);await expect(stream.next()).rejects.toThrow();expect(storage.read).not.toHaveBeenCalled();});
-function guarded(fs:MemoryFileSystem,overrides:Partial<FuseFileSystem>={}):FuseFileSystem{return new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
-it.each(["tif","tiff"])("infers .%s output and preserves exact bytes",async extension=>{const fs=new MemoryFileSystem(),bytes=sharp({create:{width:19,height:11,channels:4,noise:{type:"gaussian",mean:80,sigma:40}}}).png().toBufferSync();await fs.writeFile("/in",bytes);const expected=sharp(bytes).flip().tiff().toBufferWithObjectSync(),actual=await sharp("/in",{filesystem:guarded(fs)}).flip().toFile(`/out.${extension}`);expect(actual).toEqual(expected.info);expect(await fs.readFile(`/out.${extension}`)).toEqual(expected.data);});
-it("preserves destination when TIFF backing reads fail during publication",async()=>{const fs=new MemoryFileSystem(),bytes=sharp({create:{width:513,height:513,channels:4,background:"red"}}).png().toBufferSync();await fs.writeFile("/in",bytes);await fs.writeFile("/out.tiff",Uint8Array.of(42));const reason=new Error("scratch read failure");let closed=0,opened=0;
+function guarded(fs:FuseFileSystem,overrides:Partial<FuseFileSystem>={}):FuseFileSystem{return new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
+it.each(["tif","tiff"])("infers .%s output and preserves exact bytes",async extension=>{const fs=createMemoryFuseFileSystem();
+onTestFinished(() => fs.destroy());
+const bytes=sharp({create:{width:19,height:11,channels:4,noise:{type:"gaussian",mean:80,sigma:40}}}).png().toBufferSync();
+await writeFuseFile(fs, "/in", bytes);const expected=sharp(bytes).flip().tiff().toBufferWithObjectSync(),actual=await sharp("/in",{filesystem:guarded(fs)}).flip().toFile(`/out.${extension}`);expect(actual).toEqual(expected.info);expect(await readFuseFile(fs, `/out.${extension}`)).toEqual(expected.data);});
+it("preserves destination when TIFF backing reads fail during publication",async()=>{const fs=createMemoryFuseFileSystem();
+onTestFinished(() => fs.destroy());
+const bytes=sharp({create:{width:513,height:513,channels:4,background:"red"}}).png().toBufferSync();
+await writeFuseFile(fs, "/in", bytes);await writeFuseFile(fs, "/out.tiff", Uint8Array.of(42));const reason=new Error("scratch read failure");let closed=0,opened=0;
  const scratch=new Set<unknown>();
- const filesystem=guarded(fs,{createAnonymous:async(...args)=>{const entry=await fs.fuse!.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;},read:async(...args)=>{if(scratch.has(args[1]))throw reason;return fs.fuse!.read(...args);},release:async(...args)=>{if(scratch.has(args[1]))closed++;await fs.fuse!.release(...args);}});
- await expect(sharp("/in",{filesystem}).toFile("/out.tiff")).rejects.toBe(reason);expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(await fs.readFile("/out.tiff")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["in","out.tiff"]);
+ const filesystem=guarded(fs,{createAnonymous:async(...args)=>{const entry=await fs.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;},read:async(...args)=>{if(scratch.has(args[1]))throw reason;return fs.read(...args);},release:async(...args)=>{if(scratch.has(args[1]))closed++;await fs.release(...args);}});
+ await expect(sharp("/in",{filesystem}).toFile("/out.tiff")).rejects.toBe(reason);expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(await readFuseFile(fs, "/out.tiff")).toEqual(Uint8Array.of(42));expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in","out.tiff"]);
 });
 it("admits the largest one-row layout that fits classic TIFF without reading the raster",async()=>{const {storage,image}=backing(),stream=encodeTiffFromStorage({...image,width:1073741775,height:1,hasAlpha:true},storage,new AbortController().signal),first=await stream.next();expect(first.done).toBe(false);expect(new DataView(first.value!.buffer,first.value!.byteOffset,first.value!.byteLength).getUint32(4,true)).toBe(4294967108);expect(storage.read).not.toHaveBeenCalled();await stream.return(undefined);});
 it("rejects unrepresentable buffered TIFF layout before allocating pixel output",()=>{const {image}=backing(),Original=Uint8Array;vi.stubGlobal("Uint8Array",new Proxy(Original,{construct(target,args){if(typeof args[0]==="number"&&args[0]>4096)throw new Error("unbounded allocation");return Reflect.construct(target,args);}}));try{expect(()=>encodeTiffImage({...image,width:1073741776,height:1,hasAlpha:true,data:new Uint8Array()})).toThrow("TIFF layout exceeds classic TIFF offsets");}finally{vi.unstubAllGlobals();}});
@@ -67,11 +74,13 @@ for(const space of ["b-w","grey16","srgb"] as const) {
  });
 }
 it.each([false,true])("reports grayscale TIFF output channels with alpha=%s",async hasAlpha=>{
- const fs=new MemoryFileSystem(),input=sharp({create:{width:3,height:1,channels:hasAlpha?4:3,background:"red"}}).png().toBufferSync();
- await fs.writeFile("/in.png",input);
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const input=sharp({create:{width:3,height:1,channels:hasAlpha?4:3,background:"red"}}).png().toBufferSync();
+ await writeFuseFile(fs, "/in.png", input);
  const buffered=sharp(input).greyscale().tiff().toBufferWithObjectSync();
  const stored=await sharp("/in.png",{filesystem:guarded(fs)}).greyscale().toFile("/out.tiff");
  expect(buffered.info.channels).toBe(hasAlpha?2:1);
  expect(stored).toEqual(buffered.info);
- expect(await fs.readFile("/out.tiff")).toEqual(buffered.data);
+ expect(await readFuseFile(fs, "/out.tiff")).toEqual(buffered.data);
 });

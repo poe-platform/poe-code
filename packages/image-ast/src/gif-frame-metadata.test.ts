@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { readImageMetadata } from "./codecs/index.js";
 import { readImageMetadataFromSource } from "./codecs/metadata-source.js";
@@ -14,8 +15,10 @@ it.each([
     { options: { page: 1, coalesce: false }, expected: { width: 1, height: 1, virtualCanvas: { width: 3, height: 3, x: 1, y: 1 } } },
     { options: { page: 1, animated: true, coalesce: false }, expected: { width: 1, height: 1, virtualCanvas: { width: 3, height: 3, x: 1, y: 1 } } }
 ])("reads GIF frame metadata with $options", async ({ options, expected }) => {
-    const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const signal = new AbortController().signal;
+    const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal });
     try {
         const metadata = readImageMetadata(bytes, options);
         expect(metadata).toMatchObject({ ...expected, pages: 2 });

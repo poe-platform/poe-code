@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import sharp from "./index.js";
 import { readImageMetadataFromSource } from "./codecs/metadata-source.js";
 
@@ -51,7 +52,8 @@ it("skips corrupt pixel payloads only for metadata, retaining full decode valida
   expect(sharp(input).metadataSync()).toMatchObject({ width: 2, height: 2 });
   await expect(readImageMetadataFromSource({ size: input.length, async read(at, length) { return input.subarray(at, at + length); } }, signal)).resolves.toMatchObject({ width: 2, height: 2 });
   expect(() => sharp(input).raw().toBufferSync()).toThrow("Truncated TIFF");
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/bad.tiff", input);
-  await expect(sharp("/bad.tiff", { filesystem: filesystem.fuse! }).raw().toBuffer()).rejects.toThrow("Truncated TIFF");
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/bad.tiff", input);
+  await expect(sharp("/bad.tiff", { filesystem: filesystem }).raw().toBuffer()).rejects.toThrow("Truncated TIFF");
 });

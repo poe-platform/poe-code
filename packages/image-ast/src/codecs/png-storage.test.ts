@@ -1,7 +1,8 @@
+import { readFuseDirectory, createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {deflateSync, inflateSync} from "node:zlib";
 import {readFileSync} from "node:fs";
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {decodePngImage, encodePngImage} from "./png.js";
 import {decodePngToStorage, encodePngFromStorage} from "./png-storage.js";
@@ -36,10 +37,11 @@ function source(bytes: Uint8Array) {
   })};
 }
 function backing() {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
   return {fs, storage};
 }
 
@@ -72,7 +74,7 @@ it("decodes a zlib PNG wider than the working window through bounded borrowed ra
     }
     expect(write.mock.calls.every(([,bytes]) => bytes.length <= 4096)).toBe(true);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("preserves packed palette transparency without expanding whole scanlines", async () => {

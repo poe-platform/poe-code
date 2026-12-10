@@ -1,15 +1,15 @@
 import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test, onTestFinished } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry } from "safe-bash-contracts";
 import { Shell } from "@poe-platform/safe-bash";
 import { readZipArchive } from "safe-bash-zip-engine/zip-format";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
-import { createZipCommand } from "./index.js";
+import { createZipCommand } from "safe-bash-command-zip";
 import { createUnzipCommand } from "safe-bash-command-unzip";
 
-for (const accepted of [false, true]) test(`ZIP validates anonymous output through Shell before publication and move (accepted=${accepted})`, async t => {
+for (const accepted of [false, true]) test(`ZIP validates anonymous output through Shell before publication and move (accepted=${accepted})`, async () => {
   const backing = createMemoryFuseFileSystem();
   await writeFuseFile(backing, "/input", new TextEncoder().encode("payload"));
   let checked = false;
@@ -30,7 +30,7 @@ for (const accepted of [false, true]) test(`ZIP validates anonymous output throu
     } },
   ]);
   const shell = new Shell({ fs: backing, commands });
-  t.after(() => shell.dispose());
+  onTestFinished(() => shell.dispose());
   const result = await shell.exec("zip -q -m -T -TT 'inspect {}' -lf /log -li /archive.zip /input");
   assert.equal(failure, undefined);
   assert.equal(checked, true, result.stdout + result.stderr);
@@ -45,11 +45,11 @@ for (const accepted of [false, true]) test(`ZIP validates anonymous output throu
   assert.match(new TextDecoder().decode(await readFuseFile(backing, "/log.log")), accepted ? /OK/ : /FAILED/);
 });
 
-test("ZIP default virtual unzip validator reads the anonymous archive", async t => {
+test("ZIP default virtual unzip validator reads the anonymous archive", async () => {
   const memory = createMemoryFuseFileSystem();
   await writeFuseFile(memory, "/input", new TextEncoder().encode("payload"));
   const shell = new Shell({ fs: memory, commands: new CommandRegistry([createZipCommand(), createUnzipCommand()]) });
-  t.after(() => shell.dispose());
+  onTestFinished(() => shell.dispose());
   const result = await shell.exec("zip -T /archive.zip /input");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /test of.*OK/);

@@ -1,8 +1,8 @@
 /* global self */
 import { loadPyodide } from 'https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pyodide.mjs';
+import { mountPythonFileSystem } from '@poe-code/safe-fs/core';
+import { pythonRuntimeRelocation, pythonTreeCleanup } from '../../../../../safe-bash-command-python/src/runtime-scripts.ts';
 self.onmessage = async ({ data: workerData }) => {
-// eslint-disable-next-line no-unused-vars -- Used by BRIDGE_SOURCE injected by server.mjs.
-const parentPort = { postMessage: message => self.postMessage(message) };
 const progress = message => self.postMessage({ op: 'progress', message });
 try {
   const pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v314.0.6/full/' });
@@ -20,7 +20,33 @@ try {
   await pyodide.runPythonAsync(`import micropip\nawait micropip.install(['python-docx==1.2.0', 'openpyxl==3.1.5', 'XlsxWriter==3.2.9', 'pypdf==6.18.1', 'fpdf2==2.8.8', 'fonttools==4.65.0', 'defusedxml==0.7.1', 'et-xmlfile==2.0.0', 'typing-extensions==4.16.0'], deps=True)`);
   progress('packages installed; mounting filesystem');
   if (workerData.profile !== 'memfs') {
-    /* BRIDGE_SOURCE */
+    const control = new Int32Array(workerData.shared, 0, 2);
+    const bytes = new Uint8Array(workerData.shared, 8);
+    const errno = JSON.parse(pyodide.runPython("__import__('json').dumps({name: value for name, value in vars(__import__('errno')).items() if name.startswith('E') and isinstance(value, int)})"));
+    const request = (op, ...args) => {
+        Atomics.store(control, 0, 0);
+        self.postMessage({ op, args });
+        Atomics.wait(control, 0, 0);
+        const result = JSON.parse(new TextDecoder().decode(bytes.slice(0, Atomics.load(control, 1))));
+        if (Atomics.load(control, 0) === 2) throw new pyodide.FS.ErrnoError(errno[result.code]);
+        return result;
+    };
+    mountPythonFileSystem(pyodide.FS, {
+      request,
+      cwd: '/work', runtimeMount: '/.pyodide-runtime', maxTransferBytes: 65536, errno,
+      synchronizationFlags: pyodide.runPython('__import__("os").O_SYNC | __import__("os").O_DSYNC'),
+      runtimeModule: pyodide._module,
+    });
+    pyodide.globals.set('_safe_tree_cleanup', path => {
+      const absolute = path.startsWith('/') ? path : `${pyodide.FS.cwd()}/${path}`;
+      if (absolute === '/.pyodide-runtime' || absolute.startsWith('/.pyodide-runtime/')) return JSON.stringify({ supported: false });
+      try {
+        if (!request('rmtreeSupported', absolute)) return JSON.stringify({ supported: false });
+        request('rmtree', absolute);
+        return JSON.stringify({ supported: true });
+      } catch (error) { return JSON.stringify({ supported: true, errno: error.errno ?? errno.EIO }); }
+    });
+    pyodide.runPython(pythonTreeCleanup);
   } else {
     pyodide.FS.mkdir('/work');
     pyodide.FS.writeFile('/work/documents.py', workerData.script);
@@ -33,39 +59,8 @@ try {
     for (const [name, library] of Object.entries(libraries)) {
       if (name.startsWith('/lib/')) libraries[`/.pyodide-runtime${name}`] = library;
     }
-    pyodide.runPython(`
-import sys, zipimport, importlib.machinery
-def _rebase_runtime_path(value):
-    return '/.pyodide-runtime' + value if isinstance(value, str) and (value == '/lib' or value.startswith('/lib/')) else value
-def _rebase_runtime_loader(loader):
-    if isinstance(loader, zipimport.zipimporter):
-        archive = _rebase_runtime_path(loader.archive)
-        if archive != loader.archive:
-            return zipimport.zipimporter(archive + '/' + loader.prefix)
-    elif isinstance(loader, (importlib.machinery.SourceFileLoader, importlib.machinery.SourcelessFileLoader, importlib.machinery.ExtensionFileLoader)):
-        path = _rebase_runtime_path(loader.path)
-        if path != loader.path:
-            return type(loader)(loader.name, path)
-    return loader
-sys.path[:] = [_rebase_runtime_path(value) for value in sys.path]
-for _module in list(sys.modules.values()):
-    if _module is None:
-        continue
-    for _attribute in ('__file__', '__cached__'):
-        if hasattr(_module, _attribute):
-            setattr(_module, _attribute, _rebase_runtime_path(getattr(_module, _attribute)))
-    if hasattr(_module, '__path__'):
-        _module.__path__ = [_rebase_runtime_path(value) for value in _module.__path__]
-    if hasattr(_module, '__loader__'):
-        _module.__loader__ = _rebase_runtime_loader(_module.__loader__)
-    _spec = getattr(_module, '__spec__', None)
-    if _spec is not None:
-        _spec.origin = _rebase_runtime_path(_spec.origin)
-        _spec.loader = _rebase_runtime_loader(_spec.loader)
-        if _spec.submodule_search_locations is not None:
-            _spec.submodule_search_locations = [_rebase_runtime_path(value) for value in _spec.submodule_search_locations]
-sys.path_importer_cache.clear()
-`);
+    pyodide.globals.set('_safe_runtime_mount', '/.pyodide-runtime');
+    pyodide.runPython(pythonRuntimeRelocation);
   }
   pyodide.runPython(`import os\nos.environ['PROBE_ROOT']='/work'\nos.environ['PROBE_FONT']='/work/font.ttf'`);
   pyodide.globals.set('_probe_profile', workerData.profile);

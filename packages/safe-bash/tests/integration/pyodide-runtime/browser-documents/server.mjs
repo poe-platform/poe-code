@@ -6,21 +6,19 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 
 const here = new URL('./', import.meta.url);
-const output = new URL(`./captures/${process.argv[2] ?? Date.now()}/`, here);
+const output = new URL(`../../../../../../out/pyodide-browser-${process.argv[2] ?? Date.now()}/`, here);
 await mkdir(output, { recursive: true });
 const bundle = await build({ entryPoints: [fileURLToPath(new URL('./page.mjs', here))], bundle: true, platform: 'browser', format: 'esm', write: false });
-const oldWorker = await readFile(new URL('../worker.mjs', here), 'utf8');
-for (const needle of ['const FS = pyodide.FS;', '\npyodide.runPython(workerData.script']) {
-  if (oldWorker.split(needle).length !== 2) throw new Error(`Experimental bridge source drift: ${needle}`);
-}
-const bridge = oldWorker.slice(oldWorker.indexOf('const FS = pyodide.FS;'), oldWorker.indexOf('\npyodide.runPython(workerData.script'));
-const worker = (await readFile(new URL('./worker.mjs', here), 'utf8')).replace('/* BRIDGE_SOURCE */', bridge);
+const workerBundle = await build({ entryPoints: [fileURLToPath(new URL('./worker.mjs', here))], bundle: true, platform: 'browser', format: 'esm', write: false, external: ['https://*'] });
+const worker = workerBundle.outputFiles[0].text;
 const documentSource = await readFile(new URL('./documents.py', here));
 const fontSource = await readFile(new URL('../../../../../terminal-png/assets/jetbrains-mono-400-normal.ttf', here));
 const hashes = {};
-for (const name of ['server.mjs', 'worker.mjs', 'page.mjs', 'documents.py', '../worker.mjs', '../stat-identity.mjs', '../node_modules/pyodide/pyodide-lock.json', '../../../../../terminal-png/assets/jetbrains-mono-400-normal.ttf']) {
+for (const name of ['server.mjs', 'worker.mjs', 'page.mjs', 'documents.py', '../../../../../terminal-png/assets/jetbrains-mono-400-normal.ttf']) {
   hashes[name] = createHash('sha256').update(await readFile(new URL(name, here))).digest('hex');
 }
+const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL ?? new URL('../node_modules/pyodide/pyodide.mjs', here).href;
+hashes.pyodideLock = createHash('sha256').update(await readFile(new URL('./pyodide-lock.json', runtimeModuleURL))).digest('hex');
 hashes.servedPageBundle = createHash('sha256').update(bundle.outputFiles[0].text).digest('hex');
 hashes.servedWorker = createHash('sha256').update(worker).digest('hex');
 await writeFile(new URL('source-hashes.json', output), JSON.stringify(hashes, null, 2), { flag: 'wx' });

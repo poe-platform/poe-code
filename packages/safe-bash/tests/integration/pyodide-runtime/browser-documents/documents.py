@@ -534,7 +534,7 @@ for name, probe in (
     except Exception as error:
         RESULT["workflows"][name] = {"status": "failed", "error": str(error), "traceback": traceback.format_exc()}
 
-if os.environ.get("PROBE_PROFILE") == "root-bridge":
+if os.environ.get("PROBE_PROFILE") in ("fuse", "fuse-delayed", "root-bridge"):
     try:
         RESULT["workflows"]["root_namespace"] = {"status": "passed", **root_namespace_probe()}
     except Exception as error:

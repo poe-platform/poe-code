@@ -344,6 +344,13 @@ export interface FuseFileSystem {
    * outside-view directories reject ENOENT; other inode types reject ENOTDIR. */
   getpath?(ino: FuseInode, options?: FsOptions): Promise<BytePath>;
   open(ino: FuseInode, options?: FuseOpenOptions): Promise<FuseFileHandle>;
+  /** Read one complete regular-file image from a retained inode without acquiring
+   * a handle. maxBytes is a nonnegative safe integer or Infinity, enforced before
+   * fetching content; overflow rejects EFBIG, never truncates. Providers retain
+   * their own allocation bounds even when maxBytes is Infinity. Read authority and
+   * inode ownership are checked for this operation. Unsupported inodes or bounds
+   * reject ENOTSUP before reading. Ordinary handles and streams remain live. */
+  readAll?(ino: FuseInode, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
   /** Acquire a read-only half-open byte range on a regular file. Reads use absolute
    * offsets and stop at endExclusive (or EOF); getattr retains full-file metadata.
    * Uses the existing read/getattr/release operations and preserves provider

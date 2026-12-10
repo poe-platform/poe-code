@@ -574,6 +574,27 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
       signal?.throwIfAborted();
       if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
+      if (wholeFile && resolved.attr.type === "file" && (options.access ?? "read") === "read") {
+        const readAll = fs.readAll;
+        signal?.throwIfAborted();
+        if (readAll) {
+          let bytes!: Uint8Array;
+          let unsupported = false;
+          try { bytes = await readAll.call(fs, resolved.ino, maxBytes, controls); }
+          catch (error) {
+            signal?.throwIfAborted();
+            if (!isFsError(error, "ENOTSUP")) throw error;
+            unsupported = true;
+          }
+          signal?.throwIfAborted();
+          if (!unsupported) {
+            if (arrayType.call(bytes) !== "Uint8Array") fail("EIO", "readFile");
+            if (byteLength.call(bytes) > maxBytes) fail("EFBIG", "readFile", path);
+            yield bytes;
+            return;
+          }
+        }
+      }
       if (!wholeFile && resolved.attr.type === "file") {
         const openReadRange = fs.openReadRange;
         signal?.throwIfAborted();

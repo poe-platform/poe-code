@@ -900,6 +900,17 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node, held);
       });
     },
+    readAll(ino, maxBytes, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        const node = inode(ino);
+        return invoke(async () => {
+          options.signal?.throwIfAborted();
+          if (node.backing === undefined || !node.mount.core.readAll) fail("ENOTSUP");
+          return dispatch(node.mount, node.mount.core.readAll!, options, node.backing, maxBytes, options);
+        }, node);
+      });
+    },
     openReadRange(ino, start, endExclusive, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1216,6 +1227,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       },
     });
   }
+  if (!mounts.some(mount => mount.core.readAll)) delete core.readAll;
   registerFuseIdentity(core, (ino, options) => invoke(async () => {
     const node = inode(ino);
     return invoke(async () => node.backing === undefined ? { domain: core, node, isolated: true }

@@ -687,6 +687,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         return path;
       } finally { await resolved.forget(); }
     },
+    async readAll(ino, maxBytes, options = {}) {
+      options = { ...options };
+      const entry = node(ino);
+      return mutate(options, async () => {
+        const side = selected(entry);
+        if (!side.core.readAll) fail("ENOTSUP");
+        await access(entry, 4, options);
+        return side.core.readAll!(side.ino, maxBytes, options);
+      });
+    },
     async openReadRange(ino, start, endExclusive, options = {}) {
       options = { ...options };
       const entry = node(ino);
@@ -1368,6 +1378,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     },
   };
   if (!upper.publishBatch) delete core.publishBatch;
+  if (!upper.readAll && !lower.readAll) delete core.readAll;
   registerFuseIdentity(core, (ino, options) => {
     const side = selected(node(ino)); return resolveFuseIdentity(side.core, side.ino, options);
   });

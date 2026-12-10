@@ -481,6 +481,11 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       }
       return onInode(ino, () => dispatch(fuse.access!, controls, ino, mask, controls));
     }),
+    readAll: (ino, maxBytes, settings) => invoke(settings, controls => onInode(ino, () => {
+      assertInode(ino);
+      if (!fuse.readAll) throw new FsError("ENOTSUP");
+      return dispatch(fuse.readAll, controls, ino, maxBytes, controls);
+    })),
     openReadRange: (ino, start, endExclusive, settings) => invoke(settings, controls => onInode(ino, async () => {
       assertInode(ino);
       if (!fuse.openReadRange) throw new FsError("ENOTSUP");
@@ -658,7 +663,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "openReadRange", "openSnapshot", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "readAll", "openReadRange", "openSnapshot", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

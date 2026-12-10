@@ -1,8 +1,8 @@
 use super::{CommandInput, collect_operand, operand_stat};
 use crate::budget::ExecutionBudget;
-use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem, FuseMutationOptions, FuseRemoveOptions};
+use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseFileSystem, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions};
 use crate::vfs::fuse_runtime::{
-    FuseMkdirPathOptions, FuseReadDirectoryOptions, ResolvedFusePath, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
+    FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, ResolvedFusePath, open_fuse_output, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
     resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
 };
 use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
@@ -2527,17 +2527,19 @@ fn cmd_touch(
     if has_t && (has_d || has_r) {
         return err_out("touch: cannot specify times from more than one source\n", 1);
     }
+    let mut reference_ns = (None, None);
     if let Some(ref rf) = ref_file {
         let rp = match command_operand(cwd, rf) {
             Ok(p) => p,
             Err(e) => return err_out(&format!("touch: {e}\n"), 1),
         };
         let syscall = if follow { "stat" } else { "lstat" };
-        match fs.inspect_command_entry(&rp, follow, syscall) {
-            Ok((_, st)) => {
+        match operand_stat(fs, budget, &rp, follow) {
+            Ok(st) => {
                 if !has_d && !has_t {
-                    ref_mtime = Some(st.mtime_ms);
-                    ref_atime = Some(st.atime_ms);
+                    ref_mtime = Some(st.metadata.mtime_ms);
+                    ref_atime = Some(st.metadata.atime_ms);
+                    reference_ns = (st.atime_ns, st.mtime_ns);
                 }
             }
             Err(e) => {
@@ -2552,9 +2554,8 @@ fn cmd_touch(
             let Ok(path) = command_operand(cwd, a) else {
                 continue;
             };
-            if fs
-                .inspect_command_entry(&path, false, "lstat")
-                .is_ok_and(|(_, st)| st.kind == VfsEntryKind::Symlink)
+            if operand_stat(fs, budget, &path, false)
+                .is_ok_and(|st| st.metadata.kind == VfsEntryKind::Symlink)
             {
                 return err_out(
                     &format!(
@@ -2569,35 +2570,43 @@ fn cmd_touch(
     let syscall = if follow { "stat" } else { "lstat" };
     let touch = |operand: &str| -> Result<(), String> {
         let path = command_operand(cwd, operand)?;
-        let target = match fs.inspect_command_entry(&path, follow, syscall) {
-            Ok((_, st)) if !follow && st.kind == VfsEntryKind::Symlink => {
-                return Err(format!(
-                    "ENOTSUP: symlink timestamps are unavailable, touch '{path}'"
-                ));
-            }
-            Ok((target, _)) => target,
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => {
-                if no_create {
-                    return Ok(());
-                }
-                let target = fs
-                    .access_path(&path, follow)
-                    .map_err(|e| copy_error(&e, "writeFile", &path))?;
-                fs.create_file(&target, &[], 0o666 & !umask_val)
-                    .map_err(|e| copy_error(&e, "writeFile", &path))?;
-                if !has_r && !has_t && !has_d {
-                    return Ok(());
-                }
-                target
-            }
-            Err(e) => return Err(copy_error(&e, syscall, &path)),
+        let mut options = budget.fuse_path_options(&path)?;
+        options.follow_final = follow;
+        let changes = FuseAttributes {
+            atime_ns: touch_a.then(|| reference_ns.0.unwrap_or_else(|| (ref_atime.unwrap_or(now) * 1_000_000.0).round() as i128)),
+            mtime_ns: touch_m.then(|| reference_ns.1.unwrap_or_else(|| (ref_mtime.unwrap_or(now) * 1_000_000.0).round() as i128)),
+            ..Default::default()
         };
-        fs.set_times(
-            &target,
-            touch_a.then(|| ref_atime.unwrap_or(now)),
-            touch_m.then(|| ref_mtime.unwrap_or(now)),
-        )
-        .map_err(|e| copy_error(&e, "utimes", &path))
+        let apply = |ino, fh| {
+            run_fuse_future(fs.setattr(ino, &changes, fh, &FuseSetattrOptions {
+                mutation: FuseMutationOptions { operation: options.operation.clone(), ..Default::default() },
+                ..Default::default()
+            })).map(|_| ()).map_err(|error| copy_error(&error, "utimes", &path))
+        };
+        match resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options) {
+            Ok(mut target) => {
+                let result = if !follow && target.entry.stat.metadata.kind == VfsEntryKind::Symlink {
+                    Err(format!("ENOTSUP: symlink timestamps are unavailable, touch '{path}'"))
+                } else { apply(target.entry.ino, None) };
+                combine_cleanup(result, target.forget())
+            }
+            Err(error) if error.starts_with("ENOENT:") && no_create => Ok(()),
+            Err(error) if error.starts_with("ENOENT:") => {
+                let mut file = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &OpenFuseOutputOptions {
+                    resolution: options.clone(),
+                    flag: if follow { FuseCreateFlag::Append } else { FuseCreateFlag::WriteExclusive },
+                    mode: 0o666 & !umask_val,
+                    ..Default::default()
+                })).map_err(|error| copy_error(&error, "writeFile", &path))?;
+                let result = if file.creation == FuseCreation::Created && !has_r && !has_t && !has_d {
+                    Ok(())
+                } else {
+                    apply(file.path.entry.ino, Some(file.fh))
+                };
+                combine_cleanup(result, file.release(&Default::default()))
+            }
+            Err(error) => Err(copy_error(&error, syscall, &path)),
+        }
     };
     let mut result = ok_out("");
     for operand in &operands {
@@ -3913,11 +3922,10 @@ fn cmd_chmod(
                 return err_out("chmod: ENOENT: no such file or directory ''\n", 1);
             }
             let rp = absolute_operand(cwd, &rf);
-            match fs
-                .inspect_command_entry(&rp, true, "stat")
+            match operand_stat(fs, budget, &rp, true)
                 .map_err(|e| copy_error(&e, "stat", &rp))
             {
-                Ok((_, s)) => (String::new(), Some(s.mode & 0o7777), &positional[..]),
+                Ok(s) => (String::new(), Some(s.metadata.mode & 0o7777), &positional[..]),
                 Err(e) => return err_out(&format!("chmod: {e}\n"), 1),
             }
         } else if !mode_options.is_empty() {
@@ -3937,19 +3945,20 @@ fn cmd_chmod(
         return err_out(&format!("chmod: {msg}\n"), 1);
     }
 
-    enum Step {
-        Visit {
-            operand: bool,
-        },
-        FinishDirectory {
-            old: u32,
-            new: u32,
-            identity: Option<EntryIdentity>,
+    enum Step<'a> {
+        Visit(ResolvedFusePath<'a>, String),
+        Children {
+            directory: ResolvedFusePath<'a>,
+            display: String,
+            names: std::vec::IntoIter<FuseDirectoryEntry>,
+            deferred: Option<(u32, u32)>,
         },
     }
     let mut result = ok_out("");
-    let mut change = |path: &str, display: &str, old: u32, new: u32| -> Result<(), String> {
-        fs.chmod(path, new)?;
+    let mut change = |entry: &ResolvedFusePath<'_>, display: &str, old: u32, new: u32| -> Result<(), String> {
+        let options = budget.fuse_path_options(&absolute_operand(cwd, display))?;
+        run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(new), ..Default::default() }, None,
+            &FuseSetattrOptions { mutation: FuseMutationOptions { operation: options.operation, ..Default::default() }, ..Default::default() }))?;
         if verbose || (changes_only && old != new) {
             let permissions = format_perm_9(new);
             if old == new {
@@ -3963,78 +3972,64 @@ fn cmd_chmod(
         Ok(())
     };
     for operand in targets_slice {
-        let mut pending = vec![(
-            absolute_operand(cwd, operand),
-            operand.clone(),
-            Step::Visit { operand: true },
-        )];
-        while let Some((path, display, step)) = pending.pop() {
-            let visit = (|| {
-                if path.is_empty() {
-                    return Err("ENOENT: no such file or directory ''".into());
-                }
-                let (target, st) = fs
-                    .inspect_command_entry(&path, false, "lstat")
-                    .map_err(|e| copy_error(&e, "lstat", &path))?;
-                if let Step::FinishDirectory { old, new, identity } = step {
-                    if target != path
-                        || st.kind != VfsEntryKind::Directory
-                        || identity != st.identity
-                    {
-                        return Err(format!(
-                            "EIO: path changed during permission update, chmod '{path}'"
-                        ));
+        let path = absolute_operand(cwd, operand);
+        let mut pending = Vec::new();
+        match resolve_operand(fs, budget, &path, true) {
+            Ok(entry) => pending.push(Step::Visit(entry, operand.clone())),
+            Err(error) => {
+                if !silent { result.stderr.push_str(&format!("chmod: {}\n", copy_error(&error, "stat", &path))); }
+                result.exit_code = 1;
+                continue;
+            }
+        }
+        while let Some(step) = pending.pop() {
+            let visit = (|| -> Result<(), String> {
+                match step {
+                    Step::Visit(mut entry, display) => {
+                        let directory = entry.entry.stat.metadata.kind == VfsEntryKind::Directory;
+                        if recursive && preserve_root && directory && entry.entry.ino == fs.root() {
+                            return combine_cleanup(Err(format!("EBUSY: refusing recursive mode changes at virtual root, chmod '{display}'")), entry.forget());
+                        }
+                        let old = entry.entry.stat.metadata.mode & 0o7777;
+                        let prepared = (|| {
+                            let new = match ref_mode {
+                                Some(mode) => mode,
+                                None => eval_chmod_mode_checked(&mode_str, old, directory, Some(umask_val))?.0,
+                            };
+                            let defer = recursive && directory && old & 0o777 & !new != 0;
+                            if !defer { change(&entry, &display, old, new)?; }
+                            if !recursive || !directory { return Ok(None); }
+                            let mut resolution = budget.fuse_path_options(&absolute_operand(cwd, &display))?;
+                            resolution.root = Some(entry.entry.ino);
+                            let names = read_fuse_directory(fs, b".", &FuseReadDirectoryOptions {
+                                resolution, max_entries: Some(budget.limits.max_memory_bytes / std::mem::size_of::<FuseDirectoryEntry>()),
+                                max_bytes: Some(budget.limits.max_memory_bytes),
+                            })?;
+                            Ok(Some((names, defer.then_some((old, new)))))
+                        })();
+                        match prepared {
+                            Ok(Some((names, deferred))) => pending.push(Step::Children { directory: entry, display, names: names.into_iter(), deferred }),
+                            other => return combine_cleanup(other.map(|_| ()), entry.forget()),
+                        }
                     }
-                    return change(&target, &display, old, new);
-                }
-                let (target, st) = if st.kind == VfsEntryKind::Symlink {
-                    if matches!(step, Step::Visit { operand: false }) {
-                        return Ok(());
-                    }
-                    fs.inspect_command_entry(&path, true, "realpath")
-                        .map_err(|e| copy_error(&e, "realpath", &path))?
-                } else {
-                    (target, st)
-                };
-                let dir = st.kind == VfsEntryKind::Directory;
-                if recursive && preserve_root && target == "/" && dir {
-                    return Err(format!(
-                        "EBUSY: refusing recursive mode changes at virtual root, chmod '{path}'"
-                    ));
-                }
-                let old = st.mode & 0o7777;
-                let new = match ref_mode {
-                    Some(mode) => mode,
-                    None => eval_chmod_mode_checked(&mode_str, old, dir, Some(umask_val))?.0,
-                };
-                let defer = recursive && dir && old & 0o777 & !new != 0;
-                if !defer {
-                    change(&target, &display, old, new)?;
-                }
-                if recursive && dir {
-                    let names = fs.list_dir(&target)?;
-                    if names.iter().any(|n| {
-                        n.is_empty() || matches!(n.as_str(), "." | "..") || n.contains(['/', '\0'])
-                    }) {
-                        return Err("EIO: invalid directory entry".into());
-                    }
-                    if defer {
-                        pending.push((
-                            target.clone(),
-                            display.clone(),
-                            Step::FinishDirectory {
-                                old,
-                                new,
-                                identity: st.identity,
-                            },
-                        ));
-                    }
-                    for name in names.into_iter().rev() {
-                        pending.push((
-                            child_disp_path(&target, &name),
-                            child_disp_path(&display, &name),
-                            Step::Visit { operand: false },
-                        ));
+                    Step::Children { mut directory, display, mut names, deferred } => {
+                        if let Some(name) = names.next() {
+                            let child = child_disp_path(&display, &bytes_to_stream_string(&name.name));
+                            let acquired = (|| {
+                                let mut options = budget.fuse_path_options(&absolute_operand(cwd, &child))?;
+                                options.root = Some(directory.entry.ino);
+                                options.follow_final = false;
+                                resolve_fuse_path(fs, &name.name, &options)
+                            })();
+                            pending.push(Step::Children { directory, display, names, deferred });
+                            let mut child_entry = acquired?;
+                            if child_entry.entry.stat.metadata.kind == VfsEntryKind::Symlink {
+                                child_entry.forget()?;
+                            } else { pending.push(Step::Visit(child_entry, child)); }
+                        } else {
+                            let updated = deferred.map_or(Ok(()), |(old,new)| change(&directory, &display, old, new));
+                            return combine_cleanup(updated, directory.forget());
+                        }
                     }
                 }
                 Ok(())
@@ -6381,7 +6376,7 @@ fn cmd_mktemp(
         let display = make_name(&middle);
         let path = absolute_operand(cwd, &display);
         if dry_run {
-            match fs.lstat(&path) {
+            match operand_stat(fs, budget, &path, false) {
                 Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => {
                     return ok_out(&format!("{display}\n"));
                 }
@@ -6389,21 +6384,34 @@ fn cmd_mktemp(
                 Err(e) => return failed(&e),
             }
         }
-        let mut result = fs.create_temp(&path, is_dir, mode);
+        let create = || {
+            let options = budget.fuse_path_options(&path)?;
+            if is_dir {
+                run_fuse_future(mkdir_fuse_path(fs, &stream_string_to_bytes(&path), &FuseMkdirPathOptions {
+                    resolution: options, mode: Some(mode), recursive: false,
+                })).map(|_| ())
+            } else {
+                let mut opened = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &OpenFuseOutputOptions {
+                    resolution: options, mode, flag: FuseCreateFlag::WriteExclusive, ..Default::default()
+                }))?;
+                opened.release(&Default::default())
+            }
+        };
+        let mut result = create();
         if default_parent
             && result
                 .as_ref()
                 .is_err_and(|e| e.starts_with("ENOENT:") || e.ends_with("(os error 2)"))
-            && fs
-                .lstat("/tmp")
+            && operand_stat(fs, budget, "/tmp", false)
                 .is_err_and(|e| e.starts_with("ENOENT:") || e.ends_with("(os error 2)"))
         {
-            if let Err(e) = fs.mkdir_one("/tmp", 0o777)
+            let resolution = match budget.fuse_path_options("/tmp") {Ok(value) => value, Err(error) => return failed(&error)};
+            if let Err(e) = run_fuse_future(mkdir_fuse_path(fs, b"/tmp", &FuseMkdirPathOptions {resolution, mode: Some(0o777),recursive: false}))
                 && !e.starts_with("EEXIST:")
             {
                 return failed(&e);
             }
-            result = fs.create_temp(&path, is_dir, mode);
+            result = create();
         }
         match result {
             Ok(()) => return ok_out(&format!("{display}\n")),

@@ -1,3 +1,4 @@
+use crate::commands::integrations::IntegrationState;
 mod session;
 #[cfg(not(target_arch = "wasm32"))]
 mod typescript_bridge;
@@ -9,7 +10,7 @@ use crate::vfs::{host_text, shell_text};
 use mcp_protocol_rust::json::{Limits, Value, parse, stringify};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BackendMode {
@@ -81,6 +82,7 @@ pub struct HybridBackend {
     commands: BTreeMap<String, RustCommand>,
     pub(crate) middleware: Option<RustCommand>,
     bindings: Mutex<ShellBindings>,
+    integration_state: Arc<OnceLock<Mutex<IntegrationState>>>,
     pub(crate) used_typescript_bridge: Arc<AtomicBool>,
     pub(crate) last_elapsed_ms: AtomicU32,
     pub(crate) sleep_wait: Option<crate::budget::SleepWait>,
@@ -96,6 +98,7 @@ impl Clone for HybridBackend {
             last_elapsed_ms: AtomicU32::default(),
             sleep_wait: None, // A host timer belongs to its execution fork.
             bindings: Mutex::new(self.bindings.lock().unwrap().clone()),
+            integration_state: self.integration_state.clone(),
             used_typescript_bridge: self.used_typescript_bridge.clone(),
         }
     }
@@ -194,6 +197,7 @@ impl HybridBackend {
             eval.fd_table.insert(0, input);
         }
         eval.used_typescript_bridge = self.used_typescript_bridge.clone();
+        eval.integration_state = self.integration_state.clone();
         eval.provided_devices = self.provided_devices;
         if let Ok(bindings) = self.bindings.lock() {
             eval.functions.clone_from(&bindings.functions);

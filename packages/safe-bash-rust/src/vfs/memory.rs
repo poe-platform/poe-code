@@ -2295,6 +2295,179 @@ impl MemoryVfs {
     }
 }
 
+impl MemoryVfs {
+    pub fn export_entries(&self) -> Result<Vec<VfsFileEntry>, String> {
+        let guard = self.state.read().map_err(|e| e.to_string())?;
+        let mut out = Vec::with_capacity(guard.nodes.len());
+        let mut shared = HashMap::<u64, Arc<[u8]>>::new();
+        for (path, node) in &guard.nodes {
+            if path == "/" {
+                continue;
+            }
+            match node {
+                MemoryNode::Directory { mode, .. } => {
+                    out.push(VfsFileEntry {
+                        path: path.clone(),
+                        kind: VfsEntryKind::Directory,
+                        data: Arc::default(),
+                        link_group: None,
+                        symlink_target: None,
+                        mode: *mode,
+                    });
+                }
+                MemoryNode::File { ino } => {
+                    let file = &guard.files[ino];
+                    out.push(VfsFileEntry {
+                        path: path.clone(),
+                        kind: VfsEntryKind::File,
+                        data: if guard.extra_links.contains_key(ino) {
+                            shared
+                                .entry(*ino)
+                                .or_insert_with(|| Arc::from(file.data.as_slice()))
+                                .clone()
+                        } else {
+                            Arc::from(file.data.as_slice())
+                        },
+                        link_group: guard.extra_links.get(ino).map(|g| g.snapshot_id),
+                        symlink_target: None,
+                        mode: file.mode,
+                    });
+                }
+                MemoryNode::Symlink {
+                    ino,
+                    target,
+                    status,
+                    ..
+                } => {
+                    out.push(VfsFileEntry {
+                        path: path.clone(),
+                        kind: VfsEntryKind::Symlink,
+                        data: Arc::default(),
+                        link_group: guard.extra_links.get(ino).map(|g| g.snapshot_id),
+                        symlink_target: Some(target.to_string()),
+                        mode: status.mode.load(Ordering::Relaxed),
+                    });
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn replace_entries(&self, entries: &[VfsFileEntry]) -> Result<(), String> {
+        let mut current = self.state.write().map_err(|e| e.to_string())?;
+        // Inodes held by streams and handles survive replacement of the namespace.
+        let released: usize = current
+            .files
+            .values()
+            .filter(|f| f.opens == 0)
+            .map(|f| f.data.len())
+            .sum();
+        let retained_bytes = current.total_bytes - released;
+        let mut guard = MemoryState {
+            next_ino: current.next_ino,
+            devices: current.devices,
+            device_generation: current.device_generation + 1,
+            nodes: BTreeMap::new(),
+            name_charges: BTreeMap::new(),
+            symlink_entries: 0,
+            files: HashMap::new(),
+            extra_links: HashMap::new(),
+            child_dirs: HashMap::new(),
+            total_bytes: retained_bytes,
+            staged_entries: current.staged_entries,
+            anonymous_entries: current.anonymous_entries,
+            limits: current.limits.clone(),
+            ledger: current.ledger.clone(),
+        };
+        // Namespace replacement keeps the retained root authority. Ordinary
+        // child directories and files still detach and retain their old bytes.
+        guard.insert_directory("/".to_string(), current.nodes["/"].clone(), guard.ledger.reserve(0, 0, 0)?);
+        guard.directory_changed("/", super::now_ms());
+        for entry in entries {
+            if entry.kind == VfsEntryKind::Directory {
+                let norm = normalize_posix_path(&entry.path);
+                if norm == "/" {
+                    if let MemoryNode::Directory { mode, .. } = guard.nodes.get_mut("/").unwrap() {
+                        *mode = if entry.mode != 0 { entry.mode } else { 0o40755 };
+                    }
+                    continue;
+                }
+                Self::ensure_parent_dirs_locked(&mut guard, &norm).map_err(|e| e.message)?;
+                let ino = guard.allocate_ino();
+                let charge = guard.reserve_name(&norm)?.or_else(|| guard.name_charges.remove(&norm)).unwrap();
+                guard.insert_directory(
+                    norm,
+                    MemoryNode::directory(
+                        ino,
+                        if entry.mode != 0 { entry.mode } else { 0o40755 },
+                        super::now_ms(),
+                        guard.ledger.reserve(0, 0, 1)?,
+                    ), charge,
+                );
+            }
+        }
+        let mut groups = HashMap::<u64, MemoryNode>::new();
+        for entry in entries.iter().filter(|e| e.kind != VfsEntryKind::Directory) {
+            let norm = normalize_posix_path(&entry.path);
+            Self::ensure_parent_dirs_locked(&mut guard, &norm).map_err(|e| e.message)?;
+            if guard.nodes.contains_key(&norm) {
+                return Err("EINVAL: duplicate snapshot entry".into());
+            }
+            if let Some(existing) = entry.link_group.and_then(|id| groups.get(&id)) {
+                let charge = guard.reserve_name(&norm)?.unwrap();
+                Self::link_node(&mut guard, existing.clone(), norm, charge)?;
+                continue;
+            }
+            if entry.kind == VfsEntryKind::File {
+                Self::store_file(
+                    &mut guard,
+                    norm.clone(),
+                    &entry.data,
+                    if entry.mode != 0 {
+                        entry.mode
+                    } else {
+                        0o100644
+                    },
+                    None,
+                    None,
+                )?;
+            } else {
+                let target = entry
+                    .symlink_target
+                    .clone()
+                    .ok_or("EINVAL: missing symlink target")?;
+                let now = super::now_ms();
+                let ino = guard.allocate_ino();
+                let charge = guard.reserve_name(&norm)?.unwrap();
+                let status = SymlinkStatus::new(if entry.mode != 0 { entry.mode } else { 0o120777 }, now, &target, &guard.ledger)?;
+                guard.insert_node(
+                    norm.clone(),
+                    MemoryNode::Symlink {
+                        ino,
+                        target: target.into(),
+                        status,
+                        birthtime_ms: now,
+                    }, charge,
+                );
+            }
+            if let Some(group) = entry.link_group {
+                groups.insert(group, guard.nodes[&norm].clone());
+            }
+        }
+        for (ino, mut file) in current.files.drain().filter(|(_, f)| f.opens != 0) {
+            file.linked = false;
+            guard.files.insert(ino, file);
+        }
+        for (path, node) in &current.nodes {
+            if path != "/" { node.detach_directory_reads(); }
+            if let MemoryNode::Symlink { status, .. } = node { status.nlink.store(0, Ordering::Relaxed); }
+        }
+        *current = guard;
+        self.bump_generation();
+        Ok(())
+    }
+}
+
 impl SafeBashFs for MemoryVfs {
     fn memory_backend(&self) -> Option<&MemoryVfs> {
         Some(self)
@@ -3486,174 +3659,11 @@ impl SafeBashFs for MemoryVfs {
     }
 
     fn export_entries(&self) -> Result<Vec<VfsFileEntry>, String> {
-        let guard = self.state.read().map_err(|e| e.to_string())?;
-        let mut out = Vec::with_capacity(guard.nodes.len());
-        let mut shared = HashMap::<u64, Arc<[u8]>>::new();
-        for (path, node) in &guard.nodes {
-            if path == "/" {
-                continue;
-            }
-            match node {
-                MemoryNode::Directory { mode, .. } => {
-                    out.push(VfsFileEntry {
-                        path: path.clone(),
-                        kind: VfsEntryKind::Directory,
-                        data: Arc::default(),
-                        link_group: None,
-                        symlink_target: None,
-                        mode: *mode,
-                    });
-                }
-                MemoryNode::File { ino } => {
-                    let file = &guard.files[ino];
-                    out.push(VfsFileEntry {
-                        path: path.clone(),
-                        kind: VfsEntryKind::File,
-                        data: if guard.extra_links.contains_key(ino) {
-                            shared
-                                .entry(*ino)
-                                .or_insert_with(|| Arc::from(file.data.as_slice()))
-                                .clone()
-                        } else {
-                            Arc::from(file.data.as_slice())
-                        },
-                        link_group: guard.extra_links.get(ino).map(|g| g.snapshot_id),
-                        symlink_target: None,
-                        mode: file.mode,
-                    });
-                }
-                MemoryNode::Symlink {
-                    ino,
-                    target,
-                    status,
-                    ..
-                } => {
-                    out.push(VfsFileEntry {
-                        path: path.clone(),
-                        kind: VfsEntryKind::Symlink,
-                        data: Arc::default(),
-                        link_group: guard.extra_links.get(ino).map(|g| g.snapshot_id),
-                        symlink_target: Some(target.to_string()),
-                        mode: status.mode.load(Ordering::Relaxed),
-                    });
-                }
-            }
-        }
-        Ok(out)
+        MemoryVfs::export_entries(self)
     }
 
     fn replace_entries(&self, entries: &[VfsFileEntry]) -> Result<(), String> {
-        let mut current = self.state.write().map_err(|e| e.to_string())?;
-        // Inodes held by streams and handles survive replacement of the namespace.
-        let released: usize = current
-            .files
-            .values()
-            .filter(|f| f.opens == 0)
-            .map(|f| f.data.len())
-            .sum();
-        let retained_bytes = current.total_bytes - released;
-        let mut guard = MemoryState {
-            next_ino: current.next_ino,
-            devices: current.devices,
-            device_generation: current.device_generation + 1,
-            nodes: BTreeMap::new(),
-            name_charges: BTreeMap::new(),
-            symlink_entries: 0,
-            files: HashMap::new(),
-            extra_links: HashMap::new(),
-            child_dirs: HashMap::new(),
-            total_bytes: retained_bytes,
-            staged_entries: current.staged_entries,
-            anonymous_entries: current.anonymous_entries,
-            limits: current.limits.clone(),
-            ledger: current.ledger.clone(),
-        };
-        // Namespace replacement keeps the retained root authority. Ordinary
-        // child directories and files still detach and retain their old bytes.
-        guard.insert_directory("/".to_string(), current.nodes["/"].clone(), guard.ledger.reserve(0, 0, 0)?);
-        guard.directory_changed("/", super::now_ms());
-        for entry in entries {
-            if entry.kind == VfsEntryKind::Directory {
-                let norm = normalize_posix_path(&entry.path);
-                if norm == "/" {
-                    if let MemoryNode::Directory { mode, .. } = guard.nodes.get_mut("/").unwrap() {
-                        *mode = if entry.mode != 0 { entry.mode } else { 0o40755 };
-                    }
-                    continue;
-                }
-                Self::ensure_parent_dirs_locked(&mut guard, &norm).map_err(|e| e.message)?;
-                let ino = guard.allocate_ino();
-                let charge = guard.reserve_name(&norm)?.or_else(|| guard.name_charges.remove(&norm)).unwrap();
-                guard.insert_directory(
-                    norm,
-                    MemoryNode::directory(
-                        ino,
-                        if entry.mode != 0 { entry.mode } else { 0o40755 },
-                        super::now_ms(),
-                        guard.ledger.reserve(0, 0, 1)?,
-                    ), charge,
-                );
-            }
-        }
-        let mut groups = HashMap::<u64, MemoryNode>::new();
-        for entry in entries.iter().filter(|e| e.kind != VfsEntryKind::Directory) {
-            let norm = normalize_posix_path(&entry.path);
-            Self::ensure_parent_dirs_locked(&mut guard, &norm).map_err(|e| e.message)?;
-            if guard.nodes.contains_key(&norm) {
-                return Err("EINVAL: duplicate snapshot entry".into());
-            }
-            if let Some(existing) = entry.link_group.and_then(|id| groups.get(&id)) {
-                let charge = guard.reserve_name(&norm)?.unwrap();
-                Self::link_node(&mut guard, existing.clone(), norm, charge)?;
-                continue;
-            }
-            if entry.kind == VfsEntryKind::File {
-                Self::store_file(
-                    &mut guard,
-                    norm.clone(),
-                    &entry.data,
-                    if entry.mode != 0 {
-                        entry.mode
-                    } else {
-                        0o100644
-                    },
-                    None,
-                    None,
-                )?;
-            } else {
-                let target = entry
-                    .symlink_target
-                    .clone()
-                    .ok_or("EINVAL: missing symlink target")?;
-                let now = super::now_ms();
-                let ino = guard.allocate_ino();
-                let charge = guard.reserve_name(&norm)?.unwrap();
-                let status = SymlinkStatus::new(if entry.mode != 0 { entry.mode } else { 0o120777 }, now, &target, &guard.ledger)?;
-                guard.insert_node(
-                    norm.clone(),
-                    MemoryNode::Symlink {
-                        ino,
-                        target: target.into(),
-                        status,
-                        birthtime_ms: now,
-                    }, charge,
-                );
-            }
-            if let Some(group) = entry.link_group {
-                groups.insert(group, guard.nodes[&norm].clone());
-            }
-        }
-        for (ino, mut file) in current.files.drain().filter(|(_, f)| f.opens != 0) {
-            file.linked = false;
-            guard.files.insert(ino, file);
-        }
-        for (path, node) in &current.nodes {
-            if path != "/" { node.detach_directory_reads(); }
-            if let MemoryNode::Symlink { status, .. } = node { status.nlink.store(0, Ordering::Relaxed); }
-        }
-        *current = guard;
-        self.bump_generation();
-        Ok(())
+        MemoryVfs::replace_entries(self, entries)
     }
 }
 

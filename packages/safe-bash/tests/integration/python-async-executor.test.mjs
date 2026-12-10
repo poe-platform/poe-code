@@ -22,10 +22,17 @@ test('public async executor transport works in workerd without shared-memory glo
   }));
   const bundle = await build({
     entryPoints: [new URL('python-async-executor.worker.mjs', import.meta.url).pathname], alias,
+    outfile: resolve(consumerRoot, 'python-async-executor/main.mjs'), loader: { '.wasm': 'copy' },
     nodePaths: [resolve(consumerRoot, 'node_modules')], bundle: true, write: false,
     platform: 'node', format: 'esm', target: 'es2022', external: ['cloudflare:*'], conditions: ['workerd', 'browser'],
   });
-  const miniflare = new Miniflare({ modules: true, script: bundle.outputFiles[0].text,
+  const main = bundle.outputFiles.find(file => file.path.endsWith('/main.mjs'));
+  const miniflare = new Miniflare({ modules: [
+    { type: 'ESModule', path: main.path, contents: main.text },
+    ...bundle.outputFiles.filter(file => file.path.endsWith('.wasm')).map(file => ({
+      type: 'CompiledWasm', path: file.path, contents: file.contents,
+    })),
+  ],
     compatibilityDate: '2026-07-08', compatibilityFlags: ['nodejs_compat'], cf: false,
   });
   try {

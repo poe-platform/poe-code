@@ -1,14 +1,14 @@
 import { Shell } from '@poe-platform/safe-bash';
 import { pythonCommands, inspectPythonCapabilities, createPythonExecutorPool } from '@poe-platform/safe-bash/commands/python';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-platform/safe-fs/core';
 
 export default {
   async fetch() {
     for (const name of ['SharedArrayBuffer', 'Atomics']) Object.defineProperty(globalThis, name, {
       configurable: true, get() { throw new Error('Worker transport must not be inspected by the async executor'); },
     });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/input', new Uint8Array([0, 255, 42]));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/input', new Uint8Array([0, 255, 42]));
     let retired = 0;
     let entered;
     let release;
@@ -20,7 +20,7 @@ export default {
         start.onReady();
         entered();
         await held;
-        const handle = await start.dispatch({ op: 'open', args: ['/input', { access: 'read' }] });
+        const handle = await start.dispatch({ op: 'open', args: ['/input', 0] });
         const bytes = await start.dispatch({ op: 'read', args: [handle, 3, 0] });
         await start.dispatch({ op: 'stdout', args: [Array.from(bytes)] });
         await start.dispatch({ op: 'close', args: [handle] });

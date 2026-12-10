@@ -138,7 +138,7 @@ for (const variant of ["short", "long", "header", "etag", "text"] as const) {
   });
 }
 
-test("empty reads enforce GET authorization and sequential handles reject positioned ranges", async () => {
+test("empty reads enforce GET authorization and bounded ranges preserve sequential handle semantics", async () => {
   let deny = false;
   const client = new MockS3Client({ buckets: ["bucket"], authorize(request) {
     if (deny && request.operation === "getObject") throw new S3ServiceError("AccessDenied", 403);
@@ -147,13 +147,16 @@ test("empty reads enforce GET authorization and sequential handles reject positi
   await writeFuseFile(fs, "/empty", new Uint8Array());
 
   assert.deepEqual(await collectBytes(readFuseFileStream(fs, "/empty"), { maxBytes: 0 }), new Uint8Array());
-  await assert.rejects(collectBytes(readFuseFileStream(fs, "/empty", { start: 9 }), { maxBytes: 0 }), errno("ESPIPE"));
+  assert.deepEqual(await collectBytes(readFuseFileStream(fs, "/empty", { start: 9 }), { maxBytes: 0 }), new Uint8Array());
   deny = true;
   await assert.rejects(collectBytes(readFuseFileStream(fs, "/empty"), { maxBytes: 0 }), errno("EACCES"));
   deny = false;
   await writeFuseFile(fs, "/input", bytes("abc"));
-  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input", { start: 9 }), { maxBytes: 0 }), errno("ESPIPE"));
-  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input", { start: 1, endExclusive: 1 }), { maxBytes: 0 }), errno("ESPIPE"));
+  assert.deepEqual(await collectBytes(readFuseFileStream(fs, "/input", { start: 9 }), { maxBytes: 0 }), new Uint8Array());
+  assert.deepEqual(await collectBytes(readFuseFileStream(fs, "/input", { start: 1, endExclusive: 1 }), { maxBytes: 0 }), new Uint8Array());
+  const opened = await openFuseFile(fs, "/input", { flag: "r" });
+  try { await assert.rejects(fs.read(opened.ino, opened.fh, 1n, 1), errno("ESPIPE")); }
+  finally { await opened.release(); }
 });
 
 test("read arguments reject before GET and transfer budgets bound streaming reads", async () => {

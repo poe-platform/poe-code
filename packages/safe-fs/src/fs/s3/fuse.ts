@@ -280,47 +280,61 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     if (!node.linked) throw new FsError('ENOENT');
     const controller = new AbortController();
     const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
-    const close = (reason?: unknown) => { controller.abort(reason); cancellation?.dispose(); };
+    let releaseBody: (() => void) | undefined;
+    const close = (reason?: unknown) => { controller.abort(reason); cancellation?.dispose(); releaseBody?.(); };
     const scoped = { ...controls, signal: cancellation?.signal ?? controller.signal };
     try {
-      const output = client.capabilities?.streamingRead && client.getObjectStream
-        ? await request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}),
+      const response = client.capabilities?.streamingRead && client.getObjectStream
+        ? request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}),
           ...(range && range.end > range.start && (range.start !== 0n || range.end !== BigInt(node.metadata.ContentLength!)) ? { Range: `bytes=${range.start}-${range.end - 1n}` } : {}) }, transportOptions(scoped)))
-        : await request(scoped, () => client.getObject({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)));
-      const raw = output.Body;
-      let source: ByteSource;
-      if (raw instanceof Uint8Array) source = toByteSource(raw);
-      else if (raw && Symbol.asyncIterator in raw) {
-        const iterator = raw[Symbol.asyncIterator]();
-        let returned = false;
-        source = { [Symbol.asyncIterator]: () => ({
-          next: () => iterator.next(),
-          async return() {
+        : request(scoped, () => client.getObject({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)));
+      const acquired = response.then(output => {
+        const raw = output.Body;
+        let source: ByteSource;
+        if (raw instanceof Uint8Array) source = toByteSource(raw);
+        else if (raw && Symbol.asyncIterator in raw) {
+          const iterator = raw[Symbol.asyncIterator]();
+          let returned = false;
+          releaseBody = () => {
             if (!returned) {
               returned = true;
-              try { await iterator.return?.(); }
-              finally {
+              // A remote producer may never settle return(). Retire the response
+              // immediately and observe cleanup without blocking cancellation.
+              void Promise.resolve().then(() => iterator.return?.()).catch(() => {});
+              try {
                 if ('destroy' in raw && typeof raw.destroy === 'function'
                   && !('destroyed' in raw && raw.destroyed)) raw.destroy();
-                else if (!iterator.return && 'cancel' in raw && typeof raw.cancel === 'function') await raw.cancel();
-              }
+                else if (!iterator.return && 'cancel' in raw && typeof raw.cancel === 'function') void Promise.resolve(raw.cancel()).catch(() => {});
+              } catch { /* Preserve the read or cancellation result. */ }
             }
-            return { done: true, value: undefined };
-          },
-        }) };
-      }
-      else if (raw && 'transformToByteArray' in raw) source = toByteSource(await raw.transformToByteArray());
-      else throw new FsError('EIO');
-      if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted
-        || range && output.ContentLength !== undefined && output.ContentLength !== Number(range.end - range.start)) {
-        close();
-        try { await source[Symbol.asyncIterator]().return?.(); } catch { /* Preserve cancellation or the stale validator. */ }
-        controls.signal?.throwIfAborted();
-        throw new FsError(node.metadata.ETag && output.ETag !== node.metadata.ETag ? 'EAGAIN' : 'EIO');
-      }
-      const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
-        ? { ...output, ContentLength: node.metadata.ContentLength } : output;
-      return { source, metadata: range ? node.metadata : metadata, signal: scoped.signal, close };
+          };
+          source = { [Symbol.asyncIterator]: () => ({
+            async next() {
+              const next = await iterator.next();
+              if (!next.done && !(next.value instanceof Uint8Array)) throw new FsError('EIO');
+              return next;
+            },
+            async return() {
+              releaseBody?.();
+              return { done: true, value: undefined };
+            },
+          }) };
+        }
+        else if (raw && 'transformToByteArray' in raw) source = { async *[Symbol.asyncIterator]() { yield await abortable(raw.transformToByteArray(), scoped.signal); } };
+        else throw new FsError('EIO');
+        if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted
+          || range && output.ContentLength !== undefined && output.ContentLength !== Number(range.end - range.start)) {
+          const error = controls.signal?.aborted ? controls.signal.reason
+            : new FsError(node.metadata.ETag && output.ETag !== node.metadata.ETag ? 'EAGAIN' : 'EIO');
+          close(error);
+          controls.signal?.throwIfAborted();
+          throw error;
+        }
+        const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
+          ? { ...output, ContentLength: node.metadata.ContentLength } : output;
+        return { source, metadata: range ? node.metadata : metadata, signal: scoped.signal, close };
+      });
+      return await abortable(acquired, scoped.signal);
     } catch (error) { close(); throw error; }
   };
   const put = async (key: string, bytes: Uint8Array, controls: FsOptions, etag: string | null | undefined, metadata: Record<string, string> = {}) => {
@@ -480,10 +494,9 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             held.eof = !!next.done; if (!next.done) held.remainder = next.value;
           }
         } catch (error) {
-          // readBytes owns cancellation cleanup, including a late return rejection.
-          // Do not return the same producer again when the handle is released.
-          delete held.iterator;
           held.closeRead?.(error);
+          await held.iterator?.return?.();
+          delete held.iterator;
           held.failure = { error };
           throw error;
         }

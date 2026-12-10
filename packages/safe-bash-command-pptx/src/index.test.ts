@@ -1,7 +1,7 @@
 import { shellValueFromBytes } from "safe-bash-contracts/value";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFileSystem, createReadOnlyFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createPptxCommand, createPptxCommands, type PptxCommandEngine } from "./index.js";
 
@@ -21,7 +21,7 @@ test("pptx exposes a single factory and rejects argument overflow before invokin
   const command = createPptxCommand({ engine, limits: { maxArgumentBytes: 1 } });
   await assert.rejects(Promise.resolve(command.execute({
     command: "pptx", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   })), (error: unknown) => error instanceof Error && 'code' in error && error.code === "EFBIG");
@@ -45,7 +45,7 @@ for (const maxArgumentBytes of [Infinity, 2]) test("pptx preserves raw arguments
   } };
   const result = await createPptxCommand({ engine, limits: { maxArgumentBytes } }).execute({
     command: "pptx", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal
   });
@@ -54,8 +54,8 @@ for (const maxArgumentBytes of [Infinity, 2]) test("pptx preserves raw arguments
 });
 
 test("pptx auto-creates missing --output-dir directories during publication", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work", { recursive: true });
   const engine = {
     async execute(request: { publishOutput?: (pub: any) => Promise<void> }) {
       await request.publishOutput!({
@@ -84,21 +84,21 @@ test("pptx auto-creates missing --output-dir directories during publication", as
     argumentValues: values,
     cwd: "/work",
     env: {},
-    fs: fs.fuse!,
+    fs,
     stdin: toByteSource(""),
     stdout: { async write() {} },
     stderr: { async write() {} },
     signal: new AbortController().signal
   });
   assert.equal(result.exitCode, 0);
-  const written = await fs.readFile("/work/.qa/media/part-000001.png");
+  const written = await readFuseFile(fs, "/work/.qa/media/part-000001.png");
   assert.deepEqual(written, new Uint8Array([137, 80, 78, 71]));
 });
 
 for (const directory of ["/work", "/work/missing/nested"]) test(`pptx rejects readonly publication preflight at ${directory}`, async () => {
-  const owner = createMemoryFileSystem();
-  await owner.mkdir("/work");
-  const fs = createReadOnlyFileSystem(owner).fuse!;
+  const owner = createMemoryFuseFileSystem();
+  await mkdirFusePath(owner, "/work");
+  const fs = createReadOnlyFuseFileSystem(owner);
   const engine: PptxCommandEngine = { async execute(request) {
     await request.publishOutput!({ outputPath: `${directory}/part.png`, bytes: Uint8Array.of(1),
       originalBytes: new Uint8Array(), inPlace: false, force: false, dryRun: true });
@@ -110,14 +110,14 @@ for (const directory of ["/work", "/work/missing/nested"]) test(`pptx rejects re
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   })), { code: "publication-unsupported" });
-  assert.deepEqual(await owner.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(owner, "/work"), []);
 });
 
 for (const advertised of [false, undefined]) for (const dryRun of [false, true]) for (const directory of ["/work", "/work/missing/nested"]) {
   test(`pptx requires affirmative publication authority: ${advertised}, dryRun=${dryRun}, directory=${directory}`, async () => {
-    const memory = createMemoryFileSystem();
-    await memory.mkdir("/work");
-    const fs = memory.fuse!, lookup = fs.lookup.bind(fs), getattr = fs.getattr.bind(fs);
+    const memory = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/work");
+    const fs = memory, lookup = fs.lookup.bind(fs), getattr = fs.getattr.bind(fs);
     const withoutAuthority = (attr: Awaited<ReturnType<typeof getattr>>) => {
       const result = { ...attr };
       if (advertised === undefined) delete result.atomicPublication;
@@ -144,6 +144,6 @@ for (const advertised of [false, undefined]) for (const dryRun of [false, true])
     assert.equal(publications, 0);
     assert.equal(directories, 0);
     assert.equal(chunks, 0);
-    assert.deepEqual(await memory.readdir("/work"), []);
+    assert.deepEqual(await readFuseDirectory(memory, "/work"), []);
   });
 }

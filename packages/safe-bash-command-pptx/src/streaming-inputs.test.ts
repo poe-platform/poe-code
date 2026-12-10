@@ -1,15 +1,14 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, FsError } from "safe-bash-contracts";
 import { createPptxCommand, type PptxCommandEngine, type PptxRetainedInput } from "./index.js";
 
 it("provides caller-backed retained inputs and output sinks without whole-file reads", async () => {
-  const owner = createMemoryFileSystem();
-  await owner.mkdir('/scratch');await owner.writeFile('/deck.pptx',new Uint8Array(2*1024*1024+1).fill(7));
-  const fs=owner.fuse!,sourceHandles=new Set<Awaited<ReturnType<typeof fs.open>>>();
+  const owner = createMemoryFuseFileSystem();
+  await mkdirFusePath(owner, '/scratch');await writeFuseFile(owner, '/deck.pptx',new Uint8Array(2*1024*1024+1).fill(7));
+  const fs=owner,sourceHandles=new Set<Awaited<ReturnType<typeof fs.open>>>();
   let opens=0,closes=0,spillWrites=0;
   const open=fs.open.bind(fs),release=fs.release.bind(fs),read=fs.read.bind(fs),write=fs.write!.bind(fs);
-  vi.spyOn(owner,'readFile').mockRejectedValue(new Error('whole input read forbidden'));
   vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);sourceHandles.add(fh);opens++;return fh;});
   vi.spyOn(fs,'read').mockImplementation(async(...args)=>{expect(args[3]).toBeLessThanOrEqual(16384);return read(...args);});
   vi.spyOn(fs,'write').mockImplementation(async(...args)=>{spillWrites+=args[3].length;return write(...args);});
@@ -35,12 +34,12 @@ it("provides caller-backed retained inputs and output sinks without whole-file r
   expect(new TextDecoder().decode(new Uint8Array(output))).toBe("ok");
   expect(opens).toBe(1); expect(closes).toBe(1);
   expect(spillWrites).toBeGreaterThan(1024 * 1024);
-  expect(await owner.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(owner, "/scratch")).toEqual([]);
   await expect(retained!.read(0, 1, { signal: new AbortController().signal })).rejects.toMatchObject({ code: "EBADF" });
 });
 
 it("snapshots stdin incrementally and applies a smaller limit to repeated input admission", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let pulls = 0, ended = false;
   const engine: PptxCommandEngine = { async execute(request) {
     const input = await request.streaming.openInput("-", Infinity);
@@ -55,15 +54,15 @@ it("snapshots stdin incrementally and applies a smaller limit to repeated input 
     try { for (let n = 0; n < 20; n++) { pulls++; chunk.fill(n); yield chunk; } }
     finally { ended = true; }
   })();
-  await createPptxCommand({ engine }).execute({ command: "pptx", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+  await createPptxCommand({ engine }).execute({ command: "pptx", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
     stdin, signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } });
-  expect(pulls).toBe(20); expect(ended).toBe(true); expect(await fs.readdir("/")).toEqual([]);
+  expect(pulls).toBe(20); expect(ended).toBe(true); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("preserves the engine failure when owned storage cleanup also fails", async () => {
-  const owner = createMemoryFileSystem();
+  const owner = createMemoryFuseFileSystem();
   const primary = new Error("engine failed"), cleanup = new Error("cleanup failed");
-  const fs=owner.fuse!,release=fs.release.bind(fs);
+  const fs=owner,release=fs.release.bind(fs);
   vi.spyOn(fs,'release').mockImplementation(async(...args)=>{await release(...args);throw cleanup;});
   const engine: PptxCommandEngine = { async execute(request) { await request.streaming.openInput("-", Infinity); throw primary; } };
   const args = createCommandArguments([]);
@@ -71,17 +70,17 @@ it("preserves the engine failure when owned storage cleanup also fails", async (
     stdin: (async function* () { const chunk = new Uint8Array(16384); for (let n = 0; n < 100; n++) yield chunk; })(),
     signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} }
   })).rejects.toBe(primary);
-  expect(await owner.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(owner, "/")).toEqual([]);
 });
 
 for (const mode of ["cancel", "changed", "limit"] as const) it(`closes retained input on ${mode} during admission`, async () => {
-  const owner = createMemoryFileSystem();
-  await owner.writeFile("/deck", new Uint8Array(65537).fill(1));
+  const owner = createMemoryFuseFileSystem();
+  await writeFuseFile(owner, "/deck", new Uint8Array(65537).fill(1));
   const controller = new AbortController(), reason = new Error("cancel read");
   let closed = 0, reads = 0;
-  const fs=owner.fuse!,read=fs.read.bind(fs),release=fs.release.bind(fs),open=fs.open.bind(fs),handles=new Set<Awaited<ReturnType<typeof fs.open>>>();
+  const fs={...owner},read=fs.read.bind(fs),release=fs.release.bind(fs),open=fs.open.bind(fs),handles=new Set<Awaited<ReturnType<typeof fs.open>>>();
   vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);handles.add(fh);return fh;});
-  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{reads++;const bytes=await read(...args);if(reads===1&&mode==='cancel')controller.abort(reason);if(reads===1&&mode==='changed')await owner.writeFile('/deck',new Uint8Array(65537).fill(2));return bytes;});
+  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{reads++;const bytes=await read(...args);if(reads===1&&mode==='cancel')controller.abort(reason);if(reads===1&&mode==='changed')await writeFuseFile(owner, '/deck',new Uint8Array(65537).fill(2));return bytes;});
   vi.spyOn(fs,'release').mockImplementation(async(...args)=>{if(handles.delete(args[1]))closed++;await release(...args);});
   const engine: PptxCommandEngine = { async execute(request) {
     await request.streaming.openInput("deck", mode === "limit" ? 1 : Infinity);
@@ -97,13 +96,13 @@ for (const mode of ["cancel", "changed", "limit"] as const) it(`closes retained 
 });
 
 for (const changed of [false, true]) it(`admits opaque retained identities and detects version changes: ${changed}`, async () => {
-  const owner = createMemoryFileSystem();
-  await owner.writeFile("/deck", new Uint8Array([1, 2, 3]));
-  const fs=owner.fuse!,lookup=fs.lookup.bind(fs),getattr=fs.getattr.bind(fs),read=fs.read.bind(fs);
+  const owner = createMemoryFuseFileSystem();
+  await writeFuseFile(owner, "/deck", new Uint8Array([1, 2, 3]));
+  const fs={...owner},lookup=fs.lookup.bind(fs),getattr=fs.getattr.bind(fs),read=fs.read.bind(fs);
   vi.spyOn(fs,'lookup').mockImplementation(async(...args)=>{const entry=await lookup(...args);const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=entry.attr;return {...entry,attr};});
   vi.spyOn(fs,'getattr').mockImplementation(async(...args)=>{const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=await getattr(...args);return attr;});
   let changedOnce=false;
-  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{const bytes=await read(...args);if(changed&&!changedOnce){changedOnce=true;await owner.writeFile('/deck',new Uint8Array([4,5,6]));}return bytes;});
+  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{const bytes=await read(...args);if(changed&&!changedOnce){changedOnce=true;await writeFuseFile(owner, '/deck',new Uint8Array([4,5,6]));}return bytes;});
   const engine: PptxCommandEngine = { async execute(request) {
     const input = await request.streaming.openInput("deck", Infinity);
     expect(await input.read(0, 3, { signal: request.signal })).toEqual(new Uint8Array([1, 2, 3]));
@@ -118,19 +117,19 @@ for (const changed of [false, true]) it(`admits opaque retained identities and d
 });
 
 for (const mode of ["success", "unsupported", "late-unsupported", "changed", "limit", "cancel"] as const) it(`snapshots stream-only inputs with bounded caller storage: ${mode}`, async () => {
-  const owner = createMemoryFileSystem(), controller = new AbortController();
-  await owner.mkdir("/scratch");
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController();
+  await mkdirFusePath(owner, "/scratch");
   const content=new Uint8Array(24*65536);for(let n=0;n<24;n++)content.fill(n,n*65536,(n+1)*65536);
-  await owner.writeFile('/deck',content);
+  await writeFuseFile(owner, '/deck',content);
   const reason=new Error('cancel stream');let ended=false,spillBytes=0,reads=0;
-  const fs=owner.fuse!,open=fs.open.bind(fs),read=fs.read.bind(fs),release=fs.release.bind(fs),write=fs.write!.bind(fs),sources=new Set<Awaited<ReturnType<typeof fs.open>>>();
-  vi.spyOn(owner,'readFile').mockRejectedValue(new Error('buffered fallback forbidden'));
+  const fs={...owner},open=fs.open.bind(fs),read=fs.read.bind(fs),release=fs.release.bind(fs),write=fs.write!.bind(fs),sources=new Set<Awaited<ReturnType<typeof fs.open>>>();
   vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);sources.add(fh);return fh;});
   vi.spyOn(fs,'fileInfo').mockImplementation(async()=>({seekable:false}));
   vi.spyOn(fs,'read').mockImplementation(async(...args)=>{
+    expect(args[3]).toBeLessThanOrEqual(16384);
     if(sources.has(args[1])){reads++;if(mode==='unsupported'||mode==='late-unsupported'&&reads>1)throw new FsError('ENOTSUP');}
     const bytes=await read(...args);
-    if(sources.has(args[1])&&reads===1){if(mode==='cancel')controller.abort(reason);if(mode==='changed')await owner.writeFile('/deck',new Uint8Array(content.length).fill(8));}
+    if(sources.has(args[1])&&reads===1){if(mode==='cancel')controller.abort(reason);if(mode==='changed')await writeFuseFile(owner, '/deck',new Uint8Array(content.length).fill(8));}
     return bytes;
   });
   vi.spyOn(fs,'release').mockImplementation(async(...args)=>{if(sources.delete(args[1]))ended=true;await release(...args);});
@@ -155,23 +154,24 @@ for (const mode of ["success", "unsupported", "late-unsupported", "changed", "li
   if (mode === "cancel") await expect(run).rejects.toBe(reason);
   else if (mode === "success") expect((await run).exitCode).toBe(0);
   else await expect(run).rejects.toMatchObject({ code: mode === "limit" ? "resource-limit" : mode === "changed" ? "stale-input" : "io-failure" });
-  expect(vi.mocked(owner.readFile)).not.toHaveBeenCalled();
+  expect(sources.size).toBe(0);
+  if (mode === 'unsupported' || mode === 'late-unsupported' || mode === 'limit') expect(reads).toBe(mode === 'limit' ? 0 : mode === 'unsupported' ? 1 : 2);
   expect(ended).toBe(mode!=="limit");
   if (mode === "success") expect(spillBytes).toBeGreaterThan(1024 * 1024);
-  expect(await owner.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(owner, "/scratch")).toEqual([]);
 });
 
 for (const mode of ['replay', 'protected-first', 'protected-last', 'in-place'] as const) it(`keeps input identity after source-cache eviction: ${mode}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/inputs'); await fs.mkdir('/scratch');
-  for (let n = 0; n < 260; n++) await fs.writeFile(`/inputs/${n}`, new Uint8Array([n % 256]));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/inputs'); await mkdirFusePath(fs, '/scratch');
+  for (let n = 0; n < 260; n++) await writeFuseFile(fs, `/inputs/${n}`, new Uint8Array([n % 256]));
   let opened = 0;
-  const owner=fs.fuse!,open=owner.open.bind(owner);
+  const owner={...fs},open=owner.open.bind(owner);
   vi.spyOn(owner,'open').mockImplementation(async(...args)=>{opened++;return open(...args);});
   const engine: PptxCommandEngine = { async execute(request) {
     let earliest: PptxRetainedInput | undefined;
     for (let n = 0; n < 260; n++) { const input = await request.streaming.openInput(`/inputs/${n}`, Infinity); if (!n) earliest = input; }
-    if (mode === 'replay') await fs.writeFile('/inputs/0', new Uint8Array([255]));
+    if (mode === 'replay') await writeFuseFile(fs, '/inputs/0', new Uint8Array([255]));
     const first = await request.streaming.openInput('/inputs/0', Infinity); expect(first).not.toBe(earliest);
     expect(await first.read(0, 1, { signal: request.signal })).toEqual(new Uint8Array([0])); expect(opened).toBe(260);
     await expect(request.streaming.openInput('/inputs/0', 0)).rejects.toMatchObject({ code: 'resource-limit' });
@@ -180,5 +180,5 @@ for (const mode of ['replay', 'protected-first', 'protected-last', 'in-place'] a
   } };
   const args = createCommandArguments([]), run = Promise.resolve(createPptxCommand({ engine }).execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs: owner, stdin: toByteSource(''), signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } }));
   if (mode.startsWith('protected')) await expect(run).rejects.toMatchObject({ code: 'io-failure' }); else expect((await run).exitCode).toBe(0);
-  expect(await fs.readFile('/inputs/0')).toEqual(new Uint8Array([mode === 'replay' ? 255 : mode === 'in-place' ? 42 : 0])); expect(await fs.readdir('/scratch')).toEqual([]);
+  expect(await readFuseFile(fs, '/inputs/0')).toEqual(new Uint8Array([mode === 'replay' ? 255 : mode === 'in-place' ? 42 : 0])); expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
 });

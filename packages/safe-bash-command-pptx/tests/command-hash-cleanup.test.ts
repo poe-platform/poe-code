@@ -1,12 +1,12 @@
 import {expect, it, vi} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {RustHash} from "safe-bash-checksum-engine";
 import {createPptxCommandEngine} from "../src/command-engine.js";
 
 for (const args of [["text", "get", "/deck.pptx"], ["media", "list", "/deck.pptx"],
   ["media", "extract", "/deck.pptx", "--output-dir", "/media"]]) {
   for (const cancel of [false, true]) it(`releases streaming fingerprint state for ${args.slice(0, 2).join(" ")}; cancel=${cancel}`, async () => {
-    const controller = new AbortController(), fs = createMemoryFileSystem();
+    const controller = new AbortController(), fs = createMemoryFuseFileSystem();
     const destroyed: RustHash[] = [], destroy = RustHash.prototype.destroy;
     const spy = vi.spyOn(RustHash.prototype, "destroy").mockImplementation(function(this: RustHash) {
       destroy.call(this);
@@ -18,7 +18,7 @@ for (const args of [["text", "get", "/deck.pptx"], ["media", "list", "/deck.pptx
         args: args.map(arg => new TextEncoder().encode(arg)), signal: controller.signal,
         readInput: async () => { throw new Error("buffered input forbidden"); },
         streaming: {
-          workingStorage: {fs:fs.fuse!, directory: "/", cacheBytes: 16384},
+          workingStorage: {fs, directory: "/", cacheBytes: 16384},
           openInput: async () => ({size: 3, async read() { throw new Error("archive reads forbidden"); },
             async *stream() {
               try {
@@ -35,7 +35,7 @@ for (const args of [["text", "get", "/deck.pptx"], ["media", "list", "/deck.pptx
       expect(closed).toBe(true);
       expect(destroyed).toHaveLength(1);
       expect(() => destroyed[0]!.update(new Uint8Array())).toThrow("finalized or destroyed");
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     } finally { spy.mockRestore(); }
   });
 }

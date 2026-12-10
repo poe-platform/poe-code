@@ -1,10 +1,10 @@
-import { FsError } from '@poe-code/safe-fs';
+import { FsError, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from '@poe-code/safe-fs';
 import type {
   PptxPublicationRequest,
   PptxStreamPublicationRequest
 } from "../src/command-engine.js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { mediaExtractionFixture } from "../../safe-bash-presentation-engine/tests/fixtures/media-extraction.js";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -26,7 +26,7 @@ for (const json of [false, true])
       const bytes = deck(),
         signal = new AbortController().signal,
         engine = createPptxCommandEngine(mode === "limit" ? { maxOutputBytes: 200 } : {}),
-        fs = createMemoryFileSystem(),
+        fs = createMemoryFuseFileSystem(),
         chunks: Uint8Array[] = [],
         errors: Uint8Array[] = [];
       const argv = [
@@ -108,7 +108,7 @@ for (const json of [false, true])
             }
           : {}),
         streaming: {
-          workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
+          workingStorage: { fs, directory: "/", cacheBytes: 16384 },
           openInput: async () => ({
             size: bytes.length,
             async read(p, n) {
@@ -138,7 +138,7 @@ for (const json of [false, true])
         Buffer.from(expected.stderr).toString()
       );
       expect(streamedFiles).toEqual(bufferedFiles);
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     });
 
 async function collect(source: AsyncIterable<Uint8Array>) {
@@ -149,7 +149,7 @@ async function collect(source: AsyncIterable<Uint8Array>) {
 for (const mode of ["cancel", "sink", "transaction-failure", "manifest-limit"] as const)
   it(`preserves extraction failure reporting: ${mode}`, async () => {
     const bytes = deck(mode === "manifest-limit" ? "small" : "x".repeat(80000));
-    const fs = createMemoryFileSystem(),
+    const fs = createMemoryFuseFileSystem(),
       engine = createPptxCommandEngine(),
       controller = new AbortController(),
       stdout: Uint8Array[] = [];
@@ -171,7 +171,7 @@ for (const mode of ["cancel", "sink", "transaction-failure", "manifest-limit"] a
         throw new Error("buffered read forbidden");
       },
       streaming: {
-        workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
+        workingStorage: { fs, directory: "/", cacheBytes: 16384 },
         openInput: async () => ({
           size: bytes.length,
           async read(p, n) {
@@ -224,7 +224,7 @@ for (const mode of ["cancel", "sink", "transaction-failure", "manifest-limit"] a
         expect(envelope.errors[0].code).toBe("cancelled");
       } else expect(envelope.data).toBeNull();
     }
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   });
 
 for (const mode of [
@@ -246,17 +246,17 @@ for (const mode of [
     const bytes = deck("x".repeat(80000)),
       extracted = await extractMedia(bytes, {}, resourceContext({}));
     const parts = extracted,
-      owner = createMemoryFileSystem(),
+      owner = createMemoryFuseFileSystem(),
       directory = mode === "nested" ? "/new/nested" : "/out";
-    await owner.mkdir("/out");
+    await mkdirFusePath(owner, "/out");
     const input = mode === "protected" ? "/out/" + parts[0]!.name : "/input.pptx";
-    await owner.writeFile(input, bytes);
+    await writeFuseFile(owner, input, bytes);
     if (mode === "exists" || mode === "force")
-      await owner.writeFile("/out/" + parts[1]!.name, encode("keep"));
+      await writeFuseFile(owner, "/out/" + parts[1]!.name, encode("keep"));
     let publications = 0,
       outstanding = 0,
       peak = 0;
-    const native = owner.fuse!;
+    const native = owner;
     const fs = { ...native,
       async lookup(...args: Parameters<typeof native.lookup>) {
         if (mode === 'unsupported-second' && new TextDecoder().decode(args[1]) === parts[1]!.name) throw new FsError('ENOTSUP');
@@ -316,19 +316,19 @@ for (const mode of [
     );
     expect(outstanding).toBe(0);
     expect(peak).toBeLessThanOrEqual(16384);
-    expect(await owner.readFile(input)).toEqual(bytes);
+    expect(await readFuseFile(owner, input)).toEqual(bytes);
     if (result.exitCode === 0 || mode === "partial") {
       expect(envelope.data.outputs).toHaveLength(mode === "partial" ? 1 : parts.length);
       for (const item of envelope.data.outputs)
-        expect(await owner.readFile(item.path)).toEqual(
+        expect(await readFuseFile(owner, item.path)).toEqual(
           parts.find((part) => part.name === item.name)!.bytes
         );
-      expect((await owner.readdir(directory)).length).toBe(mode === "partial" ? 1 : parts.length);
+      expect((await readFuseDirectory(owner, directory)).length).toBe(mode === "partial" ? 1 : parts.length);
     } else {
       expect(publications).toBe(0);
-      expect((await owner.readdir("/out")).length).toBe(
+      expect((await readFuseDirectory(owner, "/out")).length).toBe(
         mode === "exists" || mode === "protected" ? 1 : 0
       );
     }
-    expect((await owner.readdir("/")).every((entry) => !entry.name.startsWith("."))).toBe(true);
+    expect((await readFuseDirectory(owner, "/")).every((entry) => entry.name[0] !== 46)).toBe(true);
   });

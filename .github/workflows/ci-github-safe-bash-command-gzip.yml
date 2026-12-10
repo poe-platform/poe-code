@@ -1,0 +1,31 @@
+name: CI safe-bash-command-gzip
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash-command-gzip/**
+      - .github/workflows/ci-github-safe-bash-command-gzip.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/safe-bash-command-gzip/**
+      - .github/workflows/ci-github-safe-bash-command-gzip.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-command-gzip-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-command-gzip

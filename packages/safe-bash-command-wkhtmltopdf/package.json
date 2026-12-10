@@ -26,10 +26,12 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "css-tree": "3.2.1",
     "parse5": "7.3.0"
   },
   "devDependencies": {
     "@poe-code/pdf-ast": "*",
+    "@types/css-tree": "3.2.0",
     "safe-bash-contracts": "*"
   },
   "sideEffects": false

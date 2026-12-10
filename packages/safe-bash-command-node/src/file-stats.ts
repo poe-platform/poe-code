@@ -1,5 +1,15 @@
 /** Metadata stays virtual; absent provider fields are not fabricated. */
 export const fileStatsSource = String.raw`
+class Stats {
+  isFile() { return this.type === 'file'; }
+  isDirectory() { return this.type === 'directory'; }
+  isSymbolicLink() { return this.type === 'symlink'; }
+  isCharacterDevice() { return this.type === 'character'; }
+  isBlockDevice() { return false; }
+  isFIFO() { return this.type === 'fifo'; }
+  isSocket() { return this.type === 'socket'; }
+}
+fs.Stats = Stats;
 const statOptions = (options, sync) => {
   options ??= {};
   if (typeof options !== 'object') throw new TypeError('Expected stat options');
@@ -20,10 +30,7 @@ for (const name of ['stat','lstat']) {
     const types = {file:fs.constants.S_IFREG,directory:fs.constants.S_IFDIR,symlink:fs.constants.S_IFLNK,character:fs.constants.S_IFCHR,fifo:fs.constants.S_IFIFO,socket:fs.constants.S_IFSOCK};
     if (stat.mode !== undefined) stat.mode |= types[stat.type];
     for (const field of ['atime','mtime','ctime']) if (stat[field + 'Ms'] !== undefined) stat[field] = new Date(stat[field + 'Ms']);
-    return {...stat,
-      isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink',
-      isCharacterDevice: () => stat.type === 'character', isBlockDevice: () => false, isFIFO: () => stat.type === 'fifo', isSocket: () => stat.type === 'socket',
-    };
+    return Object.assign(new Stats(), stat);
   };
   fs[name] = (path, options, callback) => {
     if (typeof options === 'function') { callback = options; options = undefined; }

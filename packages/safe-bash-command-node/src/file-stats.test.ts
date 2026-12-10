@@ -70,6 +70,29 @@ test('stat leaves timestamps absent when the provider does not report them', asy
   } finally { await memory.destroy(); }
 });
 
+test('all metadata APIs return Stats instances with shared type predicates', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/file', Uint8Array.of(1,2,3));
+    await mkdirFusePath(fs, '/dir');
+    const result = await run(fs, `
+      import {Stats} from 'node:fs';
+      const fs=require('fs');
+      const entries=[fs.statSync('/file'),fs.lstatSync('/file'),await fs.promises.stat('/file'),
+        await fs.promises.lstat('/file'),await new Promise((resolve,reject)=>fs.stat('/file',(error,s)=>error?reject(error):resolve(s)))];
+      if(entries.some(s=>!(s instanceof fs.Stats) || s.constructor!==fs.Stats || !s.isFile()))throw new Error('Stats identity');
+      if(Stats!==fs.Stats)throw new Error('ES module Stats identity');
+      if(entries[0].isFile!==entries[1].isFile)throw new Error('predicates are not shared');
+      const directory=fs.statSync('/dir');
+      if(entries[0].isFile.call(directory) || !directory.isDirectory.call(directory))throw new Error('predicate receiver');
+      for(const name of ['isBlockDevice','isCharacterDevice','isFIFO','isSocket','isSymbolicLink'])if(entries[0][name]())throw new Error(name);
+      console.log(entries.length,directory instanceof fs.Stats);
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '5 true\n');
+  } finally { await fs.destroy(); }
+});
+
 test('stat callbacks defer completion and deliver lookup errors without swallowing callback failures', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

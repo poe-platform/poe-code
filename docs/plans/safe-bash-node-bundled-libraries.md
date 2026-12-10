@@ -630,3 +630,15 @@ support from import-only smoke tests or substitute APIs.
   TypeScript project workflows (5,195,689 compressed bytes, five WASM modules).
   Standalone PR 365 remains open/mergeable with passing checks; poe-code Package
   CI remains pending. Neither package publication nor deployment is claimed.
+
+- File-backed archive media support is verified on remote main as 2fdb87894b.
+  Its CI was cancelled by a later main push. An additional actual Archiver
+  workflow (resolved from ExcelJS's dependency tree) reproduced an instanceof
+  failure when supplying precomputed file metadata. Metadata APIs now return
+  fs.Stats instances with shared predicates and matching CJS/ESM identity.
+  The prepared archive is independently decoded to verify Unicode names/bytes.
+- Verification passes 227 units, 43 integrations, scoped lint/typecheck and the
+  maintained workspace build. Workerd verifies Stats identity plus the baseline,
+  ExcelJS, PDFKit and TypeScript workflows (5,195,688 compressed bytes, five WASM
+  modules). No new default library or installation step was added. CI on newer
+  main remains pending; no publication/deployment claim.

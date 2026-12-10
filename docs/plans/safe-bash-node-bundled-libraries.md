@@ -577,3 +577,19 @@ support from import-only smoke tests or substitute APIs.
   TypeScript 5.9.3 and ProtobufJS probes continue to pass. Unminified TypeScript
   exceeds the default 64 MiB heap; minification remains part of preparation.
   Package CI remains pending; no publication or deployed-worker claim.
+
+- Read-only umask is verified on remote main as 0af549a3cf. Qualified a prepared
+  PDFKit 0.21.0 Node entry by selecting browser-compatible asset dependencies
+  and registering Helvetica at bundle time. Two maintained integrations stream
+  two-page PDFs through virtual fs, then independently verify page metadata,
+  image dimensions/pixel bytes, embedded Type0 font/ToUnicode data and exact
+  text extraction using PDF.js. The embedded DejaVuSans workflow exceeds
+  1,000 and 10,000 operations but passes with an explicit 100,000-operation cap.
+  PDF/A ICC assets and unchanged Node asset loading remain unqualified.
+- PDFKit is pinned as a development-only integration dependency, with matching
+  private-workspace metadata; it is not auto-registered or added to the baseline.
+  Verification passes 210 unit tests, 40 integrations, scoped lint/typecheck
+  and matching workspace metadata. Workerd passes the standalone baseline,
+  optional ExcelJS writer/TypeScript, and the PDFKit PNG/custom-font workflow
+  (4,758,550 compressed bytes including the test font, five WASM modules).
+  Package CI remains pending; no release/publication or deployed-worker claim.

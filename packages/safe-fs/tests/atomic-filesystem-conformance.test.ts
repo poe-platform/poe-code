@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FuseFileSystem, FuseStat } from "../src/contracts/fuse.js";
+import type { FuseEntry, FuseFileSystem, FuseRevision, FuseStat } from "../src/contracts/fuse.js";
 import { FsError } from "../src/contracts/errors.js";
 import { collectBytes } from "../src/contracts/io.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
@@ -16,6 +16,46 @@ async function fixture(): Promise<AtomicFileSystemConformanceFixture> {
 
 describe("portable native atomic filesystem conformance", () => {
   for (const entry of createAtomicFileSystemConformance({ createFixture: fixture, includeSymlinks: true })) it(entry.name, entry.run);
+
+  it("validates backend generations when every public observation returns a fresh receipt", async () => {
+    const suite = createAtomicFileSystemConformance({ includeSymlinks: true, createFixture: async () => {
+      const current = await fixture(), backing = current.fs, fs = { ...backing };
+      const revisions = new WeakMap<FuseRevision, FuseRevision>();
+      const describe = (stat: FuseStat): FuseStat => {
+        if (stat.revision === undefined) return stat;
+        const revision = {} as FuseRevision;
+        revisions.set(revision, stat.revision);
+        return { ...stat, revision };
+      };
+      const decode = (expected: FuseRevision | null): FuseRevision | null => {
+        if (expected === null) return null;
+        const receipt = revisions.get(expected);
+        if (receipt === undefined) throw new FsError("EAGAIN");
+        return receipt;
+      };
+      const controls: Record<string, number> = { getattr: 2, create: 2, setattr: 3, publish: 3, publishSymlink: 3, mkdir: 3, unlink: 2, rmdir: 2 };
+      for (const [name, method] of Object.entries(backing)) if (typeof method === "function") {
+        Reflect.set(fs, name, async (...args: unknown[]) => {
+          const index = controls[name], options = index === undefined ? undefined : args[index] as {
+            expected?: FuseRevision | null; entries?: readonly { expected: FuseRevision | null }[];
+          } | undefined;
+          if (options) args[index!] = { ...options,
+            ...(options.expected === undefined ? {} : { expected: decode(options.expected) }),
+            ...(options.entries === undefined ? {} : { entries: options.entries.map(entry => ({ ...entry, expected: decode(entry.expected) })) }),
+          };
+          const result = await Reflect.apply(method, backing, args);
+          if (name === "getattr" || name === "setattr") return describe(result as FuseStat);
+          if (result && typeof result === "object" && "ino" in result && "attr" in result) {
+            const entry = result as FuseEntry;
+            return { ...entry, attr: describe(entry.attr) };
+          }
+          return result;
+        });
+      }
+      return { ...current, fs };
+    } });
+    for (const entry of suite) await entry.run();
+  });
 
   it("is lazy, uniquely named, and disposes a fresh fixture after each run", async () => {
     const disposed = vi.fn(), created = new Set<FuseFileSystem>();

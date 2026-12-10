@@ -1,140 +1,132 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { compareFuseInodes, linkFusePath, readFuseDirectory, readFuseFile, resolveFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FsOptions } from "../../../src/contracts/filesystem.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createS3Transport, MockS3Client, S3FileSystem } from "../../../src/fs/s3/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createS3Transport, MockS3Client, createS3FuseFileSystem } from "../../../src/fs/s3/index.js";
+import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
 
 const payload = new Uint8Array([0, 255, 13, 10, 42]);
 const previous = new Uint8Array([70, 0, 71, 128]);
 
-function mounted(left: FileSystem, right: FileSystem) {
-  return createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+function mounted(left: FuseFileSystem, right: FuseFileSystem) {
+  return createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/left", core: left, readOnly: false },
+    { path: "/right", core: right, readOnly: false },
+  ]);
 }
 
-async function preserved(source: FileSystem, target: FileSystem) {
-  assert.deepEqual(await source.readFile("/source"), payload);
-  assert.deepEqual(await target.readFile("/target"), previous);
-  assert.deepEqual(await source.readdir("/"), [{ name: "source", type: "file" }]);
-  assert.deepEqual(await target.readdir("/"), [{ name: "target", type: "file" }]);
+async function preserved(source: FuseFileSystem, target: FuseFileSystem) {
+  assert.deepEqual(await readFuseFile(source, "/source"), payload);
+  assert.deepEqual(await readFuseFile(target, "/target"), previous);
+  const entries = (values: Awaited<ReturnType<typeof readFuseDirectory>>) => values.map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type }));
+  assert.deepEqual(entries(await readFuseDirectory(source, "/")), [{ name: "source", type: "file" }]);
+  assert.deepEqual(entries(await readFuseDirectory(target, "/")), [{ name: "target", type: "file" }]);
 }
 
 for (const direction of ["source", "target"] as const) {
   for (const outcome of ["same", "distinct", "unknown", "error", "invalid", "cancel"] as const) {
-    test(`late Memory ${direction} authority ${outcome} precedes content effects`, async () => {
-      const memory = new MemoryFileSystem();
-      memory.readFile = memory.readFile.bind(memory);
+    test(`late mounted Memory ${direction} authority ${outcome} precedes content effects`, async () => {
+      const memory = createMemoryFuseFileSystem();
       const service = new MockS3Client({ buckets: ["bucket"] });
-      const remote = new S3FileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
+      const remote = createS3FuseFileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
       const source = direction === "source" ? memory : remote;
       const target = direction === "target" ? memory : remote;
-      await source.writeFile("/source", payload);
-      await target.writeFile("/target", previous);
-      const filesystem = mounted(source, target);
+      await writeFuseFile(source, "/source", payload);
+      await writeFuseFile(target, "/target", previous);
+      const fs = mounted(source, target);
       let queries = 0;
       let controller = new AbortController();
       const reason = new FsError("ENOENT", { message: "caller abort, not missing destination" });
-      Reflect.set(memory, "compareEntry", async (path: string, peer: FileSystem, peerPath: string, options: FsOptions) => {
+      fs.sameInode = async (_ino, _other, options) => {
         queries++;
-        assert.equal(path, direction === "source" ? "/source" : "/target");
-        assert.equal(peer, remote);
-        assert.equal(peerPath, direction === "source" ? "/target" : "/source");
-        assert.equal(options.signal, controller.signal);
+        assert.equal(options?.signal, controller.signal);
         if (outcome === "error") throw new FsError("EACCES");
-        if (outcome === "cancel") { controller.abort(reason); return "distinct"; }
-        return outcome === "invalid" ? "not-an-entry-relation" : outcome;
-      });
-      for (const action of ["compare", "copy"] as const) {
-        queries = 0;
-        controller = new AbortController();
-        const start = service.requests.length;
-        const operation = action === "compare"
-          ? filesystem.compareEntry("/left/source", filesystem, "/right/target", { signal: controller.signal })
-          : filesystem.copyFile("/left/source", "/right/target", { signal: controller.signal });
-        if (outcome === "cancel") await assert.rejects(operation, error => error === reason);
-        else if (outcome === "error" || outcome === "invalid" || action === "copy" && outcome !== "distinct") {
-          const code = outcome === "error" ? "EACCES" : outcome === "invalid" ? "EIO" : outcome === "same" ? "EINVAL" : "ENOTSUP";
-          await assert.rejects(operation, { code, path: "/left/source", dest: "/right/target" });
-        } else assert.equal(await operation, action === "compare" ? outcome : undefined);
-        assert.equal(queries, 1);
-        if (action === "copy" && outcome === "distinct") {
-          assert.deepEqual(await source.readFile("/source"), payload);
-          assert.deepEqual(await target.readFile("/target"), payload);
-        } else {
-          assert.ok(service.requests.slice(start).every(request => ["headObject", "listObjectsV2"].includes(request.operation)));
-          await preserved(source, target);
+        if (outcome === "cancel") { controller.abort(reason); return false; }
+        if (outcome === "invalid") return "invalid" as unknown as boolean;
+        return outcome === "unknown" ? undefined : outcome === "same";
+      };
+      try {
+        for (const action of ["compare", "copy"] as const) {
+          queries = 0;
+          controller = new AbortController();
+          const start = service.requests.length;
+          const from = await resolveFusePath(fs, "/left/source");
+          const to = await resolveFusePath(fs, "/right/target");
+          try {
+            const operation = action === "compare"
+              ? compareFuseInodes(fs, from.ino, fs, to.ino, { signal: controller.signal })
+              : runCopy(fs, "/left/source", "/right/target", controller.signal);
+            if (outcome === "cancel") await assert.rejects(operation, error => error === reason);
+            else if (action === "compare") {
+              if (outcome === "error" || outcome === "invalid") await assert.rejects(operation, { code: outcome === "error" ? "EACCES" : "EIO" });
+              else assert.equal(await operation, outcome === "unknown" ? undefined : outcome === "same");
+            } else {
+              const result = await operation as Awaited<ReturnType<typeof runCopy>>;
+              assert.equal(result.exitCode, outcome === "distinct" ? 0 : 1, result.stderr);
+              if (outcome !== "distinct") assert.ok(result.stderr.includes(outcome === "error" ? "EACCES" : outcome === "invalid" ? "EIO" : outcome === "same" ? "same file" : "ENOTSUP"), result.stderr);
+            }
+            assert.equal(queries, action === "copy" ? outcome === "distinct" ? 3 : outcome === "invalid" || outcome === "same" ? 2 : 1 : 1);
+            if (action === "copy" && outcome === "distinct") {
+              assert.deepEqual(await readFuseFile(source, "/source"), payload);
+              assert.deepEqual(await readFuseFile(target, "/target"), payload);
+            } else {
+              assert.ok(service.requests.slice(start).every(request => ["headObject", "listObjectsV2"].includes(request.operation)));
+              await preserved(source, target);
+            }
+          } finally { await from.forget(); await to.forget(); }
         }
-      }
+      } finally { await fs.destroy(); await memory.destroy(); await remote.destroy(); }
     });
   }
 }
 
-test("complete Memory tuples still win over late explicit callbacks", async () => {
-  const left = new MemoryFileSystem();
-  const right = new MemoryFileSystem();
-  await left.writeFile("/source", payload);
-  await left.link("/source", "/alias");
-  await right.writeFile("/target", previous);
-  left.compareEntry = right.compareEntry = async () => { assert.fail("known tuple queried late authority"); };
-  const filesystem = mounted(left, right);
-  assert.equal(await filesystem.compareEntry("/left/source", filesystem, "/left/alias"), "same");
-  await assert.rejects(filesystem.copyFile("/left/source", "/left/alias"), { code: "EINVAL" });
-  assert.equal(await filesystem.compareEntry("/left/source", filesystem, "/right/target"), "distinct");
-  await filesystem.copyFile("/left/source", "/right/target");
-  assert.deepEqual(await left.readFile("/source"), payload);
-  assert.deepEqual(await right.readFile("/target"), payload);
+test("retained Memory identity distinguishes hardlinks and independent stores", async () => {
+  const left = createMemoryFuseFileSystem();
+  const right = createMemoryFuseFileSystem();
+  await writeFuseFile(left, "/source", payload);
+  await linkFusePath(left, "/source", "/alias");
+  await writeFuseFile(right, "/target", previous);
+  const fs = mounted(left, right);
+  const source = await resolveFusePath(fs, "/left/source");
+  const alias = await resolveFusePath(fs, "/left/alias");
+  const target = await resolveFusePath(fs, "/right/target");
+  try {
+    assert.equal(await compareFuseInodes(fs, source.ino, fs, alias.ino, {}), true);
+    assert.equal((await runCopy(fs, "/left/source", "/left/alias")).exitCode, 1);
+    assert.equal(await compareFuseInodes(fs, source.ino, fs, target.ino, {}), false);
+    const result = await runCopy(fs, "/left/source", "/right/target");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await readFuseFile(left, "/source"), payload);
+    assert.deepEqual(await readFuseFile(right, "/target"), payload);
+  } finally {
+    await source.forget(); await alias.forget(); await target.forget();
+    await fs.destroy(); await left.destroy(); await right.destroy();
+  }
 });
 
-for (const mode of ["conflict", "cancel", "preconstruction-peer"] as const) {
-  test(`shared Memory authority ${mode} queries each operand at most once`, async () => {
-    const calls: string[] = [];
-    class ExternalMemory extends MemoryFileSystem {
-      override async compareEntry() { calls.push("right"); return "unknown" as const; }
-    }
-    const left = new MemoryFileSystem();
-    const right = mode === "preconstruction-peer" ? new ExternalMemory() : new MemoryFileSystem();
-    await left.writeFile("/source", payload);
-    await right.writeFile("/target", previous);
-    const lstat = left.lstat.bind(left);
-    left.lstat = async (path, options) => {
-      const { identityScope: omitted, ...stat } = await lstat(path, options);
-      void omitted;
-      return stat;
-    };
-    let effects = 0;
-    left.readStream = async function* () { effects++; yield payload; };
-    right.writeStream = async () => { effects++; assert.fail("destination content opened"); };
+for (const outcome of ["same", "unknown", "cancel"] as const) {
+  test(`changed native authority ${outcome} after admission prevents copy effects`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/source", payload);
+    await writeFuseFile(fs, "/target", previous);
     const controller = new AbortController();
-    const reason = new FsError("ENOENT", { message: "cancel between operand callbacks" });
-    left.compareEntry = async () => {
-      calls.push("left");
-      if (mode === "cancel") controller.abort(reason);
-      return mode === "preconstruction-peer" ? "unknown" : "same";
+    const reason = new FsError("ENOENT", { message: "cancel between comparisons" });
+    let calls = 0;
+    fs.sameInode = async () => {
+      if (++calls === 1) return false;
+      if (outcome === "cancel") controller.abort(reason);
+      return outcome === "same" ? true : undefined;
     };
-    if (mode !== "preconstruction-peer") right.compareEntry = async () => { calls.push("right"); return "distinct"; };
-    const operation = mounted(left, right).copyFile("/left/source", "/right/target", { signal: controller.signal });
-    if (mode === "cancel") await assert.rejects(operation, error => error === reason);
-    else await assert.rejects(operation, { code: mode === "conflict" ? "EIO" : "ENOTSUP" });
-    assert.deepEqual(calls, mode === "cancel" ? ["left"] : ["left", "right"]);
-    assert.equal(effects, 0);
-    await preserved(left, right);
+    try {
+      const copying = runCopy(fs, "/source", "/target", controller.signal);
+      if (outcome === "cancel") await assert.rejects(copying, error => error === reason);
+      else assert.equal((await copying).exitCode, 1);
+      assert.equal(calls, 2);
+      assert.deepEqual(await readFuseFile(fs, "/source"), payload);
+      assert.deepEqual(await readFuseFile(fs, "/target"), previous);
+    } finally { await fs.destroy(); }
   });
 }
-
-test("late forwarding of the base comparator remains bounded and unknown", async () => {
-  const memory = new MemoryFileSystem();
-  const service = new MockS3Client({ buckets: ["bucket"] });
-  const remote = new S3FileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
-  await memory.writeFile("/source", payload);
-  await remote.writeFile("/target", previous);
-  let calls = 0;
-  memory.compareEntry = async (path, peer, peerPath, options) => {
-    calls++;
-    return MemoryFileSystem.prototype.compareEntry.call(memory, path, peer, peerPath, options);
-  };
-  await assert.rejects(mounted(memory, remote).copyFile("/left/source", "/right/target"), { code: "ENOTSUP" });
-  assert.equal(calls, 1);
-  await preserved(memory, remote);
-});

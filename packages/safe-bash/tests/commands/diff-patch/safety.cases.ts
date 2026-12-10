@@ -1,3 +1,4 @@
+import { linkFusePath, readFuseFile, readlinkFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
@@ -25,9 +26,9 @@ test("strip removing the entire pathname is an error", async () => {
 
 test("selected-path policy rejects symlink target, retained ancestor (-p0), and patch input", async () => {
   const fs = await filesystem({ target: "old\n", "dir/target": "old\n", input: replacement });
-  await fs.symlink("target", "/work/alias");
-  await fs.symlink("dir", "/work/linkdir");
-  await fs.symlink("input", "/work/linkinput");
+  await symlinkFusePath(fs, "target", "/work/alias");
+  await symlinkFusePath(fs, "dir", "/work/linkdir");
+  await symlinkFusePath(fs, "input", "/work/linkinput");
   for (const path of ["alias", "linkdir/target"]) {
     const result = await run("patch", path === "linkdir/target" ? ["-p0"] : [], { fs, input: replacement.replaceAll("target", path) });
     assert.equal(result.exitCode, 2);
@@ -41,15 +42,15 @@ test("selected-path policy rejects symlink target, retained ancestor (-p0), and 
 
 test("dangling symlinks cannot become creation targets", async () => {
   const fs = await filesystem();
-  await fs.symlink("missing", "/work/target");
+  await symlinkFusePath(fs, "missing", "/work/target");
   const result = await run("patch", [], { fs, input: "--- /dev/null\n+++ target\n@@ -0,0 +1 @@\n+created\n" });
   assert.equal(result.exitCode, 2);
-  assert.equal(await fs.readlink("/work/target"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/target"), "missing");
 });
 
 test("hard-linked targets are rejected to avoid modifying aliases", async () => {
   const fs = await filesystem({ target: "old\n" });
-  await fs.link("/work/target", "/work/alias");
+  await linkFusePath(fs, "/work/target", "/work/alias");
   const result = await run("patch", [], { fs, input: replacement });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /hard-linked/u);
@@ -83,12 +84,12 @@ for (const binary of [Buffer.from([0, 65]), Buffer.from([0xff, 10]), Buffer.from
     const diff = await run("diff", ["old", "new"], { files: { old: binary, new: "text\n" } });
     assert.equal(diff.exitCode, 1);
     assert.equal(diff.stderr, "");
-    assert.deepEqual(Buffer.from(await diff.fs.readFile("/work/old")), binary);
+    assert.deepEqual(Buffer.from(await readFuseFile(diff.fs, "/work/old")), binary);
     const patch = await run("patch", [], { files: { target: binary }, input: replacement });
     assert.equal(patch.exitCode, 1);
     assert.match(patch.stdout, /FAILED/u);
     assert.equal(await contents(patch.fs, "target.rej"), replacement);
-    assert.deepEqual(Buffer.from(await patch.fs.readFile("/work/target")), binary);
+    assert.deepEqual(Buffer.from(await readFuseFile(patch.fs, "/work/target")), binary);
     const binaryPatch = await run("patch", [], { files: { target: "old\n" }, input: binary });
     assert.equal(binaryPatch.exitCode, 2);
     assert.equal(await contents(binaryPatch.fs, "target"), "old\n");
@@ -130,9 +131,8 @@ test("invalid configuration reports usage failure before mutation", async () => 
 
 test("commit failures stop later files and disclose the committed prefix", async () => {
   const fs = await filesystem({ first: "old\n", second: "old\n", third: "old\n" });
-  const core = fs.fuse!;
-  const originalWrite = core.publish!;
-  core.publish = async (parent, name, source, options) => {
+  const originalWrite = fs.publish!;
+  fs.publish = async (parent, name, source, options) => {
     if (Buffer.from(name).toString() === "second") throw new FsError("ENOSPC");
     return originalWrite(parent, name, source, options);
   };
@@ -148,13 +148,12 @@ test("commit failures stop later files and disclose the committed prefix", async
 
 test("--atomic late mutation in precommit validation prevents all command writes", async () => {
   const fs = await filesystem({ target: "old\n" });
-  const core = fs.fuse!;
-  const entry = await core.lookup((await core.lookup(core.root, Buffer.from("work"))).ino, Buffer.from("target"));
-  const release = core.release;
+  const entry = await fs.lookup((await fs.lookup(fs.root, Buffer.from("work"))).ino, Buffer.from("target"));
+  const release = fs.release;
   let reads = 0;
-  core.release = async (ino, fh) => {
+  fs.release = async (ino, fh) => {
     await release(ino, fh);
-    if (ino === entry.ino && ++reads === 1) await fs.writeFile("/work/target", Buffer.from("concurrent\n"));
+    if (ino === entry.ino && ++reads === 1) await writeFuseFile(fs, "/work/target", Buffer.from("concurrent\n"));
   };
   const result = await run("patch", ["--atomic"], { fs, input: replacement });
   assert.equal(result.exitCode, 1, result.stderr);
@@ -170,13 +169,12 @@ test("output budget is checked before writing any patch target", async () => {
 
 for (const name of ["../escape", "escape/child", ".", "..", "bad\0name"]) test(`hostile directory entry names never reach native lookup: ${JSON.stringify(name)}`, async () => {
   const fs = await filesystem({ "left/file": "old", "right/file": "new" });
-  const core = fs.fuse!;
-  const lookup = core.lookup;
-  const releasedir = core.releasedir;
+  const lookup = fs.lookup;
+  const releasedir = fs.releasedir;
   let closed = 0;
-  core.readdir = async () => ({ entries: [{ name: Buffer.from(name), type: "file", nextOffset: 1n }], eof: true });
-  core.releasedir = async (ino, fh) => { closed++; await releasedir(ino, fh); };
-  core.lookup = async (parent, name, options) => {
+  fs.readdir = async () => ({ entries: [{ name: Buffer.from(name), type: "file", nextOffset: 1n }], eof: true });
+  fs.releasedir = async (ino, fh) => { closed++; await releasedir(ino, fh); };
+  fs.lookup = async (parent, name, options) => {
     assert.ok(!Buffer.from(name).toString().includes("escape"));
     return lookup(parent, name, options);
   };
@@ -206,8 +204,10 @@ test("diagnostics have a separate fixed bound even for huge invalid options", as
 
 test("patch updates preserve existing permission bits", async () => {
   const fs = await filesystem({ target: "old\n" });
-  await fs.chmod("/work/target", 0o755);
+  await setattrFusePath(fs, "/work/target", { mode: 0o755 });
   const result = await run("patch", [], { fs, input: replacement });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.stat("/work/target")).mode & 0o777, 0o755);
+  const mode = (await statFusePath(fs, "/work/target")).mode;
+  assert(mode !== undefined);
+  assert.equal(mode & 0o777, 0o755);
 });

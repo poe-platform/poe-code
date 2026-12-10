@@ -9,6 +9,7 @@ import { collectBytes, readBytes, toByteSource, type ByteSource } from '../../co
 import { chargeScopedTransportCall } from '#safe-fs-platform';
 import { enableS3TransportBudget } from '../../platform/transport-budget.js';
 import { S3RenameError } from './rename-error.js';
+import { ownedS3HeadIdentity, queryS3Head } from './head-identity.js';
 import { encodeCopySource, type S3HeadOutput, type S3ObjectSummary, type S3Transport } from './transport.js';
 
 export interface S3FuseOptions {
@@ -173,7 +174,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     return key;
   };
   const head = async (key: string, controls: FsOptions) => {
-    try { return await request(controls, () => client.headObject({ Bucket: bucket, Key: key }, transportOptions(controls))); }
+    try { return await request(controls, () => queryS3Head({ Bucket: bucket, Key: key }, input => client.headObject(input, transportOptions(controls)))); }
     catch (error) { if (error instanceof FsError && error.code === 'ENOENT') return undefined; throw error; }
   };
   const listing = async (key: string, controls: FsOptions, delimiter?: string, inspection?: 'first' | 'empty') => {
@@ -258,6 +259,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       node = { ...entry, implicit: entry.implicit ?? false, token: Object.freeze({}) as FuseInode, linked: true, references: 0, opens: 0, pending: new Set() };
       nodes.set(node.token, node); keys.set(node.key, node);
     }
+    node.metadata = entry.metadata;
     node.references++;
     return { ino: node.token, attr: stat(node) };
   };
@@ -812,6 +814,10 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     async releasedir(ino, dh) { const node = inode(ino), held = directories.get(dh); if (!held || held.node !== node) throw new FsError('EBADF'); directories.delete(dh);
       await run(node, {}, async () => { await Promise.allSettled([...held.pending]); node.opens--; }); retire(node); },
   };
-  registerFuseIdentity(core, ino => ({ domain: core, node: inode(ino) }));
+  registerFuseIdentity(core, ino => {
+    const node = inode(ino);
+    const owned = node.linked ? ownedS3HeadIdentity(node.metadata, node.key) : undefined;
+    return owned ?? { domain: core, node };
+  });
   return core;
 }

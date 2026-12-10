@@ -75,6 +75,45 @@ test('staged authentication reports each read and retirement failure once',async
  assert.equal(releases,1);
 });
 
+for(const failure of ['none','mtime','ctime','overread'] as const)test(`non-seekable package admission handles unversioned short reads: ${failure}`,async()=>{
+ const {openPythonPackageFile}=await import('./package-file.js');
+ const memory=createMemoryFuseFileSystem();await writeFuseFile(memory,'/wheel',new TextEncoder().encode('wheel'));
+ const handles=new Set<unknown>();
+ let source:unknown,read=false,staged:Parameters<typeof memory.getattr>[0]|undefined;
+ const fs=new Proxy(memory,{get(target,key){
+  if(key==='fileInfo')return async()=>({seekable:false});
+  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{source=await target.open(...args);handles.add(source);return source;};
+  if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);staged=entry.ino;handles.add(entry.fh);return entry;};
+  if(key==='getattr')return async(...args:Parameters<typeof target.getattr>)=>{
+   const attr=await target.getattr(...args);
+   if(args[1]!==source)return attr;
+   const {revision:ignoredRevision,...unversioned}=attr;
+   assert.ok(typeof attr.mtimeNs==='bigint'&&typeof attr.ctimeNs==='bigint');
+   return {...unversioned,mtimeNs:attr.mtimeNs+(read&&failure==='mtime'?1n:0n),ctimeNs:attr.ctimeNs+(read&&failure==='ctime'?1n:0n)};
+  };
+  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{
+   if(args[1]!==source)return target.read(...args);
+   const bytes=await target.read(args[0],args[1],args[2],Math.min(args[3],2),args[4]);
+   read=true;
+   return failure==='overread'?new Uint8Array(args[3]+1):bytes;
+  };
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);handles.delete(args[1]);};
+  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+ }});
+ let artifact:Awaited<ReturnType<typeof openPythonPackageFile>>|undefined;
+ try{
+  if(failure==='none'){
+   artifact=await openPythonPackageFile({...context(memory),fs},'/wheel',10);
+   assert.equal(new TextDecoder().decode(await artifact.read(0,10)),'wheel');
+  }else await assert.rejects(async()=>{artifact=await openPythonPackageFile({...context(memory),fs},'/wheel',10);},
+    {message:failure==='overread'?'Invalid canonical package read':'Canonical Python wheel changed'});
+ }finally{await artifact?.close();}
+ assert.equal(handles.size,0);
+ assert.notEqual(staged,undefined);
+ await assert.rejects(memory.getattr(staged!),{code:'EBADF'});
+ assert.equal(new TextDecoder().decode(await readFuseFile(memory,'/wheel')),'wheel');
+});
+
 for(const failure of ['none','read','release','both','staged-release','abort','abort-release'] as const)test(`non-seekable package staging retires owned handles and preserves failures: ${failure}`,async()=>{
  const {openPythonPackageFile}=await import('./package-file.js');
  const memory=createMemoryFuseFileSystem();await writeFuseFile(memory,'/wheel',new TextEncoder().encode('wheel'));

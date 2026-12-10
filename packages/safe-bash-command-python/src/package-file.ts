@@ -49,9 +49,15 @@ export async function openPythonPackageFile(context:PythonPackageContext,path:st
    const revision=expected?.revision??before.revision;
    if(before.type!=='file'||before.size<0n||before.size>BigInt(Number.MAX_SAFE_INTEGER)||Number(before.size)>maxBytes)throw new Error('Invalid canonical Python wheel');
    const body=(async function*(){
-    for(let offset=0n;offset<before.size;){const bytes=await fs.read(file.ino,file.fh,offset,Number(before.size-offset>65536n?65536n:before.size-offset),{signal});if(!bytes.length)throw new Error('Truncated canonical Python wheel');offset+=BigInt(bytes.length);yield bytes;}
+    for(let offset=0n;offset<before.size;){
+     const length=Number(before.size-offset>65536n?65536n:before.size-offset);
+     const bytes=await fs.read(file.ino,file.fh,offset,length,{signal});
+     if(!bytes.length)throw new Error('Truncated canonical Python wheel');
+     if(bytes.length>length)throw new Error('Invalid canonical package read');
+     offset+=BigInt(bytes.length);yield bytes;
+    }
     const after=await fs.getattr(file.ino,file.fh,revision===undefined?{signal}:{signal,expected:revision}).catch(error=>{signal.throwIfAborted();if(revision!==undefined&&error instanceof FsError&&error.code==='EAGAIN')throw new Error('Canonical Python wheel changed');throw error;});
-    if((revision===undefined)!==(after.revision===undefined)||before.size!==after.size)throw new Error('Canonical Python wheel changed');
+    if((revision===undefined)!==(after.revision===undefined)||before.size!==after.size||before.mtimeNs!==after.mtimeNs||before.ctimeNs!==after.ctimeNs)throw new Error('Canonical Python wheel changed');
    })();
    try{staged=await stagePythonPackage(context,context.cwd,body,maxBytes);}finally{await body.return(undefined);}
    await file.release();

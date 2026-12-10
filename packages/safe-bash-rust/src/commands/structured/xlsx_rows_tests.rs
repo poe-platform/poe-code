@@ -1,3 +1,6 @@
+use crate::commands::{collect_operand, write_operand};
+use crate::vfs::fuse::FuseCreateFlag;
+use crate::ExecutionBudget;
 use super::*;
 
 #[test]
@@ -51,12 +54,12 @@ fn xlsx_rows_failure_preserves_ssconvert_and_pandoc_outputs() {
         ("xl/worksheets/sheet1.xml", br#"<worksheet><sheetData><row r="0"><c><v>1</v></c></row></sheetData></worksheet>"#),
     ]);
     let fs = crate::MemoryVfs::new().fuse();
-    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.xlsx", &file, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/keep.csv", b"existing export", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+    write_operand(&fs, &ExecutionBudget::default(), "/input.xlsx", &file, FuseCreateFlag::Write).unwrap();
+    write_operand(&fs, &ExecutionBudget::default(), "/keep.csv", b"existing export", FuseCreateFlag::Write).unwrap();
     for (command, args) in [("ssconvert", vec!["/input.xlsx", "/keep.csv"]), ("pandoc", vec!["-f", "xlsx", "-t", "json", "/input.xlsx", "-o", "/keep.csv"])] {
         let args: Vec<String> = args.into_iter().map(String::from).collect();
-        let result = try_run_structured_command(command, &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
+        let result = try_run_structured_command(command, &args, "", "/", &Default::default(), &fs, &ExecutionBudget::default()).unwrap();
         assert_ne!(result.exit_code, 0, "{command} accepted the invalid row");
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/keep.csv").unwrap(), b"existing export");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/keep.csv").unwrap(), b"existing export");
     }
 }

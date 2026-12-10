@@ -1,3 +1,6 @@
+use crate::commands::{collect_operand, write_operand};
+use crate::vfs::fuse::FuseCreateFlag;
+use crate::ExecutionBudget;
 use super::{PandocBlock, XmlElement, XmlNode, parse_pandoc_html, serialize_xml_pretty, xml};
 use crate::{commands::codecs::zip_directory, vfs::fuse::FuseFileSystem};
 use std::{
@@ -38,7 +41,8 @@ pub(super) fn write(
     blocks: &[PandocBlock],
     title: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     let html =
         super::render_pandoc_html(blocks, false, false, false, false, title, "", "", "", false);
@@ -356,11 +360,11 @@ mod tests {
 
     fn run(bytes: &[u8]) -> (super::super::BuiltinOutcome, Vec<u8>) {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/book.epub", bytes, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt", b"KEEP", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/book.epub", bytes, FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/out.txt", b"KEEP", FuseCreateFlag::Write).unwrap();
         let args = ["-f", "epub", "-t", "plain", "/book.epub", "-o", "/out.txt"].map(String::from);
-        let result = cmd_pandoc(&args, "", "/", &fs, &crate::ExecutionBudget::default());
-        (result, crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt").unwrap())
+        let result = cmd_pandoc(&args, "", "/", &fs, &ExecutionBudget::default());
+        (result, collect_operand(&fs, &ExecutionBudget::default(), "/out.txt").unwrap())
     }
 
     #[test]

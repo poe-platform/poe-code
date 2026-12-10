@@ -1,3 +1,4 @@
+use crate::ExecutionBudget;
 use super::{JVal, FuseFileSystem, jq_json::Parser};
 use crate::vfs::ChunkReader;
 use std::{borrow::Cow, cell::Cell, collections::VecDeque, fmt::Write, ops::Range, rc::Rc};
@@ -145,7 +146,7 @@ struct Bytes<'a> {
     stdin: Source<'a>,
     cwd: &'a str,
     fs: &'a dyn FuseFileSystem,
-    budget: &'a crate::ExecutionBudget,
+    budget: &'a ExecutionBudget,
     chunk: Cow<'a, [u8]>,
     reader: Option<ChunkReader<'a>>,
     pending_line: Option<Rc<Cell<Option<usize>>>>,
@@ -160,7 +161,8 @@ struct Bytes<'a> {
 
 // A raw value may join file tails, but each file decodes its own bytes.
 fn input_file<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &'a crate::ExecutionBudget,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     path: String,
     shell_text: bool,
     raw: bool,
@@ -180,7 +182,7 @@ fn input_file<'a>(
 }
 
 // Decode a raw line as one byte sequence even when UTF-8 straddles input chunks.
-fn raw_lines<'a>(mut next: ChunkReader<'a>, budget: &'a crate::ExecutionBudget) -> ChunkReader<'a> {
+fn raw_lines<'a>(mut next: ChunkReader<'a>, budget: &'a ExecutionBudget) -> ChunkReader<'a> {
     let mut chunk = Vec::new();
     let mut at = 0;
     let mut eof = false;
@@ -634,7 +636,8 @@ pub(super) fn files<'a>(
     mut files: Vec<String>,
     stdin: Source<'a>,
     cwd: &'a str,
-    fs: &'a dyn FuseFileSystem, budget: &'a crate::ExecutionBudget,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     raw: bool,
     slurp: bool,
     sequence: bool,

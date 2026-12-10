@@ -59,8 +59,7 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && node scripts/build.mjs",
     "lint": "eslint scripts",
-    "test:unit": "node --test scripts/*.test.mjs",
-    "pretest:unit": "node scripts/build.mjs"
+    "test:unit": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {
     "pdf-lib": "1.17.1",

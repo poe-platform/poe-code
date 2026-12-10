@@ -1228,6 +1228,11 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/agent-skill-config/src/templates/**"
       ]
+    },
+    "@poe-platform/safe-bash-node-libraries#test:unit": {
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }

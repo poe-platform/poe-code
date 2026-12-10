@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { Volume, createFsFromVolume } from "memfs";
 import { expect, it, vi } from "vitest";
-import * as policy from "./bundle-policy.js";
-import * as nativeAssets from "./native-assets.js";
+import * as policy from "../packages/package-lint/src/bundle-policy.js";
+import * as nativeAssets from "../packages/package-lint/src/native-assets.js";
 import { constants, readFileSync } from "node:fs";
-import { buildNativeAssets, copyNativeAssets } from "../../safe-fs/scripts/native-assets.mjs";
-import { canonicalBundleFixture } from "./fixtures.js";
-import { loadBuildView, type LintFs } from "./model.js";
+import { buildNativeAssets, copyNativeAssets } from "../packages/safe-fs/scripts/native-assets.mjs";
+import { canonicalBundleFixture } from "../packages/package-lint/src/fixtures.js";
+import { loadBuildView, type LintFs } from "../packages/package-lint/src/model.js";
 
 const digest = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const assetRoot = "dist/shared/safe-js/native/fs-seek";
@@ -651,7 +651,7 @@ for (const profile of ["portable", "single", "all"]) {
     const setup = fixture(true);
     for (const filename of ["native/assets.json", "native/seek.c", "native/loader.mjs", "src/native/loader.d.ts"]) {
       setup.volume.writeFileSync(`/repo/packages/safe-fs/${filename}`,
-        readFileSync(new URL(`../../safe-fs/${filename}`, import.meta.url)));
+        readFileSync(new URL(`../packages/safe-fs/${filename}`, import.meta.url)));
     }
     for (const name of ["node_api.h", "node_api_types.h", "js_native_api.h", "js_native_api_types.h",
       "fuse_lowlevel.h", "fuse_common.h", "fuse_opt.h", "fuse_log.h", "libfuse_config.h"]) {

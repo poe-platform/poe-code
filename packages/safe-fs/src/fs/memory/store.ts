@@ -189,9 +189,10 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
     this._index.delete(k);
     this._keys[idx] = "";
     this._vals[idx] = DUMMY_POOL_FILE_NODE;
-    // Preserve ordered slots until compaction, including deleted tail entries.
     this.size--;
     this._generation++;
+    // Bound enumeration by live entries; each rebuild is paid for by deletions.
+    if (this.size * 2 <= this._next) this._rebuild(this._keys.length);
     return true;
   }
 

@@ -707,6 +707,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       const held = fh === undefined ? undefined : handle(ino, fh);
       const node = held?.node ?? inode(ino);
+      if (node.backing === undefined && options.expected !== undefined) fail("ENOTSUP");
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
         : node.source ? await node.source.getattr(options) : virtualStat(node, core);
       return node.kind === "backing" ? attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};

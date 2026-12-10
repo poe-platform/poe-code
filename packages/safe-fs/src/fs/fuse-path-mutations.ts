@@ -4,6 +4,7 @@ import type { MkdirOptions } from "../contracts/filesystem.js";
 import type { FuseAttributes, FuseDirectoryCreation, FuseDirectoryHandle, FuseFileSystem, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
 import { resolveFusePath, walkFusePath } from "./fuse-runtime.js";
+import { budgetKey } from "../platform/transport-budget.js";
 
 function mutationPathBytes(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions): Uint8Array {
   let bytes: Uint8Array;
@@ -83,8 +84,11 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
       try {
         if (existing.attr.type !== "directory") throw new FsError("EEXIST");
         if (existing.attr.implicitDirectory) {
+          const controls = { ...(options.signal === undefined ? {} : { signal: options.signal }),
+            ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }),
+            ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey) };
           for (const binding of existing.ancestors) {
-            const attr = binding.ino === existing.ino ? existing.attr : await fs.getattr(binding.ino, undefined, options);
+            const attr = binding.ino === existing.ino ? existing.attr : await fs.getattr(binding.ino, undefined, controls);
             if (attr.type !== "directory" || !attr.implicitDirectory) continue;
             const materialized = await fs.mkdir(binding.parent, binding.name, (attr.mode ?? 0o777) & 0o7777, { ...options, materialize: true });
             await fs.forget(materialized.ino, 1);

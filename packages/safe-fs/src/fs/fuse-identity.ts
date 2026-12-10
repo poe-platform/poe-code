@@ -1,6 +1,7 @@
 import { FsError } from "../contracts/errors.js";
 import type { FsOptions } from "../contracts/filesystem.js";
 import type { FuseFileSystem, FuseInode } from "../contracts/fuse.js";
+import { budgetKey } from "../platform/transport-budget.js";
 
 interface Identity {
   readonly domain: object;
@@ -17,7 +18,10 @@ export async function resolveFuseIdentity(fs: FuseFileSystem, ino: FuseInode, op
   const resolve = identities.get(fs);
   if (!resolve) {
     const getattr = fs.getattr; options.signal?.throwIfAborted();
-    await getattr.call(fs, ino, undefined, options); return undefined;
+    const controls = { ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }),
+      ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey) };
+    await getattr.call(fs, ino, undefined, controls); return undefined;
   }
   const identity = await resolve(ino, options);
   options.signal?.throwIfAborted();

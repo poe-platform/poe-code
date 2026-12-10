@@ -6,7 +6,7 @@ import { FsError } from "../../src/contracts/errors.js";
 import type { FsOptions } from "../../src/contracts/filesystem.js";
 import { registerFuseIdentity, resolveFuseIdentity } from "../../src/fs/fuse-identity.js";
 import { fuseAtomicInspections } from "../../src/fs/fuse-atomic.js";
-import type { FuseInode, FuseFileHandle, FuseRevision, FuseStat, FuseEntry } from "../../src/contracts/fuse.js";
+import type { FuseInode, FuseFileHandle, FuseRevision, FuseStat, FuseEntry, FuseGetattrOptions } from "../../src/contracts/fuse.js";
 import { createObjectPublicationFuseFileSystem, type ObjectPublicationStore, type ObjectPublicationVersion, type ObjectPublicationOptions } from "../../src/fs/object-publication/fuse.js";
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -28,9 +28,18 @@ export async function createObjectPublicationTestStore(spill = false, configure?
   };
   for (const [name, method] of Object.entries(memory)) if (typeof method === "function") {
     Reflect.set(namespace, name, (...args: unknown[]) => atomic(async () => {
+      const expected = name === "getattr" ? (args[2] as FuseGetattrOptions | undefined)?.expected : undefined;
+      if (name === "getattr" && args[2]) {
+        const { expected: ignoredExpected, ...controls } = args[2] as FuseGetattrOptions;
+        args[2] = controls;
+      }
       const result = await Reflect.apply(method, memory, args);
       if (["write", "append", "setattr"].includes(name)) generations.delete(args[0] as FuseInode);
-      if (name === "getattr" || name === "setattr") return describe(args[0] as FuseInode, result as FuseStat);
+      if (name === "getattr" || name === "setattr") {
+        const attr = describe(args[0] as FuseInode, result as FuseStat);
+        if (expected !== undefined && expected !== attr.revision) throw new FsError("EAGAIN");
+        return attr;
+      }
       if (result && typeof result === "object" && "ino" in result && "attr" in result) {
         const entry = result as FuseEntry;
         if ("creation" in result && result.creation === "truncated") generations.delete(entry.ino);

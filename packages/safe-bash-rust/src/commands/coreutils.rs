@@ -11,7 +11,9 @@ use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::path::absolute_operand;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
-use crate::vfs::{SafeBashFs, dirname_posix_path, resolve_posix_path, stream_string_to_bytes};
+#[cfg(test)]
+use crate::vfs::SafeBashFs;
+use crate::vfs::{dirname_posix_path, resolve_posix_path, stream_string_to_bytes};
 use sort_record::Record as SortRecord;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20403,7 +20405,7 @@ fn ensure_install_dirs(
     final_mode: Option<(u32, u32)>,
     verbose: bool,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     out_buf: &mut String,
 ) -> Result<(), String> {
     if display.is_empty() {
@@ -20426,27 +20428,31 @@ fn ensure_install_dirs(
             |e: String| format!("cannot create directory {label}: {}", file_error_reason(&e));
         let operand = absolute_operand(cwd, &current);
         let mode = final_mode.filter(|_| parts.peek().is_none());
-        match fs.inspect_command_entry(&operand, true, "stat") {
-            Ok((_, st)) if st.kind != crate::vfs::VfsEntryKind::Directory => {
+        use crate::vfs::fuse::{FuseAttributes, FuseMutationOptions, FuseSetattrOptions};
+        use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, resolve_fuse_path, run_fuse_future};
+        let resolution = budget.fuse_path_options(&operand).map_err(fail)?;
+        let bytes = stream_string_to_bytes(&operand);
+        match resolve_fuse_path(fs, &bytes, &resolution) {
+            Ok(entry) if entry.entry.stat.metadata.kind != crate::vfs::VfsEntryKind::Directory => {
                 return Err(fail("ENOTDIR: not a directory".into()));
             }
-            Ok((path, st)) => {
+            Ok(mut entry) => {
                 if let Some((bits, mask)) = mode {
-                    let wanted = st.mode & 0o7777 & !mask | bits;
-                    if st.mode & 0o7777 != wanted {
-                        fs.chmod(&path, wanted).map_err(|e| {
-                            format!(
-                                "cannot change permissions of {label}: {}",
-                                file_error_reason(&e)
-                            )
-                        })?;
+                    let old = entry.entry.stat.metadata.mode & 0o7777;
+                    let wanted = old & !mask | bits;
+                    if old != wanted {
+                        let expected = entry.entry.stat.revision.clone().ok_or("ENOTSUP: directory revision unavailable")?;
+                        run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(wanted), ..Default::default() }, None,
+                            &FuseSetattrOptions { expected: Some(expected), mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &entry.ancestors, ..Default::default() } }))
+                            .map_err(|e| format!("cannot change permissions of {label}: {}", file_error_reason(&e)))?;
                     }
                 }
+                entry.forget().map_err(fail)?;
             }
             Err(e) if file_error_reason(&e) == "No such file or directory" => {
-                let path = fs.access_path(&operand, false).map_err(fail)?;
-                fs.mkdir_one(&path, mode.map_or(0o755, |(bits, _)| bits))
-                    .map_err(fail)?;
+                run_fuse_future(mkdir_fuse_path(fs, &bytes, &FuseMkdirPathOptions {
+                    resolution, recursive: false, mode: mode.map_or(0o755, |(bits, _)| bits),
+                })).map_err(fail)?;
                 if verbose {
                     out_buf.push_str(&format!("install: creating directory {label}\n"));
                 }
@@ -20514,7 +20520,7 @@ fn cmd_install(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut create_dirs = false;
     let mut dir_mode = false;
@@ -20755,8 +20761,8 @@ fn cmd_install(
         let kind = if no_target_dir || target.is_empty() {
             None
         } else {
-            match fs.inspect_command_entry(&absolute_operand(cwd, target), true, "stat") {
-                Ok((_, stat)) => Some(stat.kind),
+            match super::operand_stat(fs, budget, &absolute_operand(cwd, target), true) {
+                Ok(stat) => Some(stat.metadata.kind),
                 Err(e) => match file_error_reason(&e) {
                     "No such file or directory" => None,
                     "Not a directory" | "Too many levels of symbolic links" if !explicit => None,
@@ -20857,7 +20863,7 @@ fn cmd_install(
                 Some((target_mode, mode_mask)),
                 verbose,
                 cwd,
-                fs,
+                fs, budget,
                 &mut out_buf,
             ) {
                 err_buf.push_str(&format!("install: {e}\n"));
@@ -20872,7 +20878,7 @@ fn cmd_install(
     }
     if create_dirs
         && let Some(ref td) = target_dir_opt
-        && let Err(e) = ensure_install_dirs(td, None, verbose, cwd, fs, &mut out_buf)
+        && let Err(e) = ensure_install_dirs(td, None, verbose, cwd, fs, budget, &mut out_buf)
     {
         err_buf.push_str(&format!("install: {e}\n"));
         return BuiltinOutcome {
@@ -20902,145 +20908,94 @@ fn cmd_install(
                     None,
                     verbose,
                     cwd,
-                    fs,
+                    fs, budget,
                     &mut out_buf,
                 )?;
             }
-            let (src, source) = fs
-                .inspect_command_entry(&absolute_operand(cwd, src_arg), true, "stat")
-                .map_err(|e| format!("cannot stat {src_label}: {}", file_error_reason(&e)))?;
-            let directory_error =
-                || format!("cannot overwrite directory {dst_label} with non-directory {src_label}");
-            if source.kind == VfsEntryKind::Directory {
-                return Err(format!("omitting directory {src_label}"));
-            }
-            if display.is_empty() {
-                return Err(directory_error());
-            }
-            let create_error = |e: String| {
-                format!(
-                    "cannot create regular file {dst_label}: {}",
-                    file_error_reason(&e)
-                )
-            };
-            let operand = absolute_operand(cwd, &display);
-            let dst = match fs.access_path(&operand, false) {
-                Ok(path) => path,
-                Err(e) if file_error_reason(&e) == "No such file or directory" => {
-                    if verbose {
-                        out_buf.push_str(&format!("{src_label} -> {dst_label}\n"));
-                    }
+            use crate::vfs::fuse::{FuseMutationOptions, FusePublicationBackup, FusePublicationOptions};
+            use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+            let src = absolute_operand(cwd, src_arg);
+            let stat_error = |e: String| format!("cannot stat {src_label}: {}", file_error_reason(&e));
+            let src_options = budget.fuse_path_options(&src).map_err(stat_error)?;
+            let source = resolve_fuse_publication_target(fs, &stream_string_to_bytes(&src), &src_options).map_err(stat_error)?;
+            let src_entry = source.entry.as_ref().ok_or_else(|| stat_error("ENOENT: missing file".into()))?;
+            if src_entry.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("omitting directory {src_label}")); }
+            let directory_error = || format!("cannot overwrite directory {dst_label} with non-directory {src_label}");
+            if display.is_empty() { return Err(directory_error()); }
+            let create_error = |e: String| format!("cannot create regular file {dst_label}: {}", file_error_reason(&e));
+            let dst = absolute_operand(cwd, &display);
+            let mut resolution = budget.fuse_path_options(&dst).map_err(create_error)?;
+            resolution.follow_final = false;
+            let target = match resolve_fuse_publication_target(fs, &stream_string_to_bytes(&dst), &resolution) {
+                Ok(target) => target,
+                Err(e) => {
+                    if verbose && e.starts_with("ENOENT:") { out_buf.push_str(&format!("{src_label} -> {dst_label}\n")); }
                     return Err(create_error(e));
                 }
-                Err(e) => return Err(create_error(e)),
-            };
-            let target = match fs.lstat(&dst) {
-                Ok(st) => Some(st),
-                Err(e) if file_error_reason(&e) == "No such file or directory" => None,
-                Err(e) => return Err(create_error(e)),
             };
             let mut backup = None;
-            if let Some(st) = &target {
-                if backup_mode != BackupMode::Numbered && installed.get(&dst) == Some(&st.identity)
-                {
-                    return Err(format!(
-                        "will not overwrite just-created {dst_label} with {src_label}"
-                    ));
+            if let Some(entry) = &target.entry {
+                if backup_mode != BackupMode::Numbered && installed.get(&target.canonical_path).is_some_and(|prior| {
+                    entry.stat.revision.as_ref() == Some(prior)
+                }) {
+                    return Err(format!("will not overwrite just-created {dst_label} with {src_label}"));
                 }
-                if st.kind == VfsEntryKind::Directory {
-                    return Err(directory_error());
+                let stat = &entry.stat.metadata;
+                if stat.kind == VfsEntryKind::Directory { return Err(directory_error()); }
+                if target.canonical_path == source.canonical_path {
+                    return Err(format!("{src_label} and {dst_label} are the same file"));
                 }
-                if st.kind == VfsEntryKind::File {
-                    if src == dst {
-                        return Err(format!("{src_label} and {dst_label} are the same file"));
-                    }
-                    if st.identity.is_none() || source.identity.is_none() {
-                        return Err(
-                            "cannot establish source/destination identity: Operation not supported"
-                                .into(),
-                        );
-                    }
-                }
-                if compare_mode
-                    && st.kind == VfsEntryKind::File
-                    && source.kind == VfsEntryKind::File
-                    && (st.mode | source.mode | target_mode) & 0o7000 == 0
-                    && source.size == st.size
-                    && st.mode & 0o7777 == target_mode
-                {
+                if compare_mode && stat.kind == VfsEntryKind::File && src_entry.stat.metadata.kind == VfsEntryKind::File
+                    && (stat.mode | src_entry.stat.metadata.mode | target_mode) & 0o7000 == 0
+                    && stat.size == src_entry.stat.metadata.size && stat.mode & 0o7777 == target_mode {
                     return Err("cannot compare ownership: Operation not supported (caller or file identity unavailable)".into());
                 }
-            }
-            let bytes = fs.read_file(&src).map_err(create_error)?;
-            if let Some(st) = target {
-                if backup_mode == BackupMode::None {
-                    fs.remove_one(&dst, false).map_err(|e| {
-                        format!("cannot remove {dst_label}: {}", file_error_reason(&e))
-                    })?;
-                    if verbose {
-                        out_buf.push_str(&format!("removed {dst_label}\n"));
+                if backup_mode != BackupMode::None {
+                    let backup_error = |e: String| format!("cannot backup {dst_label}: {}", file_error_reason(&e));
+                    let (path, numbered) = super::fs::backup_path(&dst, backup_mode, &suffix, fs, budget).map_err(backup_error)?;
+                    let label = fmt_quote::quote(&format!("{display}{}", &path[dst.len()..]), true, false);
+                    let mut options = budget.fuse_path_options(&path).map_err(backup_error)?;
+                    options.follow_final = false;
+                    let backup_target = resolve_fuse_publication_target(fs, &stream_string_to_bytes(&path), &options).map_err(backup_error)?;
+                    if backup_target.canonical_path == source.canonical_path {
+                        return Err(format!("backing up {dst_label} might destroy source;  {src_label} not copied"));
                     }
-                } else {
-                    let backup_error =
-                        |e: String| format!("cannot backup {dst_label}: {}", file_error_reason(&e));
-                    let (path, numbered) = super::fs::backup_path(&dst, backup_mode, &suffix, fs)
-                        .map_err(backup_error)?;
-                    let label =
-                        fmt_quote::quote(&format!("{display}{}", &path[dst.len()..]), true, false);
-                    match fs.lstat(&path) {
-                        Ok(_) if src == path => {
-                            return Err(format!(
-                                "backing up {dst_label} might destroy source;  {src_label} not copied"
-                            ));
-                        }
-                        Ok(previous)
-                            if previous.identity.is_none() || source.identity.is_none() =>
-                        {
-                            return Err(format!(
-                                "cannot safely replace backup {label}: Operation not supported (unknown identity)"
-                            ));
-                        }
-                        Err(e) if file_error_reason(&e) != "No such file or directory" => {
-                            return Err(backup_error(e));
-                        }
-                        _ => {}
+                    if numbered && (stat.kind != VfsEntryKind::File || backup_target.entry.is_some()) {
+                        return Err(format!("cannot backup {dst_label}: {}", if backup_target.entry.is_some() { "File exists" } else { "Operation not supported" }));
                     }
-                    if numbered && st.kind != VfsEntryKind::File {
-                        return Err(format!(
-                            "cannot backup {dst_label}: Operation not supported"
-                        ));
-                    }
-                    fs.rename(&dst, &path, numbered).map_err(backup_error)?;
-                    backup = Some((path, label));
+                    backup = Some((backup_target, label));
                 }
+            }
+            let bytes = super::read_observed_file(fs, budget, src_entry, &src_options.operation).map_err(create_error)?;
+            let source_binding = [source.entry_binding().map_err(create_error)?];
+            let mut ancestors = target.ancestors.clone();
+            ancestors.extend_from_slice(&source.ancestors);
+            let backup_options = match &backup {
+                Some((b, _)) => Some(FusePublicationBackup {
+                    mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &b.ancestors, ..Default::default() },
+                    parent: b.parent, name: b.name.clone(), expected: b.expected_revision().map_err(create_error)?,
+                }),
+                None => None,
+            };
+            let options = FusePublicationOptions {
+                mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &ancestors, entries: &source_binding, ..Default::default() },
+                expected: target.expected_revision().map_err(create_error)?, mode: Some(target_mode),
+                atime_ns: preserve_ts.then_some(src_entry.stat.atime_ns).flatten(),
+                mtime_ns: preserve_ts.then_some(src_entry.stat.mtime_ns).flatten(),
+                backup: backup_options, ..Default::default()
+            };
+            budget.add_output_bytes(bytes.len()).map_err(create_error)?;
+            let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options)).map_err(create_error)?;
+            let revision = published.entry.stat.revision.clone();
+            fs.forget(published.entry.ino, 1).map_err(create_error)?;
+            if sources.len() > 1 && let Some(revision) = revision {
+                installed.insert(target.canonical_path.clone(), revision);
             }
             if verbose {
+                if target.entry.is_some() && backup.is_none() { out_buf.push_str(&format!("removed {dst_label}\n")); }
                 out_buf.push_str(&format!("{src_label} -> {dst_label}"));
-                if let Some((_, label)) = &backup {
-                    out_buf.push_str(&format!(" (backup: {label})"));
-                }
+                if let Some((_, label)) = &backup { out_buf.push_str(&format!(" (backup: {label})")); }
                 out_buf.push('\n');
-            }
-            if let Err(e) = fs.create_file(&dst, &bytes, target_mode) {
-                if let Some((path, label)) = backup
-                    && fs.rename(&path, &dst, true).is_ok()
-                    && verbose
-                {
-                    out_buf.push_str(&format!("{label} -> {dst_label} (unbackup)\n"));
-                }
-                return Err(create_error(e));
-            }
-            if preserve_ts {
-                fs.set_times(&dst, Some(source.atime_ms), Some(source.mtime_ms))
-                    .map_err(|e| {
-                        format!(
-                            "preserving times for {dst_label}: {}",
-                            file_error_reason(&e)
-                        )
-                    })?;
-            }
-            if sources.len() > 1 {
-                installed.insert(dst.clone(), fs.lstat(&dst).map_err(create_error)?.identity);
             }
             Ok(())
         })();

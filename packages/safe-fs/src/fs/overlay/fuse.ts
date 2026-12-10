@@ -23,6 +23,7 @@ interface Node {
   dependents: number;
   handles: number;
   children: Map<string, Node>;
+  visibility?: { generation: number; children: boolean };
   boundary?: Node;
 }
 interface File { node: Node; side: Side; fh: FuseFileHandle }
@@ -109,6 +110,22 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (prefix === "/") return true;
       end = path.lastIndexOf("/", end - 1);
     }
+  };
+  const lowerChildrenVisible = (entry: Node): boolean => {
+    // Retained ancestors share their visibility within a namespace generation.
+    // Rebuild iteratively after mutations, including for detached directory handles.
+    const pending: Node[] = [];
+    let ancestor: Node | undefined = entry;
+    while (ancestor && ancestor.visibility?.generation !== generation) {
+      pending.push(ancestor); ancestor = ancestor.parent;
+    }
+    let visible = ancestor?.visibility?.children ?? true;
+    for (let index = pending.length - 1; index >= 0; index--) {
+      const current = pending[index]!;
+      visible = visible && !whiteouts.has(current.path) && !opaque.has(current.path);
+      current.visibility = { generation, children: visible };
+    }
+    return visible;
   };
   const whiteoutSize = (path: string): number =>
     24 + 23 * (path.split("/").length - 1) + new TextEncoder().encode(path).length;
@@ -260,7 +277,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     let high: FuseEntry | undefined, low: FuseEntry | undefined;
     try {
       high = await maybe(parent.upper, bytes, options);
-      if (lowerVisible(path) && (!high || high.attr.type === "directory")) low = await maybe(parent.lower, bytes, options);
+      if ((!high || high.attr.type === "directory") && lowerChildrenVisible(parent) && !whiteouts.has(path)) low = await maybe(parent.lower, bytes, options);
       if (!high && !low) fail("ENOENT");
       const prior = parent.children.get(name);
       if (!high && (parent.upper !== upperParent || prior?.upper !== priorUpper)) {
@@ -446,7 +463,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         try { parsed = component(entry.name); }
         catch (error) { if (isFsError(error, "EINVAL") || isFsError(error, "ENAMETOOLONG")) fail("EIO"); throw error; }
         const { bytes, name } = parsed, path = childPath(held.node, name);
-        if (cursor.phase === 1 && !lowerVisible(path)) continue;
+        if (cursor.phase === 1 && (!lowerChildrenVisible(held.node) || whiteouts.has(path))) continue;
         if (cursor.phase === 1) {
           const high = await maybe(held.node.upper, bytes, options);
           if (high) { await upper.forget(high.ino, 1); continue; }

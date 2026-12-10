@@ -875,13 +875,14 @@ fn copy_entry<'a>(
             if crosses {
                 return Ok(());
             }
+            let revision = fs.getattr(input.ino, None, controls)?.revision;
             let mut children = retained_directory_entries(fs, budget, input)
                 .map_err(|e| copy_error(&e, "readdir", src))?
                 .into_iter()
                 .map(|child| bytes_to_stream_string(&child.name))
                 .collect::<Vec<_>>();
             children.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-            if fs.getattr(input.ino, None, controls)?.revision != input.stat.revision {
+            if fs.getattr(input.ino, None, controls)?.revision != revision {
                 return Err(format!("EAGAIN: recursive copy source changed '{src}'"));
             }
             for name in children {

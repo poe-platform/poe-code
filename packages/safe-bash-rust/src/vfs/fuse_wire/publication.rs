@@ -12,7 +12,7 @@ pub(super) fn dispatch<'source>(
     r: &mut Input<'_>,
     control: FuseOptions<'_>,
     out: &mut Output,
-    source_for: impl FnOnce(u32) -> Box<dyn FuseByteSource + 'source>,
+    mut source_for: impl FnMut(u32) -> Box<dyn FuseByteSource + 'source>,
 ) -> Result<(), String> {
     let parent = r.ino()?;
     let name = r.bytes()?;

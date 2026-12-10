@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { createGitCommand } from './index.js';
 import { runner } from '../tests/support.js';
 
@@ -14,12 +14,12 @@ test('every budget accepts Infinity and rejects invalid finite values', () => {
 });
 
 test('default budgets accept files larger than an individual bounded FUSE read', async () => {
-  const fs=new MemoryFileSystem();
-  await fs.mkdir('/repo',{recursive:true});
-  await fs.writeFile('/repo/large',new Uint8Array(131073));
-  const read=fs.fuse!.read;
+  const fs=createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo',{recursive:true});
+  await writeFuseFile(fs, '/repo/large',new Uint8Array(131073));
+  const read=fs.read;
   const sizes: number[] = [];
-  fs.fuse!.read=async (ino,fh,offset,size,options)=>{
+  fs.read=async (ino,fh,offset,size,options)=>{
     assert.ok(size <= 65536);
     sizes.push(size);
     return read(ino,fh,offset,size,options);
@@ -29,17 +29,17 @@ test('default budgets accept files larger than an individual bounded FUSE read',
   const added=await runner(fs)(['add','large']);
   assert.equal(added.exitCode,0,added.stderr);
   assert.ok(sizes.length >= 3);
-  assert.equal((await fs.readFile('/repo/large')).length,131073);
+  assert.equal((await readFuseFile(fs, '/repo/large')).length,131073);
 });
 
 test('finite output and depth budgets still leave the filesystem unchanged', async () => {
   for (const limits of [{maxBytes:16},{maxEntries:1},{maxDepth:1}]) {
-    const fs=new MemoryFileSystem();
-    await fs.mkdir('/repo',{recursive:true});
-    if ('maxDepth' in limits) await fs.mkdir('/repo/deep',{recursive:true});
+    const fs=createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, '/repo',{recursive:true});
+    if ('maxDepth' in limits) await mkdirFusePath(fs, '/repo/deep',{recursive:true});
     const result=await runner(fs,createGitCommand({limits}))(['init']);
     assert.equal(result.exitCode,128,result.stderr);
     assert.ok(result.stderr.includes('limit'),result.stderr);
-    await assert.rejects(fs.stat('/repo/.git'));
+    await assert.rejects(statFusePath(fs, '/repo/.git'));
   }
 });

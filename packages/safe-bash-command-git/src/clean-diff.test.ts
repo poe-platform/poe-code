@@ -1,26 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, removeFusePath, setattrFusePath, symlinkFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { isCleanDiff } from './clean-diff.js';
 import { createGitCommand } from './index.js';
 import { runner, recordFileReads } from '../tests/support.js';
 
 test('clean diff does not read object storage or walk untracked directories', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/repo');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo');
   const run = runner(fs);
   for (const args of [['init'], ['config', 'user.name', 'Test'], ['config', 'user.email', 'test@example.com']]) {
     const result = await run(args);
     assert.equal(result.exitCode, 0, result.stderr);
   }
-  await fs.writeFile('/repo/tracked', new TextEncoder().encode('original\n'));
+  await writeFuseFile(fs, '/repo/tracked', new TextEncoder().encode('original\n'));
   assert.equal((await run(['add', 'tracked'])).exitCode, 0);
-  await fs.mkdir('/repo/node_modules');
-  await fs.writeFile('/repo/node_modules/unrelated', new Uint8Array([1]));
-  const reads = recordFileReads(fs.fuse!);
+  await mkdirFusePath(fs, '/repo/node_modules');
+  await writeFuseFile(fs, '/repo/node_modules/unrelated', new Uint8Array([1]));
+  const reads = recordFileReads(fs);
   const listings: string[] = [];
-  const lookup = fs.fuse!.lookup;
-  fs.fuse!.lookup = async (parent, name, options) => {
+  const lookup = fs.lookup;
+  fs.lookup = async (parent, name, options) => {
     listings.push(new TextDecoder().decode(name));
     return lookup(parent, name, options);
   };
@@ -28,7 +28,7 @@ test('clean diff does not read object storage or walk untracked directories', as
   assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
   assert.ok(!reads.some(path => path.startsWith('/repo/.git/objects/')), 'clean diff must not load Git object storage');
   assert.ok(!listings.includes('node_modules'), 'clean diff must not traverse untracked directories');
-  await fs.writeFile('/repo/tracked', new TextEncoder().encode('modified\n'));
+  await writeFuseFile(fs, '/repo/tracked', new TextEncoder().encode('modified\n'));
   const changed = await run(['diff', '--stat']);
   assert.equal(changed.exitCode, 0, changed.stderr);
   assert.ok(changed.stdout.includes('tracked'), changed.stdout);
@@ -36,24 +36,24 @@ test('clean diff does not read object storage or walk untracked directories', as
 
 for (const change of ['same-size edit', 'delete', 'mode', 'symlink target'] as const) {
   test(`clean diff preserves ${change} detection`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir('/repo');
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, '/repo');
     const run = runner(fs);
     assert.equal((await run(['init'])).exitCode, 0);
     if (change === 'symlink target') {
-      await fs.writeFile('/repo/before', new TextEncoder().encode('target'));
-      await fs.writeFile('/repo/after', new TextEncoder().encode('other'));
-      await fs.symlink('before', '/repo/tracked');
+      await writeFuseFile(fs, '/repo/before', new TextEncoder().encode('target'));
+      await writeFuseFile(fs, '/repo/after', new TextEncoder().encode('other'));
+      await symlinkFusePath(fs, 'before', '/repo/tracked');
     }
-    else await fs.writeFile('/repo/tracked', new TextEncoder().encode('before'));
+    else await writeFuseFile(fs, '/repo/tracked', new TextEncoder().encode('before'));
     assert.equal((await run(['add', 'tracked'])).exitCode, 0);
-    assert.equal(await isCleanDiff(fs.fuse!, '/repo', ['diff'], new AbortController().signal), true);
-    if (change === 'delete') await fs.rm('/repo/tracked');
-    else if (change === 'mode') await fs.chmod('/repo/tracked', 0o755);
+    assert.equal(await isCleanDiff(fs, '/repo', ['diff'], new AbortController().signal), true);
+    if (change === 'delete') await removeFusePath(fs, '/repo/tracked');
+    else if (change === 'mode') await setattrFusePath(fs, '/repo/tracked', { mode: 0o755 });
     else if (change === 'symlink target') {
-      await fs.rm('/repo/tracked');
-      await fs.symlink('after', '/repo/tracked');
-    } else await fs.writeFile('/repo/tracked', new TextEncoder().encode('edited'));
+      await removeFusePath(fs, '/repo/tracked');
+      await symlinkFusePath(fs, 'after', '/repo/tracked');
+    } else await writeFuseFile(fs, '/repo/tracked', new TextEncoder().encode('edited'));
     const result = await run(['diff', '--exit-code']);
     assert.equal(result.exitCode, 1, result.stderr);
     assert.ok(result.stdout.includes('tracked'), result.stdout);
@@ -61,30 +61,30 @@ for (const change of ['same-size edit', 'delete', 'mode', 'symlink target'] as c
 }
 
 test('clean diff declines revision comparisons, damaged indexes and explicit resource limits', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/repo');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo');
   const run = runner(fs);
   assert.equal((await run(['init'])).exitCode, 0);
-  await fs.writeFile('/repo/tracked', new TextEncoder().encode('original'));
+  await writeFuseFile(fs, '/repo/tracked', new TextEncoder().encode('original'));
   assert.equal((await run(['add', 'tracked'])).exitCode, 0);
   for (const args of [['diff', '--cached'], ['diff', 'HEAD'], ['diff', '--no-index'], ['diff', '--', 'tracked']]) {
-    assert.equal(await isCleanDiff(fs.fuse!, '/repo', args, new AbortController().signal), false);
+    assert.equal(await isCleanDiff(fs, '/repo', args, new AbortController().signal), false);
   }
   const limited = await runner(fs, createGitCommand({ limits: { maxEntries: 1 } }))(['diff', '--stat']);
   assert.equal(limited.exitCode, 128);
-  const index = await fs.readFile('/repo/.git/index');
+  const index = await readFuseFile(fs, '/repo/.git/index');
   index[40] = index[40]! ^ 1;
-  await fs.writeFile('/repo/.git/index', index);
-  assert.equal(await isCleanDiff(fs.fuse!, '/repo', ['diff'], new AbortController().signal), false);
+  await writeFuseFile(fs, '/repo/.git/index', index);
+  assert.equal(await isCleanDiff(fs, '/repo', ['diff'], new AbortController().signal), false);
 });
 
 test('clean diff ignores non-executable permission differences like native Git', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/repo');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo');
   const run = runner(fs);
   assert.equal((await run(['init'])).exitCode, 0);
-  await fs.writeFile('/repo/tracked', new TextEncoder().encode('private'));
+  await writeFuseFile(fs, '/repo/tracked', new TextEncoder().encode('private'));
   assert.equal((await run(['add', 'tracked'])).exitCode, 0);
-  await fs.chmod('/repo/tracked', 0o600);
-  assert.equal(await isCleanDiff(fs.fuse!, '/repo', ['diff'], new AbortController().signal), true);
+  await setattrFusePath(fs, '/repo/tracked', { mode: 0o600 });
+  assert.equal(await isCleanDiff(fs, '/repo', ['diff'], new AbortController().signal), true);
 });

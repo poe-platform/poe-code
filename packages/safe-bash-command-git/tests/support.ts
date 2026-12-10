@@ -1,8 +1,8 @@
-import type { FileSystem } from '@poe-code/safe-fs/core';
+import type { FuseFileSystem } from '@poe-code/safe-fs/core';
 import { createGitCommand } from '../src/index.js';
 import type { CommandContext } from 'safe-bash-contracts';
 
-export function recordFileReads(fs: NonNullable<FileSystem['fuse']>): string[] {
+export function recordFileReads(fs: FuseFileSystem): string[] {
   const paths = new WeakMap<object, string>([[fs.root, '']]);
   const reads: string[] = [];
   const lookup = fs.lookup, read = fs.read;
@@ -18,13 +18,13 @@ export function recordFileReads(fs: NonNullable<FileSystem['fuse']>): string[] {
   return reads;
 }
 
-export function runner(fs: FileSystem, command=createGitCommand()) {
+export function runner(fs: FuseFileSystem, command=createGitCommand()) {
   return async (args: string[]) => {
     let stdout='', stderr='';
-    const result=await command.execute({command:'git',args,cwd:'/repo',env:{},fs:fs.fuse!,
+    const result=await command.execute({command:'git',args,cwd:'/repo',env:{},fs,
       signal:new AbortController().signal,stdin:(async function*(){})(),
-      stdout:{write(bytes:Uint8Array){stdout+=new TextDecoder().decode(bytes);}},
-      stderr:{write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext);
+      stdout:{async write(bytes:Uint8Array){stdout+=new TextDecoder().decode(bytes);}},
+      stderr:{async write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext);
     return {...result,stdout,stderr};
   };
 }

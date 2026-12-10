@@ -1,34 +1,34 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import type { CommandContext } from 'safe-bash-contracts';
 import { createGitCommand, evalSyncGit } from './index.js';
 
 test('git commands preserve the caller stdin unless their invocation needs it', async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const command = createGitCommand();
-  await fs.mkdir('/repo', { recursive: true });
-  await fs.writeFile('/repo/a', new TextEncoder().encode('a'));
+  await mkdirFusePath(fs, '/repo', { recursive: true });
+  await writeFuseFile(fs, '/repo/a', new TextEncoder().encode('a'));
   for (const args of [['init'], ['add', 'a'], ['status'], ['commit', '-m', '--stdin'], ['hash-object', 'a'], ['apply', '/patch'], ['am', '/patch'], ['cat-file', '-p', 'HEAD'], ['-C', '/repo', 'status']]) {
     let reads = 0;
-    await command.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs.fuse,
+    await command.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs,
       signal: new AbortController().signal,
       stdin: (async function* () { reads++; yield new TextEncoder().encode('b.txt\nc.txt\n'); })(),
-      stdout: { write() {} }, stderr: { write() {} },
+      stdout: { async write() {} }, stderr: { async write() {} },
     } as CommandContext);
     assert.equal(reads, 0, args.join(' '));
   }
 });
 
 test('WASM forwards scoped environment and quiet options', async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const command = createGitCommand();
   const run = async (args: string[], env: Record<string, string> = {}, cwd = '/repo') => {
     let stdout = '', stderr = '';
-    const result = await command.execute({ command: 'git', args, cwd, env, fs: fs.fuse,
+    const result = await command.execute({ command: 'git', args, cwd, env, fs: fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
-      stderr: { write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } },
+      stdout: { async write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
+      stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } },
     } as CommandContext);
     assert.equal(result.exitCode, 0, stderr);
     return stdout;
@@ -40,8 +40,8 @@ test('WASM forwards scoped environment and quiet options', async () => {
   const object = await run(['cat-file', '-p', 'HEAD']);
   assert.ok(object.includes('author Override Author <author@example.com> 1700000000 +0530'));
   assert.ok(object.includes('committer Override Committer <committer@example.com> 1700000100 -0400'));
-  await fs.mkdir('/custom-home', { recursive: true });
-  await fs.writeFile('/custom-home/.gitconfig', new TextEncoder().encode('[user]\nname = Home User\nemail = home@example.com\n'));
+  await mkdirFusePath(fs, '/custom-home', { recursive: true });
+  await writeFuseFile(fs, '/custom-home/.gitconfig', new TextEncoder().encode('[user]\nname = Home User\nemail = home@example.com\n'));
   await run(['commit', '--quiet', '--allow-empty', '-m', 'second'], { HOME: '/custom-home' });
   assert.ok((await run(['cat-file', '-p', 'HEAD'])).includes('Home User <home@example.com>'));
   await run(['commit', '--quiet', '--allow-empty', '-m', 'third']);
@@ -49,14 +49,14 @@ test('WASM forwards scoped environment and quiet options', async () => {
 });
 
 test('stdin reads respect limits and aliases while preserving binary bytes', async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const command = createGitCommand();
   const run = async (args: string[], stdin: AsyncIterable<Uint8Array>, cmd = command) => {
     let stdout = '', stderr = '';
-    const result = await cmd.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs.fuse,
+    const result = await cmd.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs,
       signal: new AbortController().signal, stdin,
-      stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
-      stderr: { write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } },
+      stdout: { async write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
+      stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } },
     } as CommandContext);
     return { ...result, stdout, stderr };
   };

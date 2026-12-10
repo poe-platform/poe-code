@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import { runner } from '../tests/support.js';
 
 // Expected conflicts and clean results captured with native Git's merge style.
@@ -23,27 +23,27 @@ for (const row of ['b', '']) {
   for (const fixture of cases) {
     for (const stdout of [true, false]) {
       test(`merge-file ${stdout ? '-p' : 'in place'}: ${fixture.name} with repeated ${row || 'blank'} rows`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.mkdir('/repo', { recursive: true });
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, '/repo', { recursive: true });
         const encoder = new TextEncoder();
         for (const name of ['base', 'ours', 'theirs'] as const) {
-          await fs.writeFile(`/repo/${name}`, encoder.encode(fixture[name]));
+          await writeFuseFile(fs, `/repo/${name}`, encoder.encode(fixture[name]));
         }
         const result = await runner(fs)(['merge-file', ...(stdout ? ['-p'] : []), 'ours', 'base', 'theirs']);
         assert.equal(result.exitCode, fixture.exitCode, result.stderr);
         assert.equal(result.stdout, stdout ? fixture.output : '');
         assert.equal(result.stderr, '');
-        assert.deepEqual(await fs.readFile('/repo/ours'), encoder.encode(stdout ? fixture.ours : fixture.output));
+        assert.deepEqual(await readFuseFile(fs, '/repo/ours'), encoder.encode(stdout ? fixture.ours : fixture.output));
         for (const name of ['base', 'theirs'] as const) {
-          assert.deepEqual(await fs.readFile(`/repo/${name}`), encoder.encode(fixture[name]));
+          assert.deepEqual(await readFuseFile(fs, `/repo/${name}`), encoder.encode(fixture[name]));
         }
       });
     }
   }
 
   test(`merge preserves HEAD and records all conflict stages for repeated ${row || 'blank'} rows`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir('/repo', { recursive: true });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, '/repo', { recursive: true });
     const run = runner(fs);
     const ok = async (args: string[]) => {
       const result = await run(args);
@@ -51,7 +51,7 @@ for (const row of ['b', '']) {
       return result.stdout;
     };
     const commit = async (text: string, message: string) => {
-      await fs.writeFile('/repo/f', new TextEncoder().encode(text));
+      await writeFuseFile(fs, '/repo/f', new TextEncoder().encode(text));
       await ok(['add', 'f']);
       await ok(['commit', '-m', message]);
     };
@@ -68,16 +68,16 @@ for (const row of ['b', '']) {
     const result = await run(['merge', topic.trim()]);
     assert.equal(result.exitCode, 1, result.stdout);
     assert.equal(await ok(['rev-parse', 'HEAD']), head);
-    assert.equal(new TextDecoder().decode(await fs.readFile('/repo/.git/MERGE_HEAD')), topic);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/.git/MERGE_HEAD')), topic);
     const stages = (await ok(['ls-files', '--stage'])).trim().split('\n');
     assert.deepEqual(stages.map(line => line.split(' ')[2]), ['1\tf', '2\tf', '3\tf']);
     for (const [index, text] of [base, ours, theirs].entries()) {
       assert.equal(await ok(['show', `:${index + 1}:f`]), text);
     }
-    assert.equal(new TextDecoder().decode(await fs.readFile('/repo/f')),
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/f')),
       `<<<<<<< main\na\n=======\n>>>>>>> ${topic.trim()}\n${row}\n`);
     await ok(['merge', '--abort']);
-    assert.equal(new TextDecoder().decode(await fs.readFile('/repo/f')), ours);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/f')), ours);
     assert.equal(await ok(['rev-parse', 'HEAD']), head);
     assert.equal((await ok(['ls-files', '--stage'])).trim().split(' ')[2], '0\tf');
   });

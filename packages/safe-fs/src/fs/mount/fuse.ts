@@ -883,6 +883,24 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node, held);
       });
     },
+    openSnapshot(ino, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        const node = inode(ino);
+        return invoke(async () => {
+          options.signal?.throwIfAborted();
+          if (node.backing === undefined) fail("EISDIR");
+          if (!node.mount.core.openSnapshot) fail("ENOTSUP");
+          const acquired = await dispatch(node.mount.core, node.mount.core.openSnapshot!, options, node.backing, options);
+          try {
+            options.signal?.throwIfAborted();
+            const fh = Object.freeze({}) as FuseFileHandle;
+            handles.set(fh, { node, backing: acquired, pending: new Set() }); node.opens++;
+            return fh;
+          } catch (error) { await cleanAcquired(() => node.mount.core.release(node.backing!, acquired, { discard: true }), error); throw error; }
+        }, node);
+      });
+    },
     open(ino, options = {}) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");

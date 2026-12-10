@@ -476,6 +476,14 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       }
       return onInode(ino, () => dispatch(fuse.access!, controls, ino, mask, controls));
     }),
+    openSnapshot: (ino, settings) => invoke(settings, controls => onInode(ino, async () => {
+      assertInode(ino);
+      if (!fuse.openSnapshot) throw new FsError("ENOTSUP");
+      const fh = await dispatch(fuse.openSnapshot, controls, ino, controls);
+      handles.set(fh, { ino, pending: new Set(), writable: false });
+      opens.set(ino, (opens.get(ino) ?? 0) + 1);
+      return fh;
+    }), fh => release(ino, fh, { discard: true })),
     open: (ino, settings) => invoke(settings, controls => onInode(ino, async () => {
       assertInode(ino);
       const { access, writeOperation, synchronization } = controls as FuseOpenOptions;

@@ -298,13 +298,16 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     } finally { await Promise.all([...acquired.map(entry => owned.forget(entry.ino, 1)), state.release()]); }
   };
   const wrap = <Value>(controls: FsOptions, operation: () => Promise<Value>) => { check(controls); return mutate(async () => { controls.signal?.throwIfAborted(); return operation(); }); };
-  const remember = async (ino: FuseInode, fh: FuseFileHandle, controls: FsOptions, synchronized = false) => {
+  const remember = async (ino: FuseInode, fh: FuseFileHandle, controls: FsOptions, synchronized = false, snapshot = false) => {
     handles.set(fh, ino);
-    if (limits.maxBytes === Infinity || !owned.fileInfo) return;
-    let profile;
-    try { profile = await owned.fileInfo(ino, fh, controls); }
-    catch (error) { if (isFsError(error, 'ENOTSUP')) return; throw error; }
-    if (profile.publication !== 'conditional' && profile.publication !== 'staged') return;
+    if (limits.maxBytes === Infinity) return;
+    if (!snapshot) {
+      if (!owned.fileInfo) return;
+      let profile;
+      try { profile = await owned.fileInfo(ino, fh, controls); }
+      catch (error) { if (isFsError(error, 'ENOTSUP')) return; throw error; }
+      if (profile.publication !== 'conditional' && profile.publication !== 'staged') return;
+    }
     const baseline = await owned.getattr(ino, fh, controls);
     checkSize(baseline.size);
     privateHandles.set(fh, { baseline, size: baseline.size, dirty: false, synchronized });
@@ -356,6 +359,23 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       });
       forgets.add(forgetting);
       await forgetting;
+    },
+    async openSnapshot(ino, controls = {}) {
+      controls = { ...controls };
+      check(controls);
+      if (!owned.openSnapshot) throw new FsError('ENOTSUP');
+      return acquire(async () => {
+        const fh = await owned.openSnapshot!(ino, controls);
+        try {
+          if (limits.maxFileBytes !== Infinity) assertFileSize((await owned.getattr(ino, fh, controls)).size);
+          await remember(ino, fh, controls, false, true);
+          return fh;
+        } catch (error) {
+          try { await owned.release(ino, fh, { discard: true }).catch(() => {}); }
+          finally { handles.delete(fh); privateHandles.delete(fh); }
+          throw error;
+        }
+      });
     },
     async open(ino, controls = {}) {
       check();

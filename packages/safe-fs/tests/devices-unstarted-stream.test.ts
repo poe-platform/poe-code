@@ -11,6 +11,7 @@ it('closing a canceled unstarted DeviceFS reader never admits backing VFS work',
     let opens = 0;
     backing.lookup = async () => { queries++; throw new Error("cleanup looked up a path"); };
     backing.open = async () => { opens++; throw new Error('cleanup opened a reader'); };
+    backing.openSnapshot = async () => { opens++; throw new Error('cleanup opened a snapshot'); };
     const view = createDeviceFuseFileSystem(backing);
     const iterator = readFuseFileStream(view, '/input', { signal: controller.signal });
     controller.abort(reason);

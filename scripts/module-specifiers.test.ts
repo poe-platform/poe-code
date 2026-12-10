@@ -23,3 +23,14 @@ it("visits module expressions in source order and leaves ordinary strings alone"
   expect(seen).toEqual(["a", "b", "c"]);
   expect(result).toBe('const label = "unchanged"; const values = [require("./a"), import("./b"), new URL("./c", import.meta.url)];');
 });
+
+it("rewrites the deferred native addon loaded through a CommonJS createRequire", () => {
+  const source = "exports.loadNative = () => require('node:module').createRequire(__filename)('./engine.node');";
+  const seen: string[] = [];
+  const result = rewriteModuleSpecifiers("native-loader.cjs", source, (specifier: string) => {
+    seen.push(specifier);
+    return specifier === "./engine.node" ? "./copied/engine.node" : specifier;
+  });
+  expect(seen).toContain("./engine.node");
+  expect(result).toBe('exports.loadNative = () => require(\'node:module\').createRequire(__filename)("./copied/engine.node");');
+});

@@ -16,6 +16,16 @@ export function rewriteModuleSpecifiers(filename, text, rewrite) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) literal = node.moduleSpecifier;
     else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) literal = node.argument.literal;
     else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) literal = node.arguments[0];
+    else if (ts.isCallExpression(node) && ts.isCallExpression(node.expression)) {
+      const factory = node.expression, member = factory.expression, base = factory.arguments[0];
+      if (ts.isPropertyAccessExpression(member) && member.name.text === "createRequire"
+          && base && ts.isIdentifier(base) && base.text === "__filename") {
+        const module = member.expression;
+        if (ts.isCallExpression(module) && ts.isIdentifier(module.expression) && module.expression.text === "require"
+            && module.arguments[0] && ts.isStringLiteral(module.arguments[0])
+            && ["node:module", "module"].includes(module.arguments[0].text)) literal = node.arguments[0];
+      }
+    }
     else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
       kind = "url";
       const base = node.arguments?.[1];

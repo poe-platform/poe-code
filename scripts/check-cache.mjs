@@ -485,6 +485,7 @@ export function prepareBuildCache(plan, stages, { cacheStore, cacheFiles, enviro
     "node scripts/harfbuzz/verify.mjs && node ../../scripts/guard-package-dist.mjs && tsc",
     "node scripts/generate-providers.mjs && node ../../scripts/guard-package-dist.mjs && tsc && node scripts/bundle.mjs",
     "node scripts/build.mjs",
+    "node ../../scripts/guard-package-dist.mjs && rm -rf dist && node scripts/build.mjs",
     "tsc --noEmit && npm run build:site",
     "tsc --emitDeclarationOnly && node scripts/build.mjs",
     "node ../../scripts/guard-package-dist.mjs && tsc && mkdir -p dist/vendor && cp src/vendor/* dist/vendor/ && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.js",
@@ -563,6 +564,8 @@ const knownPretestHooks = new Set([
   "node scripts/numberformat-data.mjs && npm run typecheck:fs",
   "node scripts/numberformat-data.mjs && npm run typecheck:fs && node scripts/run-sharded-unit-tests.mjs",
   "node --import tsx scripts/build-browser-run-code-guest.ts",
+  "node scripts/build-platform.mjs",
+  "node scripts/build.mjs",
   "node -e \"const fs=require('node:fs'); if (!fs.existsSync('dist/cli.js') || !fs.existsSync('dist/commands/index.d.ts')) process.exit(1)\" || npm run build",
   "npm run build"
 ]);

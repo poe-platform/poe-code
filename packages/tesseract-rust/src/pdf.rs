@@ -1,9 +1,10 @@
 //! Add a searchable text layer while retaining original PDF pages and resources.
 use crate::{Limits, Options, Recognition, recognize, remaining_time, validate_options};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
-use safe_bash_rust::{
-    ExecOptions, MemoryVfs, MemoryVfsLimits, SafeBashFs, Shell, ShellLimits, ShellOptions,
+use safe_bash_rust::vfs::fuse_runtime::{
+    FuseReadOptions, read_fuse_file, remove_fuse_path, run_fuse_future, write_fuse_file,
 };
+use safe_bash_rust::{ExecOptions, MemoryVfs, MemoryVfsLimits, Shell, ShellLimits, ShellOptions};
 use std::{collections::BTreeMap, fmt::Write, sync::Arc, time::Instant};
 
 pub struct PdfOptions {
@@ -70,16 +71,24 @@ pub fn recognize_pdf(
     // The input limit bounds the compressed PDF; page rasters use the pixel budget.
     let raster_bytes = options.limits.max_pixels.saturating_mul(4);
     let internal_bytes = options.limits.max_input_bytes.max(raster_bytes);
-    let fs = Arc::new(MemoryVfs::with_limits(MemoryVfsLimits {
-        max_total_bytes: options
-            .limits
-            .max_input_bytes
-            .saturating_add(internal_bytes),
-        max_file_bytes: internal_bytes,
-        max_entries: 16,
-        ..Default::default()
-    })?);
-    fs.write_file("/input.pdf", bytes)?;
+    let fs = Arc::new(
+        MemoryVfs::with_limits(MemoryVfsLimits {
+            max_total_bytes: options
+                .limits
+                .max_input_bytes
+                .saturating_add(internal_bytes),
+            max_file_bytes: internal_bytes,
+            max_entries: 16,
+            ..Default::default()
+        })?
+        .fuse(),
+    );
+    run_fuse_future(write_fuse_file(
+        fs.as_ref(),
+        b"/input.pdf",
+        bytes,
+        &Default::default(),
+    ))?;
     let mut shell = Shell::new(fs.clone(), ShellOptions::default());
     shell.set_limits(ShellLimits {
         max_input_bytes: internal_bytes,
@@ -132,8 +141,19 @@ pub fn recognize_pdf(
                 rendered.stderr
             ));
         }
-        let mut image = fs.read_file("/page.png")?;
-        fs.remove_path("/page.png")?;
+        let mut image = run_fuse_future(read_fuse_file(
+            fs.as_ref(),
+            b"/page.png",
+            &FuseReadOptions {
+                max_bytes: Some(internal_bytes),
+                ..Default::default()
+            },
+        ))?;
+        run_fuse_future(remove_fuse_path(
+            fs.as_ref(),
+            b"/page.png",
+            &Default::default(),
+        ))?;
         let page_options = Options {
             model: options.model,
             psm: options.psm,

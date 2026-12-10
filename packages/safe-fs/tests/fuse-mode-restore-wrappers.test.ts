@@ -52,10 +52,43 @@ test("readonly mkdir cannot grant mode restoration authority", async () => {
         await memory.destroy();
     }
 });
-for (const provider of ["s3", "namespace", "webdav"] as const) {
+for (const explicit of [false, true]) {
+    test(`namespace owns and drains mkdir mode restoration after cancellation, explicit=${explicit}`, async () => {
+        const client = new MockS3Client({ buckets: ["bucket"] });
+        const options = { client, bucket: "bucket", key: "manifest" };
+        const fs = await createS3NamespaceFileSystem(options);
+        const controller = new AbortController();
+        try {
+            const directory = await fs.mkdir!(fs.root, bytes("owned"), 0o755, { restoreMode: 0o550, signal: controller.signal });
+            assert.ok(directory.modeRestore);
+            assert.equal((await fs.getattr(directory.ino)).mode! & 0o7777, 0o755);
+            await fs.forget(directory.ino, 1);
+            controller.abort(new Error("cancelled"));
+            if (explicit) {
+                const first = directory.modeRestore.restore();
+                assert.equal(directory.modeRestore.restore(), first);
+                await first;
+                assert.equal((await statFusePath(fs, "/owned")).mode! & 0o7777, 0o550);
+            }
+            await fs.destroy();
+            await directory.modeRestore.restore();
+            const peer = await createS3NamespaceFileSystem(options);
+            try {
+                assert.equal((await statFusePath(peer, "/owned")).mode! & 0o7777, 0o550);
+            }
+            finally {
+                await peer.destroy();
+            }
+        }
+        finally {
+            await fs.destroy();
+        }
+    });
+}
+for (const provider of ["s3", "webdav"] as const) {
     test(`${provider} rejects unsupported mkdir restoration before creation`, async () => {
         const client = new MockS3Client({ buckets: ["bucket"] });
-        const owner = provider === "s3" ? createS3FuseFileSystem({ transport: client, bucket: "bucket" }) : provider === "namespace" ? await createS3NamespaceFileSystem({ client, bucket: "bucket", key: "manifest" })
+        const owner = provider === "s3" ? createS3FuseFileSystem({ transport: client, bucket: "bucket" })
             : createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: new MockDav().fetch });
         const fs = owner;
         try {

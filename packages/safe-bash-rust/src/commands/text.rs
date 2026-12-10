@@ -10977,6 +10977,7 @@ mod tests {
 
     #[test]
     fn awk_getline_resolves_targets_before_reading_and_preserves_eof_values() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         for (program, input, expected) in [
             (
                 r#"BEGIN{x="seed";r=getline x;print r,x,NR,FNR}"#,
@@ -11020,7 +11021,7 @@ mod tests {
                 input,
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+                &MemoryVfs::new().fuse(), &budget,
             )
             .unwrap();
             assert_eq!(
@@ -11033,6 +11034,7 @@ mod tests {
 
     #[test]
     fn awk_resolves_assignment_targets_once_before_evaluating_the_right_side() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let program = r#"BEGIN {
           i=0; a[0]=4; print a[i++]++,i,a[0],(1 in a);
           i=0; print ++a[i++],i,a[0];
@@ -11050,7 +11052,7 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!(
@@ -11065,10 +11067,12 @@ mod tests {
 
     #[test]
     fn awk_print_and_printf_expand_one_grouped_argument_list() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         let program = r#"BEGIN { OFS="|"; print ((1, "x" ~ /[(]/, 2)) > "/rows"; printf (("%s:%d", "abc", 3)); print (1+2)*3,(4+5) }"#;
         let out =
-            try_run_text_command("awk", &args(&[program]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_text_command("awk", &args(&[program]), "", "/", &BTreeMap::new(), &session, &budget).unwrap();
         assert_eq!(
             (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
             (0, "abc:39|9\n", "")
@@ -11076,7 +11080,7 @@ mod tests {
         assert_eq!(contents(&fs, "/rows").unwrap(), b"1|0|2\n");
         let bad = r#"BEGIN{print "before"; print ((1,2),3); print "after"}"#;
         let out =
-            try_run_text_command("awk", &args(&[bad]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_text_command("awk", &args(&[bad]), "", "/", &BTreeMap::new(), &session, &budget).unwrap();
         assert_eq!(
             (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
             (
@@ -11089,6 +11093,7 @@ mod tests {
 
     #[test]
     fn awk_match_positions_count_preserved_input_bytes() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let stdin = crate::vfs::bytes_to_stream_string(b"a\xffz\n");
         let program = r#"{ print match($0,/z/),RSTART,RLENGTH; print match($0,/a(.)/,m),RLENGTH,ord(m[1]); print match($0,/$/),RLENGTH }"#;
         let out = try_run_text_command(
@@ -11097,7 +11102,7 @@ mod tests {
             &stdin,
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!(
@@ -11108,10 +11113,11 @@ mod tests {
 
     #[test]
     fn awk_calendar_obeys_the_virtual_zone_and_dst_selection() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let env = BTreeMap::from([("TZ".into(), "america/new_york".into())]);
         let program = r#"BEGIN { ENVIRON["TZ"]="UTC"; print strftime("%F %T %z %Z",0); print mktime("2024 03 10 02 30 00"),mktime("2024 11 03 01 30 00"); print mktime("1970 01 01 00 00 60",1),mktime("invalid",1) }"#;
         let result =
-            try_run_text_command("awk", &args(&[program]), "", "/", &env, &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None))
+            try_run_text_command("awk", &args(&[program]), "", "/", &env, &MemoryVfs::new().fuse(), &budget)
                 .unwrap();
         assert_eq!(
             result.stdout,
@@ -11122,6 +11128,7 @@ mod tests {
 
     #[test]
     fn awk_keeps_numbers_through_variables_arrays_fields_and_function_calls() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let program = r#"function f(x) { return x } {
             x=1/3; a[1]=x; $1=x; OFMT="%.3f"; CONVFMT="%.4f";
             printf "%.12f %.12f %.12f\n", x,a[1],f($1);
@@ -11134,7 +11141,7 @@ mod tests {
             "a b\n",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
@@ -11146,6 +11153,7 @@ mod tests {
 
     #[test]
     fn awk_keeps_input_number_spelling_and_distinguishes_literal_strings() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let program = r#"{ x="0"; print $1, x?1:0, $2?1:0, $1==3, "003"==3; printf "%c%c%c", "65", $1, "é" }"#;
         let out = try_run_text_command(
             "awk",
@@ -11153,7 +11161,7 @@ mod tests {
             "003 0\n",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!(out.exit_code, 0);
@@ -11165,6 +11173,7 @@ mod tests {
 
     #[test]
     fn awk_field_references_use_numeric_indices_and_missing_fields_are_strings() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         for (program, status, stdout, stderr) in [
             (
                 r#"{ CONVFMT="%.0f"; i=1.9; print $i; $i=9; j="2suffix"; print $0,$j }"#,
@@ -11197,7 +11206,7 @@ mod tests {
                 "alpha beta\n",
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+                &MemoryVfs::new().fuse(), &budget,
             )
             .unwrap();
             assert_eq!(
@@ -11210,6 +11219,7 @@ mod tests {
 
     #[test]
     fn awk_formats_rounded_significands_and_subnormals() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let program = r#"BEGIN { printf "%.6g|%.6g|%.0e|%.1f|%.17e|%.0f|%#.1G", 999999.5, .00009999999, 2.5, 1.25, 5e-324, 1e21, 10 }"#;
         let out = try_run_text_command(
             "awk",
@@ -11217,7 +11227,7 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
@@ -11229,13 +11239,14 @@ mod tests {
 
     #[test]
     fn awk_formats_negative_zero_and_high_general_precision() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let out = try_run_text_command(
             "awk",
             &args(&[r#"BEGIN { printf "%+.0f|%.100g", -0, .000125 }"#]),
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
@@ -11244,6 +11255,7 @@ mod tests {
 
     #[test]
     fn awk_preserves_nonfinite_math_and_float_output() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         for (program, input, expected) in [
             (
                 r#"{print $1, int($1)}"#,
@@ -11277,7 +11289,7 @@ mod tests {
                 input,
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+                &MemoryVfs::new().fuse(), &budget,
             )
             .unwrap();
             assert_eq!(
@@ -11290,13 +11302,14 @@ mod tests {
 
     #[test]
     fn awk_integer_formats_preserve_nonfinite_results() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let out = try_run_text_command(
             "awk",
             &args(&[r#"BEGIN { print 1; printf "%d", "1e999"; print 2 }"#]),
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!(
@@ -11307,7 +11320,9 @@ mod tests {
 
     #[test]
     fn unit_sed_awk_diff_patch_apply_patch_cmp_wdiff() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         let env = BTreeMap::new();
         seed_directory(&vfs, "/work").unwrap();
 
@@ -11317,7 +11332,7 @@ mod tests {
             "foo=12 bar=34\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sed_out.exit_code, 0);
@@ -11329,7 +11344,7 @@ mod tests {
             "a:10\nb:25\nc:7\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(awk_out.exit_code, 0);
@@ -11345,7 +11360,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(diff_out.exit_code, 1);
@@ -11357,7 +11372,7 @@ mod tests {
             &diff_out.stdout,
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(patch_out.exit_code, 0);
@@ -11372,7 +11387,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cmp_same.exit_code, 0);
@@ -11387,7 +11402,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(wdiff_out.exit_code, 1);
@@ -11396,7 +11411,9 @@ mod tests {
 
     #[test]
     fn unit_sed_in_place_and_awk_associative_aggregation() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         seed_file(&vfs, "/work/cfg.ini", b"port=8080\nhost=localhost\n")
             .unwrap();
@@ -11408,7 +11425,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sed_i.exit_code, 0);
@@ -11426,7 +11443,7 @@ mod tests {
             "a,10\nb,20\na,15\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(awk_agg.exit_code, 0);
@@ -11435,7 +11452,9 @@ mod tests {
 
     #[test]
     fn unit_cmp_wdiff_and_diff3_merge_operations() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
         seed_file(&vfs, "/work/f1.txt", b"hello one world\n")
@@ -11449,7 +11468,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cmp_same.exit_code, 0);
@@ -11460,7 +11479,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cmp_diff.exit_code, 1);
@@ -11471,7 +11490,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(wdiff.exit_code, 1);
@@ -11480,7 +11499,9 @@ mod tests {
 
     #[test]
     fn unit_diff_formats_patch_backups_apply_patch_move_cmp_skip_and_diff3_conflict() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
         seed_file(&vfs, "/work/a.txt", b"common\nold_val\n").unwrap();
@@ -11492,7 +11513,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(ifdef.exit_code, 1);
@@ -11508,7 +11529,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(rcs.exit_code, 1);
@@ -11520,7 +11541,7 @@ mod tests {
             "*** Begin Patch\n*** Update File: a.txt\n*** Move to: moved.txt\n@@\n common\n-old_val\n+moved_val\n*** End Patch\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(ap.exit_code, 0);
@@ -11538,7 +11559,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cmp_l.exit_code, 1);
@@ -11550,7 +11571,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cmp_skip.exit_code, 0);
@@ -11575,7 +11596,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(d3.exit_code, 1);
@@ -11587,7 +11608,9 @@ mod tests {
 
     #[test]
     fn unit_sed_hold_space_branching_and_awk_functions_getline_subsep() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
@@ -11597,7 +11620,7 @@ mod tests {
             "one\ntwo\nthree\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sed_rev.exit_code, 0);
@@ -11609,7 +11632,7 @@ mod tests {
             "00042\n000\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sed_branch.exit_code, 0);
@@ -11621,7 +11644,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(awk_fn.exit_code, 0);
@@ -11633,7 +11656,7 @@ mod tests {
             "a::b::",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(awk_rs_err.exit_code, 2);
@@ -11642,7 +11665,9 @@ mod tests {
 
     #[test]
     fn unit_awk_paragraph_nextfile_sed_range_negation_write_file_and_patch_reverse() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
@@ -11659,7 +11684,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(awk_nf.exit_code, 0);
@@ -11671,7 +11696,7 @@ mod tests {
             "/usr/bin\n/opt/bin\n/var/bin\n/home/bin\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sed_w.exit_code, 0);
@@ -12200,17 +12225,19 @@ mod tests {
 
     #[test]
     fn unit_sed_awk_diff_patch_cmp_diff3_diagnostics_and_option_parity() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work/sub").unwrap();
         let env = BTreeMap::new();
 
         let sed_help =
-            try_run_text_command("sed", &args(&["-h"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_text_command("sed", &args(&["-h"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(sed_help.exit_code, 2);
         assert_eq!(sed_help.stderr, "sed: unsupported option '-h'\n");
 
         let sed_ll =
-            try_run_text_command("sed", &args(&["-l", "abc", "p"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None))
+            try_run_text_command("sed", &args(&["-l", "abc", "p"]), "", "/work", &env, &session, &budget)
                 .unwrap();
         assert_eq!(sed_ll.exit_code, 2);
         assert_eq!(
@@ -12224,7 +12251,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sed_f_missing.exit_code, 1);
@@ -12234,7 +12261,7 @@ mod tests {
         );
 
         let sed_in_missing =
-            try_run_text_command("sed", &args(&["p", "missing.txt"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None))
+            try_run_text_command("sed", &args(&["p", "missing.txt"]), "", "/work", &env, &session, &budget)
                 .unwrap();
         assert_eq!(sed_in_missing.exit_code, 1);
         assert_eq!(
@@ -12242,7 +12269,7 @@ mod tests {
             "sed: ENOENT: no such file or directory, readStream '/work/missing.txt'\n"
         );
 
-        let awk_missing = try_run_text_command("awk", &[], "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let awk_missing = try_run_text_command("awk", &[], "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(awk_missing.exit_code, 2);
         assert_eq!(awk_missing.stderr, "awk: missing awk program\n");
 
@@ -12252,7 +12279,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(awk_bad_v.exit_code, 2);
@@ -12261,7 +12288,7 @@ mod tests {
             "awk: -v requires a NAME=value assignment\n"
         );
 
-        let awk_dbg = try_run_text_command("awk", &args(&["-D"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let awk_dbg = try_run_text_command("awk", &args(&["-D"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(awk_dbg.exit_code, 2);
         assert_eq!(
             awk_dbg.stderr,
@@ -12274,7 +12301,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(diff_color.exit_code, 2);
@@ -12286,7 +12313,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(diff_ifdef_dir.exit_code, 2);
@@ -12296,13 +12323,13 @@ mod tests {
         );
 
         let patch_merge =
-            try_run_text_command("patch", &args(&["--merge=bad"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None))
+            try_run_text_command("patch", &args(&["--merge=bad"]), "", "/work", &env, &session, &budget)
                 .unwrap();
         assert_eq!(patch_merge.exit_code, 2);
         assert_eq!(patch_merge.stderr, "patch: invalid merge style: bad\n");
 
         let cmp_ver =
-            try_run_text_command("cmp", &args(&["--version"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_text_command("cmp", &args(&["--version"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(cmp_ver.exit_code, 0);
         assert_eq!(cmp_ver.stdout, "cmp (virtual-bash)\n");
 
@@ -12312,7 +12339,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cmp_bad_skip.exit_code, 2);
@@ -12327,7 +12354,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(d3_help_err.exit_code, 2);

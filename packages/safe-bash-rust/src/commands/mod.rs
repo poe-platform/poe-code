@@ -2727,7 +2727,9 @@ mod tests {
 
     #[test]
     fn unit_env_command_diagnostics_debug_chdir_unset_and_null() {
-        let vfs = crate::vfs::MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = crate::vfs::MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work/sub").unwrap();
         seed_file(&vfs, "/work/file.txt", b"x").unwrap();
         let mut cwd = "/work".to_string();
@@ -2739,7 +2741,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(bad_unset.exit_code, 125);
@@ -2753,7 +2755,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(null_cmd.exit_code, 125);
@@ -2767,7 +2769,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(enotdir.exit_code, 125);
@@ -2789,7 +2791,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
             |words, _, c, e, prefix| BuiltinOutcome {
                 stdout: format!("{}:{}:{}\n", words.join(" "), c, e.get("FOO").unwrap()),
                 stderr: prefix.into(),

@@ -4,7 +4,7 @@ import { CommandRegistry, createCommandArguments, getCommandArguments, toByteSou
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { directExecutor } from "../../src/commands/execution.js";
 import { Shell, type ShellCommandContext, type ShellInvokeOptions } from "../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 test("shared invocation options carry exact owned arguments without changing legacy calls", async () => {
   const argumentValues = createCommandArguments([shellValueFromBytes(Uint8Array.of(255))]);
@@ -23,7 +23,7 @@ test("shared invocation options carry exact owned arguments without changing leg
 test("direct invocation snapshots legacy argv before asynchronous dispatch", async () => {
   const args = ["before"];
   const context: CommandContext = {
-    command: "capture", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    command: "capture", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     async invoke(_command, selectedArgs, options = {}) {
       await Promise.resolve();
@@ -66,7 +66,7 @@ for (const replacement of [false, undefined]) test(`legacy actual-shell invoke m
     { name: "parent", execute(context) { return context.invoke!("child", [], { env: { CHILD: "yes" }, ...(replacement === undefined ? {} : { replaceEnv: replacement }) }); } },
     { name: "child", execute(context) { observations.push({ ...context.env }); return { exitCode: 0 }; } },
   ]);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands, env: { PARENT: "kept" } });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands, env: { PARENT: "kept" } });
   try {
     assert.equal((await shell.exec("parent")).exitCode, 0);
     assert.deepEqual(observations, [{ PARENT: "kept", PWD: "/", SHLVL: "1", CHILD: "yes" }]);
@@ -83,7 +83,7 @@ test("registered commands use optional invoke directly without shell-specific ca
     } },
     { name: "child", execute(context) { mutable.push([...context.args, context.env.CHILD!]); return { exitCode: 7 }; } },
   ]);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands });
   try {
     assert.equal((await shell.exec("parent")).exitCode, 7);
     assert.deepEqual(received, [["", ";", "$(not-evaluated)", "a b", "yes"]]);

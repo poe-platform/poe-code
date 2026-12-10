@@ -1,42 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseStat, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 
 type Same<Actual, Expected> =
   (<Value>() => Value extends Actual ? 1 : 2) extends
   (<Value>() => Value extends Expected ? 1 : 2) ? true : false;
 
-const legacy = {
-  type: "file" as const, size: 19, mode: 0o100644, atimeMs: 0, mtimeMs: 0, ctimeMs: 0,
-};
+const minimal: FuseStat = { type: "file", size: 19n };
 
-test("allocatedBytes is an optional readonly number on the existing FileStat", () => {
-  const shape: Same<Pick<FileStat, "allocatedBytes">, Readonly<{ allocatedBytes?: number }>> = true;
-  const statResult: Same<Awaited<ReturnType<FileSystem["stat"]>>, FileStat> = true;
-  const lstatResult: Same<Awaited<ReturnType<FileSystem["lstat"]>>, FileStat> = true;
+test("allocatedBytes is an optional readonly bigint on FuseStat", () => {
+  const shape: Same<Pick<FuseStat, "allocatedBytes">, Readonly<{ allocatedBytes?: bigint }>> = true;
+  const statResult: Same<Awaited<ReturnType<FuseFileSystem["getattr"]>>, FuseStat> = true;
+  const lookupResult: Same<Awaited<ReturnType<FuseFileSystem["lookup"]>>["attr"], FuseStat> = true;
   assert.equal(shape, true);
   assert.equal(statResult, true);
-  assert.equal(lstatResult, true);
+  assert.equal(lookupResult, true);
 });
 
-test("legacy stats and filesystem stat implementations need no allocation metadata", async () => {
-  const filesystem: Pick<FileSystem, "stat" | "lstat"> = {
-    stat: async () => legacy,
-    lstat: async () => legacy,
-  };
-  for (const method of ["stat", "lstat"] as const) {
-    const stat = await filesystem[method]("/file");
-    assert.equal(stat.allocatedBytes, undefined);
-    assert.equal(Object.hasOwn(stat, "allocatedBytes"), false);
-    assert.equal(stat.size, 19);
-  }
+test("native metadata can omit unknown allocation", () => {
+  assert.equal(minimal.allocatedBytes, undefined);
+  assert.equal(Object.hasOwn(minimal, "allocatedBytes"), false);
+  assert.equal(minimal.size, 19n);
 });
 
-test("known zero and known allocation are distinct from absent unknown metadata", () => {
-  for (const allocatedBytes of [0, 512, Number.MAX_SAFE_INTEGER]) {
-    const stat: FileStat = { ...legacy, allocatedBytes };
+test("known zero and exact allocation are distinct from absent unknown metadata", () => {
+  for (const allocatedBytes of [0n, 512n, 9007199254740993n]) {
+    const stat: FuseStat = { ...minimal, allocatedBytes };
     assert.equal(Object.hasOwn(stat, "allocatedBytes"), true);
     assert.equal(stat.allocatedBytes, allocatedBytes);
-    assert.equal(stat.size, legacy.size);
+    assert.equal(stat.size, minimal.size);
   }
 });

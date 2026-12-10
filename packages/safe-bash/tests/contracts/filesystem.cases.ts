@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FsOptions, RemoveOptions } from "../../src/contracts/index.js";
-import type { FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
+import type { FsOptions } from "../../src/contracts/index.js";
+import type { FuseFileSystem, FuseInode, FuseRemovalReceipt, FuseRemoveOptions, FuseStat } from "@poe-code/safe-fs/runtime-core";
 
 type Same<Actual, Expected> =
   (<Value>() => Value extends Actual ? 1 : 2) extends
   (<Value>() => Value extends Expected ? 1 : 2) ? true : false;
 
-test("rmdir is an additive optional filesystem method with signal options", () => {
-  const absent: Pick<FileSystem, "rmdir"> = {};
-  const signature: Same<FileSystem["rmdir"],
-    ((path: string, options?: FsOptions) => Promise<void>) | undefined> = true;
+test("rmdir is an optional retained-parent operation with signal options", () => {
+  const absent: Pick<FuseFileSystem, "rmdir"> = {};
+  const signature: Same<FuseFileSystem["rmdir"],
+    ((parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions) => Promise<FuseRemovalReceipt | void>) | undefined> = true;
   const signalOnly: Same<Pick<FsOptions, "signal">, Readonly<{ signal?: AbortSignal }>> = true;
   const optional: FsOptions = {};
   assert.equal(absent.rmdir, undefined);
@@ -19,32 +19,30 @@ test("rmdir is an additive optional filesystem method with signal options", () =
   assert.equal(optional.signal, undefined);
 });
 
-test("adding rmdir does not change the required rm contract", () => {
-  const signature: Same<FileSystem["rm"],
-    (path: string, options?: RemoveOptions) => Promise<void>> = true;
-  const removeOptions: Same<Omit<RemoveOptions, keyof FsOptions>, Readonly<{ recursive?: boolean; force?: boolean }>> = true;
+test("directory removal does not require an unlink implementation", () => {
+  const signature: Same<FuseFileSystem["unlink"],
+    ((parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions) => Promise<FuseRemovalReceipt | void>) | undefined> = true;
+  const filesystem: Pick<FuseFileSystem, "unlink" | "rmdir"> = {};
   assert.equal(signature, true);
-  assert.equal(removeOptions, true);
+  assert.equal(filesystem.unlink, undefined);
+  assert.equal(filesystem.rmdir, undefined);
 });
 
-test("snapshot rmdir is an explicit optional readonly boolean disclosure", () => {
-  const shape: Same<Pick<FileSystemCapabilities, "snapshotRmdir">,
-    Readonly<{ snapshotRmdir?: boolean }>> = true;
-  const omitted: FileSystemCapabilities = {};
-  const strict: FileSystemCapabilities = { snapshotRmdir: false };
-  const snapshot: FileSystemCapabilities = { snapshotRmdir: true };
+test("snapshot rmdir is optional readonly directory metadata", () => {
+  const shape: Same<Pick<FuseStat, "snapshotRmdir">, Readonly<{ snapshotRmdir?: boolean }>> = true;
+  const omitted: FuseStat = { type: "directory", size: 0n };
+  const strict: FuseStat = { ...omitted, snapshotRmdir: false };
+  const snapshot: FuseStat = { ...omitted, snapshotRmdir: true };
   assert.equal(shape, true);
   assert.equal(omitted.snapshotRmdir, undefined);
   assert.equal(strict.snapshotRmdir, false);
   assert.equal(snapshot.snapshotRmdir, true);
 });
 
-test("snapshot disclosure preserves boolean extensions and optional method compatibility", () => {
-  const extension: Same<FileSystemCapabilities[string], boolean | undefined> = true;
-  const filesystem: Pick<FileSystem, "capabilities" | "rmdir"> = {
-    capabilities: { snapshotRmdir: true, customProviderFeature: false },
-  };
-  assert.equal(extension, true);
+test("removal disclosures do not imply an optional rmdir implementation", () => {
+  const stat: FuseStat = { type: "directory", size: 0n, snapshotRmdir: true, conditionalRemoval: false };
+  const filesystem: Pick<FuseFileSystem, "rmdir"> = {};
   assert.equal(filesystem.rmdir, undefined);
-  assert.equal(filesystem.capabilities.customProviderFeature, false);
+  assert.equal(stat.snapshotRmdir, true);
+  assert.equal(stat.conditionalRemoval, false);
 });

@@ -3,14 +3,14 @@ import test from "node:test";
 import { collectBytes, composeMiddleware, toByteSource, type ByteSource, type CommandContext, type CommandInvokeOptions } from "../../src/contracts/index.js";
 import { directExecutor, executionCommands } from "../../src/commands/execution.js";
 import { findCommands } from "../../src/commands/find.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 function context(stdinIsDefault: boolean | undefined, stdin: ByteSource): CommandContext {
   return {
     command: "child", args: [], stdin,
     ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }),
     stdout: { async write() {} }, stderr: { async write() {} },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   };
 }
 

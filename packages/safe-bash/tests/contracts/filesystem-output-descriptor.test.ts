@@ -1,6 +1,7 @@
+import { readFuseFile, removeFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import type { CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -13,8 +14,8 @@ function deferred() {
 }
 
 function owner(overrides: (fs: FuseFileSystem) => Partial<FuseFileSystem> = () => ({})) {
-  const backing = createMemoryFileSystem();
-  const native = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const native = backing;
   const hooks = overrides(native);
   const fs = new Proxy(native, { get(target, key) {
     if (Object.hasOwn(hooks, key)) return Reflect.get(hooks, key);
@@ -33,7 +34,7 @@ test("descriptor output forwards managed cancellation and preserves sibling wait
   const controller = createManagedControlController();
   const observed: unknown[] = [];
   addAbortSignalWaiter(controller.signal, reason => observed.push(reason));
-  const output = await openFileOutput({ fs: createMemoryFileSystem().fuse!, signal: controller.signal }, "/out", { flag: "w" });
+  const output = await openFileOutput({ fs: createMemoryFuseFileSystem(), signal: controller.signal }, "/out", { flag: "w" });
   const forwarded: unknown[] = [];
   addAbortSignalWaiter(output.signal, reason => forwarded.push(reason));
   controller.abort(false);
@@ -148,7 +149,7 @@ test("queued operation cancellation does not cancel the retained sink drain", as
   release.resolve();
   await Promise.all([writing, rejected, finishing]);
   assert.equal(stats, initial);
-  assert.deepEqual(await context.backing.readFile("/out"), Uint8Array.of(1, 2));
+  assert.deepEqual(await readFuseFile(context.backing, "/out"), Uint8Array.of(1, 2));
 });
 
 test("descriptor output retains renamed and unlinked inode authority", async () => {
@@ -156,17 +157,17 @@ test("descriptor output retains renamed and unlinked inode authority", async () 
   const target = await openFileOutput(context, "/out", { flag: "w" });
   const original = target.descriptor.ino;
   await target.sink.write(Uint8Array.of(97));
-  await context.backing.rename("/out", "/moved");
+  await renameFusePath(context.backing, "/out", "/moved");
   await target.sink.write(Uint8Array.of(98));
   assert.equal(target.descriptor.ino, original);
   assert.equal((await target.descriptor.getattr()).size, 2n);
   await assert.rejects(target.descriptor.read(0n, 1), { code: "EBADF" });
-  await context.backing.rm("/moved");
-  await context.backing.writeFile("/out", Uint8Array.of(9));
+  await removeFusePath(context.backing, "/moved");
+  await writeFuseFile(context.backing, "/out", Uint8Array.of(9));
   await target.sink.write(Uint8Array.of(99));
   assert.equal((await target.descriptor.getattr()).size, 3n);
   await target.finish();
-  assert.deepEqual(await context.backing.readFile("/out"), Uint8Array.of(9));
+  assert.deepEqual(await readFuseFile(context.backing, "/out"), Uint8Array.of(9));
   await assert.rejects(target.descriptor.getattr(), { code: "EBADF" });
   await assert.rejects(target.sink.write(Uint8Array.of(99)), { code: "EBADF" });
   assert.deepEqual((await context.drain()).map(result => result.status), ["fulfilled"]);
@@ -185,33 +186,33 @@ for (const flag of ["w", "a", "wx"] as const) test(`native output forwards ${fla
   await target.sink.write(Uint8Array.of(2));
   await target.finish();
   assert.equal(creates, 1);
-  assert.deepEqual(await context.backing.readFile("/out"), Uint8Array.of(2));
-  assert.equal((await context.backing.stat("/out")).mode & 0o777, 0o640);
+  assert.deepEqual(await readFuseFile(context.backing, "/out"), Uint8Array.of(2));
+  assert.equal((await statFusePath(context.backing, "/out")).mode! & 0o777, 0o640);
 });
 
 test("exclusive descriptor output refuses a collision without changing its bytes", async () => {
   const context = owner();
-  await context.backing.writeFile("/out", Uint8Array.of(8));
+  await writeFuseFile(context.backing, "/out", Uint8Array.of(8));
   await assert.rejects(openFileOutput(context, "/out", { flag: "wx" }), { code: "EEXIST" });
-  assert.deepEqual(await context.backing.readFile("/out"), Uint8Array.of(8));
+  assert.deepEqual(await readFuseFile(context.backing, "/out"), Uint8Array.of(8));
 });
 
 test("invalid output flags reject before acquisition", async () => {
   const context = owner();
   await assert.rejects(openFileOutput(context, "/out", { flag: "invalid" as "w" }), TypeError);
-  await assert.rejects(context.backing.stat("/out"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(context.backing, "/out"), { code: "ENOENT" });
 });
 
 test("append follows retained EOF after rename and another append", async () => {
   const context = owner();
-  await context.backing.writeFile("/out", Uint8Array.of(1));
+  await writeFuseFile(context.backing, "/out", Uint8Array.of(1));
   const target = await openFileOutput(context, "/out", { flag: "a" });
-  await context.backing.rename("/out", "/moved");
+  await renameFusePath(context.backing, "/out", "/moved");
   await target.sink.write(Uint8Array.of(2));
-  await context.backing.appendFile("/moved", Uint8Array.of(3));
+  await writeFuseFile(context.backing, "/moved", Uint8Array.of(3), {flag:'a'});
   await target.sink.write(Uint8Array.of(4));
   await target.finish();
-  assert.deepEqual(await context.backing.readFile("/moved"), Uint8Array.of(1, 2, 3, 4));
+  assert.deepEqual(await readFuseFile(context.backing, "/moved"), Uint8Array.of(1, 2, 3, 4));
 });
 
 test("descriptor payload forwarding is bounded to 64 KiB", async () => {
@@ -224,14 +225,14 @@ test("descriptor payload forwarding is bounded to 64 KiB", async () => {
   await target.sink.write(bytes);
   await target.finish();
   assert.deepEqual(lengths, [65536, 65536, 1]);
-  assert.deepEqual(await context.backing.readFile("/out"), bytes);
+  assert.deepEqual(await readFuseFile(context.backing, "/out"), bytes);
 });
 
 test("sink-only budget enrollment refuses native writes before creation", async () => {
   const context = owner();
   bindFileOutputBudget(context, sink => sink);
   await assert.rejects(openFileOutput(context, "/out", { flag: "w" }), { code: "ENOTSUP" });
-  await assert.rejects(context.backing.stat("/out"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(context.backing, "/out"), { code: "ENOENT" });
 });
 
 for (const failed of [false, true]) test(`counted partial writes preserve reservation when outcome is unknown=${failed}`, async () => {
@@ -258,7 +259,7 @@ for (const failed of [false, true]) test(`counted partial writes preserve reserv
   } else { await writing; await target.finish(); }
   assert.equal(charged, 5);
   assert.deepEqual(offsets, failed ? [0n] : [0n, 2n, 4n]);
-  assert.deepEqual(await context.backing.readFile("/out"), failed ? Uint8Array.of(0, 255) : Uint8Array.of(0, 255, 1, 128, 2));
+  assert.deepEqual(await readFuseFile(context.backing, "/out"), failed ? Uint8Array.of(0, 255) : Uint8Array.of(0, 255, 1, 128, 2));
 });
 
 for (const count of [0, -1, 1.5, NaN, Infinity, 4]) test(`descriptor output refuses nonprogress or invalid count ${count}`, async () => {
@@ -320,7 +321,7 @@ for (const closing of ["finish", "cleanup", "release"] as const) test(`output ${
     assert.equal(observations, 0);
     assert.equal(syncs, 0);
     assert.equal(releases, 1);
-    assert.deepEqual(await context.backing.readFile("/out"), Uint8Array.of(1, 2));
+    assert.deepEqual(await readFuseFile(context.backing, "/out"), Uint8Array.of(1, 2));
     assert.equal(target.descriptor.release(), target.descriptor.release());
   } finally { await Promise.allSettled([writing, retiring, late]); await context.drain(); }
 });

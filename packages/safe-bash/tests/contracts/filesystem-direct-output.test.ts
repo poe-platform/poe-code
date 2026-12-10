@@ -1,7 +1,7 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeFuseFile } from "poe-code/safe-fs";
-import { MemoryFileSystem, Shell, ShellLimitError } from "../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, ShellLimitError } from "../../src/index.js";
 import { writeFileOutput } from "../../src/contracts/filesystem-output.js";
 
 function deferred() {
@@ -13,9 +13,9 @@ function deferred() {
 const outputLimit = (error: unknown) => error instanceof ShellLimitError && error.limit === "maxOutputBytes";
 
 test("direct file output preserves zero-byte truncation at a zero Shell output budget", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/out", Buffer.from("old"));
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", Buffer.from("old"));
+  const shell = new Shell({ fs: fs });
   let calls = 0;
   shell.register({ name: "write", async execute(context) {
     await writeFileOutput(context, new Uint8Array(), async bytes => {
@@ -27,15 +27,15 @@ test("direct file output preserves zero-byte truncation at a zero Shell output b
   try {
     assert.equal((await shell.exec("write", { limits: { maxOutputBytes: 0 } })).exitCode, 0);
     assert.equal(calls, 1);
-    assert.equal((await fs.stat("/out")).size, 0);
+    assert.equal((await statFusePath(fs, "/out")).size, 0n);
   } finally { await shell.dispose(); }
 });
 
 for (const maximum of [3, 4]) {
   test(`direct file output admits four bytes before the host call at Shell limit ${maximum}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", Buffer.from("old"));
-    const shell = new Shell({ fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", Buffer.from("old"));
+    const shell = new Shell({ fs: fs });
     let calls = 0;
     shell.register({ name: "write", async execute(context) {
       await writeFileOutput(context, Uint8Array.of(0, 255, 128, 65), async bytes => {
@@ -49,14 +49,14 @@ for (const maximum of [3, 4]) {
       if (maximum === 3) await assert.rejects(work, outputLimit);
       else assert.equal((await work).exitCode, 0);
       assert.equal(calls, maximum === 3 ? 0 : 1);
-      assert.deepEqual(await fs.readFile("/out"), maximum === 3 ? Uint8Array.from(Buffer.from("old")) : Uint8Array.of(0, 255, 128, 65));
+      assert.deepEqual(await readFuseFile(fs, "/out"), maximum === 3 ? Uint8Array.from(Buffer.from("old")) : Uint8Array.of(0, 255, 128, 65));
     } finally { await shell.dispose(); }
   });
 }
 
 for (const maximum of [7, 8]) {
   test(`direct file output shares stdout and nested-invocation budget ${maximum}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     const writes: string[] = [];
     shell.register({ name: "child", async execute(context) {
       await writeFileOutput(context, Buffer.from("def"), async bytes => { writes.push(Buffer.from(bytes).toString()); });
@@ -77,7 +77,7 @@ for (const maximum of [7, 8]) {
 }
 
 test("failed direct writes retain their charge but a new exec gets a fresh budget", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   let calls = 0;
   shell.register({ name: "tiny", async execute(context) {
     await writeFileOutput(context, Uint8Array.of(1), async () => { calls++; });
@@ -118,7 +118,7 @@ for (const reason of [false, null, 0, ""]) {
 
   for (const rejectHost of [false, true]) {
     test(`direct file output joins an admitted host write after ${JSON.stringify(reason)} cancellation and host ${rejectHost ? "rejection" : "success"}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       const controller = new AbortController();
       const entered = deferred(), release = deferred();
       let writing!: Promise<void>;

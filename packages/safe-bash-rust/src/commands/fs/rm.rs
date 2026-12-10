@@ -321,20 +321,7 @@ impl Remove<'_, '_> {
         }
         let mut removed_children = false;
         if self.recursive && directory {
-            let mut listing = options.clone();
-            listing.root = Some(entry.ino);
-            let children = read_fuse_directory(
-                fs,
-                b".",
-                &FuseReadDirectoryOptions {
-                    resolution: listing,
-                    max_entries: Some(
-                        self.budget.limits.max_memory_bytes
-                            / std::mem::size_of::<FuseDirectoryEntry>(),
-                    ),
-                    max_bytes: Some(self.budget.limits.max_memory_bytes),
-                },
-            )?;
+            let children = retained_directory_entries(fs, self.budget, entry)?;
             if !children.is_empty() {
                 if self.prompt {
                     self.stderr.push_str(&format!(

@@ -81,6 +81,9 @@ impl OverlayFuse {
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
         let result = async {
+            if options.preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
+                return Err("EINVAL: backup cannot preserve target identity".into());
+            }
             validate_name(name)?;
             std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
             if options.mode.is_some_and(|mode| mode > 0o7777) {
@@ -101,7 +104,7 @@ impl OverlayFuse {
                 return Err("ENOTSUP: overlay publication cleanup and companion mutations unavailable".into());
             }
             if let Some(backup) = &options.backup {
-                if options.preserve_identity || options.expected.is_none() || matches!(content, Content::Symlink(_)) {
+                if options.preserve_identity || options.expected.is_none() || (!backup.rename && matches!(content, Content::Symlink(_))) {
                     return Err("EINVAL: backup requires regular-file replacement".into());
                 }
                 if backup.parent != parent { return Err("ENOTSUP: backup must be a sibling".into()); }
@@ -140,7 +143,7 @@ impl OverlayFuse {
             }
             if existing.as_ref().is_some_and(|(_, entry)| {
                 entry.stat.metadata.kind != VfsEntryKind::File
-                    && (!matches!(&content, Content::Symlink(_)) || entry.stat.metadata.kind != VfsEntryKind::Symlink)
+                    && (!(matches!(&content, Content::Symlink(_)) || options.backup.as_ref().is_some_and(|b| b.rename)) || entry.stat.metadata.kind != VfsEntryKind::Symlink)
             }) {
                 return Err("EINVAL: invalid publication target kind".into());
             }
@@ -164,6 +167,9 @@ impl OverlayFuse {
             let parent_node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
             let existing_node = existing.as_ref().map(|(_, entry)| self.shared.state.lock().unwrap().nodes[&entry.ino.id].clone());
             let original_upper = existing_node.as_ref().and_then(|node| node.upper);
+            if options.backup.as_ref().is_some_and(|b| b.rename) && original_upper.is_none() {
+                return Err("ENOTSUP: lower backup displacement cannot preserve inode identity".into());
+            }
             if options.preserve_identity {
                 let Some((_, entry)) = &existing else { return Err("ENOTSUP: preserve-identity requires an existing file".into()); };
                 if original_upper.is_none()
@@ -211,6 +217,7 @@ impl OverlayFuse {
             let observations = self.observations(&guards)?;
             let backup_observations = options.backup.as_ref().map(|backup| self.observations(&backup.mutation)).transpose()?.unwrap_or_default();
             let mapped_backup = options.backup.as_ref().map(|backup| FusePublicationBackup {
+                rename: backup.rename,
                 mutation: FuseMutationOptions { operation: backup.mutation.operation.clone(), observations: &backup_observations, ..Default::default() },
                 parent: upper, name: backup.name.clone(), expected: backup_upper.and(backup.expected.clone()),
             });
@@ -253,6 +260,15 @@ impl OverlayFuse {
                 },
             };
             if let Some(copies) = copies { copies.keep(); }
+            if let Some(backup) = options.backup.as_ref().filter(|b| b.rename) {
+                let mut state = self.shared.state.lock().unwrap();
+                let id = existing.as_ref().unwrap().1.ino.id;
+                state.nodes.get_mut(&parent.id).unwrap().children.remove(name);
+                state.nodes.get_mut(&parent.id).unwrap().children.insert(backup.name.clone(), id);
+                let node = state.nodes.get_mut(&id).unwrap();
+                node.name = backup.name.clone();
+                node.lower = None;
+            }
             let backing = published.entry.ino;
             match self.adopt_upper(parent, name, published.entry) {
                 Ok(entry) => {

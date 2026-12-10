@@ -172,3 +172,28 @@ fn cancelling_a_pending_source_wakes_publication_and_closes_it() {
     });
     assert_eq!(closed.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn backup_codec_places_rename_after_guards_and_rejects_invalid_flags() {
+    let fs = HostFs { call: publication, root: FuseInode { scope: 1, id: 1 }, fsync: false, path_limits: None, cleanup_ids: Default::default() };
+    for rename in [false, true] {
+        let options = FusePublicationOptions {
+            backup: Some(FusePublicationBackup { rename, parent: fs.root, name: b"backup".to_vec(), expected: None, mutation: Default::default() }),
+            ..Default::default()
+        };
+        let mut frame = Output::default();
+        fs.publication_backup(&mut frame, options.backup.as_ref()).unwrap();
+        let mut input = Input(&frame.0);
+        assert!(input.flag().unwrap());
+        assert_eq!(input.ino().unwrap(), fs.root);
+        assert_eq!(input.bytes().unwrap(), b"backup");
+        assert!(input.optional(Input::revision).unwrap().is_none());
+        input.guards().unwrap();
+        assert_eq!(input.flag().unwrap(), rename);
+        input.end().unwrap();
+        if rename {
+            let invalid = FusePublicationOptions { preserve_identity: true, ..options };
+            assert!(fs.publication_options(&mut Output::default(), &invalid).unwrap_err().starts_with("EINVAL:"));
+        }
+    }
+}

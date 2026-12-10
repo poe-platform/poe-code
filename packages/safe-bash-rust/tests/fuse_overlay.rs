@@ -3405,7 +3405,7 @@ fn overlay_backup_publication_atomically_replaces_each_layer_combination() {
             let closes = std::cell::Cell::new(0); let mut bytes = Some(b"replacement".to_vec());
             let source = OverlaySource { closes: &closes, next: Box::new(|| Ok(bytes.take())) };
             let result = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
-                expected: file.stat.revision, backup: Some(FusePublicationBackup { mutation: Default::default(), parent: fs.root(), name: b"backup".to_vec(), expected: backup.as_ref().and_then(|entry| entry.stat.revision.clone()) }), ..Default::default()
+                expected: file.stat.revision, backup: Some(FusePublicationBackup { rename: false, mutation: Default::default(), parent: fs.root(), name: b"backup".to_vec(), expected: backup.as_ref().and_then(|entry| entry.stat.revision.clone()) }), ..Default::default()
             })).unwrap();
             assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"replacement");
             assert_eq!(block_on(read_fuse_file(&fs, b"/backup", &Default::default())).unwrap(), b"original");
@@ -3440,7 +3440,7 @@ fn overlay_backup_publication_preserves_files_on_failure_and_conflict() {
             Ok(Some(b"replacement".to_vec()))
         }) };
         let result = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
-            expected: file.stat.revision, backup: Some(FusePublicationBackup { mutation: Default::default(), parent: fs.root(), name: b"backup".to_vec(), expected: backup.as_ref().and_then(|entry| entry.stat.revision.clone()) }), ..Default::default()
+            expected: file.stat.revision, backup: Some(FusePublicationBackup { rename: false, mutation: Default::default(), parent: fs.root(), name: b"backup".to_vec(), expected: backup.as_ref().and_then(|entry| entry.stat.revision.clone()) }), ..Default::default()
         }));
         let error = result.unwrap_err();
         assert!(error.starts_with(if action == "producer" { "producer failed" } else if action == "new-backup" { "EEXIST:" } else { "EAGAIN:" }), "{action}: {error}");
@@ -3469,7 +3469,7 @@ fn overlay_backup_publication_cancellation_and_drop_remove_only_provisional_copi
         let mutation = || FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() };
         let options = FusePublicationOptions {
             expected: file.stat.revision, mutation: if action == "backup-cancel" { Default::default() } else { mutation() },
-            backup: Some(FusePublicationBackup { mutation: if action == "backup-cancel" { mutation() } else { Default::default() }, parent: fs.root(), name: b"backup".to_vec(), expected: backup.stat.revision }), ..Default::default()
+            backup: Some(FusePublicationBackup { rename: false, mutation: if action == "backup-cancel" { mutation() } else { Default::default() }, parent: fs.root(), name: b"backup".to_vec(), expected: backup.stat.revision }), ..Default::default()
         };
         let mut pending = fs.publish(fs.root(), b"file", Box::new(Pending), &options); let mut cx = Context::from_waker(Waker::noop());
         assert!(pending.as_mut().poll(&mut cx).is_pending());
@@ -3498,7 +3498,7 @@ fn overlay_backup_publication_refuses_invalid_targets_before_consumption() {
         let source = OverlaySource { closes: &closes, next: Box::new(|| panic!("input must not be consumed: {action}")) };
         let error = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
             expected: if action == "missing-source" { None } else { file.stat.revision.clone() }, preserve_identity: action == "identity",
-            backup: Some(FusePublicationBackup {
+            backup: Some(FusePublicationBackup { rename: false,
                 mutation: Default::default(), parent: if action == "cross-parent" { dir.entry.ino } else { fs.root() },
                 name: match action { "same-name" => b"file".to_vec(), "directory" => b"dir".to_vec(), _ => b"backup".to_vec() },
                 expected: if action == "stale-backup" { file.stat.revision } else { backup.stat.revision },

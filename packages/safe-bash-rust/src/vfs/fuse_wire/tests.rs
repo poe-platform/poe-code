@@ -273,3 +273,58 @@ fn borrowed_crash_cleanup_releases_only_its_lookup_and_handles() {
     fs.forget(made.entry.ino, 1).unwrap();
     assert!(fs.getattr(inode, None, &Default::default()).is_err());
 }
+
+#[test]
+fn backup_wire_displaces_for_all_publications_and_links() {
+    for operation in ["publish", "publishSymlink", "link"] {
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(&fs, b"/target", b"old", &Default::default())).unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(&fs, b"/source", b"new", &Default::default())).unwrap();
+        let old = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+        let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let mut frame = Output::default();
+        frame.bytes(operation.as_bytes()).unwrap();
+        if operation == "link" { frame.ino(source.ino); }
+        frame.ino(fs.root());
+        frame.bytes(b"target").unwrap();
+        if operation == "publish" { frame.u32(17); }
+        if operation == "publishSymlink" { frame.bytes(b"source").unwrap(); }
+        if operation == "link" {
+            frame.byte(2);
+            frame.bytes(&old.stat.revision.as_ref().unwrap().to_wire_bytes().unwrap()).unwrap();
+            frame.guards(fs.root().scope, &Default::default()).unwrap();
+        } else {
+            frame.flag(true);
+            frame.bytes(&old.stat.revision.as_ref().unwrap().to_wire_bytes().unwrap()).unwrap();
+            for _ in 0..4 { frame.flag(false); } // max bytes, mode, timestamps
+            frame.flag(false); // own cleanup
+            frame.flag(false); // preserve identity
+        }
+        frame.flag(true);
+        frame.ino(fs.root());
+        frame.bytes(b"target~").unwrap();
+        frame.flag(false); // absent backup
+        frame.guards(fs.root().scope, &Default::default()).unwrap();
+        frame.flag(true); // rename follows backup guards
+        if operation != "link" {
+            frame.u32(0); // companion removals
+            frame.guards(fs.root().scope, &Default::default()).unwrap();
+        }
+        struct Bytes(bool);
+        impl FuseByteSource for Bytes {
+            fn poll_next(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+                std::task::Poll::Ready(if std::mem::replace(&mut self.0, false) { Some(Ok(b"new".to_vec())) } else { None })
+            }
+            fn poll_close(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), String>> { std::task::Poll::Ready(Ok(())) }
+        }
+        let resources = Mutex::default();
+        let token = CancellationToken::new();
+        dispatch(&fs, &resources, &frame.0, &token, |id| { assert_eq!(id, 17); Box::new(Bytes(true)) }).unwrap();
+        assert_eq!(fs.lookup(fs.root(), b"target~", &Default::default()).unwrap().ino, old.ino);
+        assert_ne!(fs.lookup(fs.root(), b"target", &Default::default()).unwrap().ino, old.ino);
+        // An old or malformed frame must fail rather than silently choose snapshot semantics.
+        let end = frame.0.pop().unwrap();
+        assert!(dispatch(&fs, &resources, &frame.0, &token, |_| panic!("invalid frame acquired source")).is_err());
+        frame.0.push(end);
+    }
+}

@@ -11,10 +11,14 @@ import { createPythonPackageManifestStore } from '../dist/manifest.js';
 const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL
   ?? new URL('../../safe-bash/tests/integration/pyodide-runtime/node_modules/pyodide/pyodide.mjs', import.meta.url).href;
 
-for (const [name, version, probe] of [
-  ['affine-tests', '2.4.0', "path = Path(loader.SITE_PACKAGES) / 'affine/tests/test_transform.py'\nassert len(path.read_bytes()) == 18859"],
-  ['libheif', '1.12.0', "path = Path(loader.DSO_DIR) / 'libheif.so'\nassert path.read_bytes()[:4] == b'\\x00asm'"],
-  ['libproj', '9.6.2', 'path = None'],
+for (const [name, version, resource, probe] of [
+  ['affine-tests', '2.4.0', 'test_transform.py', "path = Path(loader.SITE_PACKAGES) / 'affine/tests/test_transform.py'\nassert len(path.read_bytes()) == 18859"],
+  ['libheif', '1.12.0', 'libheif.so', "path = Path(loader.DSO_DIR) / 'libheif.so'\nassert path.read_bytes()[:4] == b'\\x00asm'"],
+  ['libproj', '9.6.2', undefined, 'path = None'],
+  ['astropy_iers_data-tests', '0.2026.4.1.15.5.49', '__init__.py', "path = Path(loader.SITE_PACKAGES) / 'astropy_iers_data/tests/__init__.py'\nassert len(path.read_bytes()) == 108"],
+  ['bilby.cython-tests', '0.5.4', 'test_time.py', "path = Path(loader.SITE_PACKAGES) / 'bilby_cython/test/test_time.py'\nassert len(path.read_bytes()) == 2243"],
+  ['Cartopy-tests', '0.25.0', 'test_util.py', "path = Path(loader.SITE_PACKAGES) / 'cartopy/tests/test_util.py'\nassert len(path.read_bytes()) == 17058"],
+  ['ewah_bool_utils-tests', '1.3.0', 'test_ewah_bool_utils.py', "path = Path(loader.SITE_PACKAGES) / 'ewah_bool_utils/tests/test_ewah_bool_utils.py'\nassert len(path.read_bytes()) == 1255"],
 ]) {
   test(`metadata-free catalog ${name} survives environment reuse and cleans up caller storage`, async t => {
     const fs = createMemoryFuseFileSystem();
@@ -24,7 +28,7 @@ for (const [name, version, probe] of [
     const storage = new Proxy(fs, { get(target, key) {
       if (key === 'lookup') return async (...args) => {
         const entry = await target.lookup(...args);
-        if (['test_transform.py', 'libheif.so'].includes(new TextDecoder().decode(args[1]))) resourceInodes.add(entry.ino);
+        if (new TextDecoder().decode(args[1]) === resource) resourceInodes.add(entry.ino);
         return entry;
       };
       if (key === 'read') return async (...args) => {

@@ -515,9 +515,8 @@ def _safe_installed_version(name):
  try:
   return _safe_distribution_version(_safe_metadata.distribution(name))
  except _safe_metadata.PackageNotFoundError:
-  name = _safe_name(name)
-  package = _safe_compat.lockfile_packages.get(name)
-  if package is None or getattr(_safe_compat.loadedPackages, name, None) != 'default channel':
+  package = _safe_compat.lockfile_packages.get(_safe_name(name))
+  if package is None or getattr(_safe_compat.loadedPackages, package['name'], None) != 'default channel':
    raise
   return package['version']
 

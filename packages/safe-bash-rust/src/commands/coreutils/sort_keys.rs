@@ -2,13 +2,13 @@ use super::{
     SortKey,
     sort_record::{PAGE, Record},
 };
-use crate::vfs::SafeBashFs;
+use super::{ExecutionBudget, FuseFileSystem};
 use std::{borrow::Cow, cmp::Ordering, collections::BTreeSet, ops::Range};
 
 type Result<T> = std::result::Result<T, String>;
 
 struct View<'a> {
-    record: &'a Record,
+    record: &'a Record<'a>,
     start: usize,
     len: usize,
     page: Cow<'a, [u8]>,
@@ -24,7 +24,7 @@ fn space(byte: u8) -> bool {
 }
 
 impl<'a> View<'a> {
-    fn new(record: &'a Record) -> Self {
+    fn new(record: &'a Record<'a>) -> Self {
         Self {
             record,
             start: 0,
@@ -135,13 +135,13 @@ impl<'a> View<'a> {
         Ok(self.range(start.saturating_add(key.start_character - 1), end))
     }
 
-    fn transform(
+    fn transform<'fs>(
         &self,
         flags: &BTreeSet<char>,
-        fs: &dyn SafeBashFs,
+        fs: &'fs dyn FuseFileSystem, budget: &'fs ExecutionBudget,
         dir: &str,
         inline: usize,
-    ) -> Result<Option<Record>> {
+    ) -> Result<Option<Record<'fs>>> {
         let (fold, dict, print) = (
             flags.contains(&'f'),
             flags.contains(&'d'),
@@ -165,7 +165,7 @@ impl<'a> View<'a> {
                 })
                 .map(|b| if fold { b.to_ascii_uppercase() } else { b })
                 .collect();
-            record.append(&bytes, inline, fs, dir)?;
+            record.append(&bytes, inline, fs, budget, dir)?;
         }
         Ok(Some(record))
     }
@@ -482,7 +482,8 @@ pub(super) struct KeyOrder<'a> {
     pub keys: &'a [SortKey],
     pub flags: &'a BTreeSet<char>,
     pub separator: Option<u8>,
-    pub fs: &'a dyn SafeBashFs,
+    pub fs: &'a dyn FuseFileSystem,
+    pub budget: &'a ExecutionBudget,
     pub directory: &'a str,
     pub record_limit: usize,
 }
@@ -500,8 +501,8 @@ impl KeyOrder<'_> {
             } else {
                 PAGE - 8
             };
-            let x = a.transform(flags, self.fs, self.directory, inline)?;
-            let y = b.transform(flags, self.fs, self.directory, inline)?;
+            let x = a.transform(flags, self.fs, self.budget, self.directory, inline)?;
+            let y = b.transform(flags, self.fs, self.budget, self.directory, inline)?;
             let mut a = x.as_ref().map(View::new).unwrap_or(a);
             let mut b = y.as_ref().map(View::new).unwrap_or(b);
             let ord = if flags.contains(&'g') {

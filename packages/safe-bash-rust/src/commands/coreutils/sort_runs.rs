@@ -1,8 +1,7 @@
 use super::{
-    SafeBashFs,
-    sort_record::{PAGE, Record, scratch},
+    ExecutionBudget, FuseFileSystem,
+    sort_record::{PAGE, Record, Scratch, scratch},
 };
-use crate::vfs::OpenRedirectFile;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
@@ -15,19 +14,19 @@ pub(super) struct Run {
 }
 
 pub(super) struct SortRuns<'a> {
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
     directory: &'a str,
     cache_limit: usize,
     cache: Vec<u8>,
-    file: Option<Rc<dyn OpenRedirectFile>>,
+    file: Option<Rc<Scratch<'a>>>,
     end: usize,
     bins: Vec<Option<Run>>,
 }
 
 impl<'a> SortRuns<'a> {
-    pub(super) fn new(fs: &'a dyn SafeBashFs, directory: &'a str, cache_limit: usize) -> Self {
+    pub(super) fn new(fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, directory: &'a str, cache_limit: usize) -> Self {
         Self {
-            fs,
+            fs, budget,
             directory,
             cache_limit,
             cache: vec![0; 8],
@@ -42,15 +41,15 @@ impl<'a> SortRuns<'a> {
             .checked_add(bytes.len())
             .ok_or("EFBIG: sort storage too large")?;
         if self.file.is_none() && end > self.cache_limit {
-            let file = scratch(self.fs, self.directory)?;
+            let file = scratch(self.fs, self.budget, self.directory)?;
             for (index, chunk) in self.cache.chunks(PAGE).enumerate() {
-                file.write_at(Some(index * PAGE), chunk)?;
+                file.write((index * PAGE) as u64, chunk)?;
             }
             self.cache = Vec::new();
             self.file = Some(file);
         }
         if let Some(file) = &self.file {
-            file.write_at(Some(offset), bytes)?;
+            file.write(offset as u64, bytes)?;
         } else {
             if end > self.cache.len() {
                 self.cache.resize(end, 0);
@@ -67,7 +66,7 @@ impl<'a> SortRuns<'a> {
             .filter(|&e| e <= self.end)
             .ok_or("EIO: invalid sort run")?;
         if let Some(file) = &self.file {
-            let data = file.read_at(offset, size)?;
+            let data = file.read(offset as u64, size)?;
             if data.len() != size {
                 return Err("EIO: incomplete sort run".into());
             }
@@ -96,7 +95,7 @@ impl<'a> SortRuns<'a> {
         Ok(())
     }
 
-    fn record(&self, node: usize) -> Result<(usize, Record), String> {
+    fn record(&self, node: usize) -> Result<(usize, Record<'a>), String> {
         let header = self.read(node, 16)?;
         let field = |i| {
             usize::try_from(u64::from_le_bytes(header[i..i + 8].try_into().unwrap()))
@@ -169,7 +168,7 @@ impl<'a> SortRuns<'a> {
     pub(super) fn finish(
         mut self,
         compare: &impl Fn(&Record, &Record) -> Result<Ordering, String>,
-        mut output: impl FnMut(Record) -> Result<(), String>,
+        mut output: impl FnMut(Record<'a>) -> Result<(), String>,
     ) -> Result<(), String> {
         let mut tail = Run::default();
         for older in std::mem::take(&mut self.bins).into_iter().flatten() {

@@ -6893,7 +6893,7 @@ pub(super) fn cmd_gzip(
                 Err(e) if e.starts_with("ENOENT:") => {
                     let (reason, cleanup) = e.split_once("; ").unwrap_or((&e, ""));
                     let missing = if reason == "ENOENT: missing entry" || reason.starts_with("ENOENT: no such file or directory, stat ") {
-                        let mut message = format!("ENOENT: no such file or directory, lstat '{operand}'");
+                        let mut message = format!("ENOENT: no such file or directory '{operand}'");
                         if !cleanup.is_empty() { message.push_str("; "); message.push_str(cleanup); }
                         message
                     } else {

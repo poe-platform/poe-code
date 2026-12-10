@@ -319,7 +319,9 @@ test('built public Python cancellation and output exhaustion retire descriptors 
   assert.equal(recovered.exitCode, 0, recovered.stderr); assert.equal(recovered.stdout, 'recovered\n');
 });
 
-test('built public package offline miss, corrupt local install, integrity failure and subsequent reuse', { timeout: 60000 }, async t => {
+// This scenario starts six isolated interpreters, including three document
+// installations. The complete recovery sequence can exceed a minute.
+test('built public package offline miss, corrupt local install, integrity failure and subsequent reuse', { timeout: 120000 }, async t => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/work'); await mkdirFusePath(fs, '/tmp');
   const cache = await createOfflineCache(); let requests = 0;
   const provisioning = { cache, offline: true, transport: async () => { requests++; throw new Error('offline transport invoked'); } };
@@ -327,13 +329,13 @@ test('built public package offline miss, corrupt local install, integrity failur
   t.after(() => shell.dispose());
   await writeFuseFile(fs, '/work/broken_fixture-1.0-py3-none-any.whl', encode('not a zip archive'));
   for (const command of ['python -m pip install ./broken_fixture-1.0-py3-none-any.whl', 'python -m pip install safe-bash-unavailable-qualification==1.0']) {
-    const result = await shell.exec(command); assert.notEqual(result.exitCode, 0, command); assert.notEqual(result.stderr, '');
+    const result = await shell.exec(command, { signal: t.signal }); assert.notEqual(result.exitCode, 0, command); assert.notEqual(result.stderr, '');
   }
-  const success = await shell.exec(`python -c 'import docx, openpyxl, xlsxwriter, fpdf, pypdf; pypdf.qualification_state = 42; print("offline ready")'`);
+  const success = await shell.exec(`python -c 'import docx, openpyxl, xlsxwriter, fpdf, pypdf; pypdf.qualification_state = 42; print("offline ready")'`, { signal: t.signal });
   assert.equal(success.exitCode, 0, success.stderr); assert.equal(success.stdout, 'offline ready\n');
   const fresh = new Shell({ fs, cwd: '/work' }).use(pythonCommands({ createWorker, packageProfile: 'documents', provisioning }));
   t.after(() => fresh.dispose());
-  const reused = await fresh.exec(`python3 -c 'import pypdf; assert not hasattr(pypdf,"qualification_state"); print("fresh")'`);
+  const reused = await fresh.exec(`python3 -c 'import pypdf; assert not hasattr(pypdf,"qualification_state"); print("fresh")'`, { signal: t.signal });
   assert.equal(reused.exitCode, 0, reused.stderr); assert.equal(reused.stdout, 'fresh\n');
   const corrupt = await createOfflineCache();
   const artifact = [...corrupt.entries].find(([key]) => key.includes('-sha256-'));
@@ -342,12 +344,12 @@ test('built public package offline miss, corrupt local install, integrity failur
   const tampered = new Shell({ fs, cwd: '/work' }).use(pythonCommands({ createWorker, packageProfile: 'documents',
     onDiagnostic: event => diagnostics.push(event), provisioning: { ...provisioning, cache: corrupt } }));
   t.after(() => tampered.dispose());
-  const failure = await tampered.exec(`python -c 'print("must not execute")'`);
+  const failure = await tampered.exec(`python -c 'print("must not execute")'`, { signal: t.signal });
   assert.notEqual(failure.exitCode, 0);
   assert.equal(failure.stderr, 'python: Python runtime or package assets could not be loaded.\n');
   assert.equal(failure.stdout, '');
   assert.ok(diagnostics.some(event => event.failure.category === 'runtime-assets' && String(event.cause).toLowerCase().includes('integrity')));
-  const final = await fresh.exec(`python -c 'import pypdf; print("still ready")'`);
+  const final = await fresh.exec(`python -c 'import pypdf; print("still ready")'`, { signal: t.signal });
   assert.equal(final.exitCode, 0, final.stderr); assert.equal(final.stdout, 'still ready\n'); assert.equal(requests, 0);
 });
 

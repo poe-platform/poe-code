@@ -17,6 +17,11 @@ permissions:
   contents: read
 jobs:
   build:
+    needs: plan
+    if: >-
+      ${{ !cancelled() && (inputs.build_only ||
+          (needs.plan.result == 'success' &&
+           (needs.plan.outputs.packages != '[]' || needs.plan.outputs.safe != '[]' || needs.plan.outputs.bash == 'true'))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

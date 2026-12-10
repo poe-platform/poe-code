@@ -27,3 +27,28 @@ it.each(["skill://demo", "file:///demo", "urn:demo"])("applies every enclosing m
   expect(catalog.entries.filter(entry => entry.path[0] === "resources").map(entry => entry.data.uri).sort())
     .toEqual([parent, child, shared, parentOnly, childOnly, sibling, `${root}/unlisted.txt`].sort());
 });
+
+it.each(["skill://demo", "file:///demo", "urn:demo"])("prunes dynamic directories at static manifest boundaries: %s", async root => {
+  const f = fixture(), directories: string[] = [];
+  const fetch: HttpTransportFetch = async (url, init) => {
+    const request = init?.body && JSON.parse(String(init.body));
+    if (request?.method === "resources/directory/read") {
+      directories.push(request.params.uri);
+      return Response.json({ jsonrpc: "2.0", id: request.id, result: {
+        resultType: "complete", ttlMs: 0, cacheScope: "private",
+        resources: request.params.uri === root ? ["static", "static-other"].map(name => ({ uri: `${root}/${name}`, name, mimeType: "inode/directory" })) : []
+      } });
+    }
+    const response = await f.fetch(url, init);
+    if (!response.ok) return response;
+    const payload = await response.json();
+    if (payload.result.capabilities) payload.result.capabilities.extensions["io.modelcontextprotocol/skills"].directoryRead = true;
+    if (payload.result.skills) payload.result.skills = [
+      { uri: `${root}/static/SKILL.md`, frontmatter: { name: "static", description: "Static" }, resources: [{ uri: `${root}/static/SKILL.md`, size: 0, digest: `sha256:${"0".repeat(64)}` }] },
+      ...[root, `${root}/static/nested`, `${root}-other`].map(uri => ({ uri: `${uri}/SKILL.md`, frontmatter: { name: uri.slice(Math.max(uri.lastIndexOf("/"), uri.indexOf(":")) + 1), description: "Dynamic" }, resources: "dynamic" }))
+    ];
+    return Response.json(payload);
+  };
+  await discover({ name: "a", url: "https://a/mcp" }, "files", { fetch }, () => {}, 20);
+  expect(directories.sort()).toEqual([root, `${root}/static-other`, `${root}-other`].sort());
+});

@@ -128,7 +128,11 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
         while (dynamic.length) {
           const uri = dynamic.pop()!;
           if (visited.has(uri)) continue;
-          if ([...manifests.keys()].some(root => `${uri}/`.startsWith(root))) continue;
+          const directory = `${uri}/`;
+          let covered = false;
+          for (let end = directory.indexOf("/"); !covered && end !== -1; end = directory.indexOf("/", end + 1))
+            covered = manifests.has(directory.slice(0, end + 1));
+          if (covered) continue;
           visited.add(uri);
           await each(async cursor => {
             const page = await client.readResourceDirectory({ uri, ...(cursor === undefined ? {} : { cursor }) }, { signal: options.signal });

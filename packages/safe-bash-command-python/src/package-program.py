@@ -804,7 +804,7 @@ def _safe_removal_listing(_safe_dist):
   for folder in folders:
    with closing(_safe_walk_files(folder)) as discovered:
     for path in discovered:
-     if not path.endswith('.pyc') and os.path.isfile(path) and path not in files:skipped.add(path)
+     if not path.endswith('.pyc') and path not in files and os.path.isfile(path):skipped.add(path)
   for folder in folders:files.add(os.path.join(folder, '*'))
   for paths in (files, skipped):
    with closing(compact(paths).ordered()) as ordered:yield ordered

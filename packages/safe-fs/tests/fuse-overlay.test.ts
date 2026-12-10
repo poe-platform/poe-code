@@ -1,5 +1,7 @@
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+import { rootFuseFileSystem } from "../src/fs/fuse-rooted.js";
 import { mkdirFusePath, renameFusePath, linkFusePath, setattrFusePath, symlinkFusePath } from '../src/fs/fuse-path-mutations.js';
-import { writeFuseFile, resolveFusePath } from '../src/fs/fuse-runtime.js';
+import { writeFuseFile, resolveFusePath, readlinkFusePath, resolveFusePublicationTarget } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
 import { test, expect, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
@@ -1435,4 +1437,36 @@ test.each(["rmdir", "cleanup", "rename"])("overlay %s reclaims child whiteout bu
     await fs.destroy(); await lower.forget(lowerParent, 1); await lower.forget(lowerGrand, 1);
     await lower.destroy(); await upper.destroy();
   }
+});
+
+test("followed overlay symlinks confirm their owning layer's complete operand", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    for (const layer of [lower, upper]) {
+        await mkdirFusePath(layer, "/dir");
+        await writeFuseFile(layer, "/dir/shared", bytes("shared"));
+    }
+    await writeFuseFile(lower, "/dir/lower", bytes("lower"));
+    await symlinkFusePath(upper, "dir", "/link");
+    await symlinkFusePath(upper, "absent", "/dangling");
+    await symlinkFusePath(upper, "/dir/shared", "/dir/absolute");
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+        const memory = createMemoryFuseFileSystem();
+        const mounted = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/mount", core: fs, readOnly: false }]);
+        const devices = createDeviceFuseFileSystem(mounted, undefined, "null");
+        const view = createReadOnlyFuseFileSystem(devices);
+        try {
+            assert.equal(text(await readFuseFile(view, "/mount/link/shared")), "shared");
+            await assert.rejects(readFuseFile(view, "/mount/link/lower"), { code: "ENOENT" });
+        } finally { await view.destroy(); await devices.destroy(); await mounted.destroy(); await memory.destroy(); }
+        const directory = await resolveFusePath(fs, "/dir");
+        try { assert.equal(text(await readFuseFile(rootFuseFileSystem(fs, directory), "/absolute")), "shared"); }
+        finally { await directory.forget(); }
+        assert.equal(await readlinkFusePath(fs, "/dangling"), "absent");
+        assert.equal(text(await readFuseFile(fs, "/link/shared")), "shared");
+        await assert.rejects(readFuseFile(fs, "/link/lower"), { code: "ENOENT", syscall: "realpath" });
+        const target = await resolveFusePublicationTarget(fs, "/link/new", { followFinal: false });
+        try { assert.equal(target.entry, undefined); assert.equal(text(target.canonicalPath.bytes()), "/dir/new"); }
+        finally { await target.forget(); }
+    } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
 });

@@ -950,6 +950,13 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         if (held.backing) await backing!.releasedir(held.backing.ino, held.backing.dh);
       } finally { held.checkpoints.clear(); delete held.last; held.node.opens--; retire(held.node); }
     },
+    async confirmFollow(proof, options = {}) {
+      options.signal?.throwIfAborted();
+      const root = inode(proof.root).backing, parent = inode(proof.link.parent).backing, ino = inode(proof.link.ino).backing;
+      if (root === undefined || parent === undefined || ino === undefined) return fail("EACCES");
+      const confirm = backing!.confirmFollow;
+      if (confirm) await dispatch(confirm, options, { ...proof, root, link: { ...proof.link, parent, ino } }, options);
+    },
     async readlink(ino, options = {}) {
       options.signal?.throwIfAborted();
       const node = inode(ino);
@@ -1043,6 +1050,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       invoke(() => operations.checkLink!(sourceParent, sourceName, targetParent, targetName, options), sourceParent),
     link: (ino, parent, name, options) => invoke(() => operations.link!(ino, parent, name, options), ino),
     release: (ino, fh, options) => invoke(() => operations.release(ino, fh, options)),
+    confirmFollow: (proof, options) => invoke(() => invoke(() => invoke(
+      () => operations.confirmFollow!(proof, options), proof.link.ino), proof.link.parent), proof.root),
     readlink: (ino, options) => invoke(() => operations.readlink(ino, options), ino),
     opendir: (ino, options) => invoke(() => operations.opendir(ino, options), ino),
     readdir: (ino, dh, offset, maximum, options) => invoke(() => operations.readdir(ino, dh, offset, maximum, options), ino),

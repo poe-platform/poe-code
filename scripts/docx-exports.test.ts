@@ -1,10 +1,11 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } from '@poe-code/safe-fs/core';
 import { beforeAll, expect, it } from "vitest";
 import type { BuildResult } from "esbuild";
 import { textContext, textFixture } from "../packages/safe-bash-docx-engine/tests/fixtures/text.js";
 import { rasterPng } from "../packages/safe-bash-docx-engine/tests/fixtures/raster.js";
 import { chartContext, chartFixture, chartSpace, series } from "../packages/safe-bash-docx-engine/tests/fixtures/charts.js";
 import { diagramContext, diagramFixture, diagramCarrier } from "../packages/safe-bash-docx-engine/tests/fixtures/diagrams.js";
-import { MemoryFileSystem } from "../packages/safe-fs/src/fs/memory/index.js";
+
 
 let runtime: typeof import("../packages/safe-bash-command-docx/src/sdk.js");
 
@@ -221,15 +222,15 @@ it("closes the document runtime over portable ZIP and XML implementations", asyn
   expect(svgInventory.items[0].details.heightEmu).toBe(76200);
   expect(svgInventory.items[0].details.alternateParts).toHaveLength(1);
   expect(svgInventory.items[0].details.fallbackPart).toBe(svgInventory.items[0].details.part);
-  const svgFilesystem = new MemoryFileSystem();
-  await svgFilesystem.mkdir("/out");
+  const svgFilesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(svgFilesystem, "/out");
   const extractedSvg = await runtime.extractDocumentImages(svgOutput, {
     outputDir: "/out", allowPartialOutput: true
-  }, { ...svgContext, filesystem: svgFilesystem.fuse! });
+  }, { ...svgContext, filesystem: svgFilesystem });
   expect(extractedSvg.complete).toBe(true);
   expect(extractedSvg.entries).toHaveLength(2);
-  expect(await svgFilesystem.readFile(extractedSvg.entries[0].path)).toEqual(fallback);
-  expect(await svgFilesystem.readFile(extractedSvg.entries[1].path)).toEqual(svg);
+  expect(await readFuseFile(svgFilesystem, extractedSvg.entries[0].path)).toEqual(fallback);
+  expect(await readFuseFile(svgFilesystem, extractedSvg.entries[1].path)).toEqual(svg);
   expect.soft(runtime.characterizeRasterHeader).toBeTypeOf("function");
   expect.soft(runtime.Image?.from_blob).toBeTypeOf("function");
   expect.soft(runtime.Image?.from_file).toBeTypeOf("function");

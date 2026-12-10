@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-code/safe-fs/core';
 import { expect, it } from "vitest";
 import { createStoredZipArchive } from "safe-bash-command-soffice";
 import { createSsconvertCommand, evalSyncSsconvert, ssconvertCommands } from "../packages/safe-bash/src/commands/ssconvert/index.js";
@@ -6,7 +7,7 @@ import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { build } from "esbuild";
 import { Shell } from "../packages/safe-bash/src/shell/index.js";
-import { MemoryFileSystem } from "../packages/safe-bash/src/fs/memory/index.js";
+
 import { standardCommands } from "../packages/safe-bash/src/commands/index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -42,9 +43,9 @@ it.each([
     expect(Buffer.concat(output).toString()).toBe(expected);
     const command = createSsconvertCommand();
     expect(evalSyncSsconvert(command.execute, ["-T", "Gnumeric_stf:stf_csv", "/book.xlsx", "fd://1"], undefined, () => bytes)).toBe(expected);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/book.xlsx", bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(ssconvertCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/book.xlsx", bytes);
+    const shell = new Shell({ fs: fs }).use(standardCommands()).use(ssconvertCommands());
     try {
       const result = await shell.exec('value=$(ssconvert -T Gnumeric_stf:stf_csv /book.xlsx fd://1); echo "$value"');
       expect(result.exitCode, result.stderr).toBe(0);

@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-code/safe-fs/core';
 import { expect, it } from "vitest";
 import * as core from "../packages/safe-bash/src/core.js";
 import * as node from "../packages/safe-bash/src/index.js";
 import * as command from "../packages/safe-bash/src/commands/pandoc/index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import * as engine from "safe-bash-command-pandoc";
 
 it("preserves the conversion SDK on the public Pandoc command entrypoint", async () => {
@@ -29,9 +30,9 @@ it("exports the same Pandoc factories from both public entrypoints", () => {
 });
 
 it("registers Pandoc explicitly through the SDK and preserves caller budgets", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.md", new TextEncoder().encode("**Bold** and *italic*"));
-  const shell = new core.Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.md", new TextEncoder().encode("**Bold** and *italic*"));
+  const shell = new core.Shell({ fs: fs });
   try {
     expect(shell.commands.has("pandoc")).toBe(false);
     shell.use(command.pandocCommands());
@@ -39,7 +40,7 @@ it("registers Pandoc explicitly through the SDK and preserves caller budgets", a
       exitCode: 0, stderr: "", stdout: "<p><strong>Bold</strong> and <em>italic</em></p>\n"
     });
     expect(() => shell.commands.register(command.createPandocCommand())).toThrow("already registered");
-    const limitedShell = new core.Shell({ fs: fs.fuse! });
+    const limitedShell = new core.Shell({ fs: fs });
     try {
       limitedShell.commands.register(command.createPandocCommand());
       limitedShell.use(command.pandocCommands({ replace: true, limits: { inputBytes: 1 } }));

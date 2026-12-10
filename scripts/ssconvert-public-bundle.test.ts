@@ -27,16 +27,16 @@ it.each([
         ${selected ? `import { csvFormat } from ${JSON.stringify(sdk.slice(0, -"/commands".length) + "/formats/csv")};` : ""}
         const commandOptions = ${selected ? "{ formats: [csvFormat] }" : "{}"};
         import { bindFileOutputBudget, createCommandArguments, shellValueFromBytes } from ${JSON.stringify(contracts)};
-        import { MemoryFileSystem } from ${JSON.stringify(filesystem)};
+        import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from ${JSON.stringify(filesystem)};
         globalThis.result = (async () => {
           const observations = [];
           for (const mode of ["allowed", "limited", "cancelled"]) {
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
             const controller = new AbortController();
             const refusal = new Error("file output limit");
             const cleanups = [], diagnostics = [];
             let admitted = 0;
-            const context = { command: "ssconvert", fs: fs.fuse, cwd: "/", env: {}, signal: controller.signal,
+            const context = { command: "ssconvert", fs: fs, cwd: "/", env: {}, signal: controller.signal,
               args: ["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "fd://0", "/result.csv"],
               stdin: [new TextEncoder().encode("Name,Value\\nexample,7\\n")], stdinIsDefault: false,
               stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(bytes); } },
@@ -57,8 +57,8 @@ it.each([
             if (mode === "allowed" && exitCode !== 0)
               throw new Error(diagnostics.map(bytes => new TextDecoder().decode(bytes)).join(""));
             await Promise.all(cleanups.map(cleanup => cleanup()));
-            const files = (await fs.readdir("/")).map(entry => entry.name);
-            const output = files.includes("result.csv") ? new TextDecoder().decode(await fs.readFile("/result.csv")) : null;
+            const files = (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name));
+            const output = files.includes("result.csv") ? new TextDecoder().decode(await readFuseFile(fs, "/result.csv")) : null;
             observations.push({ mode, admitted, exitCode, cancelled, refused, files, output });
           }
           const diagnostics = [];
@@ -66,7 +66,7 @@ it.each([
           const carrier = createCommandArguments([shellValueFromBytes(raw)]);
           raw.fill(0);
           const result = await createSsconvertCommands(commandOptions)[0].execute({ command: "ssconvert",
-            args: carrier.args, argumentValues: carrier, fs: new MemoryFileSystem().fuse, cwd: "/", env: {},
+            args: carrier.args, argumentValues: carrier, fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
             signal: new AbortController().signal, stdin: [], stdinIsDefault: true,
             stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(...bytes); } } });
           return { observations, rawExit: result.exitCode, diagnostic: new TextDecoder().decode(new Uint8Array(diagnostics)) };

@@ -85,33 +85,38 @@ beforeAll(async () => {
   duplicated = load("/isolated/duplicate.js");
 }, 30_000);
 
-it("shares frozen FS constructors and authority registries across producer entries and an external consumer", async () => {
+it("shares native FS factories and authority registries across producer entries and an external consumer", async () => {
   expect(bash.FsError).toBe(publicFs.FsError);
-  expect(load(`${outdir}/core.js`).MemoryFileSystem).toBe(publicFs.MemoryFileSystem);
-  expect(load(`${outdir}/cli.js`).ReadOnlyFileSystem).toBe(publicFs.ReadOnlyFileSystem);
+  expect(load(`${outdir}/core.js`).createMemoryFuseFileSystem).toBe(publicFs.createMemoryFuseFileSystem);
+  expect(load(`${outdir}/cli.js`).createReadOnlyFuseFileSystem).toBe(publicFs.createReadOnlyFuseFileSystem);
   expect(duplicated.FsError).not.toBe(publicFs.FsError);
   const foreignError = new duplicated.FsError("ENOENT");
   expect(foreignError instanceof publicFs.FsError).toBe(true);
   class LocalLimitError extends publicFs.FsError {}
   expect(foreignError instanceof LocalLimitError).toBe(false);
-  const memory = new publicFs.MemoryFileSystem();
-  await memory.writeFile("/local", new Uint8Array([1]));
-  const remote = new bash.S3FileSystem({
+  const memory = publicFs.createMemoryFuseFileSystem();
+  await publicFs.writeFuseFile(memory, "/local", new Uint8Array([1]));
+  const remote = bash.createS3FuseFileSystem({
     bucket: "proof",
     transport: new bash.MockS3Client({ buckets: ["proof"] })
   });
-  await remote.writeFile("/remote", new Uint8Array([2]));
-  expect(await memory.compareEntry("/local", remote, "/remote")).toBe("distinct");
-  expect(await memory.compareEntry("/local", new bash.ReadOnlyFileSystem(remote), "/remote")).toBe(
-    "distinct"
-  );
-  const duplicateRemote = new duplicated.S3FileSystem({
+  await publicFs.writeFuseFile(remote, "/remote", new Uint8Array([2]));
+  const readonly = bash.createReadOnlyFuseFileSystem(remote);
+  const duplicateRemote = duplicated.createS3FuseFileSystem({
     bucket: "proof",
     transport: new duplicated.MockS3Client({ buckets: ["proof"] })
   });
-  await duplicateRemote.writeFile("/remote", new Uint8Array([3]));
-  expect(await memory.compareEntry("/local", duplicateRemote, "/remote")).toBe("unknown");
-  await expect(memory.readFile("/missing")).rejects.toBeInstanceOf(bash.FsError);
+  await duplicated.writeFuseFile(duplicateRemote, "/remote", new Uint8Array([3]));
+  const local = await publicFs.resolveFusePath(memory, "/local");
+  try {
+    for (const [filesystem, expected] of [[remote, false], [readonly, false], [duplicateRemote, undefined]] as const) {
+      const other = await publicFs.resolveFusePath(filesystem, "/remote");
+      try {
+        expect(await publicFs.compareFuseInodes(memory, local.ino, filesystem, other.ino, {})).toBe(expected);
+      } finally { await other.forget(); }
+    }
+    await expect(publicFs.readFuseFile(memory, "/missing")).rejects.toBeInstanceOf(bash.FsError);
+  } finally { await local.forget(); await readonly.destroy(); }
   expect(
     Object.keys(consumer.metafile!.inputs).some((filename) =>
       filename.includes("packages/safe-fs/src/")

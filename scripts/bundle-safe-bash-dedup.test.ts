@@ -91,7 +91,7 @@ it("shares the published filesystem core for runtime-core imports", async () => 
   const recipe = resolveBrowserShellBuild(root);
   const result = await build({ ...recipe, entryPoints: undefined, outdir: undefined, splitting: false,
     outfile: "/memory/core.js", sourcemap: false,
-    stdin: { contents: 'export { MemoryFileSystem } from "@poe-code/safe-fs/runtime-core";', resolveDir: root }
+    stdin: { contents: 'export { createMemoryFuseFileSystem } from "@poe-code/safe-fs/runtime-core";', resolveDir: root }
   });
   expect(result.metafile!.outputs[Object.keys(result.metafile!.outputs)[0]!]!.imports)
     .toContainEqual(expect.objectContaining({ path: "poe-code/safe-fs/core", external: true }));

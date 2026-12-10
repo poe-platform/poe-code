@@ -1015,3 +1015,16 @@ support from import-only smoke tests or substitute APIs.
   25,297,937 JS bytes, 7,500,741 compressed bytes, five WASM modules.
   Main CI runs are being superseded by concurrent pushes. Standalone PR 365
   remains open/mergeable with green checks; no npm publication is claimed.
+
+- Synchronous random fills are verified on remote main as 6b2d7e0c08.
+  The actual nanoid/async entry then reproduced missing callback-based randomFill.
+- Added randomFill using the same range validation and bounded entropy bridge.
+  Nonempty calls defer callbacks; zero-length calls invoke them synchronously,
+  matching Node. Tests cover overloads, invalid callbacks/ranges, promisification,
+  host entropy failures/recovery, callback throws/rejections and fatal budgets.
+  Filled bytes survive immediate ArrayBuffer transfer before callback delivery.
+- Verification passes 329 units, 80 integrations, 18 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Actual workerd passes
+  Nano ID async concurrent IDs/custom alphabets and 70,000-byte randomness plus
+  all prior probes: 25,300,844 JS bytes, 7,501,119 compressed bytes, five WASM modules.
+  Main CI remains pending/superseded; no release or publication is claimed.

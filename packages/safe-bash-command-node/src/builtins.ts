@@ -18,30 +18,44 @@ const hash = (algorithm, key) => {
     },
   };
 };
+const randomFillView = (value, offset, size) => {
+  const view = ArrayBuffer.isView(value);
+  if (!view && !(value instanceof ArrayBuffer)) throw Object.assign(new TypeError('Expected an ArrayBuffer or ArrayBufferView'), {code:'ERR_INVALID_ARG_TYPE'});
+  const width = value.BYTES_PER_ELEMENT || 1;
+  if (typeof offset !== 'number') throw Object.assign(new TypeError('Expected a numeric offset'), {code:'ERR_INVALID_ARG_TYPE'});
+  offset *= width;
+  if (Number.isNaN(offset) || offset < 0 || offset > Math.min(value.byteLength, 2147483647)) throw Object.assign(new RangeError('Invalid random fill offset'), {code:'ERR_OUT_OF_RANGE'});
+  offset >>>= 0;
+  if (size === undefined) size = value.byteLength - offset;
+  else {
+    if (typeof size !== 'number') throw Object.assign(new TypeError('Expected a numeric size'), {code:'ERR_INVALID_ARG_TYPE'});
+    size *= width;
+    if (Number.isNaN(size) || size < 0 || size > 2147483647 || size + offset > value.byteLength) throw Object.assign(new RangeError('Invalid random fill size'), {code:'ERR_OUT_OF_RANGE'});
+    size >>>= 0;
+  }
+  if (size === 0) return null;
+  return new Uint8Array(view ? value.buffer : value, (view ? value.byteOffset : 0) + offset, size);
+};
 const crypto = {
   createHash: algorithm => hash(algorithm),
   createHmac: (algorithm, key) => hash(algorithm, key),
   randomUUID: () => call('randomUUID'),
   randomBytes: size => Buffer.from(call('randomBytes', size)),
   randomFillSync(value, offset = 0, size) {
-    const view = ArrayBuffer.isView(value);
-    if (!view && !(value instanceof ArrayBuffer)) throw Object.assign(new TypeError('Expected an ArrayBuffer or ArrayBufferView'), {code:'ERR_INVALID_ARG_TYPE'});
-    const width = value.BYTES_PER_ELEMENT || 1;
-    if (typeof offset !== 'number') throw Object.assign(new TypeError('Expected a numeric offset'), {code:'ERR_INVALID_ARG_TYPE'});
-    offset *= width;
-    if (Number.isNaN(offset) || offset < 0 || offset > Math.min(value.byteLength, 2147483647)) throw Object.assign(new RangeError('Invalid random fill offset'), {code:'ERR_OUT_OF_RANGE'});
-    offset >>>= 0;
-    if (size === undefined) size = value.byteLength - offset;
-    else {
-      if (typeof size !== 'number') throw Object.assign(new TypeError('Expected a numeric size'), {code:'ERR_INVALID_ARG_TYPE'});
-      size *= width;
-      if (Number.isNaN(size) || size < 0 || size > 2147483647 || size + offset > value.byteLength) throw Object.assign(new RangeError('Invalid random fill size'), {code:'ERR_OUT_OF_RANGE'});
-      size >>>= 0;
-    }
-    if (size === 0) return value;
-    const bytes = new Uint8Array(view ? value.buffer : value, (view ? value.byteOffset : 0) + offset, size);
-    bytes.set(call('randomBytes', size));
+    const bytes = randomFillView(value, offset, size);
+    if (bytes) bytes.set(call('randomBytes', bytes.byteLength));
     return value;
+  },
+  randomFill(value, offset, size, callback) {
+    if (!ArrayBuffer.isView(value) && !(value instanceof ArrayBuffer)) throw Object.assign(new TypeError('Expected an ArrayBuffer or ArrayBufferView'), {code:'ERR_INVALID_ARG_TYPE'});
+    if (typeof offset === 'function') { callback = offset; offset = 0; size = value.length; }
+    else if (typeof size === 'function') { callback = size; size = value.length - offset; }
+    if (typeof callback !== 'function') throw Object.assign(new TypeError('Expected a random fill callback'), {code:'ERR_INVALID_ARG_TYPE'});
+    const bytes = randomFillView(value, offset, size);
+    if (!bytes) { callback(null, value); return; }
+    try { bytes.set(call('randomBytes', bytes.byteLength)); }
+    catch (error) { setImmediate(() => callback(error)); return; }
+    setImmediate(() => callback(null, value));
   },
 };
 const webcrypto = {

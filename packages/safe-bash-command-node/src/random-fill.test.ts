@@ -53,3 +53,69 @@ test('randomFillSync cannot bypass the invocation crypto budget by catching a fi
   const result=await run(`try{require('crypto').randomFillSync(new Uint8Array(9));}catch{}`,{limits:{fileBytes:8}});
   assert.equal(result.exitCode,1);assert.match(result.stderr,/crypto limit exceeded/);assert.equal(calls,0);
 });
+
+test('randomFill preserves callback identity, view ranges, zero-length timing and promise wrapping',async t=>{
+  let calls=0;t.mock.method(globalThis.crypto,'getRandomValues',(view:Uint8Array)=>{calls++;view.fill(0x5a);return view;});
+  const result=await run(`
+    import {randomFill} from 'node:crypto';const a=require('assert/strict'),order=[];
+    const empty=Buffer.alloc(0);a.equal(randomFill(empty,function(error,value){a.equal(error,null);a.equal(value,empty);a.equal(arguments.length,2);order.push('empty');}),undefined);
+    const bytes=Buffer.alloc(4,7);let invoked=false;
+    a.equal(randomFill(bytes,1,2,function(error,value){a.equal(error,null);a.equal(value,bytes);a.equal(arguments.length,2);a.equal(value.toString('hex'),'075a5a07');invoked=true;order.push('callback');}),undefined);
+    a.equal(invoked,false);order.push('entry');await Promise.resolve();order.push('microtask');
+    const fill=require('util').promisify(randomFill);
+    const view=new Uint16Array(4);a.equal(await fill(view,1),view);a.equal(Buffer.from(view.buffer).toString('hex'),'00005a5a5a5a5a5a');
+    const buffer=new ArrayBuffer(3);a.equal(await fill(buffer),buffer);a.equal(Buffer.from(buffer).toString('hex'),'5a5a5a');
+    const data=new DataView(new ArrayBuffer(8),2,4);a.equal(await fill(data,1,2),data);a.equal(Buffer.from(data.buffer).toString('hex'),'0000005a5a000000');
+    a.equal(order.join(','),'empty,entry,microtask,callback');console.log('async random fills');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'async random fills\n');assert.equal(calls,4);
+});
+
+test('randomFill validates callbacks and invalid ranges synchronously without scheduling entropy',async t=>{
+  let calls=0;t.mock.method(globalThis.crypto,'getRandomValues',(view:Uint8Array)=>{calls++;return view;});
+  const result=await run(`
+    const a=require('assert/strict'),fill=require('crypto').randomFill;let invoked=0;const callback=()=>{invoked++;};
+    for(const [args,code] of [
+      [[null,callback],'ERR_INVALID_ARG_TYPE'],[[new Uint8Array(4)],'ERR_INVALID_ARG_TYPE'],[[new Uint8Array(4),0,1,null],'ERR_INVALID_ARG_TYPE'],
+      [[new Uint8Array(4),null,callback],'ERR_INVALID_ARG_TYPE'],[[new Uint8Array(4),undefined,1,callback],'ERR_INVALID_ARG_TYPE'],
+      [[new Uint8Array(4),-1,callback],'ERR_OUT_OF_RANGE'],[[new Uint16Array(4),3,2,callback],'ERR_OUT_OF_RANGE'],
+      [[new ArrayBuffer(4),1,callback],'ERR_OUT_OF_RANGE'],[[new DataView(new ArrayBuffer(4)),1,callback],'ERR_OUT_OF_RANGE'],
+    ]){try{fill(...args);throw new Error('invalid call accepted');}catch(error){a.equal(error.code,code);}}
+    await new Promise(resolve=>setImmediate(resolve));a.equal(invoked,0);console.log('validation');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'validation\n');assert.equal(calls,0);
+});
+
+test('randomFill reports entropy errors once and allows a later successful fill',async t=>{
+  let calls=0;t.mock.method(globalThis.crypto,'getRandomValues',(view:Uint8Array)=>{if(++calls===1)throw new Error('entropy unavailable');view.fill(42);return view;});
+  const result=await run(`
+    const a=require('assert/strict'),fill=require('crypto').randomFill;let callbacks=0;
+    await new Promise(resolve=>fill(Buffer.alloc(3),function(error,value){callbacks++;a.equal(arguments.length,1);a.equal(value,undefined);a.equal(error.message,'entropy unavailable');resolve();}));
+    const bytes=await require('util').promisify(fill)(Buffer.alloc(3));a.equal(bytes.toString('hex'),'2a2a2a');a.equal(callbacks,1);console.log('recovered');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'recovered\n');assert.equal(calls,2);
+});
+
+test('randomFill callback exceptions and rejected callback promises fail the invocation',async()=>{
+  for(const callback of [`()=>{throw new Error('random callback failure');}`,`async()=>{await Promise.resolve();throw new Error('random callback failure');}`]){
+    const result=await run(`require('crypto').randomFill(Buffer.alloc(1),${callback});`);
+    assert.equal(result.exitCode,1);assert.match(result.stderr,/random callback failure/);
+  }
+});
+
+test('randomFill cannot hide an invocation crypto budget failure in its callback',async t=>{
+  let calls=0;t.mock.method(globalThis.crypto,'getRandomValues',(view:Uint8Array)=>{calls++;return view;});
+  const result=await run(`require('crypto').randomFill(new Uint8Array(9),()=>{});`,{limits:{fileBytes:8}});
+  assert.equal(result.exitCode,1);assert.match(result.stderr,/crypto limit exceeded/);assert.equal(calls,0);
+});
+
+test('randomFill preserves filled backing bytes when the caller immediately transfers its ArrayBuffer',async t=>{
+  t.mock.method(globalThis.crypto,'getRandomValues',(view:Uint8Array)=>{view.fill(0x5a);return view;});
+  const result=await run(`
+    const a=require('assert/strict'),bytes=new Uint8Array(10);let invoked=false;
+    const done=new Promise((resolve,reject)=>require('crypto').randomFill(bytes,(error,value)=>{invoked=true;if(error)return reject(error);a.equal(value,bytes);a.equal(value.byteLength,0);resolve();}));
+    const transferred=structuredClone(bytes,{transfer:[bytes.buffer]});a.equal(invoked,false);await done;
+    a.equal(transferred.length,10);a.ok(transferred.every(n=>n===90));console.log('transferred random bytes');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'transferred random bytes\n');
+});

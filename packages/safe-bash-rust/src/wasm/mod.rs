@@ -600,9 +600,9 @@ pub unsafe extern "C" fn safe_bash_seed(
             if slot.current().closing() || !std::mem::take(&mut slot.seedable) {
                 return Err("EBUSY: session already initialized".into());
             }
-            slot.current().owner.fs.clone()
+            slot.shell.as_ref().ok_or("EBUSY: shell session is running")?.memory_vfs.fuse()
         };
-        run_fuse_future(seed::initialize(fs.as_ref(), unsafe {
+        run_fuse_future(seed::initialize(&fs, unsafe {
             slice_from_raw(input, len)
         }))
     })();

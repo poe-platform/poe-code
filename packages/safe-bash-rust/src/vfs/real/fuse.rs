@@ -1531,6 +1531,20 @@ impl FuseFileSystem for RealFuse {
             }
         }
     }
+    fn fsyncdir(
+        &self,
+        ino: FuseInode,
+        dh: FuseDirectoryHandle,
+        data_only: bool,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.admit()?;
+        options.check()?;
+        let held = self.directory(&state, ino, dh)?;
+        let result = if data_only { held.file.sync_data() } else { held.file.sync_all() };
+        result.map_err(error)
+    }
+
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
         let mut state = self.admit()?;
         self.directory(&state, ino, dh)?;

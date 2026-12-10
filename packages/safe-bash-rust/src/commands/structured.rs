@@ -42037,8 +42037,12 @@ fn write_workbook_to_file(
         match path {
             "fd://1" => result.stdout = crate::vfs::bytes_to_stream_string(bytes),
             "fd://2" => result.stderr = crate::vfs::bytes_to_stream_string(bytes),
-            _ => write_operand(fs, budget, &full, bytes, FuseCreateFlag::Write)
-                .map_err(|e| format!("ssconvert: {path}: {e}\n"))?,
+            _ => budget.fuse_path_options(&full).and_then(|resolution| {
+                run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
+                    fs, &crate::vfs::stream_string_to_bytes(&full), bytes,
+                    &crate::vfs::fuse_runtime::OpenFuseOutputOptions { resolution, ..Default::default() },
+                ))
+            }).map_err(|e| format!("ssconvert: {path}: {e}\n"))?,
         }
         Ok(result)
     };
@@ -50064,7 +50068,12 @@ fn cmd_ast_grep(
                 if !seen.insert(path.clone()) {
                     continue;
                 }
-                match operand_stat(fs, budget, path, false).map(|entry| entry.metadata)?.kind {
+                let entry = operand_stat(fs, budget, path, false).map_err(|error| {
+                    if error.starts_with("ENOENT:") {
+                        format!("ENOENT: no such file or directory, lstat '{path}'")
+                    } else { error }
+                })?;
+                match entry.metadata.kind {
                     crate::vfs::VfsEntryKind::Directory => {
                         let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
                             resolution: budget.fuse_path_options(path)?,

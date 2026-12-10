@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -28,19 +29,20 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
     { args: ["-delay", "12x24", inputs[0]!, "-delay", "1x1000", inputs[1]!, "-reverse"], stdout: "1|12|", delays: [0, 500] },
   ])(`${mode} reports original delay ticks and preserves GIF timing: $args`, async ({ args, stdout, delays }) => {
     const files = new Map<string, Uint8Array>([[inputs[0]!, first], [inputs[1]!, second], ["/out.gif", new TextEncoder().encode("KEEP")]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = [...args, "-write", "/out.gif", "-format", "%T|", "info:"];
     let commandStdout = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { commandStdout += new TextDecoder().decode(chunk); } }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-      : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect("stdout" in result ? result.stdout : commandStdout).toBe(stdout);
-    const output = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
+    const output = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await readFuseFile(fs, "/out.gif");
     expect(decodeImage(output, { animated: true }).delay).toEqual(delays);
     const frames = args.includes("-reverse") ? [second, first] : [first, second];
     for (const [page, input] of frames.entries()) {
@@ -56,17 +58,20 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
 for (const mode of ["sync", "filesystem"] as const) {
   it(`${mode} updates reported ticks when duplicate layers combine delays`, async () => {
     const args = ["-size", "1x1", "-delay", "10", "xc:red", "xc:red", "-layers", "RemoveDups", "-format", "%T|", "info:"];
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = mode === "sync" ? runConvertCliSync(args, new Map())
-      : await runConvertCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+      : await runConvertCli(args, { filesystem: (fixtureFs1), cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "20|" });
   });
 }
 
 it("retains original ticks when frame records exceed the retained stack cache", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first.gif", first);
-  await fs.writeFile("/second.gif", second);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/first.gif", first);
+  await writeFuseFile(fs, "/second.gif", second);
   const pairs = Array.from({ length: 20 }, () => ["-delay", "12x24", inputs[0]!, "-delay", "1x1000000", inputs[1]!]).flat();
-  const result = await runConvertCli([...pairs, "-reverse", "-format", "%T|", "info:"], { filesystem: fs.fuse!, cwd: "/" });
+  const result = await runConvertCli([...pairs, "-reverse", "-format", "%T|", "info:"], { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stdout: "1|12|".repeat(20) });
 });

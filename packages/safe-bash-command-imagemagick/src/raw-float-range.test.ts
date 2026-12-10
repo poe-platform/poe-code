@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -33,12 +34,13 @@ for (const depth of [16, 32, 64]) for (const mode of ["sync", "file", "stream"] 
             expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
             return;
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.raw", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.raw", input);
         const args = createCommandArguments(argv), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
             stdout: { async write(bytes) { chunks.push(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -65,9 +67,10 @@ for (const depth of [32, 64]) for (const retained of [false, true]) {
             "-define", `quantum:format=${floating ? "floating-point" : "unsigned"}`, "-define", "quantum:maximum=255",
             ...(reset ? ["-define", "quantum:minimum=-1", "-define", "quantum:scale=2", "+define", "quantum:minimum", "+define", "quantum:maximum", "+define", "quantum:scale"] : []),
             `${coder}:/in.raw`, "+define", "quantum:format", "+define", "quantum:maximum", "+interlace", "-depth", "8", "rgba:-"];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.raw", input);
-        const result = retained ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" }) : runMagickCliSync(argv, new Map([["/in.raw", input]]));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.raw", input);
+        const result = retained ? await runMagickCli(argv, { filesystem: fs, cwd: "/" }) : runMagickCliSync(argv, new Map([["/in.raw", input]]));
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);

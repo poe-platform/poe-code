@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -28,24 +29,25 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     { args: ["xc:red", "-format", "", "info:"], formatted: "" }
   ])(`${mode} info summary: $args`, async ({ args, summary, formatted, target }) => {
     const files = new Map([["in.ppm", ppm]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", ppm);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", ppm);
     const retained = mode === "retained" || mode === "command";
     let result;
     if (mode === "command") {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = target ? new TextDecoder().decode(retained ? await fs.readFile(`/${target}`) : files.get(target)) : result.stdout;
+    const output = target ? new TextDecoder().decode(retained ? await readFuseFile(fs, `/${target}`) : files.get(target)) : result.stdout;
     if (target) expect(result.stdout).toBe("");
     if (formatted !== undefined) expect(output).toBe(formatted);
     else expect(output.replace(/ \d+\.\d+u \d+:\d+\.\d+\n/g, "\n")).toBe(`${summary}\n`);

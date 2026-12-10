@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 const operators = [
     ["-convolve", "1"], ["-convolve", ""],
@@ -24,11 +25,12 @@ it.each([
     for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
     pixels.fill(intensity, 12 * 4, 12 * 4 + 3);
     const input = await sharp(pixels, { raw: { width: 5, height: 5, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
     const spec = operator[0] === "-convolve" ? kernel : `3x3:${kernel}`;
-    expect((await runConvertCli(["input.png", ...operator, spec, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    expect((await runConvertCli(["input.png", ...operator, spec, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     const expected = new Uint8Array(pixels.length);
     for (let i = 3; i < expected.length; i += 4) expected[i] = center === 255 || (operator[0] === "-morphology" && kernel.includes("-4")) ? 0 : 255;
     for (const index of [7, 11, 13, 17]) expected.fill(neighbor, index * 4, index * 4 + 3);
@@ -59,14 +61,16 @@ it("preserves convolution pixel vectors", async () => {
 });
 for (const width of [13, 1031])
 it.each(operators)(`retains width=${width} %s %s`, async (...args) => {
-    const bytes = await fixture(width), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file convolution I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

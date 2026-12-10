@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { readImageMetadata, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -18,25 +19,26 @@ const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
 
 for (const route of ["map", "filesystem", "command"] as const) {
   async function run(args: string[], inputs: Map<string, Uint8Array>) {
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of inputs) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of inputs) await writeFuseFile(fs, path, bytes);
     let result;
     if (route === "command") {
       const argumentValues = createCommandArguments(args);
       let stderr = "";
       result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(stderr).toBe("");
     } else {
-      result = await runConvertCli(args, route === "map" ? inputs : { filesystem: fs.fuse!, cwd: "/" });
+      result = await runConvertCli(args, route === "map" ? inputs : { filesystem: fs, cwd: "/" });
       expect(result.stderr).toBe("");
     }
     expect(result.exitCode).toBe(0);
-    return async (path: string) => readImageMetadata(route === "map" ? inputs.get(path)! : await fs.readFile(path)).jpegSamplingFactor;
+    return async (path: string) => readImageMetadata(route === "map" ? inputs.get(path)! : await readFuseFile(fs, path)).jpegSamplingFactor;
   }
 
   it.skipIf(!nativeAvailable).each(["4:2:2", "4:4:4", "4:2:0"])(

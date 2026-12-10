@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([
@@ -18,18 +19,19 @@ for (const mode of ["public", "sync"] as const) {
         [["ink.pam", "-format", "%[colorspace] %[fx:u.r] %[fx:u.k]", "info:out"], "CMYK 0.0980392 0.0392157"],
         [["xc:#4080c0", "PNG64:out"], "40408080c0c0ffff"]
     ] as const) it(`retains CMYK conversion precision, ${mode}: ${args.join(" ")}`, async () => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const files = new Map<string, Uint8Array>([["ink.pam", input], ["out", Buffer.from("KEEP")]]);
-        for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
+        for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync([...args], files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments([...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments([...args]).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} },
             stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
         });
         expect(result.exitCode, stderr).toBe(0);
-        const bytes = mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const bytes = mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         if (args.at(-1) === "info:out") expect(Buffer.from(bytes).toString()).toBe(output);
         else expect(Array.from(decodeImage(bytes).data16 ?? []).map(value => value.toString(16).padStart(4, "0")).join("")).toBe(output);
     });

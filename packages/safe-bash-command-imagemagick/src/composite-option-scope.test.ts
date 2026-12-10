@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,21 +21,22 @@ it.each(cases)(`${route}, ${output}: $name`, async ({ args, option, hex }) => {
     const original = new TextEncoder().encode("KEEP");
     const files = new Map([["out.raw", original]]);
 
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/out.raw", original);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/out.raw", original);
     const argv = [...args, output];
     let stdout = "", stderr = "", exitCode: number;
     if (route === "command") {
         const argumentValues = createCommandArguments(argv);
         ({ exitCode } = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }));
     } else {
         const result = route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runMagickCli(argv, route === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         ({ exitCode, stderr } = result);
         stdout = Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout)).toString("hex");
     }
@@ -42,6 +44,6 @@ it.each(cases)(`${route}, ${output}: $name`, async ({ args, option, hex }) => {
     if (option) expect(stderr).toContain(`unrecognized option '${option}'`);
     else expect(stderr).toBe("");
     expect(stdout).toBe(output === "rgb:-" ? hex : "");
-    const bytes = route === "sync" || route === "buffered" ? files.get("out.raw")! : await filesystem.readFile("/out.raw");
+    const bytes = route === "sync" || route === "buffered" ? files.get("out.raw")! : await readFuseFile(filesystem, "/out.raw");
     expect(Buffer.from(bytes).toString("hex")).toBe(option || output === "rgb:-" ? "4b454550" : hex);
 });

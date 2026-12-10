@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -15,24 +16,25 @@ for (const mode of ["map", "retained", "command"] as const) {
     { operation: "Divide", count: 2, expected: [0, 0, 0, 255] },
     ...["Subtract", "Divide", "Sum", "Abs"].map(operation => ({ operation, count: 1, expected: [36, 104, 172, 255] })),
   ])(`${mode}: $operation over $count frames matches native ordering`, async ({ operation, count, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const pixels = [[36, 104, 172], [176, 76, 40], [64, 48, 32]];
     const paths = [];
     for (let index = 0; index < count; index++) {
       const path = `/frame${index}.png`;
       const bytes = await sharp(Uint8Array.from(pixels[index]!), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
-      paths.push(path); files.set(path, bytes); await fs.writeFile(path, bytes);
+      paths.push(path); files.set(path, bytes); await writeFuseFile(fs, path, bytes);
     }
     const args = [...paths, "-evaluate-sequence", operation, "/out.png"];
     const result = mode === "command"
       ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect(output.data).toEqual(Uint8Array.from(expected));
   });
 }

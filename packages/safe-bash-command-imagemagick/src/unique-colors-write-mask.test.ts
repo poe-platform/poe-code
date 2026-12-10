@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -28,23 +29,24 @@ const cases = [
 for (const mode of ["sync", "map", "retained", "command"] as const) for (const fixture of cases) {
     it(`matches native unique-color write-mask pixels: ${fixture.name} (${mode})`, async () => {
         const files = new Map([["/in.ppm", fixture.input], ["/mask.pgm", mask], ["/out", Buffer.from("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["/in.ppm", "-write-mask", "/mask.pgm", ...fixture.operations, "PNG64:/out"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             expect({ ...result, stdout, stderr }).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         }
-        const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!);
         expect([output.width, output.height]).toEqual([4, fixture.height]);
         const expected = Buffer.from(fixture.hex, "hex");
         expect(Array.from(output.data16 ?? output.data, value => output.data16 ? value : value * 257))

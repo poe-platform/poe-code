@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["retained", "async", "sync"] as const) {
@@ -13,11 +14,12 @@ for (const mode of ["retained", "async", "sync"] as const) {
       const before = source.slice();
       let bytes: Uint8Array;
       if (mode === "retained") {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", source);
-        await sharp("/input.png", { filesystem: fs.fuse! }).gif().toFile("/output.gif");
-        bytes = await fs.readFile("/output.gif");
-        expect(await fs.readFile("/input.png")).toEqual(before);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", source);
+        await sharp("/input.png", { filesystem: fs }).gif().toFile("/output.gif");
+        bytes = await readFuseFile(fs, "/output.gif");
+        expect(await readFuseFile(fs, "/input.png")).toEqual(before);
       } else {
         const image = sharp(source).gif();
         bytes = mode === "async" ? await image.toBuffer() : image.toBufferSync();
@@ -46,15 +48,16 @@ for (const mode of ["retained", "async", "sync"] as const) {
     it.each([255, 256])(`converts the libpng palette without losing GIF colors, mode=${mode}, transparent=${transparent}, width=%i`, async width => {
       const source = transparent ? transparentInput : opaque;
       const before = Uint8Array.from(source);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", source);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input.png", source);
       const files = new Map([["/input.png", source as Uint8Array]]);
       const args = ["/input.png", ...(width === 255 ? ["-crop", "255x1+0+0", "+repage"] : []), "/output.gif"];
-      const result = mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+      const result = mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
         : mode === "async" ? await runConvertCli(args, files) : runConvertCliSync(args, files);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
-      const bytes = mode === "retained" ? await fs.readFile("/output.gif") : files.get("/output.gif")!;
+      const bytes = mode === "retained" ? await readFuseFile(fs, "/output.gif") : files.get("/output.gif")!;
       const actual = decodeImage(bytes).data;
       const expected = decodeImage(source).data.subarray(0, width * 4);
       for (let at = 0; at < expected.length; at += 4) {
@@ -63,7 +66,7 @@ for (const mode of ["retained", "async", "sync"] as const) {
         if (alpha) expect(actual.subarray(at, at + 3)).toEqual(expected.subarray(at, at + 3));
       }
       expect(Uint8Array.from(source)).toEqual(before);
-      expect(await fs.readFile("/input.png")).toEqual(before);
+      expect(await readFuseFile(fs, "/input.png")).toEqual(before);
     });
   }
 }

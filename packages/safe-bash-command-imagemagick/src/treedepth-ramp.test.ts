@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -13,18 +14,20 @@ for (const mode of ["public", "sync"] as const) {
         { name: "depth 4", options: ["-treedepth", "4", "-colors", "8"], expected: "060708".repeat(5) + "151617".repeat(4) + "1e1f20".repeat(2) + "262728".repeat(4) },
         { name: "unreduced", options: [], expected: Buffer.from(Array.from({ length: 45 }, (_, i) => i)).toString("hex") },
     ])(`matches every native RGB byte at $name (${mode})`, async ({ options, expected }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "+dither", ...options, "-depth", "8", "rgb:/out"];
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : runConvertCliSync(args, files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = mode === "public" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "public" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

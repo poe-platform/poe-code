@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodePngImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,24 +14,26 @@ const bytes = encodePngImage({ width: 14, height: 10, data, hasAlpha: false, for
 for (const mode of ["buffered", "retained", "sync"] as const) {
  for (const threshold of ["130-140", "30-60", undefined]) it(`uses the native major-axis direction for descending diagonals (${mode}, ${threshold})`, async () => {
   const input = new TextEncoder().encode("P2\n5 5\n255\n0 0 0 0 0\n0 0 0 255 0\n0 0 255 0 0\n0 255 0 0 0\n0 0 0 0 0\n");
-  const files = new Map([["in.pgm", input], ["out.raw", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
-  for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+  const files = new Map([["in.pgm", input], ["out.raw", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
   const args = ["in.pgm", "-define", "connected-components:verbose=true", ...(threshold ? ["-define", `connected-components:angle-threshold=${threshold}`] : []), "-connected-components", "8", "-depth", "16", "-endian", "MSB", "gray:out.raw"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   const retained = threshold !== "30-60";
   expect(result.stdout.trimEnd().split("\n").slice(1).map(line => line.trim().split(":")[0])).toEqual(retained ? ["0", "1"] : ["0"]);
   if (threshold === "130-140") expect(result.stdout.trimEnd().split("\n").at(-1)).toContain(" 135");
-  const output = mode === "retained" ? await fs.readFile("/out.raw") : files.get("out.raw")!;
+  const output = mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("out.raw")!;
   expect([...output]).toEqual(Array.from({ length: 25 }, (_, i) => [0, retained && [8, 12, 16].includes(i) ? 1 : 0]).flat());
  });
  async function run(threshold: string, connectivity = 8, reset = false) {
-  const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", bytes);
   const args = ["input.png", "-define", `connected-components:angle-threshold=${threshold}`, ...(reset ? ["+define", "connected-components:angle-threshold"] : []), "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-  const output = result.exitCode === 0 ? decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!) : undefined;
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const output = result.exitCode === 0 ? decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!) : undefined;
   return { result, labels: output && Array.from(output.data16!).filter((_, i) => i % 4 === 0) };
  }
  for (const connectivity of [4, 8]) it(`merges nonvertical labels and reports original native angles (${mode}, ${connectivity})`, async () => {
@@ -66,9 +69,10 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 
 for (const threshold of [undefined, "-45-45", "30-60"]) {
  it(`magick matches native angle filtering for ${threshold ?? "unfiltered input"}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.pgm", new TextEncoder().encode("P2\n5 5\n255\n0 0 0 0 0\n0 0 0 255 0\n0 0 255 0 0\n0 255 0 0 0\n0 0 0 0 0\n"));
-  await fs.writeFile("/out.raw", new TextEncoder().encode("KEEP"));
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.pgm", new TextEncoder().encode("P2\n5 5\n255\n0 0 0 0 0\n0 0 0 255 0\n0 0 255 0 0\n0 255 0 0 0\n0 0 0 0 0\n"));
+  await writeFuseFile(fs, "/out.raw", new TextEncoder().encode("KEEP"));
   const args = createCommandArguments([
    "in.pgm", "-define", "connected-components:verbose=true",
    ...(threshold === undefined ? [] : ["-define", `connected-components:angle-threshold=${threshold}`]),
@@ -76,7 +80,7 @@ for (const threshold of [undefined, "-45-45", "30-60"]) {
   ]);
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-   command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+   command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
    signal: new AbortController().signal,
    stdin: (async function* () {})(),
    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -88,6 +92,6 @@ for (const threshold of [undefined, "-45-45", "30-60"]) {
    .toEqual(threshold === undefined ? [0, 1] : [0]);
   const expected = new Uint8Array(50);
   if (threshold === undefined) for (const pixel of [8, 12, 16]) expected[pixel * 2 + 1] = 1;
-  expect(await fs.readFile("/out.raw")).toEqual(expected);
+  expect(await readFuseFile(fs, "/out.raw")).toEqual(expected);
  });
 }

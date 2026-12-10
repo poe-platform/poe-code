@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,20 +16,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         for (const output of ["info", "rgb"] as const) {
             const args = ["xc:red", "xc:lime", "xc:blue", "xc:white", append, "+repage", ...gravity,
                 "-crop", geometry, ...(output === "info" ? ["-format", "%wx%h:%X,%Y;", "info:"] : ["-depth", "8", "rgb:/out.rgb"])];
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             const files = new Map<string, Uint8Array>();
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             if (output === "info") expect("stdout" in result ? result.stdout : stdout).toBe(metadata);
-            else expect(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.rgb") : files.get("/out.rgb"))
+            else expect(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.rgb") : files.get("/out.rgb"))
                 .toEqual(Uint8Array.from(indices.flatMap(index => pixels[index]!)));
         }
     });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -25,10 +26,12 @@ it.each([
     { color: "#808080", sample: 128 },
 ])("reads the native sample for xc:$color through the public command", async ({ color, sample }) => {
     let stdout = "", stderr = "";
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = await createMagickCommand().execute({
         command: "magick",
         args: createCommandArguments([`xc:${color}`, "-format", "%[fx:round(255*u.r)]", "info:"]).args,
-        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        cwd: "/", env: {}, fs: (fixtureFs1),
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -45,10 +48,12 @@ it.each([
 ])("writes native 16-bit RGBA samples for xc:$color", async ({ color, hex }) => {
     const chunks: Uint8Array[] = [];
     let stderr = "";
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
     const result = await createMagickCommand().execute({
         command: "magick",
         args: createCommandArguments([`xc:${color}`, "-depth", "16", "-endian", "MSB", "rgba:-"]).args,
-        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        cwd: "/", env: {}, fs: (fixtureFs2),
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

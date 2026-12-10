@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 const operators = [
     ["-fill", "red", "-floodfill", "+0+0", "black"],
@@ -22,11 +23,12 @@ it.each(["buffered", "retained"].flatMap(mode => ["color", "alpha"].map(primitiv
         pixels.fill(0, (y * 7 + x) * 4, (y * 7 + x) * 4 + 3);
     }
     const bytes = await sharp(pixels, { raw: { width: 7, height: 7, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["input.png", "-alpha", "set", "-fill", "none", "-draw", `${primitive} 0,0 floodfill`, "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    const result = await runConvertCli(["input.png", "-alpha", "set", "-fill", "none", "-draw", `${primitive} 0,0 floodfill`, "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
     for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
         const offset = (y * 7 + x) * 4;
         if (primitive === "alpha") expect(image.data.slice(offset, offset + 3)).toEqual(pixels.slice(offset, offset + 3));
@@ -35,10 +37,11 @@ it.each(["buffered", "retained"].flatMap(mode => ["color", "alpha"].map(primitiv
     }
 });
 it.each(["buffered", "retained"])("draw floodfill follows earlier vector strokes and inline fill (%s)", async mode => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-    const result = await runConvertCli(["-size", "7x7", "xc:white", "-fill", "blue", "-draw", "fill none stroke black stroke-width 1 rectangle 1,1 5,5 fill red color 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const result = await runConvertCli(["-size", "7x7", "xc:white", "-fill", "blue", "-draw", "fill none stroke black stroke-width 1 rectangle 1,1 5,5 fill red color 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
     expect([...image.data.slice(0, 4)]).toEqual([255, 0, 0, 255]);
     expect([...image.data.slice((3 * 7 + 3) * 4, (3 * 7 + 3) * 4 + 4)]).toEqual([255, 255, 255, 255]);
 });
@@ -48,12 +51,13 @@ it.each(["buffered", "retained"].flatMap(mode => [
     { draw: "rectangle 1,1 5,5 matte 0,0 floodfill", primitive: "matte" }
 ].map(test => ({ mode, ...test }))))("rejects unsupported drawing without replacing output ($mode, $draw)", async ({ mode, draw, primitive }) => {
     const original = new TextEncoder().encode("existing output");
-    const files = new Map([["out.png", original]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out.png", original);
-    const result = await runConvertCli(["-size", "7x7", "xc:white", "-alpha", "on", "-fill", "none", "-draw", draw, "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    const files = new Map([["out.png", original]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out.png", original);
+    const result = await runConvertCli(["-size", "7x7", "xc:white", "-alpha", "on", "-fill", "none", "-draw", draw, "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(`Unsupported drawing primitive: ${primitive}`);
-    expect(mode === "buffered" ? files.get("out.png") : await fs.readFile("/out.png")).toEqual(original);
+    expect(mode === "buffered" ? files.get("out.png") : await readFuseFile(fs, "/out.png")).toEqual(original);
 });
 it("preserves original floodfill pixel vectors", async () => {
     const bytes = await fixture();
@@ -79,16 +83,18 @@ it("preserves original floodfill pixel vectors", async () => {
     }
 });
 it.each(operators.flatMap(args => [[53, 37], [1031, 31], [1, 1]].map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
-    const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width, height), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file floodfill I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 it("preserves disconnected regions and opacity boundaries across cached pages", async () => {
     const width = 257, height = 129, pixels = new Uint8Array(width * height * 4);
@@ -99,15 +105,16 @@ it("preserves disconnected regions and opacity boundaries across cached pages", 
         pixels[offset + 3] = x < 128 ? 128 : 129;
     }
     const bytes = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file floodfill I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     expect((await runConvertCli(["input", "-fill", "red", "-floodfill", "+6+6", "#00000080", "out.png"], { filesystem, cwd: "/" })).exitCode).toBe(0);
-    const actual = decodeImage(await fs.readFile("/out.png"));
+    const actual = decodeImage(await readFuseFile(fs, "/out.png"));
     for (let y = 6; y < height - 6; y++) for (let x = 6; x < 128; x++) {
         const offset = (y * width + x) * 4;
         pixels[offset] = 255; pixels[offset + 3] = 255;
@@ -125,22 +132,24 @@ it.each(["buffered", "retained"].flatMap(mode => [
     { fuzz: "32768", pixels: [100,100,100,255, 100,100,100,128, 100,100,100,255], alpha: [64,64,64] }
 ].map(test => ({ mode, ...test }))))("matches native alpha floodfill vectors ($mode, $fuzz, $pixels)", async ({ mode, fuzz, pixels, alpha }) => {
     const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["input.png", "-fuzz", fuzz, "-fill", "#abcdef40", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    const result = await runConvertCli(["input.png", "-fuzz", fuzz, "-fill", "#abcdef40", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
     expect([...image.data]).toEqual(pixels.map((value, i) => i % 4 === 3 ? alpha[Math.floor(i / 4)] : value));
 });
 
 it.each(["buffered", "retained"])("alpha floodfill uses four-connected pixels and exact matching by default (%s)", async mode => {
     const pixels = Uint8Array.from([255,255,255,255, 254,255,255,255, 0,0,0,255, 255,255,255,255]);
     const bytes = await sharp(pixels, { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["input.png", "-fill", "none", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    const result = await runConvertCli(["input.png", "-fill", "none", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
     pixels[3] = 0;
     expect(image.data).toEqual(pixels);
 });

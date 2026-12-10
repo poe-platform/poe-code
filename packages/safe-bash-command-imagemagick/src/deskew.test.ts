@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { deskewAngleSteps } from "./deskew.js";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
@@ -13,9 +14,10 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("deskews the 
     const input = spawnSync("magick", ["-", "-resize", "64x64", "png:-"], { input: fixture }).stdout;
     const args = ["input.png", "-deskew", "40%", "png:-"];
     const files = new Map([["input.png", new Uint8Array(input)]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.png", input);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const reference = spawnSync("magick", ["-", "-deskew", "40%", "-depth", "8", "png:-"], { input });
     expect(reference.status, reference.stderr.toString()).toBe(0);
@@ -39,18 +41,19 @@ for (const slope of [-0.0625, 0, 0.0625]) {
     });
     it.skipIf(!nativeAvailable).each(["40%", "26214"])(`public command matches native for slope ${slope}, width ${width}, threshold %s`, async threshold => {
         const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["/input.png", "-background", "#5588bb", "-deskew", threshold, "/output.png"];
         const result = await createConvertCommand().execute({
-            command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
         const reference = spawnSync("magick", ["-", ...args.slice(1, -1), "-depth", "8", "png:-"], { input });
         expect(reference.status, reference.stderr.toString()).toBe(0);
-        const actual = decodeImage(await fs.readFile("/output.png")), expected = decodeImage(reference.stdout);
+        const actual = decodeImage(await readFuseFile(fs, "/output.png")), expected = decodeImage(reference.stdout);
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
         expect(Math.max(...actual.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(2);
     });
@@ -62,7 +65,9 @@ it("applies deskew through mogrify and rejects invalid thresholds", async () => 
     expect((await runMogrifyCli(["-deskew", "40%", "input.png"], files)).exitCode).toBe(0);
     const image = decodeImage(files.get("input.png")!);
     expect([image.width, image.height]).toEqual([10, 10]);
-    for (const backend of [files, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" }]) {
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    for (const backend of [files, { filesystem: (fixtureFs1), cwd: "/" }]) {
         expect((await runConvertCli(["xc:white", "-deskew", "invalid", "png:-"], backend)).exitCode).not.toBe(0);
     }
 });
@@ -76,10 +81,11 @@ for (const slope of [-0.0625, 0, 0.0625]) {
         }
         const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
         const files = new Map([["/input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-set", "label", "preserved", "-deskew", "40%", "-format", "%[deskew:angle]|%[label]", "info:"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         const degrees = -Math.atan(slope) * 180 / Math.PI;
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: `${slope === 0 ? "-0" : degrees.toPrecision(17)}|preserved` });
         if (nativeAvailable) {
@@ -96,9 +102,10 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("honors deske
         const define = value === undefined ? [] : value === "reset" ? ["-define", "deskew:auto-crop=1", "+define", "deskew:auto-crop"] : ["-define", `deskew:auto-crop=${value}`];
         const args = ["/input.png", ...define, "-deskew", "40%", "png:-"];
         const files = new Map([["/input.png", new Uint8Array(input)]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const reference = spawnSync("magick", ["-", ...args.slice(1, -1), "-depth", "8", "png:-"], { input });
         expect(reference.status, reference.stderr.toString()).toBe(0);
@@ -112,21 +119,22 @@ it.each(["buffered", "retained", "sync", "mogrify", "public"])("clips deskew aut
     const input = readFileSync(new URL("./fixtures/deskew-edge-stripes.png", import.meta.url));
     // ImageMagick 7.1.2: 67x32 pixels on page 68x39+0+1.
     const expected = decodeImage(readFileSync(new URL("./fixtures/deskew-edge-stripes-cropped.png", import.meta.url)));
-    const files = new Map([["/input.png", new Uint8Array(input)]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", new Uint8Array(input)]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.png", input);
     const options = ["-define", "deskew:auto-crop=1", "-deskew", "40%"];
     const args = ["/input.png", ...options, "PNG32:-"];
     let output: Uint8Array;
     if (mode === "public") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["/input.png", ...options, "PNG32:/output.png"]).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(["/input.png", ...options, "PNG32:/output.png"]).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
-        output = await filesystem.readFile("/output.png");
+        output = await readFuseFile(filesystem, "/output.png");
     } else {
-        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         output = mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!;
     }
@@ -140,21 +148,22 @@ it.each(["buffered", "retained", "sync", "mogrify", "public"])("auto-crops witho
     const width = 32, height = 24, data = new Uint8Array(width * height * 4).fill(255);
     for (let y = 8; y < 16; y++) for (let x = 8; x < 24; x++) data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);
     const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.png", input);
     const options = ["-define", "deskew:auto-crop=1", "-deskew", "0"];
     const args = ["/input.png", ...options, "png:-"];
     let output: Uint8Array;
     if (mode === "public") {
         const result = await createConvertCommand().execute({
-            command: "convert", args: createCommandArguments(["/input.png", ...options, "/output.png"]).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "convert", args: createCommandArguments(["/input.png", ...options, "/output.png"]).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
-        output = await filesystem.readFile("/output.png");
+        output = await readFuseFile(filesystem, "/output.png");
     } else {
-        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         output = mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!;
     }

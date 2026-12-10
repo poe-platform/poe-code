@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,19 +20,20 @@ for (const [option, geometries, length, hash] of [
 ] as const) {
     it.each(geometries)(`${mode}: ${option} %s uses the first ratio pair`, async geometry => {
         const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
         const argv = ["/in.ppm", option, geometry, "-depth", "8", "rgb:/out"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "buffered" ? await runConvertCli(argv, files)
-            : mode === "retained" ? await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(argv, { filesystem:filesystem, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} }
             });
         expect(result.exitCode).toBe(0);
-        const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await filesystem.readFile("/out");
+        const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await readFuseFile(filesystem, "/out");
         expect(output).toHaveLength(length);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });

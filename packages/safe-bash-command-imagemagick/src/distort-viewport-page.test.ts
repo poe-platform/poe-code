@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -18,8 +19,10 @@ for (const mode of ["public", "sync"] as const) {
     ])(`preserves native $name geometry (${mode})`, async ({ input, expected }) => {
         const args = [...input, "-filter", "point", "-distort", "SRT", "0", "-format", "%wx%h|%g", "info:-"];
         let stdout = "", stderr = "";
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = mode === "sync" ? runConvertCliSync(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

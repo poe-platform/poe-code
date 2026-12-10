@@ -1,13 +1,16 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage, decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as const)
 for (const inputs of [["a.png", "absent.png"], ["a.png", "absent.png", "b.png"], ["absent.png", "a.png"], ["absent.png"]])
 it(`preserves readable montage tiles and missing-input errors via ${mode}: ${inputs.join(" ")}`, async () => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const files = new Map<string, Uint8Array>();
   const red = [255, 0, 0, 255], lime = [0, 255, 0, 255], blue = [0, 0, 255, 255];
   for (const [name, width, height, pixels] of [
     ["a.png", 2, 1, [...red, ...lime]],
@@ -15,7 +18,7 @@ it(`preserves readable montage tiles and missing-input errors via ${mode}: ${inp
   ] as const) {
     const { data } = encodeImage({ width, height, data: new Uint8Array(pixels), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" });
     files.set(name, data);
-    await fs.writeFile("/" + name, data);
+    await writeFuseFile(fs, "/" + name, data);
   }
   const args = ["-geometry", "+0+0", ...inputs, "png:-"];
   let bytes: Uint8Array | undefined, stderr = "", exitCode: number;
@@ -24,7 +27,7 @@ it(`preserves readable montage tiles and missing-input errors via ${mode}: ${inp
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const chunks: Uint8Array[] = [];
     const context: CommandContext = {
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
@@ -33,7 +36,7 @@ it(`preserves readable montage tiles and missing-input errors via ${mode}: ${inp
     bytes = new Uint8Array(chunks.flatMap(chunk => Array.from(chunk)));
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     ({ exitCode, stderr, stdoutBytes: bytes } = result);
   }
   expect(exitCode).toBe(1);

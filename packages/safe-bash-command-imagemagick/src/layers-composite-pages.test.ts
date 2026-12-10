@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { runConvertCli, runConvertCliSync, createMagickCommand } from "./index.js";
 
@@ -21,16 +22,17 @@ for (const route of ["buffered", "sync", "retained", "command"] as const) {
       "null:", "(", "-size", "1x1", "xc:lime", ...(source ? ["-repage", source] : []), ")",
       ...(second ? ["(", "-size", "1x1", "xc:lime", "-repage", second, ")"] : []),
       "-gravity", gravity, "-geometry", geometry, "-layers", "Composite", "-depth", "8", "rgb:/out.rgb"];
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const args = createCommandArguments(argv);
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : route === "sync" ? runConvertCliSync(argv, files)
-      : await runConvertCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runConvertCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = route === "retained" || route === "command" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
+    const bytes = route === "retained" || route === "command" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
     expect([...bytes]).toEqual((second ? [pixel, 0] : [pixel]).flatMap(position =>
       Array.from({ length: 9 }, (_, i) => i === position ? [0, 255, 0] : [255, 0, 0]).flat()));
   });

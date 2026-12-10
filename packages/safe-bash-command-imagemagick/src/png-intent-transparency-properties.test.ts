@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 import { decodeImage, decodePngImage } from "@poe-code/image-ast";
@@ -26,14 +27,15 @@ for (const route of ["sync", "async", "command"] as const) {
     ];
     const bytes = new Uint8Array(Buffer.concat([PNG_SIGNATURE, ...chunks]));
     const files = new Map([["/input.png", bytes]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
     const run = async (args: string[]) => {
       if (route === "sync") return runIdentifyCliSync(args, files);
       if (route === "async") return runIdentifyCli(args, files);
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
-      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
       return { ...result, stdout, stderr };
     };
     const rejected = ["crc", "length", "late", "alpha"].includes(variant);
@@ -81,29 +83,30 @@ for (const { name, bytes, intent } of inputs) {
   for (const route of ["sync", "async", "retained", "command"] as const) {
     it.each([false, true])(`preserves PNG intent and 16-bit alpha in MIFF (${name}, ${route}, override=%s)`, async override => {
       const files = new Map<string, Uint8Array>([["/input.png", bytes]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input.png", bytes);
       const args = ["/input.png", ...(override ? ["-intent", "Relative"] : []), "/output.miff"];
       let stderr = "";
       const argumentValues = createCommandArguments(args);
       const result = route === "sync" ? runMagickCliSync(args, files)
-        : route === "async" || route === "retained" ? await runMagickCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)
-        : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+        : route === "async" || route === "retained" ? await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
+        : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
       expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
-      const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
+      const output = decodeImage(route === "command" || route === "retained" ? await readFuseFile(fs, "/output.miff") : files.get("/output.miff")!);
       const input = decodePngImage(bytes);
       const identifyArgs = ["-verbose", "/input.png"];
       let stdout = "";
       const identifyArguments = createCommandArguments(identifyArgs);
       const identified = route === "sync" ? runIdentifyCliSync(identifyArgs, files)
-        : route === "async" || route === "retained" ? await runIdentifyCli(identifyArgs, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)
-        : await createIdentifyCommand().execute({ command: "identify", args: identifyArguments.args, argumentValues: identifyArguments, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write() {} } });
+        : route === "async" || route === "retained" ? await runIdentifyCli(identifyArgs, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
+        : await createIdentifyCommand().execute({ command: "identify", args: identifyArguments.args, argumentValues: identifyArguments, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write() {} } });
       expect(identified.exitCode).toBe(0);
       const verbose = "stdout" in identified ? identified.stdout : stdout;
       expect(verbose).toContain(`Rendering intent: ${intent}\n`);
       if (input.properties?.["png:sRGB"]) expect(verbose).toContain(`png:sRGB: ${input.properties["png:sRGB"]}\n`);
       else expect(verbose).not.toContain("png:sRGB:");
-      expect(Array.from(route === "command" || route === "retained" ? await fs.readFile("/input.png") : files.get("/input.png")!)).toEqual(Array.from(bytes));
+      expect(Array.from(route === "command" || route === "retained" ? await readFuseFile(fs, "/input.png") : files.get("/input.png")!)).toEqual(Array.from(bytes));
       expect(output.renderingIntent?.toLowerCase()).toBe(override ? "relative" : intent.toLowerCase());
       expect(output.data16).toBeDefined();
       expect(input.data16).toBeDefined();

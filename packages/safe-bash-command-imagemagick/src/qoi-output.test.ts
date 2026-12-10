@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,24 +16,25 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const data = Uint8Array.from(Buffer.from("123456ff133557ff133557ffabcdef80123456ffabcdef00808080ff000000ff", "hex"));
         if (!alpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
         const input = encodeImage({ width: 4, height: 2, data, format: "raw", space: "srgb", channels: alpha ? 4 : 3, depth: "uchar", hasAlpha: alpha, density: 72 }, { format: "png", pngCoder: alpha ? "png32" : "png24" }).data;
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])];
         let commandResult;
         if (mode === "command") {
           const arguments_ = createCommandArguments(args);
           let stderr = "";
           const result = await createMagickCommand().execute({
-            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
           });
           commandResult = { exitCode: result.exitCode, stdout: "", stderr };
         }
-        const result = commandResult ?? (mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files));
+        const result = commandResult ?? (mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files));
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const path = output.startsWith("QOI:") ? output.slice(4) : output;
-        const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile(path) : files.get(path)!;
+        const bytes = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, path) : files.get(path)!;
         expect(Array.from(bytes.subarray(0, 14))).toEqual([113, 111, 105, 102, 0, 0, 0, 4, 0, 0, 0, 2, alpha ? 4 : 3, 0]);
         expect(Array.from(bytes.subarray(-8))).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
         if (nativeFfmpeg && mode === "command" && !write) {
@@ -59,9 +61,11 @@ it.each([
 ])("writes compact QOI for $width pixels of $color", async ({ width, color, pixel, payload }) => {
   const chunks: Uint8Array[] = [];
   let stderr = "";
+  const fixtureFs1 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs1.destroy());
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["-size", `${width}x1`, `xc:${color}`, "qoi:-"]).args,
-    fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
+    fs: (fixtureFs1), cwd: "/", env: {},
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { chunks.push(bytes.slice()); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }

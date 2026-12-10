@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -22,16 +23,17 @@ for (const mode of ["map", "filesystem", "command"]) {
     ])(`${mode}: $draw`, async ({ draw, x, y, pixel }) => {
         const original = new TextEncoder().encode("keep");
         const files = new Map([["out.png", original]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out.png", original);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/out.png", original);
         const args = ["-size", "7x5", "xc:white", "-fill", "red", "-draw", draw, "out.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem.fuse!,
-        } as unknown as CommandContext;
-        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-        const output = mode === "map" ? files.get("out.png")! : await filesystem.readFile("/out.png");
+            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem,
+        } satisfies CommandContext;
+        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem, cwd: "/" } : files);
+        const output = mode === "map" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png");
         if (!pixel) {
             expect(result.exitCode).not.toBe(0);
             expect(output).toEqual(original);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,22 +20,23 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const argv = ["-size", "11x9", "xc:white", "-fill", "red", "-draw", "point 5,4", "-gravity", "Center",
                 ...options, "-trim", "-depth", "8", "-write", "rgb:/pixels", "-format", "%wx%h|%g", "info:/geometry"];
             const files = new Map<string, Uint8Array>();
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
             const args = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");
-            const geometry = mode === "command" || mode === "retained" ? await fs.readFile("/geometry") : files.get("/geometry")!;
+            const geometry = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/geometry") : files.get("/geometry")!;
             expect(new TextDecoder().decode(geometry)).toBe(`${width}x${height}|11x9+${left}+${top}`);
-            const pixels = mode === "command" || mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;
+            const pixels = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/pixels") : files.get("/pixels")!;
             const expected = [];
             for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) {
                 expected.push(...(x === 5 && y === 4 ? [255, 0, 0] : [255, 255, 255]));

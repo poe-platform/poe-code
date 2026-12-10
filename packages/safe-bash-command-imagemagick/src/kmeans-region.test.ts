@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -23,8 +24,10 @@ it.each([
         ...(region ? ["-region", region] : []), "-kmeans", geometry, "+region", "-depth", depth, "-endian", "MSB"];
     if (mode === "public") {
         const args = createCommandArguments([...argv, "rgba:-"]), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (fixtureFs1),
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

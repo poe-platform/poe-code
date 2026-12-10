@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -14,15 +15,16 @@ it.each([
         ["/pic.ppm", Buffer.concat([Buffer.from("P6\n5 3\n255\n"), Buffer.from(Array.from({ length: 45 }, (_, i) => (11 + i * 37) % 256))])],
         ["/mask.pgm", Buffer.concat([Buffer.from("P5\n5 3\n255\n"), Buffer.from(Array.from({ length: 15 }, (_, i) => i % 2 * 255))])]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, data] of files) await fs.writeFile(path, data);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, data] of files) await writeFuseFile(fs, path, data);
     const args = ["/pic.ppm", ...before, "-unsharp", "0x1", ...after, "-depth", "8", "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-    } as unknown as CommandContext);
+    } satisfies CommandContext);
     expect(result.exitCode).toBe(0);
-    expect(Buffer.from(mode === "sync" ? files.get("/out.rgb")! : await fs.readFile("/out.rgb")).toString("hex")).toBe(expected);
+    expect(Buffer.from(mode === "sync" ? files.get("/out.rgb")! : await readFuseFile(fs, "/out.rgb")).toString("hex")).toBe(expected);
 });

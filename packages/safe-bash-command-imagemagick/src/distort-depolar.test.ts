@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,14 +16,15 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["-distort", "DePolar", "1,0,1.5,1,90", "3x2 3x2+0+0;", "09df5f40df6017dfc0008851bf9f205188d9"],
         ["-distort", "AffineProjection", "1,0,0,1,1,0", "3x2 3x2+0+0;", "000000ff000000ff00000000ffff0000ffff"],
     ])(`renders %s %s %s (${mode})`, async (operator, method, coefficients, geometry, pixels) => {
-        const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", "point", operator!, method!, coefficients!, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out"];
         if (mode === "command") {
             const argumentValues = createCommandArguments(args), output: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { output.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -32,9 +34,9 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             expect(Buffer.concat(output)).toEqual(Buffer.concat([Buffer.from(geometry!), Buffer.from(pixels!, "hex")]));
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: geometry, stderr: "" });
-            expect(Buffer.from(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(pixels);
+            expect(Buffer.from(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(pixels);
         }
     });
 }
@@ -49,11 +51,12 @@ for (const retained of [false, true]) {
         ["output scale", ["-filter", "point", "-define", "distort:scale=2", "-distort", "DePolar", "0"], "6x4 6x4+0+0;", "10f55e20ef7010f9910aefa110df8f06ef6e30d82460cf5030f7ab27cfdb309faf08cf544ca8009faf304cf4a84ca8f45060cf00a84c536a00df8f1053bd6a536abd7020ef006a53"],
         ["reverse angles", ["-filter", "point", "-distort", "DePolar", "1,0,1.5,1,90,-90"], "3x2 3x2+0+0;", "23c8b400ffbf37ea7d9159f400bfbfa6ea4e"],
     ] as [string, string[], string, string][])(`honors %s with DePolar (retained=${retained})`, async (_name, options, geometry, pixels) => {
-        const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
-        const result = await runMagickCli(["/in.ppm", "-virtual-pixel", "black", ...options, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", input);
+        const result = await runMagickCli(["/in.ppm", "-virtual-pixel", "black", ...options, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: geometry, stderr: "" });
-        expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(pixels);
+        expect(Buffer.from(retained ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(pixels);
     });
 }
 
@@ -67,13 +70,14 @@ it.each([
     ["NaN", "invalid list of numbers"],
 ])("rejects invalid DePolar coefficients %s and preserves the destination", async (coefficients, diagnostic) => {
     for (const retained of [false, true]) for (const operator of ["-distort", "+distort"]) {
-        const original = new TextEncoder().encode("KEEP"), fs = new MemoryFileSystem();
+        const original = new TextEncoder().encode("KEEP"), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const files = new Map([["/in.ppm", input], ["/out", original]]);
-        await fs.writeFile("/in.ppm", input);
-        await fs.writeFile("/out", original);
-        const result = await runMagickCli(["/in.ppm", operator, "DePolar", coefficients!, "rgb:/out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        await writeFuseFile(fs, "/in.ppm", input);
+        await writeFuseFile(fs, "/out", original);
+        const result = await runMagickCli(["/in.ppm", operator, "DePolar", coefficients!, "rgb:/out"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(diagnostic);
-        expect(retained ? await fs.readFile("/out") : files.get("/out")).toEqual(original);
+        expect(retained ? await readFuseFile(fs, "/out") : files.get("/out")).toEqual(original);
     }
 });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,17 +19,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { options: ["-background", "#204080", "-filter", "point", "-interpolate", "nearest", "-rotate", "37", "-depth", "8"], expected: rotated, raw: true },
         { options: ["-background", "#204080", "-filter", "point", "-interpolate", "nearest", "-rotate", "37", "-negate", "-depth", "8"], expected: negated, raw: true },
     ])(`preserves rotation alpha semantics $options (${mode})`, async ({ options, expected, raw }) => {
-        const files = new Map<string, Uint8Array>([["im.ppm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/im.ppm", input);
+        const files = new Map<string, Uint8Array>([["im.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/im.ppm", input);
         const args = ["im.ppm", ...options, ...(raw ? ["rgba:out"] : ["-format", "%[channels]|%[opaque]", "info:out"])];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString(raw ? "hex" : "utf8")).toBe(expected);
     });
 }

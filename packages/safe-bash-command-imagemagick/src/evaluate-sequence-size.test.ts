@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -9,7 +10,8 @@ for (const mode of ["map", "retained", "command"] as const) {
     `${mode}: evaluate-sequence preserves the pixel grid (%ix%i, %ix%i)`,
     async (firstWidth, firstHeight, sourceWidth, sourceHeight) => {
       const width = Math.max(firstWidth, sourceWidth), height = Math.max(firstHeight, sourceHeight);
-      const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
+      const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
       const colors = [[255, 0, 0, 255], [0, 128, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]];
       const source = Uint8Array.from({ length: sourceWidth * sourceHeight * 4 }, (_, i) => {
         const pixel = Math.floor(i / 4);
@@ -21,18 +23,18 @@ for (const mode of ["map", "retained", "command"] as const) {
       ] as const) {
         const bytes = await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
         files.set(path, bytes);
-        await fs.writeFile(path, bytes);
+        await writeFuseFile(fs, path, bytes);
       }
       const args = ["/black.png", "/color.png", "-evaluate-sequence", "Mean", "/out.png"];
       const result = mode === "command"
         ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+      const output = decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
       expect([output.width, output.height]).toEqual([width, height]);
       // Native ImageMagick uses the largest width and height and extends the other frame's edge pixels.
       const expected = Uint8Array.from({ length: width * height * 4 }, (_, i) => {

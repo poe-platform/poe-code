@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage, decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
 for (const depth of [8, 16]) {
@@ -13,21 +14,22 @@ for (const depth of [8, 16]) {
             const b = highInput ? a : Uint8Array.from([...header, 16, 89, 40, 212, 105, 129]);
             for (const runner of ["sync", "async", "magick", "filesystem", "command"]) {
                 const files = new Map([["a.pgm", a], ["b.pgm", b]]);
-                const filesystem = new MemoryFileSystem();
-                for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
                 const args = ["-metric", "RMSE", "-depth", String(depth), "a.pgm", "b.pgm", "diff.pgm"];
                 let stderr = "";
                 const command = createMagickCommand();
                 const argumentValues = createCommandArguments(["compare", ...args]);
                 const result = runner === "command" ? { ...await command.execute({
-                    command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stderr } : runner === "sync" ? runCompareCliSync(args, files)
                     : runner === "magick" ? await runMagickCli(["compare", ...args], files)
-                    : await runCompareCli(args, runner === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runCompareCli(args, runner === "filesystem" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect({ ...result, stderr: result.stderr.trimEnd() }).toMatchObject({ exitCode: highInput ? 0 : 1, stderr: highInput ? "0 (0)" : "16472.4 (0.251353)" });
-                const output = ["filesystem", "command"].includes(runner) ? await filesystem.readFile("/diff.pgm") : files.get("diff.pgm")!;
+                const output = ["filesystem", "command"].includes(runner) ? await readFuseFile(filesystem, "/diff.pgm") : files.get("diff.pgm")!;
                 const expectedHeader = new TextEncoder().encode(`P5\n3 2\n${depth === 16 ? 65535 : 255}\n`);
                 expect(output.subarray(0, expectedHeader.length)).toEqual(expectedHeader);
                 expect(output.length).toBe(expectedHeader.length + 6 * depth / 8);
@@ -57,8 +59,9 @@ for (const [metric, stderr, exitCode] of [
             return bytes;
         });
         const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         for (const same of [false, true]) {
             const args = ["-metric", metric, "a.png", same ? "a.png" : "b.png", "null:"];
             const expected = { exitCode: same ? 0 : exitCode, stdout: "", stderr: same ? "0 (0)" : stderr };
@@ -71,7 +74,7 @@ for (const [metric, stderr, exitCode] of [
             } else expect(result).toMatchObject(expected);
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(await runMagickCli(["compare", ...args], files)).toEqual(result);
-            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
+            expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
             const native = spawnSync("magick", ["compare", "-metric", metric,
                 ...[images[0]!, images[same ? 0 : 1]!].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             if (!native.error) {
@@ -93,8 +96,9 @@ it("compares mixed depths and searches low-bit samples without truncating virtua
     };
     const files = new Map([["a.png", encode([0x1212, 0x1213], true)], ["b.png", encode([0x1213], true)],
         ["eight.png", encode([18, 18], false)]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
     for (const args of [
         ["-metric", "RMSE", "a.png", "eight.png", "null:"],
         ["-metric", "RMSE", "-subimage-search", "a.png", "b.png", "null:"],
@@ -105,17 +109,18 @@ it("compares mixed depths and searches low-bit samples without truncating virtua
         else if (args.includes("null:")) expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0) @ 1,0 [0]" });
         else expect(result).toMatchObject({ exitCode: 1, stderr: "1 (1.5259e-05) @ 0,0 [1.5259e-05]" });
         expect(runCompareCliSync(args, new Map(files))).toEqual(result);
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
     }
 });
 
 it("rejects invalid compare depths without replacing the destination", async () => {
     for (const value of ["0", "-1", "1.5", "no", "Infinity"]) {
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/diff.pgm", new TextEncoder().encode("KEEP"));
-        const result = await runCompareCli(["-depth", value, "a.pgm", "b.pgm", "diff.pgm"], { filesystem:filesystem.fuse!, cwd: "/" });
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/diff.pgm", new TextEncoder().encode("KEEP"));
+        const result = await runCompareCli(["-depth", value, "a.pgm", "b.pgm", "diff.pgm"], { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode).toBe(2);
-        expect(new TextDecoder().decode(await filesystem.readFile("/diff.pgm"))).toBe("KEEP");
+        expect(new TextDecoder().decode(await readFuseFile(filesystem, "/diff.pgm"))).toBe("KEEP");
     }
     expect(runCompareCliSync(["-depth"], new Map()).exitCode).toBe(2);
 });

@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const)
@@ -16,8 +17,9 @@ it.each([
 ])(`filters montage input resizing via ${mode}: $inputs`, async ({ inputs, width, height, pixels }) => {
   const bytes = Buffer.concat([Buffer.from("P6\n2 2\n255\n"), Buffer.from("ff000000ff000000ffffff00", "hex")]);
   const files = new Map([["tile.ppm", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/tile.ppm", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/tile.ppm", bytes);
   const args = ["-geometry", "+0+0", "-tile", "x1", ...inputs, "-depth", "8", "ppm:-"];
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
@@ -25,7 +27,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
       stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -36,7 +38,7 @@ it.each([
     output = Buffer.concat(stdout);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -50,11 +52,12 @@ it.each([
 for (const mode of ["sync", "buffered", "retained"] as const)
 it(`rejects a missing montage resize geometry via ${mode}`, async () => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const args = ["-resize"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: "montage: missing argument for -resize\n" });
   expect(files.size).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

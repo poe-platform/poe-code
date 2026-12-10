@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,16 +19,17 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "unset option", args: ["-set", "option:comment", "hello", "xc:red", "+set", "option:comment", "xc:blue"], comments: ["hello", ""] },
         { name: "empty option", args: ["-set", "option:comment", "hello", "xc:red", "-set", "option:comment", "", "xc:blue"], comments: ["hello", ""] },
     ])(`${mode}: $name`, async ({ args, comments }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const argv = [...args, "gif:-"];
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
-            : mode === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+            : mode === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

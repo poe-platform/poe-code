@@ -1,5 +1,5 @@
-import { FsError } from "safe-bash-contracts/errors";
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCli, runConvertCli, runMogrifyCli } from "./index.js";
@@ -43,14 +43,18 @@ it("returns comparison status and emits metrics only on stderr", async () => {
 it.each(["png:-", "-", "out.png"])("does not drain stdin for file or tile input and output %s", async (output) => {
   const png = await sharp({ create: { width: 2, height: 1, channels: 4, background: "red" } }).png().toBuffer();
   for (const input of ["in.png", "tile:in.png"]) {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await mkdirFusePath(fs, "/vfs");
+    await writeFuseFile(fs, "/vfs/in.png", png);
     let reads = 0;
     const args = createCommandArguments(["-size", "4x2", input, output]);
-    const context = {
+    const context: CommandContext = {
       command: "magick", args: args.args, argumentValues: args, cwd: "/vfs", env: {}, signal: new AbortController().signal,
       stdin: { [Symbol.asyncIterator]() { reads++; return { async next() { return { done: true, value: undefined }; } }; } },
-      stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {},
-      fs: { async readFile(path: string) { if (path !== "/vfs/in.png") throw new FsError("ENOENT"); return png.slice(); }, async writeFile() {}, async mkdir() {} }
-    } as unknown as CommandContext;
+      stdout: { async write() {} }, stderr: { async write() {} },
+      fs
+    };
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(reads).toBe(0);
   }
@@ -59,15 +63,18 @@ it.each(["png:-", "-", "out.png"])("does not drain stdin for file or tile input 
 it.each(["-", "png:-"])("still reads genuine stdin input %s", async (input) => {
   const png = await sharp({ create: { width: 2, height: 1, channels: 4, background: "blue" } }).png().toBuffer();
   for (const argv of [[input, "png:-"], ["identify", input]]) {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await mkdirFusePath(fs, "/vfs");
     let reads = 0;
     const args = createCommandArguments(argv);
     const output: Uint8Array[] = [];
-    const context = {
+    const context: CommandContext = {
       command: "magick", args: args.args, argumentValues: args, cwd: "/vfs", env: {}, signal: new AbortController().signal,
       stdin: (async function* () { reads++; yield png; })(),
-      stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write() {} }, registerCleanup() {},
-      fs: { async readFile() { throw new FsError("ENOENT"); } }
-    } as unknown as CommandContext;
+      stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write() {} },
+      fs
+    };
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(reads).toBe(1);
     expect(output.length).toBeGreaterThan(0);
@@ -76,19 +83,19 @@ it.each(["-", "png:-"])("still reads genuine stdin input %s", async (input) => {
 
 it("uses downscaled DCT decode when resizing high-resolution baseline JPEGs", async () => {
   const jpg = await sharp({ create: { width: 320, height: 240, channels: 3, background: { r: 40, g: 120, b: 200 } } }).jpeg({ quality: 85 }).toBuffer();
-  let written: Uint8Array | undefined;
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, "/vfs");
+  await writeFuseFile(fs, "/vfs/in.jpg", jpg);
   const args = createCommandArguments(["in.jpg", "-resize", "64x48", "out.jpg"]);
-  const context = {
+  const context: CommandContext = {
     command: "magick", args: args.args, argumentValues: args, cwd: "/vfs", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(),
-    stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {},
-    fs: {
-      async readFile(path: string) { if (path !== "/vfs/in.jpg") throw new FsError("ENOENT"); return jpg.slice(); },
-      async writeFile(path: string, bytes: Uint8Array) { if (path === "/vfs/out.jpg") written = bytes; },
-      async mkdir() {}
-    }
-  } as unknown as CommandContext;
+    stdout: { async write() {} }, stderr: { async write() {} },
+    fs
+  };
   expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
+  const written = await readFuseFile(fs, "/vfs/out.jpg");
   expect(written).toBeDefined();
   const meta = await sharp(written!).metadata();
   expect(meta.width).toBe(64);

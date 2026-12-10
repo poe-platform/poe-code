@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCliSync } from "./index.js";
 
@@ -17,8 +18,9 @@ it.each([false, true])("reports row-major maxima with an independent per-channel
   const bytes = encodeImage({ width, height, data: Uint8Array.from(samples, v => Math.round(v / 257)),
     ...(sixteen ? { data16: samples } : {}), format: "png", space: "srgb", channels: sixteen ? 4 : 3,
     depth: sixteen ? "ushort" : "uchar", density: 72, hasAlpha: sixteen }, { format: "png" }).data;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/shape.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/shape.png", bytes);
   for (const limit of [undefined, 0, 1, 2]) {
     const args = ["-define", "identify:locate=maximum", ...(limit === undefined ? [] : ["-define", `identify:limit=${limit}`]), "-verbose", "/shape.png"];
     const coordinates = (channel: number) => {
@@ -33,7 +35,7 @@ it.each([false, true])("reports row-major maxima with an independent per-channel
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-      fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+      fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });

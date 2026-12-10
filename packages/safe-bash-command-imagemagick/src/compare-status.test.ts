@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli } from "./index.js";
 
 // Native ImageMagick 7.1.2 Q16-HDRI results for these exact 3x2 RGBA PNGs.
@@ -19,10 +20,11 @@ for (const retained of [false, true]) {
             const [aBytes, bBytes] = await Promise.all([a, b].map(background =>
                 sharp({ create: { width: 3, height: 2, channels: 4, background } }).png().toBuffer()));
             const files = new Map([["a.png", aBytes!], ["b.png", bBytes!]]);
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             for (const [name, bytes] of files)
-                await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                await writeFuseFile(filesystem, `/${name}`, bytes);
+            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.stderr).toBe(stderr);
             expect(result.exitCode).toBe(exitCode);
         });
@@ -45,10 +47,11 @@ for (const [size, step, metric, stderr, exitCode] of [
         pixels[0] = 100 + step;
         const b = await sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer();
         const files = new Map([["a.png", a], ["b.png", b]]);
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         for (const [name, bytes] of files)
-            await filesystem.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
+            await writeFuseFile(filesystem, `/${name}`, bytes);
+        for (const input of [files, { filesystem:filesystem, cwd: "/" }]) {
             const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], input);
             expect(result.stderr).toBe(stderr);
             expect(result.exitCode).toBe(exitCode);

@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 // Complete P6 headers and samples from ImageMagick 7.1.2-35 Q16-HDRI.
@@ -18,15 +19,16 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       ["tile.ppm", Buffer.concat([Buffer.from("P6\n2 2\n255\n"), colors])],
     ]);
     const args = ["-geometry", geometry, "-tile", "x1", ...input, "ppm:-"];
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [];
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -37,7 +39,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -46,18 +48,19 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
 }
 
 it("preserves raw RGB samples without montage", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/one", Buffer.from("123456789abc", "hex"));
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/one", Buffer.from("123456789abc", "hex"));
   const argumentValues = createCommandArguments(["-size", "1x1", "-depth", "16", "rgb:one", "ppm:sheet.ppm"]);
   const stderr: Uint8Array[] = [];
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes); } }
   });
   expect(result.exitCode).toBe(0);
   expect(stderr).toEqual([]);
-  expect(Buffer.from(await fs.readFile("/sheet.ppm"))).toEqual(Buffer.concat([
+  expect(Buffer.from(await readFuseFile(fs, "/sheet.ppm"))).toEqual(Buffer.concat([
     Buffer.from("P6\n1 1\n65535\n"), Buffer.from("34127856bc9a", "hex")
   ]));
 });

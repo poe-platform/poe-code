@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 const data = new Uint8Array(35 * 19 * 4);
@@ -13,11 +14,13 @@ function markers(bytes: Uint8Array, marker: number) {
 }
 for (const retained of [false, true]) for (const quality of [80, 92]) {
   it(`writes progressive JPEG with identical pixels and resets interlace, retained=${retained}, quality=${quality}`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
-    await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-quality", String(quality), "-interlace", "Plane", "-write", "plane.jpg", "-interlace", "Line", "-write", "line.jpg", "-interlace", "None", "-write", "none.jpg", "-interlace", "Plane", "+interlace", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["grid.png", png]]);
+    await writeFuseFile(fs, "/grid.png", png);
+    const result = await runConvertCli(["grid.png", "-quality", String(quality), "-interlace", "Plane", "-write", "plane.jpg", "-interlace", "Line", "-write", "line.jpg", "-interlace", "None", "-write", "none.jpg", "-interlace", "Plane", "+interlace", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const outputs = await Promise.all(["plane.jpg", "line.jpg", "none.jpg", "out.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
+    const outputs = await Promise.all(["plane.jpg", "line.jpg", "none.jpg", "out.jpg"].map(path => retained ? readFuseFile(fs, `/${path}`) : files.get(path)!));
     for (const bytes of [outputs[0]!, outputs[1]!, outputs[3]!]) {
       expect(markers(bytes, 0xc2)).toBe(1);
       expect(markers(bytes, 0xda)).toBeGreaterThan(1);
@@ -25,9 +28,9 @@ for (const retained of [false, true]) for (const quality of [80, 92]) {
     }
     expect(markers(outputs[2]!, 0xc0)).toBe(1);
     expect(markers(outputs[2]!, 0xda)).toBe(1);
-    const numbered = await runConvertCli(["grid.png", "-interlace", "Plane", "numbered-%d.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const numbered = await runConvertCli(["grid.png", "-interlace", "Plane", "numbered-%d.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(numbered.exitCode, numbered.stderr).toBe(0);
-    const bytes = retained ? await fs.readFile("/numbered-0.jpg") : files.get("numbered-0.jpg")!;
+    const bytes = retained ? await readFuseFile(fs, "/numbered-0.jpg") : files.get("numbered-0.jpg")!;
     expect(markers(bytes, 0xc2)).toBe(1);
     expect(decodeImage(bytes).width).toBe(35);
   });

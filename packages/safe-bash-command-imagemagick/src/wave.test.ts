@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createImagemagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,16 +19,17 @@ it.each([
     const files = new Map<string, Uint8Array>([["/input.png", input]]);
     expect(runConvertCliSync(["/input.png", "-wave", explicit, "/expected.png"], files).exitCode).toBe(0);
     const expected = decodeImage(files.get("/expected.png")!);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
     const args = createCommandArguments(["/input.png", "-wave", geometry, "/output.png"]);
     expect((await createImagemagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     })).exitCode).toBe(0);
     expect(runConvertCliSync(["/input.png", "-wave", geometry, "/output.png"], files).exitCode).toBe(0);
-    for (const bytes of [await fs.readFile("/output.png"), files.get("/output.png")!]) {
+    for (const bytes of [await readFuseFile(fs, "/output.png"), files.get("/output.png")!]) {
         const output = decodeImage(bytes);
         expect([output.width, output.height]).toEqual([7, height]);
         expect(output.data).toEqual(expected.data);
@@ -50,15 +52,16 @@ it.each([
     { options: [], corner: [15, 15, 15, 255] },
 ])("matches native checkerboard wave through the public command: $options rgb=$rgb", async ({ options, corner, rgb }) => {
     const input = rgb ? encodeImage({ ...decodeImage(checkerboard), space: "srgb", channels: 3 }, { format: "png" }).data : checkerboard;
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
     const args = createCommandArguments(["/input.png", ...options, "-wave", "4x15", "/output.png"]);
     expect((await createImagemagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     })).exitCode).toBe(0);
-    const output = decodeImage(await fs.readFile("/output.png"));
+    const output = decodeImage(await readFuseFile(fs, "/output.png"));
     expect([output.width, output.height]).toEqual([31, 31]);
     expect([...output.data.slice(0, 4)]).toEqual(corner);
     const files = new Map<string, Uint8Array>([["/input.png", input]]);
@@ -88,17 +91,18 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     ])(`${mode}: matches native wave height for amplitude $amplitude`, async ({ amplitude, height }) => {
         const args = ["/input.png", "-wave", `${amplitude}x4`, "/output.png"];
         const files = new Map<string, Uint8Array>([["/input.png", fractionalInput]]);
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input.png", fractionalInput);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", fractionalInput);
         const result = mode === "command" ? await createImagemagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "command" || mode === "retained"
-            ? await fs.readFile("/output.png") : files.get("/output.png")!);
+            ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!);
         expect([output.width, output.height]).toEqual([7, height]);
         if (amplitude === 0.8) expect([...output.data]).toEqual([...fractionalPixels]);
         if (amplitude === 0) expect(output.data).toEqual(decodeImage(fractionalInput).data);

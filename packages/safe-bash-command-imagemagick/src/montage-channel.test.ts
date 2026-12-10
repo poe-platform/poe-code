@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -15,8 +16,9 @@ it.each([
   const edge = [30, 80, 110, 40, 90, 120, 50, 100, 130, 160, 150, 140, 180, 170, 160, 185, 175, 165, 200, 190, 180];
   const input = new Uint8Array([...new TextEncoder().encode("P6\n7 3\n255\n"), ...edge, ...edge, ...edge]);
   const files = new Map([["/in.ppm", input]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.ppm", input);
   const args = ["/in.ppm", ...options, "-tile", "1x", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
@@ -25,7 +27,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -34,7 +36,7 @@ it.each([
     output = Buffer.concat(stdout);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -51,11 +53,12 @@ it.each([
 ])(`rejects invalid montage channel settings via ${mode}: $args`, async ({ args, error }) => {
   const original = new TextEncoder().encode("existing output");
   const files = new Map([["/out.ppm", original]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/out.ppm", original);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/out.ppm", original);
   const argv = ["xc:red", ...args];
   const result = mode === "sync" ? runMontageCliSync(argv, files)
-    : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
-  expect(mode === "retained" ? await fs.readFile("/out.ppm") : files.get("/out.ppm")).toEqual(original);
+  expect(mode === "retained" ? await readFuseFile(fs, "/out.ppm") : files.get("/out.ppm")).toEqual(original);
 });

@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const native = spawnSync("magick", ["-list", "compose"], { encoding: "utf8" });
@@ -11,16 +12,17 @@ it("rejects unknown compare compose operators before writing output", async () =
     const images = await Promise.all(["red", "blue"].map(background =>
         sharp({ create: { width: 1, height: 1, channels: 4, background } }).png().toBuffer()));
     const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
     for (const operator of ["bogus", "", "OverBogus"]) {
         const args = ["-compose", operator, "a.png", "b.png", "diff.png"];
         const expected = { exitCode: 2, stdout: "", stderr: `compare: unrecognized compose operator '${operator}'\n` };
         expect(runCompareCliSync(args, files)).toEqual(expected);
-        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }])
+        for (const input of [files, { filesystem:filesystem, cwd: "/" }])
             expect(await runCompareCli(args, input)).toEqual(expected);
         expect(files.has("diff.png")).toBe(false);
-        await expect(filesystem.readFile("/diff.png")).rejects.toMatchObject({ code: "ENOENT" });
+        await expect(readFuseFile(filesystem, "/diff.png")).rejects.toMatchObject({ code: "ENOENT" });
         if (!native.error) {
             const reference = spawnSync("magick", ["compare", "-compose", operator,
                 ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"]);
@@ -60,14 +62,15 @@ for (const retained of [false, true]) {
             for (const [name, pixels] of [["a.png", "102030ff8090a0ff"], ["b.png", "102030ff8090f0ff"]]) {
                 files.set(name!, await sharp(Buffer.from(pixels!, "hex"), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer());
             }
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-            const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+            const input = retained ? { filesystem:filesystem, cwd: "/" } : files;
             const baseline = await runCompareCli(["a.png", "b.png", "null:"], input);
             expect(baseline).toEqual({ exitCode: 1, stdout: "", stderr: "7269.06 (0.110919)" });
             const result = await runCompareCli(["-compose", "Src", "-compose", mode!, "a.png", "b.png", "out.png"], input);
             expect(result).toEqual(baseline);
-            const output = retained ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            const output = retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
             const pixels = decodeImage(output).data;
             expect(Buffer.from(pixels).toString("hex")).toBe(expected);
         });

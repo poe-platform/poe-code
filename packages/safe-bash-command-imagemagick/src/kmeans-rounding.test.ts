@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,12 +14,14 @@ it.each([
 ])(`${mode}: rounds native kmeans palette samples ($colors, cluster=$cluster, depth=$depth)`, async ({ colors, cluster, depth, expected }) => {
     const argv = ["-seed", "42", ...colors.map(color => `xc:${color}`), "+append",
         ...(cluster ? ["-kmeans", "1"] : []), "-depth", depth, "-endian", "MSB"];
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const args = createCommandArguments([...argv, "rgba:-"]);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

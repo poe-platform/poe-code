@@ -1,11 +1,13 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand } from "./index.js";
 
 it.each([false, true])("identify expands the advertised implementation version (ping=%s)", async ping => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/tile.ppm", new Uint8Array([
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/tile.ppm", new Uint8Array([
     ...new TextEncoder().encode("P6\n3 2\n255\n"),
     255, 0, 0, 0, 255, 0, 0, 0, 255,
     255, 0, 0, 0, 255, 0, 0, 0, 255
@@ -18,7 +20,7 @@ it.each([false, true])("identify expands the advertised implementation version (
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = await createIdentifyCommand().execute({
-      command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

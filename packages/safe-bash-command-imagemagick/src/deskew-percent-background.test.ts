@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, MIFF output decoded to RGB8.
@@ -15,12 +16,13 @@ for (const mode of ["buffered", "retained", "sync"]) {
             return x >= 3 && x < 29 && (y - (x >> 3) + 24) % 8 < 2 ? 20 : 235;
         }))]);
         const files = new Map([["tilt.pgm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/tilt.pgm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/tilt.pgm", input);
         const args = ["tilt.pgm", "-define", "deskew:auto-crop=1", ...(percent ? ["-define", "trim:percent-background=50%"] : []), "-deskew", "40%", "out.miff"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const image = decodeImage(mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("out.miff")!);
+        const image = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.miff") : files.get("out.miff")!);
         expect([image.width, image.height, image.virtualCanvas]).toEqual([width, height, { width: 36, height: 29, x, y }]);
         const rgb = image.data.filter((_, index) => index % 4 !== 3);
         expect(createHash("sha256").update(rgb).digest("hex")).toBe(hash);

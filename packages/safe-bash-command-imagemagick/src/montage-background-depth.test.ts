@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI PPM pixels, in big-endian sample order.
@@ -15,7 +16,8 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     ])(`${mode} ${source}: composites alpha $alpha over $background at depth $depth`, async ({ background, alpha, depth, hex }) => {
       const args = ["-geometry", source === "generator" ? "1x1+0+0" : "+0+0", "-tile", "x1", "-background", background,
         source === "generator" ? `xc:#123456789abc${alpha}` : "/tile.pam", "-depth", depth, "ppm:-"];
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
       const files = new Map<string, Uint8Array>();
       if (source === "file") {
         const tile = Buffer.concat([
@@ -23,14 +25,14 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
           Buffer.from(`123456789abc${alpha}`, "hex")
         ]);
         files.set("/tile.pam", tile);
-        await fs.writeFile("/tile.pam", tile);
+        await writeFuseFile(fs, "/tile.pam", tile);
       }
       let output: Uint8Array;
       if (mode === "magick" || mode === "montage") {
         const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
@@ -40,7 +42,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
         output = Buffer.concat(stdout);
       } else {
         const result = mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         output = result.stdoutBytes!;
       }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,20 +21,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each(cases)(`${mode}: LinearGray $name matches native output`, async ({ args, hex }) => {
         const argv = ["xc:#80562360", ...args];
         const files = new Map<string, Uint8Array>([["out", Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", Buffer.from("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
         let stderr = "";
         const parsed = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: parsed.args, argumentValues: parsed, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: parsed.args, argumentValues: parsed, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stderr" in result) stderr = String(result.stderr);
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
 }
@@ -50,17 +52,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: formats $expected`, async ({ input, expected }) => {
         const argv = [...input, "-format", "%[colorspace]/%[pixel:p{0,0}]", "info:"];
         const files = new Map([["in.txt", new TextEncoder().encode(linearGrayTxt)]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.txt", files.get("in.txt")!);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.txt", files.get("in.txt")!);
         let stdout = "", stderr = "";
         const parsed = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: parsed.args, argumentValues: parsed, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: parsed.args, argumentValues: parsed, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stdout" in result) stdout = String(result.stdout);
         if ("stderr" in result) stderr = String(result.stderr);
         expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });

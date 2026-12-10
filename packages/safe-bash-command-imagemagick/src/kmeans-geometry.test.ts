@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -16,14 +17,16 @@ it.each([
 ])(`parses native kmeans geometry %j without losing output on failure (mode=${mode})`, async (geometry, exitCode, expected) => {
     const argv = ["-seed", "7", "xc:#202040", "xc:#405080", "xc:#808060", "xc:#b0a040", "+append",
         "-set", "option:n", "2x1", "-kmeans", geometry, "-depth", "8", "rgba:out"];
-    const fs = new MemoryFileSystem(), files = new Map([["out", Buffer.from("KEEP")]]);
-    await fs.writeFile("/out", Buffer.from("KEEP"));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["out", Buffer.from("KEEP")]]);
+    await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
     const args = createCommandArguments(argv);
     const result = mode === "map" ? await runMagickCli(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(exitCode);
-    expect(Buffer.from(mode === "map" ? files.get("out")! : await fs.readFile("/out")).toString("hex")).toBe(expected);
+    expect(Buffer.from(mode === "map" ? files.get("out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(expected);
 });

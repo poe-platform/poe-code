@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 const sourceRow = "1e506e285a78326482a0968cb4aaa0b9afa5c8beb4";
@@ -16,14 +17,15 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     { inputs: ["in.ppm"], height: 3, pixels: sourceRow.repeat(3), hash: "c20d9afda814f6be7e9aaa18abb4ef9c4f53066ef74c13d31ce1034b68af3d7e" },
   ])(`${mode}: applies unsharp before montage layout: $inputs`, async ({ inputs, height, pixels, hash }) => {
     const args = [...inputs, "-tile", "1x", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [], stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -35,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map([["in.ppm", input]]);
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -51,11 +53,12 @@ for (const retained of [false, true]) {
   ])(`rejects invalid unsharp without replacing output (retained=${retained}): $args`, async ({ args, error }) => {
     const original = new Uint8Array([1, 2, 3]);
     const files = new Map<string, Uint8Array>([["in.ppm", input], ["sheet.ppm", original]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
-    await fs.writeFile("/sheet.ppm", original);
-    const result = await runMontageCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", input);
+    await writeFuseFile(fs, "/sheet.ppm", original);
+    const result = await runMontageCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
-    expect(retained ? await fs.readFile("/sheet.ppm") : files.get("sheet.ppm")).toEqual(original);
+    expect(retained ? await readFuseFile(fs, "/sheet.ppm") : files.get("sheet.ppm")).toEqual(original);
   });
 }

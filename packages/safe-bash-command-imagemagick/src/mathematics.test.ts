@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runCompositeCli, runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2: magick -size 1x1 xc:DEST xc:SOURCE
@@ -18,15 +19,16 @@ for (const before of [false, true])
 for (const sample of samples) {
   it.each(coefficients)(`Mathematics ${route}, settings before inputs=${before}, ${sample.dst}, coefficients=%s`, async value => {
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const settings = [...(value === undefined ? [] : ["-define", `compose:args=${value}`]), "-compose", "Mathematics"];
     const inputs = route === "composite" ? [`xc:${sample.src}`, `xc:${sample.dst}`] : [`xc:${sample.dst}`, `xc:${sample.src}`];
     const args = [...(before ? [...settings, ...inputs] : [...inputs, ...settings]), ...(route === "composite" ? [] : ["-composite"]), "-depth", "8", "out.png"];
     const result = route === "sync" ? runConvertCliSync(args, files)
-      : route === "composite" ? await runCompositeCli(args, { filesystem:filesystem.fuse!, cwd: "/" })
-      : await runConvertCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : route === "composite" ? await runCompositeCli(args, { filesystem:filesystem, cwd: "/" })
+      : await runConvertCli(args, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = route === "retained" || route === "composite" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+    const output = route === "retained" || route === "composite" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
     expect([...decodeImage(output).data]).toEqual(sample.pixels[coefficients.indexOf(value)]);
   });
 }

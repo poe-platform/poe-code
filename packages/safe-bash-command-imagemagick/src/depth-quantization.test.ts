@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAANdEVYdGNvbW1lbnQAaGVsbG9VgeXRAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTA3VDA4OjQ4OjAwKzAwOjAwyByfAgAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0wN1QwODo0ODowMCswMDowMLlBJ74AAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMDdUMDg6NDg6MDArMDA6MDDuVAZhAAAADXRFWHRub3RlAG9yaWdpbmFspRFDOAAAABVJREFUCNdjPBEpx8DAwMDAwMQAAwAXVAFDa/2bLwAAAABJRU5ErkJggg==", "base64");
@@ -13,13 +14,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         [["-channel", "R", "-depth", "4"], [204, 89, 30, 255]],
     ] as [string[], number[]][])(`quantizes samples only for the depth operator via ${mode}: %j`, async (options, pixel) => {
         const files = new Map([["/in.png", new Uint8Array(input)], ["/out.png", new TextEncoder().encode("keep")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["/in.png", ...options, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         const decoded = decodeImage(output);
         expect([decoded.width, decoded.height]).toEqual([3, 2]);
         expect([...decoded.data]).toEqual(Array.from({ length: 6 }, () => pixel).flat());

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,23 +16,24 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { name: "after an image in a group", operations: ["xc:red", "(", "xc:blue", ...mask, ")"], hex: "ff00000000ff" },
         ])(`${mode}: ${option} $name`, async ({ operations, hex }) => {
             const keep = new TextEncoder().encode("KEEP");
-            const files = new Map([["/dest", keep]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/dest", keep);
+            const files = new Map([["/dest", keep]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/dest", keep);
             const argv = [...operations, "-depth", "8", "rgb:/dest"];
             const argumentValues = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(hex === undefined ? 1 : 0);
             expect("stdout" in result ? result.stdout : stdout).toBe("");
             expect("stderr" in result ? result.stderr : stderr).toBe(hex === undefined
                 ? `magick: no images found for operation '${option}'\n` : "");
-            const output = mode === "command" || mode === "retained" ? await fs.readFile("/dest") : files.get("/dest")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/dest") : files.get("/dest")!;
             expect(Buffer.from(output).toString("hex")).toBe(hex ?? "4b454550");
         });
     }

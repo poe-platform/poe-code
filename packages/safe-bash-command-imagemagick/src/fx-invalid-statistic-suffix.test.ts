@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -12,8 +13,9 @@ for (const retained of [false, true]) {
         [0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0]
       ]) {
         const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: 5, height: 1, channels: 3 } }).png().toBuffer();
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.png", bytes);
         for (const format of ["w=%w;%[fx:entropy.r];h=%h", "%[fx:entropy.r]", "%[fx:entropy.r]|%[fx:entropy.r]|%[fx:entropy.r]", "%[fx:mean.r]|%[entropy]\n"]) {
           const argv = identify
             ? ["identify", "-format", format, "/input.png"]
@@ -23,7 +25,7 @@ for (const retained of [false, true]) {
             const argumentValues = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const commandResult = await createMagickCommand().execute({
-              command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+              command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
               signal: new AbortController().signal, stdin: (async function* () {})(),
               stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
               stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,26 +19,27 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { page: "6x4+2+1", geometry: "3x2", columns: [[0, 1], [1, 3]], rows: [[0, 1], [1, 2]], warnings: 0, canvas: [6, 4, 2, 1] },
     ] as const)(`anchors $geometry tiles to page $page (${mode})`, async ({ page, geometry, columns, rows, warnings, canvas }) => {
         const files = new Map<string, Uint8Array>([["/input.pgm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.pgm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.pgm", input);
         const args = ["/input.pgm", ...(page ? ["-repage", page] : []), "-crop", geometry, "/tile-%02d.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe(`magick: geometry does not contain image '${geometry}'\n`.repeat(warnings));
         const stored = mode === "command" || mode === "retained";
-        const names = stored ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()].map(name => name.slice(1));
+        const names = stored ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].map(name => name.slice(1));
         expect(names.filter(name => name.startsWith("tile-")).sort()).toEqual(
             Array.from({ length: columns.length * rows.length }, (_, i) => `tile-${String(i).padStart(2, "0")}.png`));
         let index = 0;
         for (const [top, height] of rows) for (const [left, width] of columns) {
             const filename = `/tile-${String(index++).padStart(2, "0")}.png`;
-            const actual = decodeImage(stored ? await filesystem.readFile(filename) : files.get(filename)!);
+            const actual = decodeImage(stored ? await readFuseFile(filesystem, filename) : files.get(filename)!);
             expect([actual.width, actual.height]).toEqual([width, height]);
             expect(actual.virtualCanvas).toEqual({ width: canvas[0], height: canvas[1], x: canvas[2] + left, y: canvas[3] + top });
             const pixels = [];

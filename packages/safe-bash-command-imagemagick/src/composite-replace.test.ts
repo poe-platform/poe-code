@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,13 +16,14 @@ it.each([
     { name: "Copy control", inputs: ["-size", "1x1", "xc:#aa443380", "xc:#2468acb0"], compose: "Copy", operation: "-composite", hex: "2468acb0" }
 ])(`${mode}: $name`, async ({ inputs, compose, operation, hex }) => {
     const argv = [...inputs, "-compose", compose, operation, "-depth", "8", "rgba:-"];
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const chunks: Uint8Array[] = [];
     const args = createCommandArguments(argv);
     let output: Uint8Array | undefined;
     if (mode === "command") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
             stderr: { async write() {} }
@@ -30,7 +32,7 @@ it.each([
         output = Buffer.concat(chunks);
     } else {
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         output = result.stdoutBytes;
     }

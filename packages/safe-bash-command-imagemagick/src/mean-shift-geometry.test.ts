@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -28,30 +29,32 @@ for (const publicCommand of [false, true]) {
             expect(Buffer.from(files.get("out")!).toString("hex")).toBe(expected);
             return;
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", original);
         const args = createCommandArguments(argv);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
-        expect(Buffer.from(await fs.readFile("/out")).toString("hex")).toBe(expected);
+        expect(Buffer.from(await readFuseFile(fs, "/out")).toString("hex")).toBe(expected);
     });
 }
 
 it.each(["unknown", "3x3+Infinity", "3x3+150%junk", "1001x3-20%", "3:0+150%"])(
     "preserves the destination for invalid or excessive geometry %s", async geometry => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
         const args = createCommandArguments(["xc:red", "-mean-shift", geometry, "-depth", "8", "rgba:out"]);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(1);
-        expect(await fs.readFile("/out")).toEqual(new TextEncoder().encode("KEEP"));
+        expect(await readFuseFile(fs, "/out")).toEqual(new TextEncoder().encode("KEEP"));
     },
 );

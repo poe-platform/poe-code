@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -21,8 +22,9 @@ it.each([
     ["/cube.png", Buffer.from(cube, "base64")],
     ["/lut.png", Buffer.from(lut, "base64")],
   ]);
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   const args = ["/source.png", "-colorspace", "RGB", ...operation, ...output];
   let stdout = "", stderr = "";
   let result;
@@ -31,7 +33,7 @@ it.each([
     stdout = result.stdout;
     stderr = result.stderr;
   } else result = await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -41,7 +43,7 @@ it.each([
   if (colorspace) expect(stdout.trim()).toBe(colorspace);
   else {
     expect(stdout).toBe("");
-    const image = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect(image.data).toEqual(Uint8Array.of(
       255, 255, 13, 255, 134, 242, 55, 255, 210, 203, 2, 255,
       26, 165, 183, 255, 0, 0, 52, 255,

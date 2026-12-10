@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,18 +20,19 @@ const cases = [
 
 for (const mode of ["sync", "buffered", "command"] as const) {
     it.each(cases)(`${mode} writes LinearGray TXT with native $name fields`, async ({ options, expected }) => {
-        const files = new Map([["/in.ppm", ppm.slice()]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", ppm.slice());
+        const files = new Map([["/in.ppm", ppm.slice()]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.ppm", ppm.slice());
         const args = ["/in.ppm", "-colorspace", "LinearGray", ...options, "txt:/out.txt"];
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
         });
         expect(result.exitCode, stderr).toBe(0);
-        const output = mode === "command" ? await fs.readFile("/out.txt") : files.get("/out.txt")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out.txt") : files.get("/out.txt")!;
         expect(new TextDecoder().decode(output)).toBe(expected);
     });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([Buffer.from("P6\n4 2\n255\n"), Buffer.from("ff0000".repeat(4) + "00ff00".repeat(2) + "0000ff000000", "hex")]);
@@ -27,12 +28,13 @@ const rows = {
 for (const mode of ["sync", "memory", "retained", "streamed"] as const) {
     it.each(["Gray", "CMYK", "sRGB"] as const)(`reports source %s histogram samples (${mode})`, async space => {
         const files = new Map<string, Uint8Array>([["in.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
         const chunks: Uint8Array[] = [];
         const args = ["in.ppm", "-colorspace", space, "-format", "%c", "histogram:info:"];
         const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args,
-            mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) });
+            mode === "memory" ? files : { filesystem:filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         const output = mode === "streamed" ? Buffer.concat(chunks).toString() : result.stdout;
@@ -61,11 +63,12 @@ for (const retained of [false, true]) {
         ...(["Gray", "CMYK"] as const).map(space => ({ name: `${space} alpha`, args: ["in.ppm", "-colorspace", space, "-alpha", "set", "-channel", "A", "-evaluate", "set", "50%", "+channel"], expected: rows[space].map(row => row.replace(") #", ",127.502) #").replace(` ${space.toLowerCase()}(`, `80 ${space.toLowerCase()}a(`).slice(0, -1) + ",0.500008)") }))
     ])(`preserves $name histogram samples (retained=${retained})`, async ({ args, expected }) => {
         const files = new Map<string, Uint8Array>([["in.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        const result = retained ? await runConvertCli([...args, "-format", "%c", "histogram:info:out.txt"], { filesystem:filesystem.fuse!, cwd: "/" }) : runConvertCliSync([...args, "-format", "%c", "histogram:info:out.txt"], files);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        const result = retained ? await runConvertCli([...args, "-format", "%c", "histogram:info:out.txt"], { filesystem:filesystem, cwd: "/" }) : runConvertCliSync([...args, "-format", "%c", "histogram:info:out.txt"], files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = new TextDecoder().decode(retained ? await filesystem.readFile("/out.txt") : files.get("out.txt")!);
+        const output = new TextDecoder().decode(retained ? await readFuseFile(filesystem, "/out.txt") : files.get("out.txt")!);
         expect(output.trim().split("\n").map(line => line.trim())).toEqual(expected);
     });
 }

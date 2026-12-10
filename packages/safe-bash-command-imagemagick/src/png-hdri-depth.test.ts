@@ -1,6 +1,7 @@
-import {expect, it} from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import {decodeImage, encodeImage} from "@poe-code/image-ast";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 import {runConvertCli, runConvertCliSync} from "./index.js";
 
 // ImageMagick 7.1.2-36 Q16-HDRI chooses PNG layout before clipping HDRI samples.
@@ -18,13 +19,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const input = encodeImage({width: 1, height: 1, data: Uint8Array.from(samples, v => Math.round(v / 257)),
       data16: samples, format: "png", space: "srgb", channels: 4, depth: "ushort", density: 72, hasAlpha: true},
     {format: "png", pngCoder: "png64"}).data;
-    const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", input);
     const args = ["/in.png", ...operation, "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
+      : await runConvertCli(args, mode === "retained" ? {filesystem: fs, cwd: "/"} : files);
     expect(result).toEqual({exitCode: 0, stdout: "", stderr: ""});
-    const output = mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
     expect([output[24], output[25]]).toEqual([depth, color]);
     const decoded = decodeImage(output);
     expect(decoded.data).toEqual(Uint8Array.of(255, 255, 255, 255));

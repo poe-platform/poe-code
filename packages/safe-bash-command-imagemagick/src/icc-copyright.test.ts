@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 function profile(type: "text" | "desc" | "mluc", text: string) {
@@ -33,16 +34,17 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const icc = profile(type, copyright);
         const input = encodeImage({ width: 1, height: 1, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true, data: new Uint8Array([12, 34, 56, 255]), icc }, { format: "png" }).data;
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-          : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+          : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         for (const ping of [false, true]) {
           expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[icc:copyright]|%[ICC:Copyright]", "/input.png"]))
             .toEqual({ exitCode: 0, stdout: `${copyright}|${copyright}`, stderr: "" });
         }
         expect(await run(["/input.png", "/output.png"])).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
         expect(readImageMetadata(output).icc).toEqual(icc);
         expect(decodeImage(output).data).toEqual(decodeImage(input).data);
         expect(await run(["/output.png", "-set", "icc:copyright", "cached", "/cached.png"])).toMatchObject({ exitCode: 0 });

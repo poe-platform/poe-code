@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 const red = "xc:red=>red[0] XC 1x1 1x1+0+0 16-bit sRGB 0.000u 0:00.000\n";
@@ -19,14 +20,15 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     { name: "records precede binary stdout", args: ["xc:red", "xc:blue", "-identify", "-depth", "8", "ppm:-"], stdout: red + blue, binary: ppm }
   ])(`${mode}: $name`, async ({ args, stdout, file, bytes, binary }) => {
     const argv = ["-tile", "2x1", "-geometry", "+0+0", ...args];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const files = new Map<string, Uint8Array>();
     let actual: Buffer;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...argv] : argv);
       const output: Uint8Array[] = [], errors: Uint8Array[] = [];
       const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { output.push(chunk.slice()); } },
         stderr: { async write(chunk) { errors.push(chunk.slice()); } }
@@ -36,12 +38,12 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       actual = Buffer.concat(output);
     } else {
       const result = mode === "sync" ? runMontageCliSync(argv, files)
-        : await runMontageCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMontageCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
       actual = Buffer.from(result.stdoutBytes ?? result.stdout);
     }
     expect(actual).toEqual(Buffer.concat([Buffer.from(stdout), binary ?? Buffer.alloc(0)]));
-    if (file) expect(Buffer.from(mode === "buffered" || mode === "sync" ? files.get(file)! : await fs.readFile(file))).toEqual(bytes);
+    if (file) expect(Buffer.from(mode === "buffered" || mode === "sync" ? files.get(file)! : await readFuseFile(fs, file))).toEqual(bytes);
   });
 }

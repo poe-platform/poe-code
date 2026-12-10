@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference bytes for two neighboring RGB8 pixels.
@@ -11,19 +12,20 @@ for (const height of [1, 513]) for (const mode of ["command", "retained", "buffe
     ])(`${mode}: RGB8 enhance=$enhance exported at depth $depth, height=${height}`, async ({ enhance, depth, expected }) => {
         const input = Buffer.concat([Buffer.from(`P6\n2 ${height}\n255\n`),
             Buffer.from("465a784d617f".repeat(height), "hex")]);
-        const files = new Map([["/input.ppm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ppm", input);
+        const files = new Map([["/input.ppm", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input.ppm", input);
         const args = ["/input.ppm", ...(enhance ? ["-enhance"] : []),
             "-depth", String(depth), "-endian", "MSB", "rgb:-"];
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stderr" in result) stderr = String(result.stderr);
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
         const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);

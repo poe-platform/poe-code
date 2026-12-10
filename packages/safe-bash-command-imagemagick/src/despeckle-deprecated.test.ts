@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -10,7 +11,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { option: "+despeckle", grouped: true },
         { option: "-despeckle", grouped: false }
     ])(`${mode}: matches native $option status and output (grouped=$grouped)`, async ({ option, grouped }) => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const files = new Map<string, Uint8Array>();
         const args = [...(grouped ? ["("] : []), "xc:#345678", option,
             ...(grouped ? [")"] : []), "-depth", "8", "rgba:-"];
@@ -20,7 +22,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         if (mode === "command") {
             const argumentValues = createCommandArguments(args);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -28,7 +30,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             exitCode = result.exitCode;
             stderr = result.stderr;
             stdout.push(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));

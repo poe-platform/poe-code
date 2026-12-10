@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,7 +23,9 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         { operation: "Sum", expected: ["997910c0", "55869070"] },
         { operation: "Max", expected: ["595910c0", "2f609070"] },
     ])(`${mode}: $operation uses GrayAlpha channel contributions (reverse=${reverse})`, async ({ operation, expected, depth = 8 }) => {
-        const fs = new MemoryFileSystem(), stdout: Uint8Array[] = [];
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const stdout: Uint8Array[] = [];
         let stderr = "";
         const argv = ["(", "xc:#2f609070", "-colorspace", reverse ? "sRGB" : "Gray", ")",
             "(", "xc:#402010c0", "-colorspace", reverse ? "Gray" : "sRGB", ")",
@@ -31,12 +34,12 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
             "-depth", String(depth), "-endian", "MSB", "rgba:-"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = mode === "command" ? Buffer.concat(stdout)

@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -20,13 +21,14 @@ for (const mode of ["buffered", "magick", "convert"] as const) {
         { input: ["xc:red", "-set", "label", "Hi"], format: "%[label]", expected: "Hi" }
     ])(`${mode}: $input`, async ({ input, format, expected }) => {
         const files = new Map([["font.ttf", font]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/font.ttf", font);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/font.ttf", font);
         const args = ["-font", "font.ttf", "-pointsize", "12", "-size", "35x64", ...input, "-format", format, "info:"];
         let stdout = "", stderr = "";
         const result = mode === "buffered" ? runMagickCliSync(args, files) : {
             ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

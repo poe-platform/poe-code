@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -12,23 +13,24 @@ for (const mode of ["buffered", "retained", "command"])
 for (const operation of ["zero", "blur", "alpha"])
 it(`preserves the full Q16 rotational blur raster (${mode}, ${operation})`, async () => {
     const files = new Map<string, Uint8Array>([["in.png", input], ["out.png", Buffer.from("keep")]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
-    await filesystem.writeFile("/out.png", Buffer.from("keep"));
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", input);
+    await writeFuseFile(filesystem, "/out.png", Buffer.from("keep"));
     const args = ["in.png", ...(operation === "alpha" ? ["-channel", "A"] : []),
         "-rotational-blur", operation === "zero" ? "0" : "60",
         ...(operation === "alpha" ? ["+channel"] : []), "PNG64:out.png"];
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
     } else {
-        const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
     }
-    const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
     const expected = operation === "blur"
         ? Uint16Array.from({ length: blurred.length / 2 }, (_, i) => blurred.readUInt16BE(i * 2))
         : decodeImage(input).data16;

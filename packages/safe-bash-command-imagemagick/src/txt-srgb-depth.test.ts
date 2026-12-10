@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,12 +11,13 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         { options: ["-depth", "4"], maximum: 255, tuples: ["(17,51,85)  #113355", "(170,204,238)  #AACCEE"] },
         { options: ["-depth", "16"], maximum: 65535, tuples: ["(4626,13364,22102)  #121234345656", "(43947,52685,61423)  #ABABCDCDEFEF"] },
     ])(`honors $options sample depth through ${mode}`, async ({ options, maximum, tuples }) => {
-        const files = new Map([["/in.png", rgb]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", rgb);
+        const files = new Map([["/in.png", rgb]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", rgb);
         const args = ["/in.png", ...options, "txt:-"];
         let stdout = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
             stderr: { write: async () => {} },

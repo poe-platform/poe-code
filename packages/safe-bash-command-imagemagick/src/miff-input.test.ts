@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Independent ImageMagick 7 fixtures: magick xc:<color> xc:<color> +append -depth <8|16> -compress None miff:-
@@ -29,17 +30,19 @@ const fixtures = [
 for (const fixture of fixtures) for (const mode of ["sync", "command"] as const) {
     it(`reads native MIFF in ${mode}, depth=${fixture.depth}, alpha=${fixture.alpha}`, async () => {
         const bytes = new Uint8Array(Buffer.from(fixture.bytes, "base64"));
-        const filesystem = new MemoryFileSystem(), files = new Map([["in.miff", bytes]]);
-        await filesystem.writeFile("/in.miff", bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const files = new Map([["in.miff", bytes]]);
+        await writeFuseFile(filesystem, "/in.miff", bytes);
         let stderr = "";
         const args = ["in.miff", "out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        const image = decodeImage(mode === "sync" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+        const image = decodeImage(mode === "sync" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
         expect([...image.data]).toEqual([18, 52, 86, fixture.alpha ? 128 : 255, 171, 205, 239, fixture.alpha ? 0 : 255]);
         if (fixture.depth === 16) expect([...image.data16!]).toEqual([18, 52, 86, fixture.alpha ? 128 : 255, 171, 205, 239, fixture.alpha ? 0 : 255].map(value => value * 257));
     });

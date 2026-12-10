@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { bilateralBlurPixelSteps } from "./bilateral-blur-kernel.js";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -24,16 +25,17 @@ const fixtures = [
 for (const mode of ["command", "buffered", "retained"] as const)
 for (const fixture of fixtures)
 it(`bilateral blur ${fixture.geometry} (${mode})`, async () => {
-    const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", input);
     const args = ["/in.png", "-bilateral-blur", fixture.geometry, "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const image = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect([image.width, image.height]).toEqual([15, 11]);
     expect(Buffer.from(image.data).toString("hex")).toBe(fixture.expected);
 });
@@ -255,11 +257,12 @@ const settingsFixtures = [
 ];
 for (const retained of [false, true])
 it.each(settingsFixtures)(`bilateral settings $name (retained=${retained})`, async fixture => {
-    const source = Buffer.from(settingsInputs[fixture.input]!, "base64"), files = new Map([["/in.png", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", source);
-    const result = await runMagickCli(["/in.png", ...fixture.options, "PNG32:/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const source = Buffer.from(settingsInputs[fixture.input]!, "base64"), files = new Map([["/in.png", source]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", source);
+    const result = await runMagickCli(["/in.png", ...fixture.options, "PNG32:/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(Buffer.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data).toString("hex")).toBe(fixture.expected);
+    expect(Buffer.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!).data).toString("hex")).toBe(fixture.expected);
 });
 
 it("supports synchronous conversion and mogrify option operands", async () => {
@@ -271,21 +274,23 @@ it("supports synchronous conversion and mogrify option operands", async () => {
 
 for (const retained of [false, true])
 it.each(["", "bad", "1001x5+35+3", "5x1001+35+3", "3x3+64+1junk"])(`rejects invalid or unbounded geometry %s without replacing output (retained=${retained})`, async geometry => {
-    const files = new Map([["/in.png", input], ["/out.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input); await fs.writeFile("/out.png", input);
-    const result = await runMagickCli(["/in.png", "-bilateral-blur", geometry, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const files = new Map([["/in.png", input], ["/out.png", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.png", input); await writeFuseFile(fs, "/out.png", input);
+    const result = await runMagickCli(["/in.png", "-bilateral-blur", geometry, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(geometry.includes("1001") ? "window exceeds limit" : "bilateral-blur");
-    expect(Buffer.from(retained ? await fs.readFile("/out.png") : files.get("/out.png")!)).toEqual(input);
+    expect(Buffer.from(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!)).toEqual(input);
 });
 
 for (const retained of [false, true])
 it(`preserves 16-bit precision and unselected channels (retained=${retained})`, async () => {
-    const source = Buffer.from("UDYKMyAyCjY1NTM1CgPoB9ALuOpgdTBhqA+gE4gXcBtYH0AjKCcQKvgu4DLINrA6mA==", "base64"), files = new Map([["/in.ppm", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", source);
-    const result = await runMagickCli(["/in.ppm", "-channel", "R", "-bilateral-blur", "3x3+35+1", "+channel", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const source = Buffer.from("UDYKMyAyCjY1NTM1CgPoB9ALuOpgdTBhqA+gE4gXcBtYH0AjKCcQKvgu4DLINrA6mA==", "base64"), files = new Map([["/in.ppm", source]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", source);
+    const result = await runMagickCli(["/in.ppm", "-channel", "R", "-bilateral-blur", "3x3+35+1", "+channel", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
+    const image = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
     const expected = Buffer.from("0b3207d00bb8ffffe624753061a8ffff17c513881770ffff19ce1f402328ffff23ea2af82ee0ffff2be836b03a98ffff", "hex");
     expect(Array.from(image.data16!)).toEqual(Array.from({ length: expected.length / 2 }, (_, i) => expected.readUInt16BE(i * 2)));
 });
@@ -317,17 +322,18 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const geometry of ["3x3+64+1junk", "3x3+64+1"])
 it(`validates complete bilateral geometry ${geometry} (${mode})`, async () => {
     const source = Buffer.concat([Buffer.from("P6\n2 1\n255\n"), Buffer.from("0a141e5a6e82", "hex")]);
-    const files = new Map([["/in.ppm", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", source);
+    const files = new Map([["/in.ppm", source]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", source);
     const args = ["/in.ppm", "-bilateral-blur", geometry, "-depth", "8", "rgb:-"];
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async chunk => { stdout.push(chunk); } },
         stderr: { write: async chunk => { stderr.push(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     const invalid = geometry.endsWith("junk");
     expect(result.exitCode).toBe(invalid ? 1 : 0);
     const output = mode === "command" ? Buffer.concat(stdout) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);

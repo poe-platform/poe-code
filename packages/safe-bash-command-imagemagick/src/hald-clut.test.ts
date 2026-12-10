@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCli } from "./index.js";
 
@@ -32,18 +33,19 @@ it.each([
     const image = decodeImage(files.get("/base.png")!);
     files.set("/base.png", Buffer.from(encodeImage({ ...image, depth: "ushort", data16: Uint16Array.from(image.data, value => value * 257) }, { format: "png" }).data));
   }
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   const args = ["/base.png", "/lut.png", ...channels, "-hald-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
   expect(result.exitCode).toBe(0);
   expect(stderr).toBe("");
-  const output = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+  const output = decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
   expect(output.data).toEqual(Uint8Array.from({ length: 64 }, (_, index) => expected[index % 4]!));
 });
 
@@ -63,18 +65,19 @@ it.each([
     ["/lut.png", encodeImage({ ...metadata, width: 8, height: 8, data: lookup }, { format: "png" }).data],
   ]);
   expect(decodeImage(files.get("/lut.png")!).data).toEqual(lookup);
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   const args = ["/base.png", "/lut.png", "-channel", channels, "-hald-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
   expect(result.exitCode).toBe(0);
   expect(stderr).toBe("");
-  expect(decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png")).data).toEqual(Uint8Array.from(expected));
+  expect(decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png")).data).toEqual(Uint8Array.from(expected));
 });
 
 for (const mode of ["map", "command"] as const)
@@ -90,14 +93,15 @@ it(`${mode}: Hald alpha source=${hasAlpha}, lookup=${lookupAlpha}, selection=${s
     ["/base.png", encodeImage({ ...metadata, width: 2, height: 1, data: source, hasAlpha, channels: hasAlpha ? 4 : 3 }, { format: "png" }).data],
     ["/lut.png", encodeImage({ ...table, hasAlpha: lookupAlpha, channels: lookupAlpha ? 4 : 3 }, { format: "png" }).data],
   ]);
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   const args = ["/base.png", "/lut.png", ...selection, "-hald-clut", "/out.png"];
-  expect(await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" }))
+  expect(await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" }))
     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const expected = source.slice();
   if (selection.length !== 2 || selection[1] !== "RGB") {
     expected[3] = expected[7] = lookupAlpha ? 64 : 255;
   }
-  expect(decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png")).data).toEqual(expected);
+  expect(decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png")).data).toEqual(expected);
 });

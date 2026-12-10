@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 const colors: Record<string, number[]> = {
@@ -19,24 +20,25 @@ it.each([
 ])(`scopes montage trim via ${mode}: $inputs`, async ({ inputs, width, height, grid }) => {
   const bytes = new Uint8Array([...new TextEncoder().encode("P6\n4 3\n255\n"), ...[..."WWWWWKKWWWWW"].flatMap(pixel => colors[pixel]!)]);
   const files = new Map([["in.ppm", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.ppm", bytes);
   const args = ["-geometry", "+0+0", "-tile", "2x1", ...inputs, "-depth", "8", "ppm:-"];
   let output: Uint8Array;
   if (mode === "command") {
     const argumentValues = createCommandArguments(["montage", ...args.slice(0, -1), "sheet.ppm"]);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(stderr).toEqual([]);
-    output = await fs.readFile("/sheet.ppm");
+    output = await readFuseFile(fs, "/sheet.ppm");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

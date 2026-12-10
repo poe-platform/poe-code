@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,19 +19,20 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
       { args: [...inputs, "-set", "delay", "20"], delays: [200, 200] },
     ])(`expands native GIF delay expressions (${mode}, ${inputs.join(" ")}): $args`, async ({ args, delays }) => {
       const files = new Map<string, Uint8Array>([["/first.gif", first], ["/second.gif", second]]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       expect(runConvertCliSync(["/first.gif", "/second.gif", "/pair.gif"], files).exitCode).toBe(0);
-      await fs.writeFile("/pair.gif", files.get("/pair.gif")!);
+      await writeFuseFile(fs, "/pair.gif", files.get("/pair.gif")!);
       const argv = [...args, "/out.gif"];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
+      const output = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await readFuseFile(fs, "/out.gif");
       expect(decodeImage(output, { animated: true }).delay).toEqual(delays);
       for (const [page, input] of [first, second].entries()) {
         const original = decodeImage(input, { coalesce: false });

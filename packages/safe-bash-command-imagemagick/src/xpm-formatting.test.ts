@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { runMagickCli, runMagickCliSync, createMagickCommand } from "./index.js";
 
@@ -14,14 +15,15 @@ static char *icon[] = {
 "ab."
 };
 `);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/icon.xpm", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/icon.xpm", input);
         const argv = ["icon.xpm", "xpm:-"];
         let stdout = "", stderr = "", exitCode: number;
         if (mode === "command") {
             const argumentValues = createCommandArguments(argv);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -30,7 +32,7 @@ static char *icon[] = {
         } else {
             const files = new Map([["icon.xpm", input]]);
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             exitCode = result.exitCode;
             stdout = new TextDecoder().decode(result.stdoutBytes);
             stderr = result.stderr;

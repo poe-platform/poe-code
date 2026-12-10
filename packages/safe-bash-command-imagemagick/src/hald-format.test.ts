@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,18 +16,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { argv: ["hald:2", "png:-"], png: true },
         { argv: ["hald:2", "/lut.png"], file: "/lut.png", png: true },
     ])(`${mode}: retains HALD source metadata for $argv`, async ({ argv, error, text, hex, png, file }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const files = new Map<string, Uint8Array>();
         const argumentValues = createCommandArguments(argv);
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const bytes = mode === "command" ? Buffer.concat(stdout)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes
             : new TextEncoder().encode("stdout" in result && typeof result.stdout === "string" ? result.stdout : "");
@@ -39,7 +41,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             if (text !== undefined) expect(new TextDecoder().decode(bytes)).toBe(text);
             if (hex !== undefined) expect(Buffer.from(bytes).toString("hex")).toBe(hex);
             if (png) {
-                const encoded = file ? mode === "command" || mode === "retained" ? await fs.readFile(file) : files.get(file)! : bytes;
+                const encoded = file ? mode === "command" || mode === "retained" ? await readFuseFile(fs, file) : files.get(file)! : bytes;
                 expect(decodeImage(encoded)).toMatchObject({ format: "png", width: 8, height: 8 });
             }
         }

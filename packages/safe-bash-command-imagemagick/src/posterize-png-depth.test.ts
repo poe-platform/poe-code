@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createRequire } from "node:module";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,17 +17,18 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         [4, 2, [170, 170, 85, 85, 170, 170, 255, 0, 85, 85, 170, 170, 85, 85, 170, 170, 255, 0, 85, 85, 170, 170, 85, 85, 170, 170, 170, 0, 85, 85, 170, 170, 85, 85, 170]],
         [16, 4, [153, 187, 51, 102, 136, 187, 238, 34, 68, 102, 153, 204, 51, 102, 153, 170, 221, 34, 68, 119, 170, 204, 68, 102, 136, 187, 170, 34, 85, 102, 153, 204, 51, 102, 153]],
     ] as const)(`${mode}: packs grayscale posterization at %i levels`, async (levels, depth, pixels) => {
-        const files = new Map([["in.png", new Uint8Array(input)]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", new Uint8Array(input)]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", "+dither", "-posterize", String(levels), "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
         expect(await sharp(output).ensureAlpha().raw().toBuffer()).toEqual(Buffer.from(pixels.flatMap(value => [value, value, value, 255])));
         expect([...output.subarray(24, 26)]).toEqual([depth, 0]);
     });

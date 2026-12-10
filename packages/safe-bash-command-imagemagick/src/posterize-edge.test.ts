@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,17 +22,18 @@ for (const execution of ["command", "buffered", "sync"] as const) {
             const input = await sharp(Uint8Array.from(pixels), {
                 raw: { width: pixels.length / channels, height: 1, channels }
             }).png().toBuffer();
-            const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.png", input);
             const args = ["in.png", ...dither, "-posterize", String(levels), "out.png"];
             const argumentValues = createCommandArguments(args);
             const result = execution === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} },
             }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
             expect(result.exitCode).toBe(0);
-            expect([...decodeImage(execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual(expected);
+            expect([...decodeImage(execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual(expected);
         });
     }
 }

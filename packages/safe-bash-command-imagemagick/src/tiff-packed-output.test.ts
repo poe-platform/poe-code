@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Odd-width, two-row BlackIsZero input with a deliberately nonzero padding nibble.
@@ -20,17 +21,18 @@ function inputTiff(): Uint8Array {
 for (const alpha of [false, true]) for (const depth of [undefined, 1, 2, 4, 8]) {
     for (const compression of ["none", "lzw"]) {
         it(`packs ${alpha ? "gray-alpha" : "grayscale"} TIFF rows at depth ${depth ?? "inherited"} with ${compression} across all execution paths`, async () => {
-            const input = inputTiff(), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.tif", input);
+            const input = inputTiff(), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/in.tif", input);
             const args = ["/in.tif", ...(alpha ? ["-alpha", "set", "-channel", "A", "-evaluate", "set", "25%", "+channel"] : []), ...(depth === undefined ? [] : ["-depth", String(depth)]), "-compress", compression, "-write", "/copy.tif", "/out.tif"];
             const sync = new Map([["/in.tif", input]]), buffered = new Map(sync);
             expect(runMagickCliSync(args, sync)).toMatchObject({exitCode: 0, stderr: ""});
             expect(await runMagickCli(args, buffered)).toMatchObject({exitCode: 0, stderr: ""});
-            expect(await runMagickCli(args, {filesystem:filesystem.fuse!, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
-            for (const path of ["/copy.tif", "/out.tif"]) expect(await filesystem.readFile(path)).toEqual(sync.get(path));
+            expect(await runMagickCli(args, {filesystem:filesystem, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
+            for (const path of ["/copy.tif", "/out.tif"]) expect(await readFuseFile(filesystem, path)).toEqual(sync.get(path));
             let stderr = "";
             expect(await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: {async write() {}},
                 stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -39,7 +41,7 @@ for (const alpha of [false, true]) for (const depth of [undefined, 1, 2, 4, 8]) 
             for (const path of ["/copy.tif", "/out.tif"]) {
                 const bytes = sync.get(path)!;
                 expect(buffered.get(path)).toEqual(bytes);
-                expect(await filesystem.readFile(path)).toEqual(bytes);
+                expect(await readFuseFile(filesystem, path)).toEqual(bytes);
                 const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73;
                 const ifd = view.getUint32(4, little), tags = new Map<number, number>();
                 for (let i = 0; i < view.getUint16(ifd, little); i++) {

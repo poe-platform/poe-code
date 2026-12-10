@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, symlinkFusePath, readFuseFile, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const) {
@@ -12,20 +13,21 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
     ])(`applies only operations preceding each mogrify input (${mode}): $args`, async ({ args, negateA, negateB, fails }) => {
         const pixels = [[255, 0, 0, 0, 255, 0], [0, 0, 255, 255, 255, 0]];
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         for (const [index, path] of ["/a.png", "/b.png"].entries()) {
             const bytes = await sharp(Uint8Array.from(pixels[index]!), { raw: { width: 2, height: 1, channels: 3 } }).png().toBuffer();
             files.set(path, bytes);
-            await filesystem.writeFile(path, bytes);
+            await writeFuseFile(filesystem, path, bytes);
         }
-        if (mode === "retained-symlink") await filesystem.symlink("/a.png", "/link.png");
+        if (mode === "retained-symlink") await symlinkFusePath(filesystem, "/a.png", "/link.png");
         const argv = ["mogrify", ...args.map(arg => mode === "retained-symlink" && arg === "/a.png" ? "/link.png" : arg)];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode.startsWith("retained") ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode.startsWith("retained") ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(fails ? 1 : 0);
         if (fails) expect(result.stderr).toContain("/missing.png");
         for (const [index, path] of ["/a.png", "/b.png"].entries()) {
-            const decoded = decodeImage(mode.startsWith("retained") ? await filesystem.readFile(mode === "retained-symlink" && path === "/a.png" ? "/link.png" : path) : files.get(path)!);
+            const decoded = decodeImage(mode.startsWith("retained") ? await readFuseFile(filesystem, mode === "retained-symlink" && path === "/a.png" ? "/link.png" : path) : files.get(path)!);
             expect([decoded.width, decoded.height]).toEqual([2, 1]);
             const negate = index === 0 ? negateA : negateB;
             const expected = pixels[index]!.map(value => negate ? 255 - value : value);
@@ -46,27 +48,28 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         { args: ["-path", "/dest", "-format", "gif", "/a.png", "-path", "/dest2", "-format", "bmp", "/b.png"], outputs: ["/dest/a.gif", "/dest2/b.bmp"] }
     ])(`binds mogrify output settings to each input (${mode}): $args`, async ({ args, outputs }) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
-        await filesystem.mkdir("/dest");
-        await filesystem.mkdir("/dest2");
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await mkdirFusePath(filesystem, "/dest");
+        await mkdirFusePath(filesystem, "/dest2");
         for (const [index, path] of ["/a.png", "/b.png"].entries()) {
             const bytes = await sharp({ create: { width: 2, height: 1, channels: 3, background: index === 0 ? "red" : "blue" } }).png().toBuffer();
             files.set(path, bytes);
-            await filesystem.writeFile(path, bytes);
+            await writeFuseFile(filesystem, path, bytes);
         }
         const originals = [...files.values()].map(bytes => decodeImage(bytes));
         const argv = ["mogrify", ...args];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const expectedPaths = [...new Set(["/a.png", "/b.png", ...outputs])].sort();
         const actualPaths = mode === "retained"
             ? (await Promise.all(["", "/dest", "/dest2"].map(async dir =>
-                (await filesystem.readdir(dir || "/")).filter(entry => entry.type === "file").map(entry => `${dir}/${entry.name}`)))).flat()
+                (await readFuseDirectory(filesystem, dir || "/")).filter(entry => entry.type === "file").map(entry => `${dir}/${new TextDecoder().decode(entry.name)}`)))).flat()
             : [...files.keys()];
         expect(actualPaths.sort()).toEqual(expectedPaths);
         for (const [index, path] of outputs.entries()) {
-            const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
             const decoded = decodeImage(bytes);
             expect([decoded.width, decoded.height, decoded.data]).toEqual([2, 1, originals[index]!.data]);
             expect((await sharp(bytes).metadata()).format).toBe(path.slice(path.lastIndexOf(".") + 1));

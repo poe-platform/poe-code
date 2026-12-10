@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { afterEach, expect, it, vi } from "vitest";
+import { onTestFinished, afterEach, expect, it, vi } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli, runMogrifyCliSync } from "./index.js";
 
@@ -25,22 +26,23 @@ for (const mode of ["command", "retained", "buffered", "sync", "mogrify-command"
         const mogrify = mode.startsWith("mogrify-");
         const original = mogrify ? new Uint8Array(input) : new TextEncoder().encode("KEEP");
         const files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", original]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = mogrify
             ? [...options, "-random-threshold", "0x100%", "/out.png"]
             : ["/in.png", ...options, "-random-threshold", "0x100%", "PNG32:/out.png"];
         let stderr = "";
         const args = createCommandArguments(mode === "mogrify-command" ? ["mogrify", ...argv] : argv);
         const result = mode === "command" || mode === "mogrify-command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "mogrify-sync" ? runMogrifyCliSync(argv, files)
-            : mode === "mogrify-retained" ? await runMogrifyCli(argv, { filesystem: fs.fuse!, cwd: "/" })
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-        const bytes = mode === "buffered" || mode.endsWith("sync") ? files.get("/out.png")! : await fs.readFile("/out.png");
+            : mode === "mogrify-retained" ? await runMogrifyCli(argv, { filesystem: fs, cwd: "/" })
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const bytes = mode === "buffered" || mode.endsWith("sync") ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
         if (expected === undefined) {
             expect(result.exitCode).toBe(1);
             expect(bytes).toEqual(original);

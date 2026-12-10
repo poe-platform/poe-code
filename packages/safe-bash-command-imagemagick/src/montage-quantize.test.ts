@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete RGB8 rasters.
@@ -21,8 +22,9 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       return [x * 17, (x * 11 + y * 43) % 256, 255 - x * 13][index % 3]!;
     });
     const source = Buffer.concat([Buffer.from("P6\n16 4\n255\n"), pixels]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", source);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", source);
     const args = ["/in.ppm", ...options, "-tile", "1x1", "-geometry", "+0+0", "-depth", "8", "rgb:-"];
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
@@ -31,7 +33,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const chunks: Uint8Array[] = [];
       let stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -41,7 +43,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map([["/in.ppm", source]]);
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -59,11 +61,12 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   ])(`${mode}: rejects invalid quantization without replacing output: $args`, async ({ args, error }) => {
     const original = new Uint8Array([1, 2, 3]);
     const files = new Map([["/out.rgb", original]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out.rgb", original);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out.rgb", original);
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
-    expect(mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")).toEqual(original);
   });
 }

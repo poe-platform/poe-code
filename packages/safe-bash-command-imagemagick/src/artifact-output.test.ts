@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -10,18 +11,19 @@ for (const mode of ["buffered", "command"] as const) {
   for (const expandLabel of [false, true]) {
     it(`keeps artifacts temporary while preserving PNG properties (${mode}, label=${expandLabel})`, async () => {
       const files = new Map<string, Uint8Array>([["/in.png", fixture], ["/out.png", Buffer.from("keep")]]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["/in.png", "-set", "artifact:thing", "runtime-only", "-write", "/intermediate.png",
         ...(expandLabel ? ["-set", "label", "%[artifact:thing]"] : []), "/out.png"];
       const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
       });
       expect(result.exitCode).toBe(0);
       for (const path of ["/intermediate.png", "/out.png"]) {
-        const output = Buffer.from(mode === "buffered" ? files.get(path)! : await fs.readFile(path));
+        const output = Buffer.from(mode === "buffered" ? files.get(path)! : await readFuseFile(fs, path));
         const decoded = decodeImage(output);
         expect(decoded.data).toEqual(decodeImage(fixture).data);
         expect(decoded.properties).toMatchObject({ note: "original", comment: "hello" });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-31 Q16-HDRI, C,M,Y,K,A or R,G,B,A bytes at depth 8.
@@ -10,21 +11,22 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { levels: "2,3,4,5,6", expected: "ff00ff00ff00" },
         { levels: "7", expected: "808080808055" },
     ])(`${mode}: CMYKA alpha ordered dither levels $levels`, async ({ levels, expected }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const files = new Map<string, Uint8Array>();
         const args = ["-size", "3x2", "xc:#33559977", "-colorspace", "CMYK", "-channel", "Default",
             "-ordered-dither", `o4x4,${levels}`, "-channel", "A", "-separate", "-depth", "8", "gray:out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
 
@@ -47,21 +49,22 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { channel: [], operation: [], output: "cmyka", expected: "ac006c5f80" },
         { channel: [], operation: [], output: "rgba", expected: "34a05c80" },
     ])(`${mode}: CMYK ordered dither $operation with $channel into $output`, async ({ channel, operation, output, expected }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const files = new Map<string, Uint8Array>();
         const args = ["xc:#34a05c80", "-colorspace", "CMYK", ...channel, ...operation,
             "+channel", ...(output === "rgba" ? ["-colorspace", "sRGB"] : []), "-depth", "8", `${output}:out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
 }

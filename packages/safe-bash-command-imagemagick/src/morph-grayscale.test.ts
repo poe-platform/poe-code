@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,20 +16,21 @@ for (const reverse of [false, true])
 for (const resize of [false, true])
 it(`preserves the first morph frame's colorspace: ${mode}, ${encoding}, reverse=${reverse}, resize=${resize}`, async () => {
     const files = new Map<string, Uint8Array>([["first.png", encoding === "gray" ? gray : rgb], ["color.png", color]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
     const inputs = reverse ? ["color.png", "first.png"] : ["first.png", "color.png"];
     const argv = [inputs[0]!, ...(resize ? ["-resize", "2x2!"] : []), inputs[1]!, "-morph", "1", "-delete", "0,2", "-colorspace", "sRGB", "PNG32:out.png"];
     const args = createCommandArguments(argv);
     const result = mode === "sync" ? runMagickCliSync(argv, files)
         : mode === "buffered" ? await runMagickCli(argv, files)
         : await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     const pixel = encoding === "gray" && !reverse ? [32, 32, 32, 255] : [32, 72, 120, 255];
     expect([output.width, output.height]).toEqual(resize ? [3, 3] : [4, 4]);
     expect([...output.data]).toEqual(Array.from({ length: output.width * output.height }, () => pixel).flat());

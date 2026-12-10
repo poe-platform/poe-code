@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -19,24 +20,25 @@ for (const mode of ["buffered", "retained", "command"]) {
     ])(`preserves native splice alpha (${mode}): %j`, async ({ splice, operation, info, background, alpha }) => {
         const input = Uint8Array.from([...new TextEncoder().encode("P6\n4 3\n255\n"), ...Array.from({ length: 36 }, (_, i) => i * 7)]);
         const files = new Map([["in.ppm", input], ["out", new TextEncoder().encode("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, data] of files) await writeFuseFile(filesystem, `/${name}`, data);
         const args = ["in.ppm", ...(alpha ? ["-alpha", "on"] : []), "-background", background ?? "#123456", ...(splice ? ["-splice", splice] : []), ...operation,
             ...(info ? ["-format", "%[channels]", "info:out"] : ["PNG32:out"])];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const diagnostics: string[] = [];
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { diagnostics.push(new TextDecoder().decode(data)); } } });
             expect(result.exitCode).toBe(0);
             expect(diagnostics.join("")).toBe("");
         } else {
-            const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
         }
-        const bytes = mode === "buffered" ? files.get("out")! : await filesystem.readFile("/out");
+        const bytes = mode === "buffered" ? files.get("out")! : await readFuseFile(filesystem, "/out");
         if (info) {
             expect(new TextDecoder().decode(bytes)).toBe(background === "none" || alpha ? "srgba 4.0" : "srgb  3.0");
         } else {

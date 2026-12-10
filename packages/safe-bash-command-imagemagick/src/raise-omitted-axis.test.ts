@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,18 +13,19 @@ for (const [option, geometries, expected] of [
 ] as const)
 it.each(geometries)(`matches native ${option} %s with an omitted or zero bevel axis, ${mode}`, async geometry => {
     const original = new TextEncoder().encode("KEEP");
-    const files = new Map([["out", original]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out", original);
+    const files = new Map([["out", original]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out", original);
     const args = ["-size", "8x6", "xc:#7040b080", "-set", "option:band", "2x1", option, geometry,
         "-crop", "2x2+0+0", "-depth", "8", "rgba:out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

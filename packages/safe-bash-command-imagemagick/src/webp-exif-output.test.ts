@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Independent PNG fixture: big-endian EXIF with Orientation, Artist and ImageDescription.
@@ -21,15 +22,16 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
           { input: tiff, options: ["-auto-orient"], orientation: undefined }
         ]) {
           const files = new Map<string, Uint8Array>([["/input", input]]);
-          const filesystem = new MemoryFileSystem();
-          await filesystem.writeFile("/input", input);
+          const filesystem = createMemoryFuseFileSystem();
+          onTestFinished(() => filesystem.destroy());
+          await writeFuseFile(filesystem, "/input", input);
           const args = ["/input", ...(animated ? ["/input"] : []), ...options,
             "-define", `webp:lossless=${lossless}`, "-write", "/copy.webp", "/output.webp"];
           const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
           expect(result).toMatchObject({ exitCode: 0, stderr: "" });
           for (const path of ["/copy.webp", "/output.webp"]) {
-            const output = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
             const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
             expect(view.getUint32(4, true)).toBe(output.length - 8);
             const chunks = new Map<string, Uint8Array>();

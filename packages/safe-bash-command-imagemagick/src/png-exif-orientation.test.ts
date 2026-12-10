@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
@@ -21,15 +22,16 @@ for (const mode of ["command", "async", "sync"] as const) {
       const options = [...(control === "no-exif" ? ["+profile", "exif"] : control === "strip" ? ["-strip"] : []),
         ...(excluded ? ["-define", `png:exclude-chunk=${excluded}`] : []), ...(auto ? ["-auto-orient"] : ["-orient", "RightTop"])];
       const args = ["/input.jpg", ...options, "/output.png"];
-      const files = new Map<string, Uint8Array>([["/input.jpg", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.jpg", input);
+      const files = new Map<string, Uint8Array>([["/input.jpg", input]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input.jpg", input);
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
         : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = mode === "command" ? await fs.readFile("/output.png") : files.get("/output.png")!;
+      const output = mode === "command" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
       const chunks = new Map<string, Buffer>(), buffer = Buffer.from(output);
       for (let offset = 8; offset < buffer.length; offset += buffer.readUInt32BE(offset) + 12) {
         chunks.set(buffer.toString("ascii", offset + 4, offset + 8), buffer.subarray(offset + 8, offset + 8 + buffer.readUInt32BE(offset)));

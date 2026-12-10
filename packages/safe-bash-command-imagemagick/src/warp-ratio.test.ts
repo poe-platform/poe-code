@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,23 +18,24 @@ for (const mode of ["command", "convert", "retained", "buffered", "sync"] as con
         it.each(["3:4", "0.75", "%[option:ratio]"])(`${mode}: ${option} %s matches native ratio pixels`, async geometry => {
             const original = new TextEncoder().encode("KEEP");
             const files = new Map([["/in.png", input], ["/out.png", original]]);
-            const fs = new MemoryFileSystem();
-            for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
             const argv = ["/in.png", "-set", "option:ratio", "3:4", option, geometry, "PNG32:/out.png"];
             let stdout = "", stderr = "";
             const result = mode === "command" || mode === "convert" ? {
                 ...await (mode === "command" ? createMagickCommand() : createConvertCommand()).execute({
                     command: mode === "command" ? "magick" : "convert",
-                    args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr
             } : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const output = decodeImage(mode === "buffered" || mode === "sync"
-                ? files.get("/out.png")! : await fs.readFile("/out.png"));
+                ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
             expect([output.width, output.height]).toEqual([9, height]);
             expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
         });

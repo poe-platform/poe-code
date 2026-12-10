@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCliSync, runIdentifyCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -13,13 +14,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ])(`preserves native gamma pixels and PNG metadata for $options via ${mode}`, async ({ options, pixels, gamma }) => {
         const input = await sharp(Uint8Array.from([200, 240, 250]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
         const files = new Map([["/input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", ...options, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(pixels);
         expect(decodeImage(output)).toMatchObject({ gamma });
         // Reading the written PNG must carry its gamma into a second operation.
@@ -31,21 +33,22 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 
 it("accepts +gamma through the command adapter and mogrify", async () => {
     const input = await sharp(Uint8Array.from([200, 240, 250]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
     const args = createCommandArguments(["/input.png", "+gamma", "2", "/out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(result.exitCode).toBe(0);
     expect(stderr).toBe("");
-    const image = decodeImage(await fs.readFile("/out.png"));
+    const image = decodeImage(await readFuseFile(fs, "/out.png"));
     expect([...image.data]).toEqual([157, 226, 245, 255]);
     expect(image.gamma).toBe(0.90909);
-    const identified = runIdentifyCliSync(["-format", "%[gamma]", "/out.png"], new Map([["/out.png", await fs.readFile("/out.png")]]));
+    const identified = runIdentifyCliSync(["-format", "%[gamma]", "/out.png"], new Map([["/out.png", await readFuseFile(fs, "/out.png")]]));
     expect(identified.stdout).toBe("0.90909");
     const files = new Map([["/input.png", input]]);
     expect(runMogrifyCliSync(["+gamma", "2", "/input.png"], files).exitCode).toBe(0);

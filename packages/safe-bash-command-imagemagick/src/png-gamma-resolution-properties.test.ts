@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { deflateSync } from "node:zlib";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { encodePngImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 import { runIdentifyCli, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,9 +19,10 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const args = ["identify", "-format", format, "/input.png"];
     const files = new Map([["/input.png", input]]);
     if (mode === "sync") return runMagickCliSync(args, files);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
-    return runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.png", input);
+    return runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
   }
 
   it.each([0, 1])(`exposes source gamma and resolution properties (${mode}, unit=%s)`, async unit => {
@@ -69,12 +71,13 @@ for (const unit of [0, 1]) {
       makeChunk("gAMA", Uint8Array.of(0, 0, 177, 143)),
       makeChunk("pHYs", Uint8Array.of(0, 0, 11, 18, 0, 0, 22, 36, unit)),
       png.subarray(33)]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
     const gamma = "gamma=0.45455 (See Gamma, above)";
     const physical = `x_res=2834, y_res=5668, units=${unit}`;
     const generic = unit === 1 ? "28.34 56.68 PixelsPerCentimeter 0.45455" : "2834 5668 Undefined 0.45455";
-    for (const files of [new Map([["/input.png", input]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+    for (const files of [new Map([["/input.png", input]]), { filesystem: fs, cwd: "/" }]) {
       for (const ping of [[], ["-ping"]]) {
         expect(await runIdentifyCli([...ping, "-format", "%x %y %U %[gamma]|%[png:gAMA]|%[png:pHYs]\n", "/input.png"], files))
           .toEqual({ exitCode: 0, stdout: `${generic}|${gamma}|${physical}\n`, stderr: "" });

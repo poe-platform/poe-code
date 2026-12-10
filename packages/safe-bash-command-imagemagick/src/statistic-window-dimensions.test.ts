@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -30,20 +31,21 @@ const fixtures = [
 
 for (const mode of ["command", "buffered", "retained", "sync"] as const)
 it.each(fixtures)(`uses the requested $statistic $geometry window (${mode})`, async fixture => {
-    const files = new Map([["/input.pgm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.pgm", input);
+    const files = new Map([["/input.pgm", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.pgm", input);
     const args = ["/input.pgm", "-statistic", fixture.statistic, fixture.geometry, "/out.pgm"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.pgm")! : await fs.readFile("/out.pgm"));
+    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.pgm")! : await readFuseFile(fs, "/out.pgm"));
     expect([output.width, output.height]).toEqual([7, 5]);
     expect([...output.data]).toEqual(fixture.pixels.flatMap(value => [value, value, value, 255]));
 });

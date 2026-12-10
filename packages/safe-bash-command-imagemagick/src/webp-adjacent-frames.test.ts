@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 // ImageMagick/libwebp combines adjacent identical frames, including a still result.
@@ -18,16 +19,17 @@ for (const mode of ["buffered", "retained"] as const) {
       for (const sample of cases) {
         it(`combines adjacent WebP frames ${sample.colors.join("/")} (${mode}, write=${write}, lossless=${lossless})`, async () => {
           const files = new Map<string, Uint8Array>();
-          const filesystem = new MemoryFileSystem();
+          const filesystem = createMemoryFuseFileSystem();
+          onTestFinished(() => filesystem.destroy());
           const result = await runConvertCli([
             "-size", "8x6", "-define", `webp:lossless=${lossless}`,
             ...sample.colors.flatMap((color, index) => ["-delay", String(sample.delays[index]), `xc:${color}`]),
             "-loop", "3",
             ...(write ? ["-write", "/out.webp", "-format", "%T;", "info:"] : ["/out.webp"])
-          ], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+          ], mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
           expect(result).toMatchObject({ exitCode: 0 });
           if (write) expect(result.stdout).toBe(sample.delays.map(delay => `${delay};`).join(""));
-          const bytes = mode === "buffered" ? files.get("/out.webp")! : await filesystem.readFile("/out.webp");
+          const bytes = mode === "buffered" ? files.get("/out.webp")! : await readFuseFile(filesystem, "/out.webp");
           const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           const durations: number[] = [];
           const chunks: string[] = [];
@@ -59,14 +61,15 @@ for (const mode of ["buffered", "retained"] as const) {
   it(`rejects invalid duplicate-frame timing without replacing output (${mode})`, async () => {
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["/out.webp", keep]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/out.webp", keep);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/out.webp", keep);
     const result = await runConvertCli([
       "-size", "8x6", "-delay", "7", "xc:red", "-delay", "-1", "xc:red", "-delay", "31", "xc:blue",
       "-define", "webp:lossless=true", "/out.webp"
-    ], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    ], mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Invalid WebP frame duration");
-    expect(mode === "buffered" ? files.get("/out.webp") : await filesystem.readFile("/out.webp")).toEqual(keep);
+    expect(mode === "buffered" ? files.get("/out.webp") : await readFuseFile(filesystem, "/out.webp")).toEqual(keep);
   });
 }

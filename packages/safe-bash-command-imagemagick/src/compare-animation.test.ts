@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 // Native ImageMagick: -size 2x2 xc:red -size 2x2 xc:blue (or green) -loop 0 gif:-
@@ -22,8 +23,9 @@ const cases = [
 for (const [first, second, ae, rmse] of cases) {
     for (const [metric, value] of [["AE", ae!], ["RMSE", rmse!]]) {
         it(`compares the first two selected frames: ${metric} ${first} ${second}`, async () => {
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of animations) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            for (const [name, bytes] of animations) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", metric!, first!, second!, "null:"];
             const expected = { exitCode: value === "0 (0)" ? 0 : 1, stdout: "", stderr: value };
             if (!native.error) {
@@ -38,7 +40,7 @@ for (const [first, second, ae, rmse] of cases) {
             }
             expect(runCompareCliSync(args, animations)).toEqual(expected);
             expect(await runCompareCli(args, animations)).toEqual(expected);
-            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
+            expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(expected);
         });
     }
 }

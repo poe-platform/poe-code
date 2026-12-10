@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { identifyDisplayMetadata } from "./identify-file.js";
 import { readImageMetadata } from "@poe-code/image-ast/portable";
@@ -17,18 +18,19 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       for (const [offset, value] of [[316, 32], [324, 8], [332, -32], [340, -56]]) crop.writeInt32BE(value!, offset);
       unassociated[386] = 0;
       const files = new Map([["/valid.heic", original], ["/full.heic", full], ["/crop.heic", crop], ["/unassociated.heic", unassociated]]);
-      const filesystem = new MemoryFileSystem();
-      for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
       const args = [...(ping ? ["-ping"] : []), ...(formatted ? ["-format", "%w|%h|%[orientation]\\n"] : []), ...files.keys()];
       let stdout = "", stderr = "";
       const argumentValues = createCommandArguments(args);
       const result = mode === "command" ? { ...await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
       if (formatted) expect(result.stdout).toBe("16|16|TopLeft\n64|64|TopLeft\n32|8|TopLeft\n64|64|TopLeft\n");

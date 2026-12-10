@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,19 +17,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { name: "single image", inputs: ["-size", "5x3", "xc:red"], expected: "5:3:1:./red" },
             { name: "animation", inputs: ["/pair.gif"], expected: "3:2:1:file:///pair.gif" },
         ])(`${mode} ${direction} retains thumbnail source metadata for $name`, async ({ inputs, expected }) => {
-            const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/pair.gif", animation]]);
-            await filesystem.writeFile("/pair.gif", animation);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            const files = new Map<string, Uint8Array>([["/pair.gif", animation]]);
+            await writeFuseFile(filesystem, "/pair.gif", animation);
             const args = [...inputs, direction, "-thumbnail", "2x2", "-format",
                 "%[Thumb::Image::Width]:%[Thumb::Image::Height]:%[Thumb::Document::Pages]:%[Thumb::URI]", "info:-"];
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             if ("stdout" in result && typeof result.stdout === "string") stdout = result.stdout;
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);

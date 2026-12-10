@@ -1,13 +1,15 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const) {
   async function run(options: string[], destination: string) {
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const args = ["xc:red", "xc:lime", "xc:blue", "xc:white", "-tile", "2x2", "-geometry", "+0+0", ...options, destination];
     let result;
     if (mode === "magick" || mode === "montage") {
@@ -16,16 +18,16 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const chunks: Uint8Array[] = [];
       let stderr = "";
       result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stderr, stdoutBytes: Buffer.concat(chunks) };
     } else result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     return destination === "tga:-" ? result.stdoutBytes!
-      : mode === "sync" || mode === "buffered" ? files.get(destination)! : await filesystem.readFile(destination);
+      : mode === "sync" || mode === "buffered" ? files.get(destination)! : await readFuseFile(filesystem, destination);
   }
 
   for (const destination of ["tga:-", "/result.tga"]) {

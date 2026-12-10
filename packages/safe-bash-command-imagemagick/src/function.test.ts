@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick: RGBA [100,150,200,160], -function Polynomial 0.5,0.2.
@@ -18,13 +19,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   ] as const)(`${mode}: function matches native channel selection %j`, async (channel, expected) => {
     const bytes = await sharp(new Uint8Array([100, 150, 200, 160]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["/in.png", bytes]]);
-    const filesystem = createMemoryFileSystem();
-    await filesystem.writeFile("/in.png", bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", bytes);
     const args = ["/in.png", ...channel, "-function", "Polynomial", "0.5,0.2", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     expect([...output.data]).toEqual(expected);
   });
 }

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -13,17 +14,18 @@ for (const [options, row] of [
 it(`draws the native RGB tile raster: ${mode}, ${options.join(" ") || "unshifted"}`, async () => {
     const args = ["xc:red", "xc:lime", "xc:blue", "+append", "-write", "tile.miff", "+delete",
         "-size", "6x3", "xc:white", ...options, "-tile", "tile.miff", "-draw", "rectangle 0,0 5,2", "-depth", "8", "rgb:-"];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
     const argumentValues = createCommandArguments(args);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
-        stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }, registerCleanup() {}, fs: filesystem.fuse!,
-    } as unknown as CommandContext;
+        stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }, registerCleanup() {}, fs: filesystem,
+    } satisfies CommandContext;
     const result = mode === "command" ? await createMagickCommand().execute(context)
-        : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+        : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.from(result.stdoutBytes) : Buffer.concat(stdout);
     expect(output.toString("hex")).toBe(row.repeat(3));

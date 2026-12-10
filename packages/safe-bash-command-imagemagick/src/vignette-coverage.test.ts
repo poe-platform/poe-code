@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,18 +17,19 @@ for (const backend of ["buffered", "retained", "sync", "command"] as const) {
         ["Over", "8afa5d6cceff8ef337955287c79b91c44bc9557c40fd782c7b8559265091b121", "a4533268"],
     ] as const)(`matches native vignette %s (${backend})`, async (compose, digest, rgba) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["-size", "7x5", "xc:#3169af80", "-background", "#b4502060", "-compose", compose,
             "-vignette", "0x1+1+1", "-depth", "8", "rgba:/out"];
         let stderr = "";
         const result = backend === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : backend === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, backend === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, backend === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const output = backend === "retained" || backend === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = backend === "retained" || backend === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(output).toHaveLength(7 * 5 * 4);
         expect.soft(Buffer.from(output.subarray(0, 4)).toString("hex")).toBe(rgba);
         expect(createHash("sha256").update(output).digest("hex")).toBe(digest);

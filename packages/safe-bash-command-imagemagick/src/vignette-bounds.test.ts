@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const depth of [8, 16]) {
@@ -16,25 +17,26 @@ for (const depth of [8, 16]) {
             ["0x0+10+8", false], ["0x0+10+0", false], ["0x0+50+50%", false]
         ] as const) {
             for (const existing of [false, true]) {
-                const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/input.png", input);
+                const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/input.png", input);
                 if (existing) {
                     files.set("/output.png", input);
-                    await filesystem.writeFile("/output.png", input);
+                    await writeFuseFile(filesystem, "/output.png", input);
                 }
                 const args = ["/input.png", "-vignette", geometry, "/output.png"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode, geometry + result.stderr).toBe(invalid ? 1 : 0);
                 if (invalid) {
                     expect(result.stderr).toContain("non-conforming drawing primitive definition 'ellipse'");
-                    if (existing) expect(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")).toEqual(input);
+                    if (existing) expect(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")).toEqual(input);
                     else {
                         expect(files.has("/output.png")).toBe(false);
-                        await expect(filesystem.readFile("/output.png")).rejects.toMatchObject({ code: "ENOENT" });
+                        await expect(readFuseFile(filesystem, "/output.png")).rejects.toMatchObject({ code: "ENOENT" });
                     }
                 } else {
-                    const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+                    const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
                     expect([output.width, output.height]).toEqual([20, 16]);
                     expect(output.data).toEqual(new Uint8Array(20 * 16 * 4).fill(255));
                     if (depth === 16) expect(output.data16).toEqual(new Uint16Array(20 * 16 * 4).fill(65535));

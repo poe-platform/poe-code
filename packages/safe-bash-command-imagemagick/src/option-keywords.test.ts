@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -32,11 +33,12 @@ for (const mode of ["buffered", "retained", "command"] as const) {
     async function run(options: readonly string[]) {
         const args = ["-size", "5x4", "gradient:#123456-#abcdef", ...options,
             "-format", "%[colorspace]|%[channels]|%[units]\\n", "-write", "info:", "txt:-"];
-        const fs = new MemoryFileSystem();
-        if (mode !== "command") return runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        if (mode !== "command") return runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async value => { stdout += typeof value === "string" ? value : new TextDecoder().decode(value); } },
             stderr: { write: async value => { stderr += typeof value === "string" ? value : new TextDecoder().decode(value); } },

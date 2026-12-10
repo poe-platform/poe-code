@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -29,23 +30,25 @@ for (const vertical of [false, true]) {
         { name: "smush result retains gravity", args: ["-respect-parentheses", "/a.png", "(", "/b.png", "-gravity", gravity, "+smush", "0", ")", "/g.png"], rows: ["AAAA...GG", "AAAABBB..", "AAAABBB.."] },
         { name: "gravity survives stored metadata eviction", args: ["-respect-parentheses", "/a.png", "(", ...Array<string>(36).fill("/b.png"), "-gravity", gravity, ")", "/g.png"], rows: ["AAAA" + ".".repeat(108) + "GG", "AAAA" + "B".repeat(108) + "..", "AAAA" + "B".repeat(108) + ".."] },
     ])(`${mode} ${operation}: $name`, async ({ args, rows }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map<string, Uint8Array>();
         for (const [index, path] of ["/a.png", "/b.png", "/g.png"].entries()) {
             files.set(path, inputs[index]!);
-            await fs.writeFile(path, inputs[index]!);
+            await writeFuseFile(fs, path, inputs[index]!);
         }
         const argv = [...args, ...(vertical ? ["-transpose"] : []), operation, "0", "PNG32:/out.png"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const actual = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const actual = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         const expected = vertical ? Array.from({ length: rows[0]!.length }, (_, x) => rows.map(row => row[x]!).join("")) : rows;
         expect([actual.width, actual.height]).toEqual([expected[0]!.length, expected.length]);
         expect(Array.from(actual.data)).toEqual(expected.flatMap(row => [...row].flatMap(pixel => colors[pixel]!)));

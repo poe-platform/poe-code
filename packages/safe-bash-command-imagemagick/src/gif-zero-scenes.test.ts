@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createIdentifyCommand, createConvertCommand, runIdentifyCli, runIdentifyCliSync, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,22 +20,23 @@ for (const [selector, dimensions, scenes] of [
     it(`${route}: ${identify ? "identify" : "convert"} GIF scenes [${selector}]`, async () => {
         const args = ["-format", identify ? "%s:%[fx:p{0,0}.r];" : "%wx%h;", `clip.gif[${selector}]`, ...(identify ? [] : ["info:"])];
         const files = new Map([["clip.gif", gif]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/clip.gif", gif);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/clip.gif", gif);
         let result;
         if (route === "magick" || route === "standalone") {
             const command = route === "magick" ? createMagickCommand() : identify ? createIdentifyCommand() : createConvertCommand();
             const argumentValues = createCommandArguments(route === "magick" && identify ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             result = { ...status, stdout, stderr };
         } else if (route === "sync") result = (identify ? runIdentifyCliSync : runConvertCliSync)(args, files);
-        else result = await (identify ? runIdentifyCli : runConvertCli)(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        else result = await (identify ? runIdentifyCli : runConvertCli)(args, route === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: identify ? scenes : dimensions, stderr: "" });
     });
 }

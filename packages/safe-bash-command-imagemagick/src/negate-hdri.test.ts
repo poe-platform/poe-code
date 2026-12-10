@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -44,17 +45,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       expected: [65535, 65535, 65535, 0, 16385, 16385, 16385, 32766, 16385, 16386, 16385, 32769, 0, 0, 0, 65535] },
   ])(`${mode}: preserves intermediate samples through $operations`, async ({ operations, expected }) => {
     const files = new Map([["/in.png", input]]);
-    const filesystem = createMemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", input);
     const args = ["/in.png", ...operations, "PNG64:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data16!)).toEqual(expected);
   });
 }

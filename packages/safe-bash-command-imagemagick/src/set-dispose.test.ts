@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 function disposals(bytes: Uint8Array): number[] {
@@ -47,7 +48,8 @@ for (const retained of [false, true]) {
       for (let i = 0; i < 18; i++) pixels.set(i < 9 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4);
       const input = await sharp(pixels, { raw: { width: 3, height: 6, channels: 4 } })
         .gif({ pageHeight: 3, delay: [100, 200], loop: 0 }).toBuffer();
-      const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
+      const files = new Map([["in.gif", input]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
       if (args.some(arg => arg === "red.png")) {
         const red = new Uint8Array([255, 0, 0, 255, 0, 0, 255, 0, 0]);
         const changed = red.slice();
@@ -56,10 +58,10 @@ for (const retained of [false, true]) {
           files.set(name, await sharp(data, { raw: { width: 3, height: 1, channels: 3 } }).png().toBuffer());
         }
       }
-      for (const [name, data] of files) await fs.writeFile(`/${name}`, data);
-      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+      for (const [name, data] of files) await writeFuseFile(fs, `/${name}`, data);
+      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0 });
-      const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
+      const output = retained ? await readFuseFile(fs, "/out.gif") : files.get("out.gif")!;
       expect(disposals(output)).toEqual(expected);
       expect((await sharp(output, { animated: true }).metadata()).delay).toEqual(delays);
     });
@@ -78,17 +80,18 @@ for (const mode of ["command", "buffered", "retained", "sync"]) {
     { inputs: ["xc:red", "xc:blue"], value: "Previous", names: "Previous;Previous;", expected: [3, 3] },
   ])(`preserves or sets loaded frame disposal (${mode}, $inputs, $value)`, async ({ inputs, value, names, expected }) => {
     const args = [...inputs, "-set", "dispose", value, "-write", "out.gif", "-format", "%D;", "info:-"];
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: names, stderr: "" });
-    const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     expect(disposals(output)).toEqual(expected);
   });
 }

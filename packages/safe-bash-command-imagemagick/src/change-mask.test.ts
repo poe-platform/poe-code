@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync, runCompositeCli } from "./index.js";
 
 const cases = [
@@ -28,15 +29,16 @@ for (const mode of ["buffered", "retained", "sync", "composite"] as const) {
     it.each(cases)(`ChangeMask ${mode} channels=$channels fuzz=$fuzz preserves RGB and masks matching pixels`, async test => {
         const [destination, source] = await inputs(test);
         const files = new Map([["/dst.png", destination!], ["/src.png", source!]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
         const settings = [...(test.fuzz === undefined ? [] : ["-fuzz", test.fuzz]), "-compose", "ChangeMask"];
         const args = ["/dst.png", "/src.png", ...settings, "-composite", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "composite" ? await runCompositeCli([...settings, "/src.png", "/dst.png", "/out.png"], files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        expect([...decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data]).toEqual(expected(test));
+        expect([...decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!).data]).toEqual(expected(test));
     });
 }
 const native = spawnSync("magick", ["-version"]);

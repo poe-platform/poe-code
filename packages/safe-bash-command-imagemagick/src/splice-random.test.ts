@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,19 +24,20 @@ for (const mode of ["buffered", "retained", "sync", "command"]) {
         { seed: "123", geometry: "2x2-2-2", method: "Random", depth: 16, hash: "ccfa845bdbd8517f5a6cfd1fe43edf9fddf01385741812710f791582c82a008e", first: "a9aab6b7c3c4d0d1", fifth: "d9dae6e7f3f40001" },
     ])(`matches seed $seed splice $geometry $method pixels (${mode})`, async ({ seed, geometry, method, depth = 8, hash, first, fifth }) => {
         const source = depth === 16 ? input16 : input;
-        const files = new Map([["/in.ppm", source]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", source);
+        const files = new Map([["/in.ppm", source]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", source);
         const args = ["/in.ppm", "-seed", seed, "-background", "#cc1177", "-virtual-pixel", method, "-splice", geometry, "-depth", String(depth), "-endian", "MSB", "rgba:/out"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(bytes).toHaveLength(6 * 5 * depth / 2);
         expect(Buffer.from(bytes.slice(0, depth / 2)).toString("hex")).toBe(first);
         expect(Buffer.from(bytes.slice(depth * 2, depth * 2.5)).toString("hex")).toBe(fifth);

@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -12,17 +13,18 @@ const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAYAAADN5LpZAAAAIGNIU
 
 for (const mode of ["buffered", "retained", "command"]) {
   it.each(["RightTop", "right-top", "right_top", "6", "bad"])(`handles orientation %s without changing pixels or invalid destinations (${mode})`, async name => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const sentinel = Uint8Array.of(1, 2, 3);
     const files = new Map([["/input.png", new Uint8Array(input)], ["/output.png", sentinel]]);
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/input.png", "-orient", name, "PNG64:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-    const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
     if (name === "6" || name === "bad") {
       expect(result).toMatchObject({ exitCode: 1 });
       expect(output).toEqual(sentinel);

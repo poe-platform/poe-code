@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -21,20 +22,21 @@ const input = encodeImage({ width: 5, height: 4, data, format: "png", space: "sr
 
 for (const mode of ["command", "sync"] as const) {
     it.each([...Object.keys(native), "reset"])(`${mode}: matches native charcoal with %s virtual pixels`, async method => {
-        const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["/input.png", "-background", "red", "-virtual-pixel", method === "reset" ? "mirror" : method,
             ...(method === "reset" ? ["-virtual-pixel", "edge"] : []), "-charcoal", "0x1",
             "-virtual-pixel", "white", "-background", "blue", "PNG32:/out.png"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+        const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
         expect([output.width, output.height]).toEqual([5, 4]);
         expect(Array.from(output.data)).toEqual(native[method === "reset" ? "edge" : method as keyof typeof native].flatMap(gray => [gray, gray, gray, 255]));
     });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,9 +13,11 @@ it.each([
 ])("magick -list %s writes native names only to stdout", async (category, expected) => {
     const args = createCommandArguments(["-list", category]);
     let stdout = "", stderr = "";
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
     const result = await createMagickCommand().execute({
         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
-        fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
+        fs: (fixtureFs1), signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

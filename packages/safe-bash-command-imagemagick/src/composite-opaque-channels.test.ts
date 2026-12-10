@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const route of ["sync", "buffered", "retained"] as const) {
@@ -9,8 +10,10 @@ for (const route of ["sync", "buffered", "retained"] as const) {
                 const args = ["xc:red", ...(alpha === "destination" ? ["-alpha", "set"] : []),
                     "(", "xc:blue", ...(alpha === "source" ? ["-alpha", "set"] : []), ")",
                     "-compose", mode, "-composite", "-format", "%[channels]", "info:"];
+                const fixtureFs1 = createMemoryFuseFileSystem();
+                onTestFinished(() => fixtureFs1.destroy());
                 const result = route === "sync" ? runMagickCliSync(args, new Map())
-                    : await runMagickCli(args, route === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+                    : await runMagickCli(args, route === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
                 expect(result.exitCode, result.stderr).toBe(0);
                 expect(result.stdout).toBe(alpha === "destination" || ["CopyAlpha", "CopyOpacity", "ChangeMask"].includes(mode)
                     ? "srgba 4.0" : "srgb  3.0");
@@ -27,8 +30,10 @@ for (const route of ["sync", "buffered", "retained"] as const) {
         { args: ["-auto-level", "-format", "%[fx:minima]|%[fx:maxima]", "info:"], expected: "0|1" },
     ])(`${route}: opaque composite followed by $args`, async ({ args, expected }) => {
         const argv = ["-size", "2x1", "xc:rgb(20%,40%,60%)", "xc:gray(50%)", "-compose", "Multiply", "-composite", ...args];
+        const fixtureFs2 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs2.destroy());
         const result = route === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, route === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(argv, route === "retained" ? { filesystem: (fixtureFs2), cwd: "/" } : new Map());
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe(expected);
     });

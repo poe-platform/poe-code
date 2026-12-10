@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,22 +13,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 ...(selection === "region" ? ["-region", "1x1+0+0"] : selection === "mask" ? ["-write-mask", "mask.pgm"] : []),
                 "-alpha", "extract", "-depth", "8", "rgba:out"];
             const files = new Map([["out", Buffer.from("KEEP")], ["mask.pgm", mask]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/out", Buffer.from("KEEP"));
-            await fs.writeFile("/mask.pgm", mask);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
+            await writeFuseFile(fs, "/mask.pgm", mask);
             const argumentValues = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "sync" ? runMagickCliSync(argv, files)
                 : mode === "buffered" ? await runMagickCli(argv, files)
-                : mode === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+                : mode === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
                 : await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 });
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");
-            const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
             const edited = alpha.repeat(3) + (selection === "none" ? "ff" : "00");
             const protectedPixel = alpha === "ff" ? "804020ff" : "472f23ff";
             const selected = selection === "region" ? [true, false, false, false, false, false, false, false]

@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { onTestFinished, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,8 +19,10 @@ for (const { inputs, expected } of [...cases, ...(layers ? [{ inputs: ["xc:#1245
   for (const route of ["command", "buffered", "sync"] as const) {
     it(`Screen ${route} layers=${layers} preserves RGB for ${inputs.join(" ")}`, async () => {
       let stdout = "";
+      const fixtureFs1 = createMemoryFuseFileSystem();
+      onTestFinished(() => fixtureFs1.destroy());
       const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fixtureFs1,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write() {} },

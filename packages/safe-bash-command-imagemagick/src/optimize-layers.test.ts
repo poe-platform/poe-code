@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true])
@@ -14,11 +15,12 @@ it(`preserves GIF playback (retained=${retained}, optimize=${optimize}, disposal
   for (let i = 0; i < 4; i++) data.set(first.data, i * first.data.length);
   data.set([0, 0, 255, 255], first.data.length + 16);
   const input = encodeImage({ ...first, height: 12, pageHeight: 3, pages: 4, data, delay: [100, 200, 300, 400], disposal }, { format: "gif", pageHeight: 3 }).data;
-  const files = new Map([["in.gif", input]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/in.gif", input);
-  const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+  const files = new Map([["in.gif", input]]), filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/in.gif", input);
+  const backend = retained ? { filesystem:filesystem, cwd: "/" } : files;
   expect(await runConvertCli(["in.gif", ...(optimize ? ["-layers", "Optimize"] : []), "out.gif"], backend)).toMatchObject({ exitCode: 0 });
-  const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+  const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
   const rectangles: number[][] = [];
   let at = 13 + 3 * (1 << ((output[10]! & 7) + 1));
   while (output[at] !== 59) {

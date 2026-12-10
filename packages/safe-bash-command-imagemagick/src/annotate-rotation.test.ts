@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+
+import { onTestFinished, expect, it } from "vitest";
 import { runConvertCli, runConvertCliSync, runMontageCli } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "montage", "montage-retained"] as const) {
@@ -10,13 +11,15 @@ for (const mode of ["sync", "buffered", "retained", "montage", "montage-retained
       const montage = mode.startsWith("montage");
       if (montage) args.push("-geometry", "+0+0", "-tile", "1x1");
       args.push("out.png");
-      const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      const files = new Map<string, Uint8Array>();
       const retained = mode.endsWith("retained");
-      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs, cwd: "/" } : files;
       const result = mode === "sync" ? runConvertCliSync(args, files)
         : await (montage ? runMontageCli : runConvertCli)(args, input);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+      const image = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
       const points: number[][] = [];
       for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
         if (image.data[(y * image.width + x) * 4]! < 128) points.push([x, y]);

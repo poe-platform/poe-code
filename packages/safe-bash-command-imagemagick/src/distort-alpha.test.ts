@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -8,14 +9,15 @@ const input = new Uint8Array(readFileSync(new URL("./fixtures/distort-rgb.png", 
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     async function run(args: string[]) {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         let stdout = "", stderr = "";
         const arguments_ = createCommandArguments(args);
         const result = await createMagickCommand().execute({
-            command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

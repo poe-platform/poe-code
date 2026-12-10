@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { encodeImage, decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
@@ -15,8 +16,9 @@ for (const spelling of ["in.sun", "sun:in.sun", "in.png", "png:in.png"]) {
   const bytes = format === "png" ? png : input;
   for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it(`reads ${spelling} with native RGB samples (${mode})`, async () => {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile(`/in.${format}`, bytes);
+      const filesystem = createMemoryFuseFileSystem();
+      onTestFinished(() => filesystem.destroy());
+      await writeFuseFile(filesystem, `/in.${format}`, bytes);
       const files = new Map<string, Uint8Array>([[`in.${format}`, bytes]]);
       const args = [spelling, "-depth", "8", "rgb:/out"];
       if (mode === "command") {
@@ -24,21 +26,21 @@ for (const spelling of ["in.sun", "sun:in.sun", "in.png", "png:in.png"]) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
+          command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect({ ...result, stderr }).toEqual({ exitCode: 0, stderr: "" });
         expect(Buffer.concat(chunks)).toEqual(rgb);
-        expect(new TextDecoder().decode(await filesystem.readFile("/metadata"))).toBe("1|8|4");
+        expect(new TextDecoder().decode(await readFuseFile(filesystem, "/metadata"))).toBe("1|8|4");
       } else {
         const result = mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!)).toEqual(rgb);
+        expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!)).toEqual(rgb);
       }
-      expect(await runConvertCli([spelling, "-format", "%n|%w|%h\\n", "info:"], { filesystem:filesystem.fuse!, cwd: "/" }))
+      expect(await runConvertCli([spelling, "-format", "%n|%w|%h\\n", "info:"], { filesystem:filesystem, cwd: "/" }))
         .toEqual({ exitCode: 0, stdout: "1|8|4\n", stderr: "" });
     });
   }

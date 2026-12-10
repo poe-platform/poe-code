@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {spawnSync} from "node:child_process";
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {createCommandArguments} from "safe-bash-contracts/command";
 import {createMagickCommand, runConvertCli, runConvertCliSync} from "./index.js";
 
@@ -15,14 +16,15 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it.each([[], ["+dither"], ["-compress", "None"], ["-write", "/copy.pbm"]].map(options => ({options})))(`matches native PBM pixel decisions via ${mode} (${fixture.hex}): %j`, async ({options}) => {
     const png = spawnSync(magick, ["-size", "2x1", "-depth", fixture.depth, "-endian", "MSB", `${fixture.format}:-`, "PNG48:-"], {input: Buffer.from(fixture.hex, "hex")});
     expect(png.status).toBe(0);
-    const files = new Map<string, Uint8Array>([["/in.png", png.stdout]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", png.stdout);
+    const files = new Map<string, Uint8Array>([["/in.png", png.stdout]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.png", png.stdout);
     const args = ["/in.png", ...options, "/out.pbm"];
     const commandArgs = createCommandArguments(args);
-    const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? {filesystem:filesystem.fuse!, cwd: "/"} : files);
+    const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? {filesystem:filesystem, cwd: "/"} : files);
     expect(result).toMatchObject({exitCode: 0});
     for (const path of options.includes("-write") ? ["/copy.pbm", "/out.pbm"] : ["/out.pbm"]) {
-      const output = mode === "retained" || mode === "command" ? await filesystem.readFile(path) : files.get(path)!;
+      const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, path) : files.get(path)!;
       const decoded = spawnSync(magick, ["pbm:-", "-depth", "8", "gray:-"], {input: output});
       expect(decoded.status).toBe(0);
       expect([...decoded.stdout]).toEqual(fixture.pixels);

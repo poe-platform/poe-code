@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const font = new Uint8Array(readFileSync(new URL("./fixtures/DejaVuSans.ttf", import.meta.url)));
@@ -101,15 +102,16 @@ const cases = [
 ];
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(cases)(`${mode}: $options $text`, async ({ options, text, expected, hash }) => {
-        const files = new Map([["/font.ttf", font]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/font.ttf", font);
+        const files = new Map([["/font.ttf", font]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/font.ttf", font);
         const args = ["-font", "/font.ttf", "-pointsize", "24", ...options, text,
             "-depth", "8", "-write", "rgba:/pixels", "-format", "%wx%h", "info:/out"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
-        const pixels = mode === "retained" ? await filesystem.readFile("/pixels") : files.get("/pixels")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        const pixels = mode === "retained" ? await readFuseFile(filesystem, "/pixels") : files.get("/pixels")!;
         expect(new TextDecoder().decode(output)).toBe(expected);
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);
     });
@@ -118,14 +120,15 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 for (const mode of ["buffered", "retained", "sync"] as const) {
     for (const option of ["kerning", "interword-spacing", "interline-spacing"]) {
         it(`${mode}: applies and resets ${option} on annotations`, async () => {
-            const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             const render = async (settings: string[]) => {
                 const args = ["-size", "120x100", "xc:white", "-pointsize", "12", ...settings,
                     "-annotate", "+10+20", "a b\nc d", "-depth", "8", "rgba:/out"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
-                return mode === "retained" ? filesystem.readFile("/out") : files.get("/out")!;
+                return mode === "retained" ? readFuseFile(filesystem, "/out") : files.get("/out")!;
             };
             const baseline = await render([]);
             expect(await render([`-${option}`, "10"])).not.toEqual(baseline);
@@ -133,13 +136,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         });
         it.each([[], ["bad"], ["Infinity"]].map(values => ({ values })))(`${mode}: rejects invalid ${option} %j without overwriting output`, async ({ values }) => {
             const keep = new TextEncoder().encode("KEEP");
-            const files = new Map([["/out", keep]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/out", keep);
+            const files = new Map([["/out", keep]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/out", keep);
             const args = ["xc:white", `-${option}`, ...values, "/out"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).not.toBe(0);
-            expect(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")).toEqual(keep);
+            expect(mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")).toEqual(keep);
         });
     }
 }
@@ -162,14 +166,15 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         "hash": "74ac8c1f362ad4d48cedd9325681bdb2412468abcff0adaf6905dc20477c1bfd"
     }
 ])(`${mode}: native local-font annotation $option`, async ({ option, text, hash }) => {
-        const files = new Map([["/font.ttf", font]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/font.ttf", font);
+        const files = new Map([["/font.ttf", font]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/font.ttf", font);
         const args = ["-size", "160x100", "xc:white", "-font", "/font.ttf", "-pointsize", "24", `-${option}`, "10",
             "-annotate", "+10+30", text, "-depth", "8", "rgba:/out"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const pixels = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const pixels = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);
     });
 }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -11,15 +12,16 @@ it.each(["identify", "info", "recolored"])("matches native sequential corner rou
       : x === 1 && y === 1 ? [249, 249, 249] : [255, 255, 255];
   });
   const bytes = Buffer.concat([Buffer.from("P6\n7 5\n255\n"), Buffer.from(pixels.flat())]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", bytes);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.ppm", bytes);
   const format = "%[convex-hull]|%[minimum-bounding-box]";
   const args = route === "identify" ? ["identify", "-format", format, "/in.ppm"]
     : ["/in.ppm", ...(route === "recolored" ? ["-fill", "white", "-opaque", "#f9f9f9"] : []), "-format", format, "info:"];
   const argumentValues = createCommandArguments(args);
   let stdout = "", stderr = "";
   const status = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -35,7 +37,7 @@ it.each(["identify", "info", "recolored"])("matches native sequential corner rou
     const files = new Map([["/in.ppm", bytes]]);
     expect(runIdentifyCliSync(args.slice(1), files)).toEqual(expected);
     expect(await runIdentifyCli(args.slice(1), files)).toEqual(expected);
-    expect(await runIdentifyCli(args.slice(1), { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
+    expect(await runIdentifyCli(args.slice(1), { filesystem: fs, cwd: "/" })).toEqual(expected);
   }
 });
 
@@ -45,18 +47,19 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick"]) {
       ? await sharp({ create: { width: 2, height: 1, channels: 3, background: "#406080" } }).png().toBuffer()
       : Buffer.from("P3\n3 2\n255\n255 0 0  0 255 0  0 0 255\n0 0 0  255 255 255  128 64 32\n");
     const path = solid ? "/solid.png" : "/tile.ppm";
-    const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const files = new Map([[path, bytes]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, path, bytes);
     const args = ["-format", "%[convex-hull]|%[minimum-bounding-box]", path];
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
-    else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
     else {
       const command = route === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments([...(route === "magick" ? ["identify"] : []), ...args]);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -77,9 +80,10 @@ it("formats a rotated 16-bit hull with ping, case-insensitive names, and repeate
   const args = ["-ping", "-format", "%[MINIMUM-BOUNDING-BOX]|%[CONVEX-HULL]|%[convex-hull]", "/diamond.pgm"];
   const hull = "2,0 4,2 2,4 0,2 2,0 ";
   const expected = { exitCode: 0, stdout: `4,2 2,4 0,2 2,0 |${hull}|${hull}`, stderr: "" };
-  const files = new Map([["/diamond.pgm", bytes]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/diamond.pgm", bytes);
+  const files = new Map([["/diamond.pgm", bytes]]), filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/diamond.pgm", bytes);
   expect(runIdentifyCliSync(args, files)).toEqual(expected);
   expect(await runIdentifyCli(args, files)).toEqual(expected);
-  expect(await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(expected);
 });

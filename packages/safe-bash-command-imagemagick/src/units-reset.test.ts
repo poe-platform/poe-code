@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -36,14 +37,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expected: "100/50/PixelsPerCentimeter;"
     }
   ])(`$name (${mode})`, async ({ args, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     const chunks: Uint8Array[] = [];
     const result = mode === "command"
       ? { ...await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } }, stderr: { async write() {} } }), stdoutBytes: Buffer.concat(chunks), stdout: "" }
       : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = result.stdoutBytes ?? new TextEncoder().encode(result.stdout);
     if (typeof expected === "string") {

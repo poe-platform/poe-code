@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,18 +13,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { geometry: "7x6!", size: 168, hash: "9e0dfadb38e629419e53a3b922ac4116525a77c0e60b3af0c3d96f108b3633fa" },
         { geometry: "5x4!", size: 80, hash: "51e46f8354267bdc9f36b7a2543422e52fb293224e15d0cafdc0030c2c922879" },
     ])(`${mode}: adaptively resizes CMYK ink planes to $geometry`, async ({ geometry, size, hash }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map([["/ink.pam", input], ["/out", Buffer.from("KEEP")]]);
-        for (const [path, data] of files) await filesystem.writeFile(path, data);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        const files = new Map([["/ink.pam", input], ["/out", Buffer.from("KEEP")]]);
+        for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
         const args = ["/ink.pam", "-adaptive-resize", geometry, "-depth", "8", "cmyk:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const actual = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const actual = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(actual.byteLength).toBe(size);
         expect(createHash("sha256").update(actual).digest("hex")).toBe(hash);
     });

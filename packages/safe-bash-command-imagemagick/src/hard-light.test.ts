@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -24,22 +25,23 @@ const cases = [
 for (const mode of ["map", "retained", "command"] as const) {
   it.each(cases)(`${mode}: $compose with base $base and overlay $overlay matches native pixels`, async ({ compose, base, overlay, expected }) => {
     const files = new Map<string, Uint8Array>();
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     for (const [path, pixels] of [["/base.png", base], ["/over.png", overlay]] as const) {
       const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: pixels.length as 3 | 4 } }).png().toBuffer();
       files.set(path, bytes);
-      await fs.writeFile(path, bytes);
+      await writeFuseFile(fs, path, bytes);
     }
     const args = ["/base.png", "/over.png", "-compose", compose, "-composite", "/out.png"];
     const result = mode === "command"
       ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect(Array.from(output.data)).toEqual(expected);
   });
 }

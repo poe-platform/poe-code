@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCli, runCompareCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -28,34 +29,36 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ])
     ])(`preserves $format after $geometry $after (${mode})`, async test => {
         const files = new Map([["/RightTop.tif", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = [test.input, ...test.options, ...(test.geometry ? ["-crop", test.geometry] : []), ...test.after, "-format", test.format, "info:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe(test.geometry === "1x1+8+8"
             ? "magick: geometry does not contain image '1x1+8+8'\n"
             : test.geometry === "" ? "magick: geometry does not contain image '/RightTop.tif'\n" : "");
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out");
+        const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(filesystem, "/out");
         expect(new TextDecoder().decode(output)).toBe(test.expected);
     });
 }
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`preserves missed-crop metadata in compare (${mode})`, async () => {
-        const files = new Map([["/RightTop.tif", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/RightTop.tif", input);
+        const files = new Map([["/RightTop.tif", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/RightTop.tif", input);
         const args = ["/RightTop.tif", "/RightTop.tif", "-set", "label", "first", "-set", "comment", "note",
             "-set", "profiletag", "abc", "-crop", "1x1+8+8", "-auto-orient",
             "-format", "%wx%h %g %[orientation];%l;%[comment];%[profiletag];", "null:"];
         const result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe("1x1 2x3+2-1 TopLeft;first;note;abc;");
     });

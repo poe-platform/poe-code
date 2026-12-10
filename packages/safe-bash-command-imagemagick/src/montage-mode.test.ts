@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const execution of ["sync", "buffered", "retained"] as const) {
@@ -8,33 +9,35 @@ for (const execution of ["sync", "buffered", "retained"] as const) {
         const input = await sharp({ create: { width: 2, height: 1, channels: 3, background: "red" } }).png().toBuffer();
         for (const existing of [false, true]) {
             const files = new Map([["a.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/a.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/a.png", input);
             if (existing) {
                 files.set("sheet.png", input);
-                await filesystem.writeFile("/sheet.png", input);
+                await writeFuseFile(filesystem, "/sheet.png", input);
             }
             const args = ["-geometry", "+0+0", "-mode", mode, "a.png", "sheet.png"];
             const result = execution === "sync" ? runMontageCliSync(args, files)
-                : await runMontageCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMontageCli(args, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("unrecognized image mode");
             expect(files.get("sheet.png")).toEqual(existing ? input : undefined);
-            if (existing) expect(await filesystem.readFile("/sheet.png")).toEqual(input);
-            else expect(await filesystem.readdir("/")).toEqual([{ name: "a.png", type: "file" }]);
+            if (existing) expect(await readFuseFile(filesystem, "/sheet.png")).toEqual(input);
+            else expect((await readFuseDirectory(filesystem, "/")).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })).sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: "a.png", type: "file" }]);
         }
     });
 
     it.each(["Frame", "Unframe", "Concatenate", "uNfRaMe"])(`${execution}: retains montage mode %s`, async mode => {
         const input = await sharp({ create: { width: 2, height: 1, channels: 3, background: "red" } }).png().toBuffer();
         const files = new Map([["a.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/a.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/a.png", input);
         const args = ["-geometry", "+0+0", "-mode", mode, "a.png", "sheet.png"];
         const result = execution === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMontageCli(args, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = execution === "retained" ? await filesystem.readFile("/sheet.png") : files.get("sheet.png")!;
+        const output = execution === "retained" ? await readFuseFile(filesystem, "/sheet.png") : files.get("sheet.png")!;
         const image = decodeImage(output);
         if (mode !== "Frame") {
             expect([image.width, image.height]).toEqual([2, 1]);

@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -42,17 +43,18 @@ for (const mode of ["public", "sync"] as const) {
         { channel: "A", interior: [223, 223, 223, 255] },
     ])(`${mode}: honors frame color channel $channel across the full raster`, async ({ channel, interior }) => {
         const args = ["-size", "3x2", "xc:#c0306090", "-mattecolor", "#2880b070", ...(channel ? ["-channel", channel] : []), "-compose", "Over", "-frame", "3x3+0+0", "-depth", "8", "rgba:out.rgba"];
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         expect(result.exitCode, stderr).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const actual = mode === "sync" ? files.get("out.rgba")! : await fs.readFile("/out.rgba");
+        const actual = mode === "sync" ? files.get("out.rgba")! : await readFuseFile(fs, "/out.rgba");
         const expected = Uint8Array.from({ length: 9 * 8 * 4 }, (_, i) => {
             const x = Math.floor(i / 4) % 9, y = Math.floor(i / 36);
             return (x >= 3 && x < 6 && y >= 3 && y < 5 ? interior : [40, 128, 176, 112])[i % 4]!;
@@ -81,15 +83,16 @@ async function frame(data: Uint8Array, width: number, height: number, options: s
         expect(result.exitCode, result.stderr).toBe(0);
         return verify(files.get("out.png")!);
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", input);
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     expect(result.exitCode, stderr).toBe(0);
-    return verify(await fs.readFile("/out.png"));
+    return verify(await readFuseFile(fs, "/out.png"));
 }

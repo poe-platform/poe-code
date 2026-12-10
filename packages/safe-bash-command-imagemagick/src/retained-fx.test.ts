@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 const expressions = ["u", "1-u", "p{i-1,j+1}", "u.p{w-1-i,h-1-j}.r", "p{p{0,0}.r*w,p{0,0}.g*h}.intensity", "a=p{0,0}.r;b=p{w-1,h-1}.g;a+b+u/2", "u[0].g+rand()", "p{-99,999}.a", "p{sqrt(-1),0}.hue", "(u.hue+u.saturation+u.lightness)/3", "sin(i/w)+cos(j/h)", "if(i<w/2,p{0,0},p{w-1,h-1})", "a=0;a=a+0.25;a+u", "u[-1].intensity"];
 const operators = ["RGB", "RGBA", "B"].flatMap(channel => expressions.map(expression => ["-channel", channel, "-fx", expression]));
@@ -71,14 +72,16 @@ it("preserves original expression pixel vectors", async () => {
     `);
 });
 it.each(operators.flatMap(args => [[13, 17], [1031, 3], [1, 1]].map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
-    const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width, height), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file expression I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

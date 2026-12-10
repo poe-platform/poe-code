@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) for (const dither of [[], ["+dither"], ["-dither", "None"]]) {
@@ -15,11 +16,12 @@ for (const retained of [false, true]) for (const dither of [[], ["+dither"], ["-
                 [43, 43, 43, 255, 43, 43, 43, 255, 213, 213, 213, 255, 213, 213, 213, 255]]
         ] as const) {
             const bytes = await sharp(Uint8Array.from(source), { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
-            const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", bytes);
-            const result = await runConvertCli(["in.png", ...dither, "-colors", "2", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            const files = new Map([["in.png", bytes]]), fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.png", bytes);
+            const result = await runConvertCli(["in.png", ...dither, "-colors", "2", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            expect([...decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual(expected);
+            expect([...decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual(expected);
         }
     });
 }
@@ -33,16 +35,17 @@ for (const retained of [false, true]) {
             for (const width of [3, 12003]) {
                 const bytes = await sharp(Uint8Array.from({ length: width * 4 }, (_, i) => source[i % 12]!), { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
                 for (const colors of [1, 2, 3, 8]) {
-                    const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
-                    await fs.writeFile("/in.png", bytes);
-                    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+                    const files = new Map([["in.png", bytes]]), fs = createMemoryFuseFileSystem();
+                    onTestFinished(() => fs.destroy());
+                    await writeFuseFile(fs, "/in.png", bytes);
+                    const filesystem = new Proxy(fs, { get(target, key) {
                         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
                         const value = Reflect.get(target, key, target);
                         return typeof value === "function" ? value.bind(target) : value;
                     } });
                     const result = await runConvertCli(["in.png", ...dither, "-colors", String(colors), "out.png"], retained ? { filesystem, cwd: "/" } : files);
                     expect(result.exitCode).toBe(0);
-                    const pixels = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
+                    const pixels = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data;
                     const palette = new Set<string>();
                     for (let i = 0; i < pixels.length; i += 4) palette.add([...pixels.subarray(i, i + 4)].join(","));
                     expect(palette.size).toBeLessThanOrEqual(colors);
@@ -59,10 +62,11 @@ it("quantizes alpha together with RGB and preserves an already-small palette wit
     const source = new Uint8Array([10, 20, 30, 255, 10, 20, 30, 128, 11, 21, 31, 255]);
     const bytes = await sharp(source, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
     for (const retained of [false, true]) for (const colors of [1, 3]) {
-        const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", bytes);
-        expect((await runConvertCli(["in.png", "+dither", "-colors", String(colors), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-        const pixels = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
+        const files = new Map([["in.png", bytes]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", bytes);
+        expect((await runConvertCli(["in.png", "+dither", "-colors", String(colors), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        const pixels = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data;
         expect([...pixels]).toEqual(colors === 3 ? [...source] : Array(3).fill([10, 20, 30, 213]).flat());
     }
 });

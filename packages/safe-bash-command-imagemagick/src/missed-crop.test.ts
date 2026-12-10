@@ -1,15 +1,17 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli } from "./index.js";
 
 for (const mode of ["map", "retained", "stream"] as const) {
     const retained = mode !== "map";
     for (const partial of [false, true]) {
         it(`returns a transparent missed crop with a warning (mode=${mode}, partial=${partial})`, async () => {
-            const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+            const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
             let stderr = "";
-            const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? {
+            const backend = retained ? { filesystem:filesystem, cwd: "/", ...(mode === "stream" ? {
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
             } : {}) } : files;
             expect((await runMagickCli([
@@ -20,7 +22,7 @@ for (const mode of ["map", "retained", "stream"] as const) {
             expect(result.exitCode).toBe(0);
             expect(mode === "stream" ? stderr : result.stderr).toContain("geometry does not contain image");
             if (mode === "stream") expect(result.stderr).toBe("");
-            const output = decodeImage(retained ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+            const output = decodeImage(retained ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
             expect(output.width).toBe(1);
             expect(output.height).toBe(1);
             expect(Array.from(output.data)).toEqual([255, 255, 255, 0]);

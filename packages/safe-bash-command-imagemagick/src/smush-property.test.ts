@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 import fixtures from "./smush-fixtures.json" with { type: "json" };
@@ -22,40 +23,44 @@ for (const mode of ["public", "sync"] as const) {
                 ...fixture.args.slice(0, -2), ...settings, operation, gap,
                 "-set", "option:mygap", "9", "out.png",
             ]);
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const files = new Map<string, Uint8Array>();
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files)
                 : await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
                 });
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect(result.exitCode).toBe(0);
-            const image = decodeImage(mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png"));
+            const image = decodeImage(mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
             expect([image.width, image.height]).toEqual([fixture.width, fixture.height]);
             expect([...image.data]).toEqual(fixture.pixels);
         });
 
         it.each(["2bad", "", "9007199254740992"])(`${mode} ${operation} preserves the destination for invalid expanded gap %s`, async gap => {
             const original = new TextEncoder().encode("keep existing output");
-            const fs = new MemoryFileSystem(), files = new Map([["out.png", original]]);
-            await fs.writeFile("/out.png", original);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            const files = new Map([["out.png", original]]);
+            await writeFuseFile(fs, "/out.png", original);
             const argumentValues = createCommandArguments([
                 ...fixture.args.slice(0, -2), "-set", "option:mygap", gap, operation, "%[mygap]", "out.png",
             ]);
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files)
                 : await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
                 });
             expect(result.exitCode).not.toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toContain("Invalid smush geometry");
-            expect(mode === "sync" ? files.get("out.png") : await fs.readFile("/out.png")).toEqual(original);
+            expect(mode === "sync" ? files.get("out.png") : await readFuseFile(fs, "/out.png")).toEqual(original);
         });
     }
 }

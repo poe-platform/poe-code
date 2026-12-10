@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 // Independent uncompressed TIFF: Pillow LAB bytes are signed on disk.
@@ -26,9 +27,10 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([true, false])(`preserves CIELab working channels (${mode}, little=%s)`, async little => {
         const input = tiff(little), original = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.tif", input], ["/out.tif", original]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-        const context = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+        const context = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
         const identifyArgs = ["-format", "%[colorspace]", "/in.tif"];
         const identified = mode === "sync" ? runIdentifyCliSync(identifyArgs, files) : await runIdentifyCli(identifyArgs, context);
         expect(identified).toMatchObject({ exitCode: 0, stderr: "", stdout: "CIELab" });
@@ -42,7 +44,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             [["-colorspace", "sRGB", "-negate"], [137, 137, 137, 255, 225, 198, 139, 255, 124, 55, 132, 255, 255, 227, 175, 255, 44, 238, 235, 255]],
         ] as const) {
             expect(await run(["/in.tif", ...options, "-depth", "8", "/out.png"])).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect(Array.from(decodeImage(output).data)).toEqual(expected);
         }
         for (const output of ["/out.tif", "tiff:-"]) {
@@ -51,17 +53,18 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             expect(result.stderr).toContain("unsupported colorspace 'Lab'");
             expect(result.stdout).toBe("");
         }
-        expect(mode === "retained" ? await filesystem.readFile("/out.tif") : files.get("/out.tif")).toEqual(original);
+        expect(mode === "retained" ? await readFuseFile(filesystem, "/out.tif") : files.get("/out.tif")).toEqual(original);
     });
 
     it.each([true, false])(`converts signed CIELab TIFF pixels to sRGB (${mode}, little=%s)`, async little => {
         const input = tiff(little), files = new Map([["/in.tif", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tif", input);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.tif", input);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         // ImageMagick 7.1.2-35 TIFF -> PNG reference: neutral and chromatic pixels.
         expect(Array.from(decodeImage(output).data)).toEqual([118, 118, 118, 255, 30, 57, 116, 255, 131, 200, 123, 255, 0, 28, 80, 255, 211, 17, 20, 255]);
     });

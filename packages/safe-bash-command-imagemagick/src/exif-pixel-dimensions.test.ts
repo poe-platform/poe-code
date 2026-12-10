@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Pillow fixture with valid dimension tags and malformed secondary IFD offsets:
@@ -12,14 +13,15 @@ const dimensions = "exif:PixelXDimension=200\nexif:PixelYDimension=200\n";
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`enumerates native EXIF pixel dimensions in JPEG and PNG (${mode})`, async () => {
-    const files = new Map([["/photo.jpg", jpeg]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/photo.jpg", jpeg);
-    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map([["/photo.jpg", jpeg]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/photo.jpg", jpeg);
+    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
     const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files) : runIdentifyCli(args, input);
     const magick = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, input);
     expect(await magick(["/photo.jpg", "-auto-orient", "/photo.png"]))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const png = mode === "retained" ? await filesystem.readFile("/photo.png") : files.get("/photo.png")!;
+    const png = mode === "retained" ? await readFuseFile(filesystem, "/photo.png") : files.get("/photo.png")!;
     expect(decodeImage(png).data).toEqual(decodeImage(jpeg).data);
 
     for (const filename of ["/photo.jpg", "/photo.png"]) {

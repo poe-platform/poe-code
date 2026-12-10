@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCli, runCompareCliSync, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,22 +20,23 @@ for (const { channel, cmyk } of [
             depth: depth === 16 ? "ushort" : "uchar", density: 72, channels: 4, hasAlpha: true, data,
             ...(depth === 16 ? { data16: Uint16Array.from(data, value => value * 257) } : {}) }, { format: "png" }).data;
         const files = new Map([["in.png", source], ["out.png", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const argv = ["in.png", ...(opaque ? ["-alpha", "opaque"] : []),
             ...(cmyk ? ["-colorspace", "CMYK"] : []), "-channel", channel, "-separate", "+channel", "PNG64:out.png"];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         if ("stderr" in result) expect(result.stderr).toBe("");
-        const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         const expected = channel === "A" ? (opaque ? [65535, 65535, 65535, 65535] : [65535, 32896, 16448, 0])
             : channel === "C" ? [0xdb6d, 0x5555, 0xaaaa, 0] : [0x1f1f, 0x3f3f, 0x0f0f, 0x6f6f];
         expect([output.width, output.height]).toEqual([4, 1]);
@@ -49,10 +51,11 @@ it(`${mode}: compares a separated CMYK ${channel} plane`, async () => {
         20, 40, 60, 31, 128, 80, 100, 120, 63, 64]);
     const reference = new Uint8Array([...new TextEncoder().encode("P5\n2 1\n255\n"), ...(channel === "A" ? [128, 64] : [31, 63])]);
     const files = new Map([["in.pam", input], ["plane.pgm", reference]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
     const argv = ["-metric", "RMSE", "(", "in.pam", "-channel", channel, "-separate", "+channel", ")", "plane.pgm", "null:"];
     const result = mode === "sync" ? runCompareCliSync(argv, files)
-        : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0)" });
 });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -17,16 +18,17 @@ for (const mode of ["buffered", "retained", "command", "sync"] as const) {
                 const path = `in.gif[${spec}]`;
                 const files = new Map<string, Uint8Array>([["in.gif", fixture], ["out.gif", fixture]]);
                 if (present) files.set(path, literal);
-                const filesystem = new MemoryFileSystem();
-                for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
                 const args = [path, "out.gif"];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} }
                 }) : mode === "sync" ? runConvertCliSync(args, files)
-                    : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
-                const actual = mode === "buffered" || mode === "sync" ? files.get("out.gif")! : await filesystem.readFile("/out.gif");
+                    : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+                const actual = mode === "buffered" || mode === "sync" ? files.get("out.gif")! : await readFuseFile(filesystem, "/out.gif");
                 if (spec === "bogus" && !present) {
                     expect(result.exitCode).toBe(1);
                     expect(actual).toEqual(fixture);

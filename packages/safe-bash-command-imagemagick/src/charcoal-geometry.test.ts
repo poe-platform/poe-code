@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -18,20 +19,21 @@ for (const mode of ["magick", "sync"] as const) {
             i % 4 === 3 ? 255 : (17 + Math.floor(i / 4) * [37, 91, 53][i % 4]!) % 256);
         const input = encodeImage({ width: 5, height: 4, data, format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
         const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["/input.png", "-charcoal", geometry, "PNG32:/out.png"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(argv, files) : { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stderr };
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
-        const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+        const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
         expect([output.width, output.height]).toEqual([5, 4]);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
     });

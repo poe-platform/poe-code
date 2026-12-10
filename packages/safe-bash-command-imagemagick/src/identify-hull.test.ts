@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCliSync } from "./index.js";
 
@@ -11,8 +12,9 @@ it.each([false, true])("reports foreground hull and minimum rotated box (diamond
             pixels.fill(255, (y * 7 + x) * 3, (y * 7 + x) * 3 + 3);
     }
     const bytes = await sharp(pixels, { raw: { width: 7, height: 6, channels: 3 } }).png().toBuffer();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/shape.png", bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/shape.png", bytes);
     const args = ["-define", "identify:convex-hull=true", "-verbose", "/shape.png"];
     const verify = (result: { exitCode: number; stdout: string; stderr: string }) => {
         expect(result.exitCode).toBe(0);
@@ -23,7 +25,7 @@ it.each([false, true])("reports foreground hull and minimum rotated box (diamond
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-        fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+        fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     verify({ ...result, stdout, stderr });

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,19 +12,20 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             `handles ${operation} %s without losing warning output (${mode})`, async geometry => {
                 const input = new Uint8Array([...new TextEncoder().encode("P6\n4 3\n255\n"), ...pixels]);
                 const files = new Map([["/grid.ppm", input]]);
-                const filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/grid.ppm", input);
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/grid.ppm", input);
                 const argv = ["/grid.ppm", operation, geometry, "-depth", "8", "rgb:-"];
                 const args = createCommandArguments(argv);
                 const chunks: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
                 const invalid = geometry === "1+1+1";
                 const explicit = geometry === "1x1+1+1";
                 expect(result.exitCode).toBe(invalid ? 1 : 0);

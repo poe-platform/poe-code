@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-print-size-fixtures.json" with { type: "json" };
@@ -28,17 +29,18 @@ for (const route of ["command", "retained", "async", "sync"]) {
         ["no-density.tif", undefined, "Undefined"]
     ] as const)(`reports physical print size for %s (${route}, ping=${ping}, override=${override})`, async (name, size, unit) => {
         const bytes = Uint8Array.from(Buffer.from(fixtures[name], "base64")), original = bytes.slice();
-        const fs = new MemoryFileSystem();
-        await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, `/${name}`, bytes);
         const args = [...(ping ? ["-ping"] : []), ...(override ? ["-density", "100x200"] : []), "-verbose", `/${name}`], files = new Map([[`/${name}`, bytes]]);
         let result;
         if (route === "sync") result = runIdentifyCliSync(args, files);
-        else if (route !== "command") result = await runIdentifyCli(args, route === "async" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        else if (route !== "command") result = await runIdentifyCli(args, route === "async" ? files : { filesystem: fs, cwd: "/" });
         else {
             const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
@@ -52,7 +54,7 @@ for (const route of ["command", "retained", "async", "sync"]) {
         if (name === "anisotropic.tif") expect(result.stdout).toContain("  Resolution: 100x200\n");
         expect(result.stdout).toContain("signature: 37953a0af51b0c5fe7a4e11bfe703b2c06151c2a88d4b89e9917c0357fefcc8f");
         expect(bytes).toEqual(original);
-        expect(await fs.readFile(`/${name}`)).toEqual(original);
+        expect(await readFuseFile(fs, `/${name}`)).toEqual(original);
     });
   }
 }

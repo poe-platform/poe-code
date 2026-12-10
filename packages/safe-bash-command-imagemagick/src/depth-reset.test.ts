@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,18 +24,19 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 ...(coder === "info" ? ["-format", "%z;"] : []), `${coder}:/out`];
             let output: Uint8Array;
             if (mode === "command") {
-                const fs = new MemoryFileSystem();
-                for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
+                for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
                 const args = createCommandArguments(argv);
                 let stdout = "", stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 });
                 expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-                output = await fs.readFile("/out");
+                output = await readFuseFile(fs, "/out");
             } else {
                 const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
                 expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -24,34 +25,36 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         ["u.p{0.5,0}.g", [56, 56, 56, 56], pixels],
         ["p{0.5,0}", [0, 0, 255, 128], transparent],
     ] as const)(`${mode}: interpolates %s`, async (expression, pixel, source, options: readonly string[] = []) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         for (const [name, data] of [["input.png", source]] as const) {
             const input = encodeImage({ width: source === pixels ? 3 : 2, height: source === pixels ? 2 : 1, data: Uint8Array.from(data.flat()), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: source === transparent }, { format: "png" }).data;
             files.set(name, input);
-            await filesystem.writeFile(`/${name}`, input);
+            await writeFuseFile(filesystem, `/${name}`, input);
         }
         const args = ["input.png", ...options, "-fx", expression, "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
             signal: new AbortController().signal, registerCleanup() {},
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(Array.from({ length: source.length }, () => pixel).flat());
     });
 }
 
 it("identify interpolates stored fractional pixel references", async () => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     const input = encodeImage({ width: 2, height: 1, data: Uint8Array.from(transparent.flat()), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    await filesystem.writeFile("/input.png", input);
+    await writeFuseFile(filesystem, "/input.png", input);
     const argumentValues = createCommandArguments(["-format", "%[fx:p{0.5,0}.r]|%[fx:p{0.5,0}.b]|%[fx:p{0.5,0}.a]", "input.png"]);
     let stdout = "";
     const result = await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} },
         signal: new AbortController().signal, registerCleanup() {},
     });

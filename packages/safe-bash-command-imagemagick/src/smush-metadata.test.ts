@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,8 +18,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { name: "single tagged image", metadata: true, single: true },
         ])(`${mode}: ${operation} preserves saved metadata and pixels ($name)`, async ({ metadata, single }) => {
             const files = new Map<string, Uint8Array>([["/first.png", metadata ? tagged : plain], ["/second.png", second], ["/tagged.png", tagged]]);
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const argv = [
                 "/first.png", ...(metadata ? ["-set", "label", "first", "-set", "comment", "first comment", "-set", "foo", "first value"] : []),
                 ...(single ? [] : ["(", metadata ? "/second.png" : "/tagged.png", "-set", "label", "second", "-set", "comment", "second comment", "-set", "foo", "second value", "-set", "second-only", "absent", ")"]),
@@ -27,14 +29,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const argumentValues = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+            const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
             expect.soft(output.resolution).toEqual(metadata ? { x: 6000, y: 7500, unit: "meter" } : undefined);
             expect.soft(output.density).toBe(decodeImage(metadata ? tagged : plain).density);
             expect.soft(output.properties?.label).toBe(metadata ? "first" : undefined);

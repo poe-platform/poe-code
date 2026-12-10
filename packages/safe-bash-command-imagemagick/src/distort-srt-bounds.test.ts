@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -15,8 +16,10 @@ for (const mode of ["command", "sync"] as const) {
         let stdout = "", stderr = "";
         let exitCode: number;
         if (mode === "command") {
+            const fixtureFs1 = createMemoryFuseFileSystem();
+            onTestFinished(() => fixtureFs1.destroy());
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

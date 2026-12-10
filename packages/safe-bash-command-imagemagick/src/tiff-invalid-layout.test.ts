@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 // One float sample per pixel, with the same omitted tags as Pillow's 10ct_32bit_128.tiff.
@@ -27,17 +28,18 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const valid = photometric === 1, convert = flags[0] === "convert";
         const original = new TextEncoder().encode("keep");
         const files = new Map([["/in.tif", fixture(photometric)], ["/out.png", original]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = convert ? ["/in.tif", "/out.png"] : [...flags, "/in.tif"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await (convert ? createMagickCommand() : createIdentifyCommand()).execute({
-          command: convert ? "magick" : "identify", args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: convert ? "magick" : "identify", args, cwd: "/", env: {}, fs:fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? (convert ? runMagickCliSync : runIdentifyCliSync)(args, files)
-          : await (convert ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await (convert ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const output = { stdout, stderr, ...result };
         expect(output.exitCode).toBe(valid ? 0 : 1);
         if (!valid) {
@@ -52,7 +54,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
           }
         }
         if (convert) {
-          const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+          const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
           if (!valid) expect(bytes).toEqual(original);
           else expect(decodeImage(bytes).data).toEqual(Uint8Array.of(0, 0, 0, 255, 64, 64, 64, 255, 191, 191, 191, 255, 255, 255, 255, 255));
         }

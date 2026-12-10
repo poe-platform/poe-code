@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -26,8 +27,10 @@ for (const mode of ["command", "map"] as const) {
     it.each(cases)(`${mode}: native raster for %s`, async (draw, hash) => {
         const args = ["-size", "15x5", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", "1", "-draw", draw!, "-depth", "8", "gray:-"];
         let stdout = Buffer.alloc(0), stderr = "";
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = mode === "map" ? await runConvertCli(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(data) { stdout = Buffer.concat([stdout, Buffer.from(data)]); } },
             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } },
@@ -46,13 +49,15 @@ it("resets dash settings between draw options", async () => {
 });
 
 it.each(["stroke-dasharray", "stroke-dasharray 3,0", "stroke-dasharray -1,2", "stroke-dasharray 1,Infinity", "stroke-dashoffset", "stroke-dashoffset Infinity"])("preserves output after invalid %s", async draw => {
-    const fs = new MemoryFileSystem(), keep = new TextEncoder().encode("keep");
-    await fs.writeFile("/out.gray", keep);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const keep = new TextEncoder().encode("keep");
+    await writeFuseFile(fs, "/out.gray", keep);
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["-size", "15x5", "xc:white", "-stroke", "black", "-draw", `${draw} line 1,2 13,2`, "gray:out.gray"]).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(1);
-    expect(await fs.readFile("/out.gray")).toEqual(keep);
+    expect(await readFuseFile(fs, "/out.gray")).toEqual(keep);
 });

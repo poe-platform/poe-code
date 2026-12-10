@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
@@ -32,14 +33,15 @@ for (const retained of [false, true]) {
     for (const write of [false, true]) {
       it(`writes real PCX from PPM (${output}, retained=${retained}, write=${write})`, async () => {
         const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        const result = await runConvertCli(["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", ...(write ? ["-write", output, "/out.tif"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        const result = await runConvertCli(["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", ...(write ? ["-write", output, "/out.tif"] : [output])], retained ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = output.startsWith("PCX:") ? output.slice(4) : output;
-        checkPcx(retained ? await filesystem.readFile(path) : files.get(path)!);
+        checkPcx(retained ? await readFuseFile(filesystem, path) : files.get(path)!);
         if (write) {
-          const tiff = decodeImage(retained ? await filesystem.readFile("/out.tif") : files.get("/out.tif")!);
+          const tiff = decodeImage(retained ? await readFuseFile(filesystem, "/out.tif") : files.get("/out.tif")!);
           expect(tiff.format).toBe("tiff");
           expect(tiff.data).toEqual(decodeImage(input).data);
         }
@@ -49,14 +51,15 @@ for (const retained of [false, true]) {
 }
 
 it("writes PCX through the public magick command", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.ppm", input);
   const argumentValues = createCommandArguments(["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", "/out.pcx"]);
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
+    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);
-  checkPcx(await fs.readFile("/out.pcx"));
+  checkPcx(await readFuseFile(fs, "/out.pcx"));
 });

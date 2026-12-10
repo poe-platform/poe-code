@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -26,19 +27,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: $operator $operand reads the leading scalar and validates geometry`, async ({ operator, operand, red }) => {
         const original = new Uint8Array([1, 2, 3]);
         const files = new Map([["/out", original]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", original);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", original);
         const args = ["xc:#345caa80", "-channel", "R", "-evaluate", operator, operand,
             "+channel", "-depth", "16", "-endian", "MSB", "rgba:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(result.exitCode).toBe(red === undefined ? 1 : 0);
         if (red === undefined) {
             expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument '-evaluate'");

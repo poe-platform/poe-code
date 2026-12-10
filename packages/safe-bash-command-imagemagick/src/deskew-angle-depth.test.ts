@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 it.each(["buffered", "retained", "sync"])("estimates deskew from full 16-bit source values (%s)", async mode => {
@@ -17,10 +18,11 @@ it.each(["buffered", "retained", "sync"])("estimates deskew from full 16-bit sou
         format: "png", density: 72, channels: 3, hasAlpha: false, space: "srgb", depth: "ushort" }, { format: "png" }).data;
     expect(decodeImage(input).data16).toEqual(data16);
     for (const threshold of ["16400", `${16400 / 65535 * 100}%`, "0"]) {
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-deskew", threshold, "-format", "%w|%h|%X|%Y|%[deskew:angle]", "info:"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout.trim()).toBe(threshold === "0" ? "98|50|-1|-1|-0" : "101|56|-1|-7|-3.5763343749973515");
         const reference = spawnSync("magick", ["-", ...args.slice(1)], { input });
@@ -35,5 +37,7 @@ it.each([513, 1031])("reads wide HDRI deskew inputs in bounded spans (%i pixels)
     const args = ["-size", `${width}x3`, "gradient:white-black", "-deskew", "40%", "-format", "%w|%h|%[deskew:angle]", "info:"];
     const expected = await runConvertCli(args, new Map());
     expect(expected.exitCode).toBe(0);
-    expect(await runConvertCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    expect(await runConvertCli(args, { filesystem: (fixtureFs1), cwd: "/" })).toEqual(expected);
 });

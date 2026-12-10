@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { makeChunk } from "../tests/png-chunk.js";
 import { createMagickCommand, runConvertCliSync, runIdentifyCli } from "./index.js";
@@ -21,27 +22,28 @@ const inputs = [
 ];
 
 it.each(inputs)("identifies and converts large PNG metadata: $name", async ({ name, input, comment }) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", input);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", input);
   const files = new Map([["/input.png", input]]);
   const format = name === "Photoshop profiles" ? "%w|%h|%[profiles]" : "%[Comment]";
   const expected = await runIdentifyCli(["-format", format, "/input.png"], files);
   expect(expected.exitCode, expected.stderr).toBe(0);
   if (name !== "Photoshop profiles") expect(expected.stdout).toBe(comment);
-  expect(await runIdentifyCli(["-format", format, "/input.png"], { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(["-format", format, "/input.png"], { filesystem: fs, cwd: "/" })).toEqual(expected);
 
   expect(runConvertCliSync(["/input.png", "/buffered.png"], files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   let stderr = "";
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["/input.png", "/stored.png"]).args,
-    fs:fs.fuse!, cwd: "/", env: {}, stdin: (async function* () {})(), signal: new AbortController().signal,
+    fs:fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });
   expect(result.exitCode, stderr).toBe(0);
   expect(stderr).toBe("");
   const original = decodeImage(input);
   const buffered = decodeImage(files.get("/buffered.png")!);
-  for (const output of [files.get("/buffered.png")!, await fs.readFile("/stored.png")]) {
+  for (const output of [files.get("/buffered.png")!, await readFuseFile(fs, "/stored.png")]) {
     const decoded = decodeImage(output);
     expect(decoded.data).toEqual(original.data);
     expect(decoded.xmp).toEqual(original.xmp);

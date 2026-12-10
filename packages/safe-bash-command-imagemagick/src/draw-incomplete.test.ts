@@ -1,19 +1,21 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
 async function draw(primitive: string) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out.png", new TextEncoder().encode("keep"));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out.png", new TextEncoder().encode("keep"));
     const argumentValues = createCommandArguments(["-size", "7x5", "xc:white", "-fill", "red", "-draw", primitive, "out.png"]);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs.fuse!,
-    } as unknown as CommandContext;
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs,
+    } satisfies CommandContext;
     const result = await createMagickCommand().execute(context);
-    return { result, bytes: await fs.readFile("/out.png") };
+    return { result, bytes: await readFuseFile(fs, "/out.png") };
 }
 
 it.each([

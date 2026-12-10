@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -8,26 +9,29 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const source = await sharp(new Uint8Array([255, 0, 0, 0, 255, 0]), { raw: { width: 2, height: 1, channels: 3 } }).png().toBuffer();
         for (const format of [undefined, "gif"]) {
             const files = new Map([["/images/a.png", source], ["/images/b.png", source]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.mkdir("/images");
-            for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await mkdirFusePath(filesystem, "/images");
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
             const argv = ["mogrify", "-negate", ...(format ? ["-format", format] : []), `/images/${pattern}`];
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             for (const name of ["a", "b"]) {
                 const output = `/images/${name}.${format ?? "png"}`;
-                const bytes = mode === "retained" ? await filesystem.readFile(output) : files.get(output)!;
+                const bytes = mode === "retained" ? await readFuseFile(filesystem, output) : files.get(output)!;
                 expect(Array.from(decodeImage(bytes).data)).toEqual([0, 255, 255, 255, 255, 0, 255, 255]);
-                if (format) expect(mode === "retained" ? await filesystem.readFile(`/images/${name}.png`) : files.get(`/images/${name}.png`)).toEqual(source);
+                if (format) expect(mode === "retained" ? await readFuseFile(filesystem, `/images/${name}.png`) : files.get(`/images/${name}.png`)).toEqual(source);
             }
         }
     });
     it(`retains no-match errors (${mode})`, async () => {
         const files = new Map<string, Uint8Array>();
         const argv = ["mogrify", "-negate", "[z].png"];
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("[z].png");
         expect(files.size).toBe(0);
@@ -36,18 +40,19 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 
 it("expands relative symlink names and replaces links without editing their targets", async () => {
     const source = await sharp(new Uint8Array([255, 0, 0]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
-    const filesystem = new MemoryFileSystem();
-    await filesystem.mkdir("/images");
-    await filesystem.writeFile("/original.png", source);
-    await filesystem.symlink("/original.png", "/images/a.png");
-    await filesystem.writeFile("/images/.hidden.png", source);
-    await filesystem.mkdir("/images/directory.png");
-    const result = await runMagickCli(["mogrify", "-negate", "*.png"], { filesystem:filesystem.fuse!, cwd: "/images" });
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await mkdirFusePath(filesystem, "/images");
+    await writeFuseFile(filesystem, "/original.png", source);
+    await symlinkFusePath(filesystem, "/original.png", "/images/a.png");
+    await writeFuseFile(filesystem, "/images/.hidden.png", source);
+    await mkdirFusePath(filesystem, "/images/directory.png");
+    const result = await runMagickCli(["mogrify", "-negate", "*.png"], { filesystem:filesystem, cwd: "/images" });
     expect(result.exitCode, result.stderr).toBe(0);
-    expect((await filesystem.lstat("/images/a.png")).type).toBe("file");
-    expect(Array.from(decodeImage(await filesystem.readFile("/images/a.png")).data)).toEqual([0, 255, 255, 255]);
-    expect(await filesystem.readFile("/original.png")).toEqual(source);
-    expect(await filesystem.readFile("/images/.hidden.png")).toEqual(source);
+    expect((await statFusePath(filesystem, "/images/a.png", { followFinal: false })).type).toBe("file");
+    expect(Array.from(decodeImage(await readFuseFile(filesystem, "/images/a.png")).data)).toEqual([0, 255, 255, 255]);
+    expect(await readFuseFile(filesystem, "/original.png")).toEqual(source);
+    expect(await readFuseFile(filesystem, "/images/.hidden.png")).toEqual(source);
 });
 
 it("does not expand option arguments or wildcard parent directories", async () => {
@@ -61,9 +66,10 @@ it("does not expand option arguments or wildcard parent directories", async () =
 });
 
 it("reports unsupported directory bytes without modifying replacement filenames", async () => {
-    const memory = new MemoryFileSystem();
-    await memory.writeFile("/�", new TextEncoder().encode("keep"));
-    const native = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+    onTestFinished(() => memory.destroy());
+    await writeFuseFile(memory, "/�", new TextEncoder().encode("keep"));
+    const native = memory;
     const filesystem = new Proxy(native, { get(target, key) {
         if (key === "readdir") return async (...args: Parameters<typeof native.readdir>) => {
             const page = await native.readdir(...args);
@@ -74,17 +80,18 @@ it("reports unsupported directory bytes without modifying replacement filenames"
     const result = await runMagickCli(["mogrify", "-negate", "/*"], { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toMatch(/ENOTSUP.*UTF-8/);
-    expect(new TextDecoder().decode(await memory.readFile("/�"))).toBe("keep");
-    expect((await memory.readdir("/")).map(entry => entry.name)).toEqual(["�"]);
+    expect(new TextDecoder().decode(await readFuseFile(memory, "/�"))).toBe("keep");
+    expect((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["�"]);
 });
 
 it("preserves a leading BOM when a mogrify glob selects a filename", async () => {
-    const memory = new MemoryFileSystem();
+    const memory = createMemoryFuseFileSystem();
+    onTestFinished(() => memory.destroy());
     const source = await sharp(new Uint8Array([255, 0, 0]), {raw: {width: 1, height: 1, channels: 3}}).png().toBuffer();
-    await memory.writeFile("/\ufeffimage.png", source);
-    await memory.writeFile("/image.png", source);
-    const result = await runMagickCli(["mogrify", "-negate", "/\ufeff*.png"], {filesystem: memory.fuse!, cwd: "/"});
+    await writeFuseFile(memory, "/\ufeffimage.png", source);
+    await writeFuseFile(memory, "/image.png", source);
+    const result = await runMagickCli(["mogrify", "-negate", "/\ufeff*.png"], {filesystem: memory, cwd: "/"});
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(decodeImage(await memory.readFile("/\ufeffimage.png")).data).toEqual(Uint8Array.of(0, 255, 255, 255));
-    expect(await memory.readFile("/image.png")).toEqual(source);
+    expect(decodeImage(await readFuseFile(memory, "/\ufeffimage.png")).data).toEqual(Uint8Array.of(0, 255, 255, 255));
+    expect(await readFuseFile(memory, "/image.png")).toEqual(source);
 });

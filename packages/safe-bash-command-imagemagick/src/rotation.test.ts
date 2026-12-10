@@ -1,8 +1,9 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createImagemagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
 // Dimensions and alpha bytes captured from ImageMagick 7.1.2.
@@ -19,24 +20,26 @@ const cases = [
 ];
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`fills the expanded canvas with the requested opaque background, ${mode}`, async () => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["-size", "4x4", "xc:red", "-background", "blue", "-rotate", "30", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([8, 8]);
         expect([...output.data.slice(0, 4)]).toEqual([0, 0, 255, 255]);
         expect([...output.data.slice((3 * 8 + 3) * 4, (3 * 8 + 3) * 4 + 4)]).toEqual([255, 0, 0, 255]);
         expect(output.data.filter((_, i) => i % 4 === 3).every(alpha => alpha === 255)).toBe(true);
     });
     it.each(cases)(`matches native rotation $size $angle, ${mode}`, async ({ size, angle, width, height, alpha }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
         const args = ["-size", size, "xc:red", "-background", "none", "-rotate", String(angle), "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         for (let i = 0; i < alpha.length; i++) {
             expect(Math.abs(output.data[i * 4 + 3]! - alpha[i]!)).toBeLessThanOrEqual(1);
@@ -50,18 +53,19 @@ it.each([
     [1, 34, 26], [5, 36, 28], [17, 40, 34], [30, 42, 38],
     [45, 42, 42], [89, 26, 34], [90, 24, 32],
 ])("preserves the public command rotation canvas at %s degrees", async (angle, width, height) => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const input = await sharp({ create: { width: 32, height: 24, channels: 4, background: "red" } }).png().toBuffer();
-    await fs.writeFile("/input.png", input);
+    await writeFuseFile(fs, "/input.png", input);
     const result = await createImagemagickCommand().execute({
         command: "magick",
         args: createCommandArguments(["/input.png", "-background", "yellow", "-rotate", String(angle), "/output.png"]).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(),
         signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(await fs.readFile("/output.png"));
+    const output = decodeImage(await readFuseFile(fs, "/output.png"));
     expect([output.width, output.height]).toEqual([width, height]);
     expect([...output.data.slice(0, 4)]).toEqual(angle === 90 ? [255, 0, 0, 255] : [255, 255, 0, 255]);
     const center = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;

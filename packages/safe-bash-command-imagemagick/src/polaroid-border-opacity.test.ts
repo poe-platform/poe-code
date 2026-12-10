@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,19 +13,20 @@ for (const mode of ["command", "buffered", "sync"] as const) it.each([
     { border: "none", hash: "e62d7ca7d4ef0546948c7477c79c288f8b19be6b4def04c5d29200a910260ea7" },
     { border: "none", format: "%wx%h|%g", expected: "29x29|29x29+0-1" },
 ])(`${mode}: matches native polaroid border $border`, async ({ border, hash, format, expected }) => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     const files = new Map<string, Uint8Array>();
     const argv = ["-seed", "7", "xc:#ac593e80", ...(border === undefined ? [] : ["-bordercolor", border]), "-polaroid", "0",
         ...(format ? ["-format", format, "info:out"] : ["-depth", "8", "rgba:out"])];
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "sync" ? runMagickCliSync(argv, files) : mode === "buffered" ? await runMagickCli(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
     });
     expect(result.exitCode, stderr || ("stderr" in result && typeof result.stderr === "string" ? result.stderr : "")).toBe(0);
-    const output = mode === "command" ? await fs.readFile("/out") : files.get("out")!;
+    const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")!;
     if (format) expect(new TextDecoder().decode(output)).toBe(expected);
     else {
         expect(output.byteLength).toBe(3364);

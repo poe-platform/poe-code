@@ -1,17 +1,19 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runConvertCli } from "./index.js";
 
 it.each([false, true])("applies ordered dither in retained=%s", async retained => {
     for (const [argument, expected] of [["o8x8,4", [170, 170, 255, 255]], ["o8x8,2", [255, 255, 255, 255]]] as const) {
         const input = await sharp(new Uint8Array([100, 150, 200, 255]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input);
-        const result = await runConvertCli(["input", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input", input);
+        const result = await runConvertCli(["input", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
+        expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data)).toEqual(expected);
     }
 });
 
@@ -99,15 +101,16 @@ const nativeCases: [string[], string][] = [
 it.each([false, true])("matches native threshold maps in retained=%s", async retained => {
     const input = await sharp(Uint8Array.from({ length: 19 * 17 * 4 }, (_, i) => i * 37 % 256), { raw: { width: 19, height: 17, channels: 4 } }).png().toBuffer();
     for (const [args, expected] of nativeCases) {
-        const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input);
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input", input);
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file dither I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
         expect((await runConvertCli(["input", ...args, "out.png"], retained ? { filesystem, cwd: "/" } : files)).exitCode, args.join(" ")).toBe(0);
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(createHash("sha256").update(output.data).digest("hex"), args.join(" ")).toBe(expected);
     }
 });
@@ -115,20 +118,22 @@ it.each([false, true])("matches native threshold maps in retained=%s", async ret
 it.each([false, true])("rejects unsupported maps and invalid levels without replacing output, retained=%s", async retained => {
     for (const argument of ["unknown,4", "o8x8,1e999", "o8x8,2,-2"]) {
         const original = new Uint8Array([1, 2, 3]);
-        const files = new Map([["out.png", original]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/out.png", original);
-        const result = await runConvertCli(["xc:red", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const files = new Map([["out.png", original]]), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out.png", original);
+        const result = await runConvertCli(["xc:red", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain("ordered-dither");
-        expect(retained ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(original);
+        expect(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")).toEqual(original);
     }
 });
 
 it.each([false, true])("preserves map coordinates across pixel chunks, retained=%s", async retained => {
     const input = await sharp(Uint8Array.from({ length: 1031 * 2 * 4 }, (_, i) => i * 37 % 256), { raw: { width: 1031, height: 2, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input", input);
-    expect((await runConvertCli(["input", "-ordered-dither", "o8x8,4", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input);
+    expect((await runConvertCli(["input", "-ordered-dither", "o8x8,4", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(createHash("sha256").update(output.data).digest("hex")).toBe("e9806f6e3970d6abe3eb00be31d2bf76f1b56ffedf3c0f3901166d879ca7ecb3");
 });

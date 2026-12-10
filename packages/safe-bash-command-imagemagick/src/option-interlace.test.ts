@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, describe, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -8,16 +9,18 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 describe.each(["command", "retained", "buffered", "sync"] as const)("option interlace (%s)", mode => {
   async function run(options: string[], output: string[], missingOption = false) {
     const args = ["xc:#204080", "xc:#305090", "+append", ...options, ...output];
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
     let stdout = "", stderr = "";
     const chunks: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe(missingOption ? "magick: unknown image property '%[option:interlace]'\n" : "");
     return {

@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Pillow's broken_exif_dpi.jpg at 9990410f002fe8e8667511e53f7454d71cb8fbda:
@@ -24,9 +25,10 @@ it("decodes the original JPEG without inventing stored resolution or changing pi
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`reports EXIF units with malformed axes in identify and conversion (${mode})`, async () => {
-    const files = new Map([["/photo.jpg", jpeg]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/photo.jpg", jpeg);
-    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map([["/photo.jpg", jpeg]]), filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/photo.jpg", jpeg);
+    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
     const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files) : runIdentifyCli(args, input);
     const magick = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, input);
     const format = "%x|%y|%U|%[units]|%[resolution.x]|%[resolution.y]";

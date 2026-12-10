@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -16,8 +17,9 @@ for (const mode of ["sync", "buffered", "retained", "command", "montage-command"
     { inputs: ["-verbose", "in.ppm", "+verbose", "xc:blue"], stderr: fileDiagnostic },
     { inputs: ["in.ppm", "xc:blue", "-verbose"], stderr: "" },
   ])(`${mode} reports only inputs read with verbose enabled: $inputs`, async ({ inputs, stderr, stdout = "3,1:0.333333\n" }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", ppm);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.ppm", ppm);
     const files = new Map([["in.ppm", ppm]]);
     const args = [...inputs, "-tile", "2x1", "-geometry", "+0+0", "-format", "%w,%h:%[fx:1/3]\\n", "info:"];
     let result;
@@ -26,14 +28,14 @@ for (const mode of ["sync", "buffered", "retained", "command", "montage-command"
       const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
       let stdout = "", diagnostics = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostics += new TextDecoder().decode(chunk); } }
       });
       result = { ...status, stdout, stderr: diagnostics };
     } else result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout, stderr });
   });
 }

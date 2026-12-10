@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,21 +20,22 @@ for (const route of ["command", "buffered", "sync"] as const) {
           : scenario === "gray" ? [0, 0, 0, 255, 255, 255, 255, 255]
           : [0, 0, 0, 0, 255, 255, 255, 255], scenario !== "gray")],
       ]);
-      const fs = createMemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["composite", "/a.png", "/b.png", ...(scenario === "unmasked" ? [] : [scenario === "missing" ? "/absent.png" : "/mask.png"]), "/out.png"];
       const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       }) : route === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
       expect(result.exitCode).toBe(scenario === "missing" ? 1 : 0);
       if (scenario === "missing") {
-        if (route === "command") await expect(fs.readFile("/out.png")).rejects.toThrow();
+        if (route === "command") await expect(readFuseFile(fs, "/out.png")).rejects.toThrow();
         else expect(files.has("/out.png")).toBe(false);
         return;
       }
-      const output = decodeImage(route === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+      const output = decodeImage(route === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
       expect([...output.data]).toEqual(scenario === "unmasked" ? [...red, ...red]
         : scenario === "reverse" ? [...red, ...blue]
         : scenario === "partial" ? [64, 0, 191, 255, 64, 0, 191, 255] : [...blue, ...red]);

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -9,8 +10,10 @@ it.each(["2x3+100%", "2,3,100%", "2/3+100%", "(2x3+100%)"])(`accepts native sele
     let output: Uint8Array;
     if (mode === "command") {
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
             stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }
@@ -30,8 +33,10 @@ it.each(["2x3+100%", "2,3,100%", "2/3+100%", "(2x3+100%)"])(`accepts native sele
 
 for (const retained of [false, true])
 it.each(["501,1,10%", "501/1+10%", "(501x1+10%)", "0,10000,10%"])(`bounds native selective blur geometry %s (retained=${retained})`, async geometry => {
+    const fixtureFs2 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs2.destroy());
     const result = await runMagickCli(["xc:red", "-selective-blur", geometry, "rgb:-"],
-        retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+        retained ? { filesystem: (fixtureFs2), cwd: "/" } : new Map());
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("Selective blur radius exceeds 500");
     expect(result.stdoutBytes?.length ?? 0).toBe(0);

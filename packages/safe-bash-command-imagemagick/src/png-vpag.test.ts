@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { makeChunk } from "../tests/png-chunk.js";
 import { decodeImage } from "@poe-code/image-ast";
@@ -17,16 +18,17 @@ for (const [pageWidth, pageHeight] of [[128, 96], [0, 0], [0, 96], [128, 0]]) {
   const geometry = `${width}x${height}+0+0`;
   for (const mode of ["command", "async", "sync"] as const) {
     it.each(["copy", "flatten"])(`preserves PNG pixels for page ${pageWidth}x${pageHeight} (${mode}, %s)`, async operation => {
-      const files = new Map([["/input.png", source]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", source);
+      const files = new Map([["/input.png", source]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input.png", source);
       const args = ["/input.png", ...(operation === "flatten" ? ["-background", "white", "-flatten"] : []), "/out.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
         : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
       expect(result.exitCode).toBe(0);
-      const decoded = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+      const decoded = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
       const rasterWidth = operation === "copy" ? 64 : width, rasterHeight = operation === "copy" ? 64 : height;
       expect([decoded.width, decoded.height]).toEqual([rasterWidth, rasterHeight]);
       if (operation === "copy") expect(decoded.virtualCanvas).toEqual(width === 64 && height === 64 ? undefined : { width, height, x: 0, y: 0 });
@@ -38,13 +40,14 @@ for (const [pageWidth, pageHeight] of [[128, 96], [0, 0], [0, 96], [128, 0]]) {
       expect(decoded.data).toEqual(pixels);
     });
     it.each(["format", "ping", "summary", "verbose"])(`identifies PNG page ${pageWidth}x${pageHeight} (${mode}, %s)`, async output => {
-      const files = new Map([["/input.png", source]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", source);
+      const files = new Map([["/input.png", source]]), fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input.png", source);
       const args = [...(output === "ping" ? ["-ping"] : []),
         ...(output === "format" || output === "ping" ? ["-format", "%[page]|%g|%W|%H"] : output === "verbose" ? ["-verbose"] : []), "/input.png"];
       let stdout = "", stderr = "";
       const result = mode === "command" ? await createIdentifyCommand().execute({ command: "identify",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } })
@@ -80,17 +83,18 @@ for (const mode of ["command", "async", "sync"] as const) {
       }
       source = Uint8Array.from(Buffer.concat(chunks));
     }
-    const files = new Map([["/input.png", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
+    const files = new Map([["/input.png", source]]), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", source);
     const args = ["/input.png", ...(operation === "repage" ? ["+repage"] : operation === "explicit" ? ["-page", "100x80"] : []),
       ...(operation === "copy" ? [] : ["-background", "white", "-flatten"]), "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
       : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
     const width = (operation === "flatten" || operation === "canvas") ? 128 : operation === "explicit" ? 100 : 64;
     const height = (operation === "flatten" || operation === "canvas") ? 96 : operation === "explicit" ? 80 : 64;
     expect([output.width, output.height]).toEqual([width, height]);
@@ -123,8 +127,9 @@ for (const mode of ["command", "async", "sync"] as const) {
       const source = Uint8Array.from(Buffer.concat(chunks)), original = source.slice();
       const sentinel = new TextEncoder().encode("preserve existing output");
       const files = new Map([["/input.png", source], ["/out.png", sentinel.slice()]]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const convert = operation === "flatten";
       const args = convert ? ["/input.png", "-background", "white", "-flatten", "/out.png"]
         : [...(operation === "ping" ? ["-ping"] : []), "-format", "%wx%h|%[page]|%X|%Y", "/input.png"];
@@ -132,7 +137,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       const result = mode === "command"
         ? await (convert ? createMagickCommand() : createIdentifyCommand()).execute({
           command: convert ? "magick" : "identify", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         })
@@ -140,8 +145,8 @@ for (const mode of ["command", "async", "sync"] as const) {
           : await (convert ? runConvertCli(args, files) : runIdentifyCli(args, files));
       expect(result.exitCode).not.toBe(0);
       expect("stderr" in result ? result.stderr : stderr).toContain("vpAg");
-      expect(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(sentinel);
-      expect(mode === "command" ? await fs.readFile("/input.png") : files.get("/input.png")).toEqual(original);
+      expect(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")).toEqual(sentinel);
+      expect(mode === "command" ? await readFuseFile(fs, "/input.png") : files.get("/input.png")).toEqual(original);
       expect(source).toEqual(original);
     });
   }

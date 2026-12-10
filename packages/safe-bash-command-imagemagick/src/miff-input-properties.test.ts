@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: -size 4x2 -depth 8 rgba:-
@@ -21,12 +22,13 @@ for (const { header, expected } of fixtures) {
     const input = new Uint8Array([...new TextEncoder().encode(header), ...pixels]);
     for (const mode of ["sync", "command"] as const) {
         it(`reads native MIFF properties through ${mode}: ${expected}`, async () => {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.miff", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.miff", input);
             let stdout = "", stderr = "";
             const args = ["in.miff", "-format", "%l|%c|%[user:take]", "info:"];
             const result = mode === "sync" ? runMagickCliSync(args, new Map([["in.miff", input]])) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -35,16 +37,17 @@ for (const { header, expected } of fixtures) {
         });
     }
     it(`preserves MIFF properties and pixels when writing PNG64: ${expected}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.miff", input);
-        await fs.writeFile("/out.png", new TextEncoder().encode("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.miff", input);
+        await writeFuseFile(fs, "/out.png", new TextEncoder().encode("KEEP"));
         const result = await createMagickCommand().execute({
-            command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
         expect(result.exitCode).toBe(0);
-        const image = decodeImage(await fs.readFile("/out.png"));
+        const image = decodeImage(await readFuseFile(fs, "/out.png"));
         expect([...image.data16!]).toEqual([...pixels].map(value => value * 257));
         expect([image.properties?.label ?? "", image.properties?.comment ?? "", image.properties?.["user:take"] ?? ""].join("|")).toBe(expected);
     });
@@ -61,11 +64,12 @@ for (const order of [fixtures, [...fixtures].reverse()]) {
     it(`keeps selected-frame properties separate when the first frame is ${order[0]!.expected}`, async () => {
         const input = new Uint8Array(order.flatMap(({ header }) => [...new TextEncoder().encode(header), ...pixels]));
         for (const page of [0, 1]) {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.miff", input);
+            const fs = createMemoryFuseFileSystem();
+            onTestFinished(() => fs.destroy());
+            await writeFuseFile(fs, "/in.miff", input);
             let stdout = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: [`in.miff[${page}]`, "-format", "%l|%c|%[user:take]", "info:"], cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: [`in.miff[${page}]`, "-format", "%l|%c|%[user:take]", "info:"], cwd: "/", env: {}, fs:fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
             });

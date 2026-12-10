@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -19,18 +20,19 @@ for (const mode of ["command", "sync"] as const) {
         const args = ["xc:#1245789a", "xc:#cdab3243", "+append", "-depth", String(depth), "-interlace", interlace, `${coder}:/out`];
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map<string, Uint8Array>([["/out", keep]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", keep);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/out", keep);
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        expect(mode === "sync" ? [...files.keys()] : (await fs.readdir("/")).map(entry => `/${entry.name}`)).toEqual(["/out"]);
-        expect(Buffer.from(mode === "sync" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(hex);
+        expect(mode === "sync" ? [...files.keys()] : (await readFuseDirectory(fs, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`)).toEqual(["/out"]);
+        expect(Buffer.from(mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(hex);
     });
 }

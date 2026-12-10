@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,19 +22,20 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             { geometry: "+1+2!", x: fixture.x + 1, y: fixture.y + 2 },
         ])(`${mode}: repages Y=${fixture.y} with $geometry`, async ({ geometry, x, y }) => {
             const input = Buffer.from(fixture.png, "base64"), original = decodeImage(input);
-            const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
+            const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+            onTestFinished(() => filesystem.destroy());
+            await writeFuseFile(filesystem, "/input.png", input);
             const argv = ["/input.png", "-repage", geometry, "/out.png"];
             let stderr = "";
             const args = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
             expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-            const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+            const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
             expect(output.virtualCanvas).toEqual({ width: 10, height: 9, x, y });
             expect([output.width, output.height]).toEqual([4, 3]);
             expect(output.data).toEqual(original.data);

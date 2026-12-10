@@ -1,27 +1,29 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     async function convert(argv: string[], input?: Uint8Array) {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
         if (input) {
             files.set("in.pam", input);
-            await fs.writeFile("/in.pam", input);
+            await writeFuseFile(fs, "/in.pam", input);
         }
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result, stderr).toMatchObject({ exitCode: 0, ...(mode === "command" ? {} : { stderr: "" }) });
         expect(stderr).toBe("");
-        return Buffer.from(mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!).toString("hex");
+        return Buffer.from(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!).toString("hex");
     }
 
     // Native ImageMagick 7.1.2-35 Q16-HDRI samples, including no-op and zero-alpha controls.

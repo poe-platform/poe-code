@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: 4x2 RGBA16 input, -depth 32 -compress None miff:-.
@@ -21,17 +22,18 @@ for (const depth of [16, 32]) for (const mode of ["command", "sync"]) {
         }
         const input = Buffer.concat([Buffer.from(`id=ImageMagick version=1.0\nclass=DirectClass colors=0 alpha-trait=Blend\ncolumns=4 rows=2 depth=${depth}\ncolorspace=sRGB compression=None\n\f\n:\x1a`), raster]);
         const files = new Map<string, Uint8Array>([["/in.miff", input], ["/out", Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["/in.miff", ...options, `${coder}:/out`];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
         if (coder === "PNG64") {
             const image = decodeImage(output), bytes = Buffer.from(expected, "hex");
             expect([image.width, image.height]).toEqual([4, 2]);

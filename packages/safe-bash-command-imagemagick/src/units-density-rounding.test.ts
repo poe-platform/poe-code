@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,22 +22,23 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       Buffer.from(Array.from({ length: 120 }, (_, i) => (13 * i + 9) % 256)),
     ]);
     const files = new Map<string, Uint8Array>([["/input.miff", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.miff", input);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.miff", input);
     const args = ["/input.miff", ...fixture.options, "-write", "/out.miff", "-format", "%x|%y|%U", "info:/density"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const density = mode === "sync" || mode === "buffered" ? files.get("/density")! : await fs.readFile("/density");
+    const density = mode === "sync" || mode === "buffered" ? files.get("/density")! : await readFuseFile(fs, "/density");
     const [x, y, unit] = new TextDecoder().decode(density).split("|");
     expect(Number(x)).toBeCloseTo(fixture.x, 8);
     expect(Number(y)).toBeCloseTo(fixture.y, 8);
     expect(unit).toBe(fixture.unit === "cm" ? "PixelsPerCentimeter" : "PixelsPerInch");
-    const output = mode === "sync" || mode === "buffered" ? files.get("/out.miff")! : await fs.readFile("/out.miff");
+    const output = mode === "sync" || mode === "buffered" ? files.get("/out.miff")! : await readFuseFile(fs, "/out.miff");
     const metadata = readImageMetadata(output);
     expect(metadata).toMatchObject({ width: fixture.width, height: 5, resolution: { unit: fixture.unit } });
     // MIFF itself stores six significant digits; the resample assertion checks the working precision.

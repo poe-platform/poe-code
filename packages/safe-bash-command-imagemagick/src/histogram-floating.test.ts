@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -28,36 +29,38 @@ for (const mode of ["command", "sync"] as const) {
         { name: "unchanged", operations: [], expected: original },
         { name: "clamped", operations: ["-evaluate", "add", "100%", "-clamp"], expected: clamped }
     ])(`keeps native histogram bins for $name samples (${mode})`, async ({ operations, expected }) => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pam", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.pam", input);
         const argv = ["/in.pam", "-channel", "RGB", ...operations, "+channel", "-format", "%c", "histogram:info:/out"];
         const files = new Map([["/in.pam", input as Uint8Array]]);
         const argumentValues = createCommandArguments(argv);
         const result = mode === "sync" ? runConvertCliSync(argv, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
         expect(result.exitCode).toBe(0);
-        const output = new TextDecoder().decode(mode === "sync" ? files.get("/out")! : await fs.readFile("/out"));
+        const output = new TextDecoder().decode(mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out"));
         expect(output.trim().split("\n").map(line => line.trim())).toEqual(expected);
     });
 }
 
 it.each([0.001, -0.001])("counts and sorts distinct samples beyond the storage cache (%s)", async multiplier => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.pam", Buffer.concat([
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.pam", Buffer.concat([
         Buffer.from("P7\nWIDTH 256\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n"),
         Uint8Array.from(Array.from({ length: 256 }, (_, r) => [r, 0, 0]).flat())
     ]));
     const argumentValues = createCommandArguments(["/in.pam", "-evaluate", "multiply", String(multiplier), "-format", "%c", "histogram:info:/out"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);
-    const lines = new TextDecoder().decode(await fs.readFile("/out")).trim().split("\n").map(line => line.trim());
+    const lines = new TextDecoder().decode(await readFuseFile(fs, "/out")).trim().split("\n").map(line => line.trim());
     expect(lines).toHaveLength(256);
     for (const [index, line] of lines.entries()) {
         expect(line.startsWith("1: (")).toBe(true);

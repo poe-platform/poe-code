@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli } from "./index.js";
 
@@ -9,10 +10,11 @@ import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentify
 const palette = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAIAAAABAAQMAAADoGO08AAAABlBMVEUAAAAAAP+IZVZCAAAAAnRSTlP/gAgPs2oAAAAIYWNUTAAAAAIAAAABhIqj5gAAABJJREFUeJxjYBgFo2AUjALyAAAEQAAB+YUR9wAAABpmY1RMAAAAAAAAAIAAAABAAAAAAAAAAAAACgBkAAEmEi/gAAAAFmZkQVQAAAABeJxjYBgFo2AUjALyAAAEQAABa1DDIAAAABpmY1RMAAAAAgAAAIAAAABAAAAAAAAAAAAAZABkAAHthjUlAAAAG2ZkQVQAAAADeJxj+I8GGEYFRgVGBUYFiBMAAANI/C4zddOQAAAAAElFTkSuQmCC", "base64"));
 
 it.each(["sync", "buffered", "retained"] as const)("identifies palette APNG frames and delays (%s)", async mode => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", palette);
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input.png", palette);
   const files = new Map([["/input.png", palette]]);
-  const input = mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files;
+  const input = mode === "retained" ? { filesystem: fs, cwd: "/" } : files;
   const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files, palette) : runIdentifyCli(args, input, palette);
   for (const path of ["APNG:/input.png", "apng:-"]) {
     expect(await identify(["-format", "%n %s %T %wx%h;", path])).toEqual({ exitCode: 0, stdout: "2 0 10 128x64;2 1 100 128x64;", stderr: "" });
@@ -33,12 +35,13 @@ it.each(["sync", "buffered", "retained"] as const)("identifies palette APNG fram
 it.each(["sync", "buffered", "retained"] as const)("rejects non-APNG and truncated inputs (%s)", async mode => {
   const png = await sharp({ create: { width: 1, height: 1, channels: 4, background: "red" } }).png().toBuffer();
   for (const bytes of [png, new TextEncoder().encode("P3\n1 1\n255\n255 0 0\n"), palette.subarray(0, -20)]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", bytes);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", bytes);
     const files = new Map([["/input", bytes]]);
     for (const path of ["APNG:/input", "APNG:/input[0]"]) {
       const args = ["-format", "%n %T", path];
-      const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 1, stdout: "" });
     }
   }
@@ -48,9 +51,11 @@ it.each([createIdentifyCommand(), createMagickCommand()])("streams APNG identify
   const args = ["-format", "%n %T;", "APNG:-"];
   const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
   let stdout = "", stderr = "";
+  const fixtureFs1 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs1.destroy());
   const result = await command.execute({
     command: command.name, args: argumentValues.args, argumentValues,
-    fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: (fixtureFs1), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { yield palette; })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

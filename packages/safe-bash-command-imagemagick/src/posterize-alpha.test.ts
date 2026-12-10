@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -55,17 +56,19 @@ for (const execution of ["command", "buffered", "sync"] as const) {
         }
 ])(`${execution}: posterizes RGBA at $levels levels: $options`, async ({ levels, options, expected }) => {
         const input = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFCAYAAACJmvbYAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDdUMjE6NDQ6NTArMDA6MDD8O7+tAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA3VDIxOjQ0OjUwKzAwOjAwjWYHEQAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wN1QyMTo0NDo1MCswMDowMNpzJs4AAAAsSURBVAjXY/TaeolX2jgaK2Zkl/LPwCl5pP7MYZySjU885XBK2nkeq8QlCQDNJB50rUa03gAAAABJRU5ErkJggg==", "base64"));
-        const fs = new MemoryFileSystem(), files = new Map([["in.png", input]]);
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const files = new Map([["in.png", input]]);
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", ...options, "-posterize", String(levels), "PNG32:out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(Buffer.from(output.data).toString("hex")).toBe(expected);
     });
 }

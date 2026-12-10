@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,14 +15,15 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
       "(", "-size", "2x2", "xc:blue", "-repage", "4x3+2+1", ")",
       ...options, "-format", "%s:%wx%h:%g:%D;", "info:-",
     ];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
       stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(mode === "command" ? stderr : ("stderr" in result ? result.stderr : undefined)).toBe("");
     expect(mode === "command" ? stdout : ("stdout" in result ? result.stdout : undefined)).toBe(`0:4x3:4x3+0+0:None;1:${second}:None;`);
@@ -35,14 +37,16 @@ for (const retained of [false, true]) {
       "(", "-size", "2x2", "xc:blue", "-repage", "4x3+2+1", ")",
       "(", "-size", "1x1", "xc:lime", "-repage", "4x3+0+2", ")",
     ];
-    const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-    const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const files = new Map<string, Uint8Array>();
+    const context = retained ? { filesystem:filesystem, cwd: "/" } : files;
     expect(await runConvertCli([...input, ...options, "-format", "%s:%wx%h:%g:%D;", "info:-"], context)).toMatchObject({
       exitCode: 0, stderr: "", stdout: "0:4x3:4x3+0+0:None;1:2x2:4x3+2+1:None;2:1x1:4x3+0+2:None;",
     });
     expect(await runConvertCli([...input, "-coalesce", "-depth", "8", "rgba:before"], context)).toMatchObject({ exitCode: 0 });
     expect(await runConvertCli([...input, ...options, "-coalesce", "-depth", "8", "rgba:after"], context)).toMatchObject({ exitCode: 0 });
-    expect(retained ? await filesystem.readFile("/after") : files.get("after"))
-      .toEqual(retained ? await filesystem.readFile("/before") : files.get("before"));
+    expect(retained ? await readFuseFile(filesystem, "/after") : files.get("after"))
+      .toEqual(retained ? await readFuseFile(filesystem, "/before") : files.get("before"));
   });
 }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,17 +21,18 @@ for (const execution of ["command", "buffered", "sync"] as const) {
             204, 119, 68, 255, 255, 153, 85, 255,
         ]), { raw: { width: 5, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["in.png", input], ["out.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
-        await fs.writeFile("/out.png", input);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/in.png", input);
+        await writeFuseFile(fs, "/out.png", input);
         const args = ["in.png", "+dither", "-posterize", geometry!, "PNG32:out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
-        const output = execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
+        const output = execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
         expect(result.exitCode).toBe(expected ? 0 : 1);
         if (expected) expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(expected);
         else expect(output).toEqual(input);

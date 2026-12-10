@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,21 +18,22 @@ for (const [option, geometries, size, hash] of [
 ] as const) {
     it.each(geometries)(`${mode}: ${option} %s matches native whitespace parsing`, async geometry => {
         const files = new Map([["/input.raw", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["-size", "4x3", "-depth", "8", "rgba:/input.raw", "-set", "option:warp", "2 0", option, geometry, "-depth", "8", "rgba:/out"];
         let stdout = "", stderr = "";
         const result = mode === "command" || mode === "convert" ? {
             ...await (mode === "command" ? createMagickCommand() : createConvertCommand()).execute({
                 command: mode === "command" ? "magick" : "convert", args: createCommandArguments(argv).args,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr
         } : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await readFuseFile(fs, "/out");
         expect(output).toHaveLength(size);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });

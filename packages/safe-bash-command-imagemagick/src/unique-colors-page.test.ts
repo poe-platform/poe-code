@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import cases from "./unique-colors-fixtures.json" with { type: "json" };
@@ -17,21 +18,22 @@ for (const mode of ["sync", "map", "retained", "command"]) {
         { operations: ["-unique-colors", "+repage"], width: 4, height: 1, page: undefined },
         { operations: ["-repage", "9x7-3-1", "-unique-colors"], width: 4, height: 1, page: { width: 12, height: 4, x: -2, y: -1 } },
     ])(`preserves palette placement and samples for $operations (${mode})`, async ({ operations, width, height, page }) => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", ...operations, "PNG64:/out.png"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         expect(Array.from(output.data16!)).toEqual(operations.includes("-unique-colors") ? fixture.expected : Array.from(decodeImage(input).data16!));
         expect(output.virtualCanvas).toEqual(page);

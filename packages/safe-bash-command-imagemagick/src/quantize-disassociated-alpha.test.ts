@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -15,8 +16,10 @@ for (const mode of ["sync", "public"] as const) {
         const args = [...input, "-alpha", "disassociate", ...colors, ...output];
         const chunks: Uint8Array[] = [];
         let stderr = "";
+        const fixtureFs1 = createMemoryFuseFileSystem();
+        onTestFinished(() => fixtureFs1.destroy());
         const result = mode === "sync" ? runConvertCliSync(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs: (fixtureFs1), cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

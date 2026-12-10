@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,11 +24,12 @@ it.each([
     { name: "ungrouped", flags: [], grouped: false, transparent: true },
     { name: "edge control", flags: [], grouped: true, transparent: false, edge: true },
 ])(`${mode}, reverse=${reverse}: $name virtual pixels across parentheses`, async ({ flags, grouped, transparent, edge, nested, after }) => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
     for (const [index, path] of ["/a.png", "/short.png"].entries()) {
         const bytes = Buffer.from(inputs[index]!, "base64");
         files.set(path, bytes);
-        await fs.writeFile(path, bytes);
+        await writeFuseFile(fs, path, bytes);
     }
     const paths = reverse ? ["/short.png", "/a.png"] : ["/a.png", "/short.png"];
     const argv = [...flags, ...(grouped ? nested ? ["(", "("] : ["("] : []), paths[0]!,
@@ -37,13 +39,13 @@ it.each([
     let stderr = "";
     const result = mode === "command"
         ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+            cwd: "/", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } })
         : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
-    const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect([output.width, output.height]).toEqual([2, 1]);
     // Native RGBA16 samples: transparent black vs repeated smaller-image edge.
     expect(Array.from(output.data16!)).toEqual([10002, 23002, 30003, 40101,

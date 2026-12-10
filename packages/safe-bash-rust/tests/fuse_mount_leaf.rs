@@ -454,7 +454,7 @@ fn null_leaf_preserves_retained_real_backing_siblings_and_directory_cookies() {
     let dev = fs.lookup(fs.root(), b"dev", &Default::default()).unwrap();
     let null = fs.lookup(dev.ino, b"null", &Default::default()).unwrap();
     assert_eq!(null.stat.metadata.kind, VfsEntryKind::Character);
-    assert_eq!(null.boundary, Some(null.ino));
+    assert_eq!(null.boundary, Some(fs.root()));
     assert!(
         fs.lookup(null.ino, b"child", &Default::default())
             .unwrap_err()

@@ -28,8 +28,8 @@ static TABLE: [[u32; 256]; 8] = {
 /// IEEE CRC32, continuing from a completed CRC (zero for the first chunk).
 pub fn crc32(bytes: &[u8], previous: u32) -> u32 {
     let mut value = !previous;
-    let mut chunks = bytes.chunks_exact(8);
-    for chunk in &mut chunks {
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    for chunk in chunks {
         let first = u32::from_le_bytes(chunk[..4].try_into().unwrap()) ^ value;
         value = TABLE[7][(first & 255) as usize]
             ^ TABLE[6][((first >> 8) & 255) as usize]
@@ -40,7 +40,7 @@ pub fn crc32(bytes: &[u8], previous: u32) -> u32 {
             ^ TABLE[1][usize::from(chunk[6])]
             ^ TABLE[0][usize::from(chunk[7])];
     }
-    for &byte in chunks.remainder() {
+    for &byte in remainder {
         value = (value >> 8) ^ TABLE[0][((value ^ u32::from(byte)) & 255) as usize];
     }
     !value

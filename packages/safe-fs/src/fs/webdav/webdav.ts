@@ -301,7 +301,7 @@ class WebDavTransport {
       const ns = (ms: number): bigint => BigInt(Math.trunc(ms)) * 1000000n + BigInt(Math.round(ms % 1 * 1000000));
       return { type: metadata.type, size: BigInt(metadata.size), mode: metadata.mode, permissions: false,
         conditionalRemoval: node.path === "/" && metadata.type === "directory",
-        treeRemoval: false, treeCleanup: false, anonymousFiles: false,
+        treeRemoval: false, recursiveRemoval: metadata.type === "directory", treeCleanup: false, anonymousFiles: false,
         atomicPublication: metadata.type === "directory" && host.requestStreamSupport !== false,
         preserveIdentityPublication: false,
         atimeNs: ns(metadata.atimeMs), mtimeNs: ns(metadata.mtimeMs), ctimeNs: ns(metadata.ctimeMs),
@@ -624,6 +624,16 @@ class WebDavTransport {
           await host.mutation("DELETE", path, options, { headers: node.etag ? { "If-Match": node.etag } : {} });
           node.linked = false; paths.delete(path);
         } finally { node.references--; retire(node); }
+      },
+      async removeRecursive(parent, input, options = {}) {
+        mutation(options); if (options.expected !== undefined || options.returnReceipt) return error("ENOTSUP");
+        const path = child(inode(parent), component(input)), metadata = await inspect(path, options);
+        if (metadata.type !== "directory") return error("ENOTDIR");
+        const etag = validator(host.etags.get(metadata));
+        await host.mutation("DELETE", path, options, { headers: etag ? { "If-Match": etag } : {} }, true);
+        for (const node of nodes.values()) if (node.path === path || node.path.startsWith(`${path}/`)) {
+          node.linked = false; paths.delete(node.path);
+        }
       },
       async rmdir(parent, input, options = {}) {
         mutation(options); if (options.expected !== undefined || options.returnReceipt) return error("ENOTSUP");

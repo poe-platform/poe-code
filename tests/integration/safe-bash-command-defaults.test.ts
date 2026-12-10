@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createCsvkitCommand } from "safe-bash-command-csvkit";
 import { createFmtCommand, fmtCommand } from "safe-bash-command-fmt";
@@ -14,7 +14,7 @@ async function run(
   command: CommandDefinition,
   args: string[],
   input = "",
-  fs = new MemoryFileSystem()
+  fs = createMemoryFuseFileSystem()
 ) {
   const stdout: Uint8Array[] = [],
     stderr: Uint8Array[] = [];
@@ -76,8 +76,8 @@ describe("new default command entrypoints", () => {
     expect(
       await run(createXmllintCommand(), ["--xpath", "count(/root/item)"], "<root><item/></root>")
     ).toEqual({ exitCode: 0, stdout: "1\n", stderr: "" });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xml", new TextEncoder().encode('<root b="2" a="1"/>'));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xml", new TextEncoder().encode('<root b="2" a="1"/>'));
     expect(await run(createXmllintCommand(), ["--c14n", "input.xml"], "", fs)).toEqual({
       exitCode: 0,
       stdout: '<root a="1" b="2"></root>',
@@ -114,16 +114,10 @@ describe("new default command entrypoints", () => {
     expect((await run(createSsconvertCommand(), ["--help"])).exitCode).toBe(0);
   });
 
-  it("converts buffered virtual files with ssconvert defaults and preserves explicit read limits", async () => {
-    const fs = new Proxy(new MemoryFileSystem(), {
-      get(target, key) {
-        if (key === "readStream") return undefined;
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    });
+  it("converts native virtual files with ssconvert defaults and preserves explicit read limits", async () => {
+    const fs = createMemoryFuseFileSystem();
     const source = new TextEncoder().encode("1,2\n3,4\n");
-    await fs.writeFile("/input.csv", source);
+    await writeFuseFile(fs, "/input.csv", source);
     const args = [
       "-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv",
       "/input.csv", "/output.csv"
@@ -131,14 +125,14 @@ describe("new default command entrypoints", () => {
     expect(await run(createSsconvertCommand(), args, "", fs)).toMatchObject({
       exitCode: 0, stdout: "", stderr: ""
     });
-    expect(await fs.readFile("/output.csv")).toEqual(source);
+    expect(await readFuseFile(fs, "/output.csv")).toEqual(source);
     const sentinel = new TextEncoder().encode("preserved");
-    await fs.writeFile("/output.csv", sentinel);
+    await writeFuseFile(fs, "/output.csv", sentinel);
     await expect(
       run(createSsconvertCommand({ limits: { inputBytes: 2 } }), args, "", fs)
     ).resolves.toMatchObject({ exitCode: 1, stdout: "", stderr: "ssconvert input bytes limit exceeded\n" });
-    expect(await fs.readFile("/output.csv")).toEqual(sentinel);
-    expect((await fs.readdir("/")).map((entry) => entry.name).sort()).toEqual([
+    expect(await readFuseFile(fs, "/output.csv")).toEqual(sentinel);
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual([
       "input.csv", "output.csv"
     ]);
   });

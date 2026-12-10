@@ -446,6 +446,8 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut sort_mode = "name";
     let mut reverse = false;
     let mut long = false;
+    let mut show_owner = true;
+    let mut show_group = true;
     let mut inode = false;
     let mut follow = false;
     let mut human = false;
@@ -607,6 +609,9 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     'p' => indicator = "slash",
                     'Q' => quote_name = true,
                     'l' => long = true,
+                    'g' => { long = true; show_owner = false; }
+                    'o' => { long = true; show_group = false; }
+                    'n' => long = true,
                     'i' => inode = true,
                     '1' => {}
                     'h' => human = true,
@@ -727,6 +732,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         0o100000 if indicator == "classify" && mode & 0o111 != 0 => "*",
         _ => "",
     };
+    let now = crate::vfs::now_ms();
     let render = |entry: &Entry, out: &mut String| -> Result<(), String> {
         use std::fmt::Write;
         let mut row = String::new();
@@ -769,17 +775,17 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             } else {
                 st.size.to_string()
             };
-            let date = format_iso_stat_timestamp(entry.time.trunc()).ok_or("internal error")?;
+            let date = format_ls_timestamp(entry.time, now)?;
             write!(
                 row,
-                "{kind}{} {} {} {} {size} {} ",
+                "{kind}{} {}",
                 format_perm_9(st.mode),
                 st.nlink.unwrap_or(1),
-                st.uid.unwrap_or(0),
-                st.gid.unwrap_or(0),
-                &date[..16]
             )
             .unwrap();
+            if show_owner { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
+            if show_group { write!(row, " {}", st.gid.unwrap_or(0)).unwrap(); }
+            write!(row, " {size} {date} ").unwrap();
         }
         write_display_name(&mut row, &entry.name, quote_name);
         if long && entry.mode & 0o170000 == 0o120000 {
@@ -804,24 +810,24 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut dirs = Vec::new();
     let mut stderr = String::new();
     let mut out = String::new();
-    let mut code = 0;
-    let mut error = |e: String| {
+    let mut code: i32 = 0;
+    let mut error = |e: String, status| {
         stderr.push_str(&format!("ls: {e}\n"));
-        code = 1;
+        code = code.max(status);
     };
     let header = targets.len() > 1 || recursive;
     for name in targets {
         match inspect(absolute_operand(cwd, &name), name, true) {
             Ok(e) if !dir_only && e.mode & 0o170000 == 0o040000 => dirs.push(e),
             Ok(e) => files.push(e),
-            Err(e) => error(e),
+            Err(e) => error(e, 2),
         }
     }
     order(&mut files, false);
     order(&mut dirs, false);
     for e in files {
         if let Err(e) = render(&e, &mut out) {
-            error(e);
+            error(e, 1);
         }
     }
     let needs_stat = long || inode || matches!(sort_mode, "size" | "time");
@@ -923,7 +929,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             Ok(())
         })();
         if let Err(e) = result {
-            error(e);
+            error(e, 1);
         }
     }
     BuiltinOutcome {
@@ -3105,6 +3111,19 @@ fn format_iso_stat_timestamp(ms: f64) -> Option<String> {
         rem / 60 % 60,
         rem % 60
     ))
+}
+
+fn format_ls_timestamp(ms: f64, now: f64) -> Result<String, String> {
+    let (seconds, nanos) = calendar_instant(ms, true).ok_or("EIO: invalid filesystem timestamp")?;
+    // GNU ls uses half an average Gregorian year for recent timestamps.
+    let format = if ms > now - 15_778_476_000.0 && ms <= now {
+        "%b %e %H:%M"
+    } else {
+        "%b %e %_5Y"
+    };
+    let mut date = super::coreutils::render_date_format(format, seconds, nanos, 0, "UTC")?;
+    date.pop();
+    Ok(date)
 }
 
 fn format_epoch_stat(ms: f64, precision: usize) -> String {
@@ -6886,7 +6905,8 @@ mod tests {
             metadata(&second, "/clock", true).unwrap().atime_ms,
             metadata(&second, "/clock", true).unwrap().mtime_ms
         );
-        assert!(listing(&first, "/alias").contains("2000-01-01 00:00"));
+        assert_eq!(metadata(&first, "/alias", true).unwrap().atime_ms, 946_684_800_000.0);
+        assert!(listing(&first, "/alias").contains("Jan  1  2000"));
         run_fuse_future(remove_fuse_path(&first, b"/clock", &Default::default())).unwrap();
         fixture_file(&first, "/clock", b"new").unwrap();
         assert_eq!(
@@ -6925,7 +6945,7 @@ mod tests {
         let ls = |flags, path| cmd_ls(&args(&[flags, path]), "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             ls("-lhFQ", "/d/prog").stdout,
-            "-rwsr-xr-x 2 0 0 1.1K 1970-01-01 00:00 \"/d/prog\"*\n"
+            "-rwsr-xr-x 2 0 0 1.1K Jan  1  1970 \"/d/prog\"*\n"
         );
         assert!(ls("-lF", "/d/link").stdout.ends_with(" /d/link -> prog*\n"));
         assert_eq!(
@@ -6944,9 +6964,37 @@ mod tests {
     }
 
     #[test]
+    fn ls_owner_group_flags_and_missing_operands() {
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/file", b"x").unwrap();
+        fixture_mtime(&fs, "/file", 0).unwrap();
+        for (flag, columns) in [("-g", "1 0"), ("-o", "1 0"), ("-n", "1 0 0"), ("-go", "1")] {
+            let result = cmd_ls(&args(&[flag, "/file", "/missing"]), "/", &fs, &ExecutionBudget::default());
+            assert_eq!(result.exit_code, 2);
+            assert_eq!(result.stdout, format!("-rw-r--r-- {columns} 1 Jan  1  1970 /file\n"));
+            assert_eq!(result.stderr, "ls: ENOENT: no such file or directory, lstat '/missing'\n");
+        }
+    }
+
+    #[test]
+    fn ls_long_dates_distinguish_recent_old_and_future_timestamps() {
+        let now = 1_577_934_245_000.0; // 2020-01-02 03:04:05 UTC
+        for (time, expected) in [
+            (0.0, "Jan  1  1970"),
+            (now, "Jan  2 03:04"),
+            (now + 1.0, "Jan  2  2020"),
+            (now - 15_778_476_000.0, "Jul  3  2019"),
+            (now - 15_778_476_000.0 + 1.0, "Jul  3 12:09"),
+        ] {
+            assert_eq!(format_ls_timestamp(time, now).unwrap(), expected);
+        }
+        assert!(format_ls_timestamp(f64::NAN, now).is_err());
+    }
+
+    #[test]
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new().fuse();
-        for ch in "sgonCxmkqNbH".chars() {
+        for ch in "sCxmkqNbH".chars() {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",
@@ -9149,7 +9197,7 @@ mod tests {
         assert_eq!(ls_opt.exit_code, 2);
         assert_eq!(ls_opt.stderr, "ls: unrecognized option '--bogus'\n");
         let ls_miss = try_run_fs_command("ls", &args(&["/nope"]), "", "/work", &env, &vfs).unwrap();
-        assert_eq!(ls_miss.exit_code, 1);
+        assert_eq!(ls_miss.exit_code, 2);
         assert_eq!(
             ls_miss.stderr,
             "ls: ENOENT: no such file or directory, lstat '/nope'\n"

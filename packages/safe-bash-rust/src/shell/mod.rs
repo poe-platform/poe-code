@@ -652,17 +652,21 @@ mod tests {
             let result = shell.exec(&format!("ls {flags} file.txt")).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                result.stdout, "-rw-r----- 1 0 0 12 1970-01-01 00:00 file.txt\n",
+                result.stdout, "-rw-r----- 1 0 0 12 Jan  1  1970 file.txt\n",
                 "{flags}"
             );
             assert!(result.stderr.is_empty());
         }
-        for flag in ['g', 'o', 'n'] {
+        for (flag, columns) in [('g', "1 0"), ('o', "1 0"), ('n', "1 0 0")] {
             let result = shell.exec(&format!("ls -{flag} file.txt")).unwrap();
-            assert_eq!(result.exit_code, 2);
-            assert!(result.stdout.is_empty());
-            assert_eq!(result.stderr, format!("ls: invalid option -- '{flag}'\n"));
+            assert_eq!(result.exit_code, 0);
+            assert_eq!(result.stdout, format!("-rw-r----- {columns} 12 Jan  1  1970 file.txt\n"));
+            assert!(result.stderr.is_empty());
         }
+        let result = shell.exec("ls -j file.txt").unwrap();
+        assert_eq!(result.exit_code, 2);
+        assert!(result.stdout.is_empty());
+        assert_eq!(result.stderr, "ls: invalid option -- 'j'\n");
     }
 
     #[test]

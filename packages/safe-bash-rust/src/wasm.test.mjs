@@ -5679,17 +5679,19 @@ test("WASM Bash forceNative returns long listings and preserves literal -l filen
   try {
     await mkdirFusePath(bash.fs, "/work", { recursive: true });
     await writeFuseFile(bash.fs, "/work/-l", Buffer.from("twelve bytes"));
+    const timestamp = await bash.exec("touch -m -d @0 /work/-l");
+    assert.equal(timestamp.exitCode, 0, timestamp.stderr);
     for (const flags of ["-l", "-la", "-ld", "-lh"]) {
       const result = await bash.exec(`ls ${flags} -- -l`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
-      assert.match(result.stdout, /^-[rwx-]{9} 1 0 0 12 \d{4}-\d{2}-\d{2} \d{2}:\d{2} -l\n$/);
+      assert.equal(result.stdout, "-rw-rw-rw- 1 0 0 12 Jan  1  1970 -l\n");
     }
     for (const flag of ["g", "o", "n"]) {
       const result = await bash.exec(`ls -${flag} -- -l`);
-      assert.equal(result.exitCode, 2);
-      assert.equal(result.stdout, "");
-      assert.equal(result.stderr, `ls: invalid option -- '${flag}'\n`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, `-rw-rw-rw- 1 ${flag === "n" ? "0 0" : "0"} 12 Jan  1  1970 -l\n`);
+      assert.equal(result.stderr, "");
     }
     const result = await bash.exec("ls -- -l");
     assert.equal(result.exitCode, 0, result.stderr);

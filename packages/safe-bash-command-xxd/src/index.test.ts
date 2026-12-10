@@ -79,11 +79,53 @@ test("xxd displays EBCDIC without changing the hex bytes", async () => {
   assert.equal(await runParity(["-E"], new TextEncoder().encode("abcd")),
     "00000000: 6162 6364                                /...\n");
   const input = Uint8Array.from({ length: 256 }, (_, index) => index);
-  for (const mode of [[], ["-b"], ["-e"], ["-p"]]) {
+  for (const mode of [[], ["-b"], ["-p"]]) {
     assert.equal(await runParity(["-E", ...mode], input),
       execFileSync("/usr/bin/xxd", ["-E", ...mode], { input }).toString());
   }
 });
+
+// xxd 2025-08-24 output: older host versions add an extra little-endian separator.
+for (const { args, expected } of [
+  {
+    args: ["-e"],
+    expected: "00000000: 33323130 37363534 62613938 66656463  0123456789abcdef\n",
+  },
+  {
+    args: ["-e", "-E"],
+    expected: "00000000: 33323130 37363534 62613938 66656463  ........../.....\n",
+  },
+  {
+    args: ["-e", "-c", "8"],
+    expected: "00000000: 33323130 37363534  01234567\n00000008: 62613938 66656463  89abcdef\n",
+  },
+  {
+    args: ["-e", "-c", "13"],
+    expected: "00000000: 33323130 37363534 62613938       63  0123456789abc\n0000000d:   666564                             def\n",
+  },
+  {
+    args: ["-e", "-E", "-c", "13"],
+    expected: "00000000: 33323130 37363534 62613938       63  ........../..\n0000000d:   666564                             ...\n",
+  },
+  {
+    args: ["-e", "-l", "3"],
+    expected: "00000000:   323130                             012\n",
+  },
+]) {
+  test(`xxd little-endian FUSE input aligns the character column with ${args.join(" ")}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("0123456789abcdef"));
+    assert.deepEqual(await run([...args, "/input"], fs), {
+      exitCode: 0,
+      stdout: expected,
+      stderr: "",
+    });
+    const colored = await run(["-R", "always", ...args, "/input"], fs);
+    assert.equal(colored.exitCode, 0);
+    assert.equal(colored.stderr, "");
+    assert.equal(colored.stdout.replaceAll(/\x1b\[[0-9;]*m/gu, ""), expected);
+  });
+}
 
 test("xxd writes output operands and reverses them", async () => {
   const fs = createMemoryFuseFileSystem();

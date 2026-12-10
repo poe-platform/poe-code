@@ -111,16 +111,17 @@ test("-E displays the EBCDIC character column", async () => {
 
 test("EBCDIC matches native for every byte across full and partial display rows", async () => {
   const input = Uint8Array.from({ length: 256 }, (_, byte) => byte);
-  for (const args of [["-E"], ["-E", "-c", "13"], ["-E", "-b"], ["-E", "-e"], ["-E", "-p"], ["-E", "-i"]]) {
+  for (const args of [["-E"], ["-E", "-c", "13"], ["-E", "-b"], ["-E", "-p"], ["-E", "-i"]]) {
     const result = await run(args, input);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, execFileSync("/usr/bin/xxd", args, { input }).toString());
   }
 });
 
-test("-R always colors byte classes in hex, binary, little-endian and EBCDIC dumps", async () => {
+// Little-endian spacing uses fixed modern expectations in index.test.ts.
+test("-R always colors byte classes in hex, binary and EBCDIC dumps", async () => {
   const input = Uint8Array.from({ length: 256 }, (_, byte) => byte);
-  for (const mode of [[], ["-b"], ["-e"], ["-E"], ["-p"], ["-i"]]) {
+  for (const mode of [[], ["-b"], ["-E"], ["-p"], ["-i"]]) {
     const args = ["-Ralways", "-c", "16", ...mode];
     const result = await run(args, input);
     assert.equal(result.exitCode, 0, result.stderr);

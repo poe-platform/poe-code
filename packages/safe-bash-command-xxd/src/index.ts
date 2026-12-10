@@ -631,7 +631,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     const decimalAddress = parsed.flags.has("d");
     const octets = Math.min(group || columns, columns);
     const width = littleEndian
-      ? Math.ceil(columns / octets) * (octets * 2 + 1)
+      ? Math.ceil(columns / octets) * (octets * 2 + 1) - 1
       : columns * (binary ? 8 : 2) + (group ? Math.floor((columns - 1) / group) : 0);
     let outBuf = "";
     let flushedFirst = false;

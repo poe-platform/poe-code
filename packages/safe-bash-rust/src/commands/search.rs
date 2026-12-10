@@ -5785,7 +5785,6 @@ fn cmd_rg(
         }
     }
     let files = RgFiles {
-        list_files_only,
         follow,
         globs: overrides,
         types,
@@ -6091,7 +6090,6 @@ struct GrepConfig<'a> {
 }
 
 struct RgFiles {
-    list_files_only: bool,
     follow: bool,
     globs: Vec<(FdGlob, bool)>,
     types: rg_types::FileTypes,
@@ -10677,14 +10675,16 @@ where
         }
     } else {
         if let Some(source) = file {
-            if let Err(e) = source.materialize(stdin) {
+            if let Err(e) = source
+                .materialize(stdin)
+                .and_then(|()| source.position.borrow_mut().consume(0))
+            {
                 return BuiltinOutcome {
                     stdout: out,
                     stderr: format!("{err}xargs: {e}\n"),
                     exit_code: 1,
                 };
             }
-            source.position.borrow_mut().consume(0);
             source.unread.borrow_mut().clear();
         }
         std::mem::take(stdin)

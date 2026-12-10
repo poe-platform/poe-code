@@ -558,7 +558,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   // Trash restoration can materialize storage outside the retained namespace;
   // this protocol exposes no receipt with which to reserve its byte count.
   if (owned.trashRestore) core.trashRestore = async () => { check(); throw new FsError('ENOTSUP'); };
-  for (const method of ['access', 'getattr', 'fileInfo', 'probeRead', 'seekEnd', 'getpath', 'read', 'readlink', 'opendir', 'readdir', 'releasedir'] as const) {
+  for (const method of ['access', 'getattr', 'fileInfo', 'probeRead', 'seekEnd', 'getpath', 'read', 'readlink', 'confirmFollow', 'opendir', 'readdir', 'releasedir'] as const) {
     const operation = core[method]; if (!operation) continue;
     Reflect.set(core, method, async (...args: unknown[]) => { check(); return Reflect.apply(operation, core, args); });
   }

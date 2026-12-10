@@ -274,6 +274,21 @@ export interface FuseEntry {
  * views across asynchronous work. Methods do not follow
  * symlinks; pathname traversal belongs to the shared runtime.
  */
+/** Secondary read-only confirmation of an already followed symlink. Both
+ * names are byte paths relative to the retained root; the primary walk owns
+ * the effective destination. Single-namespace providers need no second walk. */
+export interface FuseFollowConfirmation {
+  readonly root: FuseInode;
+  readonly link: FuseAncestorBinding;
+  readonly operand: Uint8Array;
+  readonly canonical: Uint8Array;
+  readonly confined: boolean;
+  readonly followFinal: boolean;
+  readonly allowMissing: boolean;
+  /** Physical prefix a rooted view removes from absolute symlink contents. */
+  readonly absolutePrefix?: Uint8Array;
+}
+
 export interface FuseFileSystem {
   /** Compare live retained inodes, including aliases through different routes.
    * Undefined means the owning backend cannot establish identity or distinctness. */
@@ -409,6 +424,7 @@ export interface FuseFileSystem {
    * backing storage has been reclaimed. destroy drains deferred cleanup and
    * reports its failures. Idle cleanup failures are returned here. */
   release(ino: FuseInode, fh: FuseFileHandle, options?: FuseReleaseOptions): Promise<void>;
+  confirmFollow?(proof: FuseFollowConfirmation, options?: FsOptions): Promise<void>;
   readlink(ino: FuseInode, options?: FsOptions): Promise<Uint8Array>;
   /** Acquire directory read authority and an independent inode pin. */
   opendir(ino: FuseInode, options?: FsOptions): Promise<FuseDirectoryHandle>;

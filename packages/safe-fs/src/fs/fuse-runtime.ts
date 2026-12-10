@@ -2,7 +2,7 @@ import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals, type AbortSignalScope } from "../contracts/abort.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
-import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
+import type { FuseAncestorBinding, FuseFollowConfirmation, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
 import { BytePath } from "../contracts/object.js";
 import { budgetKey, traversalScopeKey, type TraversalOptions } from "../platform/transport-budget.js";
@@ -34,6 +34,15 @@ function components(bytes: Uint8Array): Uint8Array[] {
     start = end + 1;
   }
   return result;
+}
+function absoluteComponents(names: readonly Uint8Array[], trailingSlash = false): Uint8Array {
+  const length = names.reduce((total, name) => total + name.length + 1, 0);
+  const bytes = new Uint8Array((length || 1) + (trailingSlash && length ? 1 : 0));
+  bytes[0] = 47;
+  let offset = 0;
+  for (const name of names) { bytes[offset++] = 47; bytes.set(name, offset); offset += name.length; }
+  if (trailingSlash) bytes[bytes.length - 1] = 47;
+  return bytes;
 }
 function admitPath(fs: FuseFileSystem, bytes: number, count: number, options: ResolveFusePathOptions): void {
   for (const limits of [fs.pathLimits, options.pathLimits]) {
@@ -102,6 +111,7 @@ export async function accessFusePath(fs: FuseFileSystem, path: FusePath, mask = 
 }
 
 export interface FusePublicationTarget {
+  readonly canonicalPath: BytePath;
   readonly parent: FuseInode;
   readonly name: Uint8Array;
   readonly entry?: FuseEntry;
@@ -120,6 +130,17 @@ export async function resolveFusePublicationTarget(fs: FuseFileSystem, path: Fus
   return walkFusePath(fs, bytes, options, "target");
 }
 
+const absolutePrefixKey = Symbol("rooted symlink prefix");
+type LayerWalkOptions = ResolveFusePathOptions & { [absolutePrefixKey]?: Uint8Array };
+
+export function resolveOwningLayerOperand(fs: FuseFileSystem, proof: FuseFollowConfirmation, root: FuseInode,
+  controls: ResolveFusePathOptions): Promise<ResolvedFusePath | FusePublicationTarget> {
+  const options: LayerWalkOptions = { ...controls, followFinal: proof.followFinal,
+    ...(proof.confined || root !== fs.root ? { root } : {}),
+    ...(proof.absolutePrefix ? { [absolutePrefixKey]: proof.absolutePrefix } : {}) };
+  return proof.allowMissing ? walkFusePath(fs, proof.operand, options, "target") : walkFusePath(fs, proof.operand, options);
+}
+
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing: "target"): Promise<FusePublicationTarget>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
@@ -128,7 +149,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing?: "target" | "optional" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError> {
-  const { signal, followFinal } = options;
+  const { signal, followFinal, [absolutePrefixKey]: absolutePrefix } = options as LayerWalkOptions;
   const retainedRoot = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
   const bytes = path instanceof Uint8Array ? path : pathBytes(path);
@@ -138,7 +159,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   }
   if (bytes.includes(0)) fail("EINVAL", "resolve");
   const deadlines: NonNullable<TraversalOptions[typeof traversalScopeKey]> = new Map();
-  const controls = { ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), [traversalScopeKey]: deadlines, ...(signal === undefined ? {} : { signal }) };
+  const controls = { ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), [traversalScopeKey]: deadlines, ...(signal === undefined ? {} : { signal }) };
   let pending = components(bytes);
   let pathUnits = bytes.length, pathComponents = pending.length;
   admitPath(fs, pathUnits, pathComponents, options);
@@ -159,6 +180,17 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     const failure = results.find(result => result.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
   })();
+  const follows: Array<{ start: number; proof: Omit<FuseFollowConfirmation, "canonical"> }> = [];
+  const confirmFollows = async (absent?: Uint8Array) => {
+    for (const { start, proof } of follows) {
+      signal?.throwIfAborted();
+      const confirm = fs.confirmFollow;
+      signal?.throwIfAborted();
+      if (confirm) await confirm.call(fs, { ...proof, canonical: absoluteComponents(absent
+        ? [...names.slice(start), absent] : names.slice(start)), allowMissing: absent !== undefined && proof.allowMissing }, controls);
+    }
+    signal?.throwIfAborted();
+  };
   let followed = 0;
   const expansions: { ino: FuseInode; parent: FuseInode; remaining: number }[] = [];
   try {
@@ -192,11 +224,11 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       }
       catch (error) {
         if (!missing || missing === "optional" || pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
+        if (follows.length) await confirmFollows(name);
         if (missing === "target") {
-          signal?.throwIfAborted();
-          return { parent: parent.ino, name, ancestors, forget };
+          return { parent: parent.ino, name, canonicalPath: new BytePath(absoluteComponents([...names, name])), ancestors, forget };
         }
-        signal?.throwIfAborted();
+        follows.length = 0;
         entry = await missing(parent.ino, name);
       }
       owned.push(entry.ino);
@@ -211,11 +243,23 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           boundary = entry.boundary;
           boundaryIndex = chain.findIndex(ancestor => ancestor.ino === boundary);
         }
+        const start = Math.max(0, boundaryIndex), last = pending.at(-1);
+        const allowMissing = followFinal === false && !requireDirectory && last !== undefined
+          && !(last[0] === 46 && (last.length === 1 || last.length === 2 && last[1] === 46));
+        follows.push({ start, proof: { root: chain[start]!.ino, link: ancestors[ancestors.length - 1]!,
+          operand: absoluteComponents([...names.slice(start), name, ...pending], requireDirectory),
+          ...(absolutePrefix ? { absolutePrefix } : {}), confined: retainedRoot !== undefined || boundary !== undefined,
+          followFinal: followFinal !== false || requireDirectory || !pending.length, allowMissing } });
         const readlink = fs.readlink;
         signal?.throwIfAborted();
-        const target = await readlink.call(fs, entry.ino, controls);
+        let target = await readlink.call(fs, entry.ino, controls);
         signal?.throwIfAborted();
         if (!(target instanceof Uint8Array) || target.includes(0)) fail("EIO", "readlink");
+        if (target[0] === 47 && absolutePrefix?.length) {
+          if (!absolutePrefix.every((byte, index) => byte === target[index])
+              || (target.length > absolutePrefix.length && target[absolutePrefix.length] !== 47)) fail("EACCES", "resolve");
+          target = target.length === absolutePrefix.length ? Uint8Array.of(47) : target.subarray(absolutePrefix.length);
+        }
         if (!target.length) fail("ENOENT", "resolve");
         if (!pending.length && target[target.length - 1] === 47) requireDirectory = true;
         if (target[0] === 47) {
@@ -239,15 +283,13 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       await access.call(fs, entry.ino, 1, controls);
     }
     signal?.throwIfAborted();
+    if (follows.length) await confirmFollows();
+    const canonicalPath = new BytePath(absoluteComponents(names));
     if (missing === "target") {
       if (chain.length < 2) throw new FsError("EBUSY", { syscall: "resolve" });
-      return { parent: chain[chain.length - 2]!.ino, name: names[names.length - 1]!, entry, ancestors, forget };
+      return { parent: chain[chain.length - 2]!.ino, name: names[names.length - 1]!, entry, canonicalPath, ancestors, forget };
     }
-    const canonical = new Uint8Array(names.reduce((length, name) => length + name.length + 1, 0) || 1);
-    canonical[0] = 47;
-    let offset = 0;
-    for (const name of names) { canonical[offset++] = 47; canonical.set(name, offset); offset += name.length; }
-    return { ...entry, canonicalPath: new BytePath(canonical), ancestors, forget };
+    return { ...entry, canonicalPath, ancestors, forget };
   } catch (error) {
     if (missing === "optional" && !signal?.aborted && isFsError(error, "ENOENT")) {
       // Absence is a result before cleanup, so failed forgets stay observable.

@@ -378,3 +378,19 @@ support from import-only smoke tests or substitute APIs.
   the same limit. Selected worker bundle: 2,876,345 compressed bytes and five
   WASM modules. The standalone package PR checks pass; published safe-bash is
   still 0.1.911, so runtime release remains necessary before worker adoption.
+- Stdio is verified on remote main as `b3a5b76297`; Package CI was pending.
+- Qualified ReactDOM edge Web Streams: escaped Unicode output, streaming a
+  Suspense fallback before its content resolves, render failures and recovery,
+  and aborting suspended content with the original reason. A bare root Suspense
+  fallback did not flush in either host Node or the guest; the regression uses
+  a surrounding shell element, matching upstream behavior. The selected edge
+  entry still does not export the Node-only renderToPipeableStream API.
+- Qualified JSZip Node streams with a 150,000-byte streamed member, DEFLATE,
+  Unicode filenames, empty files, independent archive parsing and exact byte
+  comparison, plus propagation of a source-stream failure. These workflows use
+  the existing selected bundles and require no additional dependency.
+- Post-rebase verification rebuilt current filesystem/I/O dependencies, then
+  passed all 125 Node unit tests and 35 integrations. The six new stream cases
+  also pass against the actual extracted standalone package artifact. Scoped
+  lint/typecheck passed. The initial integration attempt detected the old I/O
+  build missing prepareCopyBackup; rebuilding resolved that artifact mismatch.

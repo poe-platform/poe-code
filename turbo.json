@@ -1258,6 +1258,11 @@
     },
     "@poe-code/git-rust#test:unit": {
       "cache": false
+    },
+    "safe-bash-command-stat#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

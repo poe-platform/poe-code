@@ -865,6 +865,32 @@ fn read_xml_operand(
                 for part in chunk.chunks(4096) {
                     bytes.extend_from_slice(part);
                     if encoding.is_none() {
+                        if b"<?xml".starts_with(&bytes) {
+                            continue;
+                        }
+                        if bytes.starts_with(b"<?xml") && bytes.get(5).is_some_and(u8::is_ascii_whitespace) {
+                            let Some(end) = bytes.windows(2).position(|pair| pair == b"?>") else {
+                                continue;
+                            };
+                            let mut attributes = &bytes[5..end];
+                            while let Some(equals) = attributes.iter().position(|byte| *byte == b'=') {
+                                let name = attributes[..equals].trim_ascii();
+                                let value = attributes[equals + 1..].trim_ascii_start();
+                                let Some((&quote, value)) = value.split_first() else { break };
+                                if !matches!(quote, b'\'' | b'"') { break; }
+                                let Some(end) = value.iter().position(|byte| *byte == quote) else { break };
+                                if name == b"encoding" {
+                                    let declared = &value[..end];
+                                    if [b"UTF-16".as_slice(), b"UTF-16LE", b"UTF-16BE"].iter()
+                                        .any(|encoding| declared.eq_ignore_ascii_case(encoding))
+                                    {
+                                        return Err(format!("XML input must be valid {}", std::str::from_utf8(declared).unwrap()));
+                                    }
+                                    break;
+                                }
+                                attributes = &value[end + 1..];
+                            }
+                        }
                         if bytes.len() == 1 && matches!(bytes[0], 0xff | 0xfe) {
                             continue;
                         }
@@ -948,6 +974,12 @@ fn read_xml_operand(
             }
         });
     read.and_then(|_| {
+        if encoding.is_none() && !bytes.is_empty() {
+            let text = std::str::from_utf8(&bytes)
+                .map_err(|_| "XML input must be valid UTF-8".to_owned())?;
+            parser.feed(text)?;
+            bytes.clear();
+        }
         if !bytes.is_empty() {
             return Err(format!(
                 "XML input must be valid {}",
@@ -56674,6 +56706,29 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             assert_eq!(result.stdout, expected, "{options:?}");
             assert!(result.stderr.is_empty());
         }
+    }
+
+    #[test]
+    fn unit_xml_rejects_utf16_declarations_in_utf8_bytes() {
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        for encoding in ["UTF-16", "utf-16le", "UTF-16BE"] {
+            let input = format!("<?xml version='1.0' encoding = '{encoding}'?><r/>");
+            write_operand(&vfs, &budget, "/doc", input.as_bytes(), FuseCreateFlag::Write).unwrap();
+            for chunk_size in [1, 4096] {
+                let result = read_xml_operand(
+                    &vfs, &budget, Some(("/doc", chunk_size)), &mut None, &mut usize::MAX,
+                    xml::Parser::new(None, None, true), Err,
+                );
+                assert_eq!(result.unwrap_err(), (1, format!("XML input must be valid {encoding}")));
+            }
+        }
+        write_operand(&vfs, &budget, "/doc", b"<?xml", FuseCreateFlag::Write).unwrap();
+        let result = read_xml_operand(
+            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut usize::MAX,
+            xml::Parser::new(None, None, true), Err,
+        );
+        assert!(result.unwrap_err().1.starts_with("Invalid XML:"));
     }
 
     #[test]

@@ -20684,6 +20684,29 @@ mod media_unit_tests {
     }
 
     #[test]
+    fn ffprobe_y4m_stream_timing_uses_reduced_frame_ticks() {
+        use super::super::structured::parse_json_stream;
+        for (rate, frame_rate, time_base, duration) in [
+            ("25:1", "25/1", "1/25", "0.120000"),
+            ("50:2", "25/1", "1/25", "0.120000"),
+            ("30000:1001", "30000/1001", "1001/30000", "0.100100"),
+        ] {
+            let fs = MemoryVfs::new().fuse();
+            let mut input = format!("YUV4MPEG2 W4 H2 F{rate} Ip A1:1 C420jpeg\n").into_bytes();
+            for _ in 0..3 {
+                input.extend_from_slice(b"FRAME\n");
+                input.extend_from_slice(&[128; 12]);
+            }
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.y4m", &input, &Default::default())).unwrap();
+            let result = cmd_media_doc("ffprobe", &media_args(&["-show_entries", "stream=r_frame_rate,avg_frame_rate,time_base,duration_ts,duration", "-of", "json", "clip.y4m"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(result.stderr, "");
+            let expected = format!(r#"{{"streams":[{{"r_frame_rate":"{frame_rate}","avg_frame_rate":"{frame_rate}","time_base":"{time_base}","duration_ts":3,"duration":"{duration}"}}]}}"#);
+            assert_eq!(parse_json_stream(&result.stdout).unwrap(), parse_json_stream(&expected).unwrap());
+        }
+    }
+
+    #[test]
     fn ffprobe_y4m_counts_complete_odd_sized_frames_at_the_header_rate() {
         let fs = MemoryVfs::new().fuse();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip", b"YUV4MPEG2 W3 H1 F30000:1001\nFRAME\n1234567FRAME Xtag\n1234567FRAME\n0", &Default::default()))

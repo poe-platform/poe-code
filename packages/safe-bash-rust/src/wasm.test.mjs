@@ -12660,7 +12660,7 @@ test("wkhtmltopdf paginates at block page breaks and preserves intentional blank
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const files={
     "/classes":'<h1>Start</h1><section class="note page-break"><h2>Next</h2><p>Tail</p></section>',
-    "/avoid":'<p>Start</p><div style="page-break-before: always; PAGE-BREAK-BEFORE : avoid">Kept together</div>',
+    "/auto":'<p>Start</p><div style="page-break-before: always; PAGE-BREAK-BEFORE : auto">Kept together</div>',
     "/blank":'<div class="page-break"></div><article class="page-break" style="page-break-after: ALWAYS">Body</article>',
     "/styles":'<section style="page-break-after:always"><p>One <span class="page-break">line</span></p></section><div>Two</div><script>page-break-before: always</script>',
     "/literal":'<p>Examples: page-break-before, page-break-after</p><p>Tail</p>',

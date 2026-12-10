@@ -551,7 +551,7 @@ pub(in super::super) fn render_html(
     let mut remaining = limit;
     let width = doc.page_w;
     let height = doc.page_h;
-    let content_width = (width - left - right).max(72.);
+    let content_width = (width - left - right).max(0.);
     let media_width = coordinate(width);
     let media_height = coordinate(height);
     let x = coordinate(left);
@@ -830,10 +830,10 @@ pub(in super::super) fn render_html(
                 BlockKind::ListItem { depth, .. } => ((content_width - 14. - depth as f64 * 18.)
                     / 5.8)
                     .floor()
-                    .max(20.),
-                BlockKind::Quote => ((content_width - 18.) / (size * 0.52)).floor().max(20.),
-                BlockKind::Heading(_) => (content_width / (size * 0.55)).floor().max(15.),
-                _ => (content_width / (11. * 0.52)).floor().max(20.),
+                    .max(1.),
+                BlockKind::Quote => ((content_width - 18.) / (size * 0.52)).floor().max(1.),
+                BlockKind::Heading(_) => (content_width / (size * 0.55)).floor().max(1.),
+                _ => (content_width / (11. * 0.52)).floor().max(1.),
             } as usize;
             let mut lines: Vec<String> = vec![];
             let mut len = 0usize;

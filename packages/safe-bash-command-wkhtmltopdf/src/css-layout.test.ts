@@ -136,6 +136,8 @@ test("positioned PNGs honor CSS width and retain their aspect ratio", async t =>
 });
 
 for (const html of [
+  '<div style="page-break-before:avoid">A</div>',
+  '<div style="page-break-after:avoid">A</div>',
   '<div style="display:flex">A</div>',
   '<style>.grid { display:grid }</style><div class="grid">A</div>',
   '<div style="position:fixed; top:120pt">A</div>',

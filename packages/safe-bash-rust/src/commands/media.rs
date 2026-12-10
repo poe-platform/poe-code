@@ -17761,47 +17761,6 @@ mod media_real_tests;
 
 #[cfg(test)]
 mod media_unit_tests {
-    #[test]
-    fn qpdf_drops_unusable_appearances_and_flattens_link_and_popup_appearances() {
-        use mcp_protocol_rust::json::{self, Value as J};
-        // Native qpdf 12.4.2 distinguishes absent/null AP from an AP dictionary
-        // without a selected stream, and does not exempt Link or Popup.
-        for (appearance, subtype, retained, painted) in [
-            ("", "Square", true, false),
-            ("/AP null", "Square", true, false),
-            ("/AP << >>", "Square", false, false),
-            ("/AP << /N << >> >>", "Square", false, false),
-            ("/AP << /N 1 >>", "Square", false, false),
-            ("/AP << /N << /Yes 5 0 R >> >> /AS /Off", "Square", false, false),
-            ("/AP << /N << /Yes 5 0 R >> >>", "Square", false, false),
-            ("/AP << /N 5 0 R >>", "Link", false, true),
-            ("/AP << /N 5 0 R >>", "Popup", false, true),
-        ] {
-            let annotation = format!("<< /Subtype /{subtype} /Rect [20 40 220 90] {appearance} >>");
-            let paint = "0.1 0.2 0.3 rg";
-            let stream = format!("<< /Type /XObject /Subtype /Form /BBox [0 0 20 10] /Length {} >>\nstream\n{paint}\nendstream", paint.len());
-            let pdf = classic_pdf(&[
-                "<< /Type /Catalog /Pages 2 0 R >>",
-                "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 200] >>",
-                "<< /Type /Page /Parent 2 0 R /Resources << >> /Annots [4 0 R] >>",
-                &annotation, &stream,
-            ], "");
-            let fs = MemoryVfs::new().fuse();
-            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
-            let result = cmd_media_doc("qpdf", &media_args(&["/in.pdf", "--flatten-annotations=all", "/out.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
-            assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let result = cmd_media_doc("qpdf", &media_args(&["/out.pdf", "--json=2", "--json-key=qpdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
-            assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let report = json::parse(result.stdout.as_bytes(), json::Limits::default()).unwrap();
-            let J::Array(sections) = report.get("qpdf").unwrap() else { panic!() };
-            let J::Object(objects) = &sections[1] else { panic!() };
-            let page = objects.iter().filter_map(|(_, object)| object.get("value"))
-                .find(|v| v.get("/Type") == Some(&J::String("/Page".encode_utf16().collect()))).unwrap();
-            assert_eq!(page.get("/Annots").is_some(), retained, "{appearance}/{subtype}");
-            assert_eq!(page.get("/Contents").is_some(), painted, "{appearance}/{subtype}");
-        }
-    }
-
     use crate::vfs::fuse_runtime as fuse_io;
     use crate::vfs::stream_string_to_bytes as path_bytes;
 
@@ -24932,6 +24891,25 @@ mod media_unit_tests {
     }
 
     #[test]
+    fn wkhtmltopdf_wraps_paragraphs_to_the_actual_narrow_page_width() {
+        let fs = MemoryVfs::new().fuse();
+        for (width, html, expected) in [
+            ("100pt", "<p>A paragraph with enough words to wrap on a narrow page.</p>", "A\nparagraph\nwith\nenough\nwords\nto wrap\non a\nnarrow\npage."),
+            ("100pt", "<h1>A narrow heading</h1>", "A\nnarrow\nheading"),
+            ("100pt", "<blockquote>A narrow quotation</blockquote>", "A\nnarrow\nquotation"),
+            ("100pt", "<ol><li>A narrow item</li></ol>", "1. A\nnarrow\nitem"),
+            ("1pt", "<p>No available width</p><hr><table><tr><td>Cell</td></tr></table>", "No\navailable\nwidth\n\nCell"),
+        ] {
+            let result = cmd_media_doc("wkhtmltopdf", &media_args(&["--page-width", width, "--page-height", "300pt", "-", "-"]),
+                html, "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let doc = PdfDoc::parse(&crate::vfs::stream_string_to_bytes(&result.stdout));
+            assert_eq!(doc.pages.len(), 1);
+            assert_eq!(doc.pages[0].text.trim(), expected);
+        }
+    }
+
+    #[test]
     fn exiftool_admits_regular_inputs_before_opening_or_publishing() {
         let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(&[
@@ -28386,6 +28364,47 @@ mod media_unit_tests {
                 assert_eq!(kept.get("/F"), Some(&J::Number(f64::from(flag))));
                 assert_eq!(kept.get("/Contents"), Some(&J::String("u:Fallback".encode_utf16().collect())));
             }
+        }
+    }
+
+    #[test]
+    fn qpdf_drops_unusable_appearances_and_flattens_link_and_popup_appearances() {
+        use mcp_protocol_rust::json::{self, Value as J};
+        // Native qpdf 12.4.2 distinguishes absent/null AP from an AP dictionary
+        // without a selected stream, and does not exempt Link or Popup.
+        for (appearance, subtype, retained, painted) in [
+            ("", "Square", true, false),
+            ("/AP null", "Square", true, false),
+            ("/AP << >>", "Square", false, false),
+            ("/AP << /N << >> >>", "Square", false, false),
+            ("/AP << /N 1 >>", "Square", false, false),
+            ("/AP << /N << /Yes 5 0 R >> >> /AS /Off", "Square", false, false),
+            ("/AP << /N << /Yes 5 0 R >> >>", "Square", false, false),
+            ("/AP << /N 5 0 R >>", "Link", false, true),
+            ("/AP << /N 5 0 R >>", "Popup", false, true),
+        ] {
+            let annotation = format!("<< /Subtype /{subtype} /Rect [20 40 220 90] {appearance} >>");
+            let paint = "0.1 0.2 0.3 rg";
+            let stream = format!("<< /Type /XObject /Subtype /Form /BBox [0 0 20 10] /Length {} >>\nstream\n{paint}\nendstream", paint.len());
+            let pdf = classic_pdf(&[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 200] >>",
+                "<< /Type /Page /Parent 2 0 R /Resources << >> /Annots [4 0 R] >>",
+                &annotation, &stream,
+            ], "");
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+            let result = cmd_media_doc("qpdf", &media_args(&["/in.pdf", "--flatten-annotations=all", "/out.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let result = cmd_media_doc("qpdf", &media_args(&["/out.pdf", "--json=2", "--json-key=qpdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let report = json::parse(result.stdout.as_bytes(), json::Limits::default()).unwrap();
+            let J::Array(sections) = report.get("qpdf").unwrap() else { panic!() };
+            let J::Object(objects) = &sections[1] else { panic!() };
+            let page = objects.iter().filter_map(|(_, object)| object.get("value"))
+                .find(|v| v.get("/Type") == Some(&J::String("/Page".encode_utf16().collect()))).unwrap();
+            assert_eq!(page.get("/Annots").is_some(), retained, "{appearance}/{subtype}");
+            assert_eq!(page.get("/Contents").is_some(), painted, "{appearance}/{subtype}");
         }
     }
 

@@ -1,6 +1,8 @@
 mod session;
+#[cfg(not(target_arch = "wasm32"))]
+mod typescript_bridge;
 use crate::budget::{ExecutionBudget, ShellLimits};
-use crate::fs::{SafeBashFs, VfsEntryKind, VfsFileEntry};
+use crate::fs::{SafeBashFs, VfsFileEntry};
 use crate::shell::eval::{EvalError, EvalState};
 use crate::shell::parser::CommandNode;
 use crate::vfs::{FileStat, host_text, shell_text};
@@ -1129,7 +1131,8 @@ impl HybridBackend {
         _env: &mut BTreeMap<String, String>,
         _stdin: &str,
         _timeout_ms: Option<u64>,
-        _fs: &dyn SafeBashFs,
+        _fs: &dyn crate::vfs::fuse::FuseFileSystem,
+        _cancel: &crate::CancellationToken,
     ) -> Result<CommandResult, String> {
         let _ = (jstr, from_jstr, obj_get, base64_encode, base64_decode);
         let _ = (
@@ -1137,15 +1140,6 @@ impl HybridBackend {
             Value::Null,
             parse,
             stringify,
-            VfsEntryKind::File,
-            VfsFileEntry {
-                path: String::new(),
-                kind: VfsEntryKind::File,
-                data: Default::default(),
-                link_group: None,
-                symlink_target: None,
-                mode: 0,
-            },
         );
         Err("TypeScript subprocess bridge is not available on wasm32".into())
     }
@@ -1158,48 +1152,9 @@ impl HybridBackend {
         env: &mut BTreeMap<String, String>,
         stdin: &str,
         timeout_ms: Option<u64>,
-        fs: &dyn SafeBashFs,
+        fs: &dyn crate::vfs::fuse::FuseFileSystem,
+        cancel: &crate::CancellationToken,
     ) -> Result<CommandResult, String> {
-        use std::io::Write;
-        use std::path::PathBuf;
-        use std::process::{Command, Stdio};
-
-        let entries = fs.export_entries()?;
-        let mut files_json = Vec::with_capacity(entries.len());
-        let mut emitted = std::collections::BTreeSet::new();
-        for entry in entries {
-            let kind_str = match entry.kind {
-                VfsEntryKind::File => "file",
-                VfsEntryKind::Directory => "directory",
-                VfsEntryKind::Symlink => "symlink",
-                VfsEntryKind::Character | VfsEntryKind::Fifo | VfsEntryKind::Socket => {
-                    return Err("ENOTSUP: special inode snapshot export unavailable".into());
-                }
-            };
-            let mut obj = vec![
-                (jstr("path"), Value::String(jstr(&entry.path))),
-                (jstr("kind"), Value::String(jstr(kind_str))),
-                (
-                    jstr("dataBase64"),
-                    Value::String(jstr(
-                        &if entry.link_group.is_some_and(|id| !emitted.insert(id)) {
-                            String::new()
-                        } else {
-                            base64_encode(&entry.data)
-                        },
-                    )),
-                ),
-                (jstr("mode"), Value::Number(entry.mode as f64)),
-            ];
-            if let Some(id) = entry.link_group {
-                obj.push((jstr("linkGroup"), Value::String(jstr(&id.to_string()))));
-            }
-            if let Some(target) = entry.symlink_target {
-                obj.push((jstr("symlinkTarget"), Value::String(jstr(&target))));
-            }
-            files_json.push(Value::Object(obj));
-        }
-
         let mut env_obj = Vec::with_capacity(env.len());
         for (k, v) in env.iter().filter(|(k, _)| !k.contains('\0')) {
             env_obj.push((jstr(k), Value::String(jstr(&host_text(v)))));
@@ -1215,42 +1170,16 @@ impl HybridBackend {
                     stdin,
                 )))),
             ),
-            (jstr("files"), Value::Array(files_json)),
         ];
         if let Some(ms) = timeout_ms {
             req_obj.push((jstr("timeoutMs"), Value::Number(ms as f64)));
         }
 
         let payload = stringify(&Value::Object(req_obj));
-        let runner_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("bridge")
-            .join("runner.mjs");
-
-        let mut child = Command::new("node")
-            .arg(&runner_path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Failed to spawn safe-bash TypeScript bridge: {e}"))?;
-
-        if let Some(mut child_stdin) = child.stdin.take() {
-            child_stdin
-                .write_all(payload.as_bytes())
-                .map_err(|e| format!("Failed writing to bridge stdin: {e}"))?;
-        }
-
-        let output = child
-            .wait_with_output()
-            .map_err(|e| format!("Failed waiting for safe-bash bridge: {e}"))?;
-
-        if !output.status.success() {
-            let stderr_text = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("safe-bash bridge failed: {stderr_text}"));
-        }
+        let output = typescript_bridge::run(payload.as_bytes(), fs, timeout_ms, cancel)?;
 
         let parsed = parse(
-            &output.stdout,
+            &output,
             Limits {
                 max_bytes: 64 * 1024 * 1024,
                 max_depth: 128,
@@ -1293,51 +1222,6 @@ impl HybridBackend {
                     env.insert(from_jstr(k), shell_text(&from_jstr(s)).into_owned());
                 }
             }
-        }
-
-        if let Some(Value::Array(files)) = obj_get(&resp, "files") {
-            let mut synced = Vec::with_capacity(files.len());
-            for item in files {
-                if let Value::Object(f) = item {
-                    let Some(Value::String(path)) = obj_get(f, "path") else {
-                        continue;
-                    };
-                    let kind = match obj_get(f, "kind") {
-                        Some(Value::String(k)) => match from_jstr(k).as_str() {
-                            "directory" => VfsEntryKind::Directory,
-                            "symlink" => VfsEntryKind::Symlink,
-                            _ => VfsEntryKind::File,
-                        },
-                        _ => VfsEntryKind::File,
-                    };
-                    let symlink_target = match obj_get(f, "symlinkTarget") {
-                        Some(Value::String(t)) => Some(from_jstr(t)),
-                        _ => None,
-                    };
-                    let bytes = match obj_get(f, "dataBase64") {
-                        Some(Value::String(b64)) => base64_decode(&from_jstr(b64))?,
-                        _ => Vec::new(),
-                    };
-                    let mode = match obj_get(f, "mode") {
-                        Some(Value::Number(m)) => *m as u32,
-                        _ => 0o100644,
-                    };
-                    synced.push(VfsFileEntry {
-                        path: from_jstr(path),
-                        kind,
-                        data: bytes.into(),
-                        link_group: match obj_get(f, "linkGroup") {
-                            Some(Value::String(id)) => {
-                                Some(from_jstr(id).parse().map_err(|_| "invalid link group")?)
-                            }
-                            _ => None,
-                        },
-                        symlink_target,
-                        mode,
-                    });
-                }
-            }
-            fs.replace_entries(&synced)?;
         }
 
         Ok(CommandResult {

@@ -50,6 +50,30 @@ test('binary stdin and stdout survive shell pipelines and redirects', async () =
   } finally { await shell.dispose(); }
 });
 
+test('child input, cwd and environment reach the real shell without changing its parent', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/child.cjs', new TextEncoder().encode(`
+    const cp = require('child_process');
+    const fs = require('fs');
+    fs.mkdirSync('/work');
+    process.env.MARK = 'guest';
+    cp.execSync('cat > result; printf "%s" "$MARK" > env', {cwd:'/work',input:Buffer.from([0,255,128])});
+    console.log(cp.execSync('printf "%s:%s" "$ONLY" "$MARK"', {env:{ONLY:'replacement'},encoding:'utf8'}));
+    try { cp.execSync('printf out; printf err >&2; exit 7', {encoding:'utf8'}); }
+    catch(e) { console.log(e.status, e.stdout, e.stderr); }
+    console.log(process.cwd());
+  `));
+  const shell = new Shell({ fs, env: { MARK: 'parent' } }).use(standardCommands()).use(nodeCommands());
+  try {
+    const result = await shell.exec('node /child.cjs; printf "%s" "$MARK"');
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'replacement:\n7 out err\n/\nparent');
+    assert.equal(result.stderr, 'err');
+    assert.deepEqual(await readFuseFile(fs, '/work/result'), Uint8Array.of(0, 255, 128));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/env')), 'guest');
+  } finally { await shell.dispose(); }
+});
+
 test('stdin scripts and guest failures report the correct status', async () => {
   const shell = new Shell({fs:createMemoryFuseFileSystem()}).use(standardCommands()).use(nodeCommands());
   const result = await shell.exec(`printf 'console.log(6*7)' | node`);

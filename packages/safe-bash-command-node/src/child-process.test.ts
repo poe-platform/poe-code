@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { collectBytes, createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { mkdirFusePath } from '@poe-code/safe-fs/runtime-core';
+import type { CommandInvoker } from 'safe-bash-contracts/command';
+import { createNodeCommand } from './commands/node/index.js';
+import type { NodeLimits } from './index.js';
+
+async function run(source: string, invoke: CommandInvoker, limits?: Partial<NodeLimits>) {
+  const fs = createMemoryFuseFileSystem();
+  let stdout = '', stderr = '';
+  await mkdirFusePath(fs, '/work/sub', { recursive: true });
+  try {
+    const result = await createNodeCommand(limits ? { limits } : {}).execute({
+      command: 'node', args: ['-e', source], fs, cwd: '/work', env: { ORIGINAL: 'yes' }, invoke,
+      signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    return { ...result, stdout, stderr };
+  } finally { await fs.destroy(); }
+}
+
+test('child commands receive binary input, relative cwd and a replacement environment', async () => {
+  let calls = 0;
+  const result = await run(`
+    const cp = require('child_process');
+    process.env.CHANGED = 'guest'; delete process.env.ORIGINAL;
+    console.log(cp.execFileSync('tool', ['a; echo unsafe'], {input:Buffer.from([0,255,128]),cwd:'sub',env:{ONLY:42,OMIT:undefined},encoding:'utf8'}));
+    cp.execFileSync('tool', {input:'café'});
+  `, async (name, args, options) => {
+    assert.equal(name, 'tool');
+    assert.equal(options?.replaceEnv, true);
+    assert.equal(options.externalInvocation, true);
+    assert.ok(options.signal);
+    if (++calls === 1) {
+      assert.deepEqual(args, ['a; echo unsafe']);
+      assert.equal(options.cwd, '/work/sub');
+      assert.deepEqual(options.env, { ONLY: '42' });
+      assert.deepEqual(await collectBytes(options.stdin!, { maxBytes: 100 }), Uint8Array.of(0, 255, 128));
+      await options.stdout!.write(new TextEncoder().encode('ok'));
+    } else {
+      assert.deepEqual(args, []);
+      assert.equal(options.cwd, '/work');
+      assert.deepEqual(options.env, { CHANGED: 'guest' });
+      assert.deepEqual(await collectBytes(options.stdin!, { maxBytes: 100 }), new TextEncoder().encode('café'));
+    }
+    return { exitCode: 0 };
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'ok\n');
+  assert.equal(calls, 2);
+});
+
+test('failed children retain both encoded output streams and inherit stderr', async () => {
+  const result = await run(`
+    const cp = require('child_process');
+    for (const encoding of ['hex','buffer']) {
+      try { cp.execSync('false', {encoding}); } catch(e) {
+        console.log(e.status, e.signal, e.stdout.toString('hex'), e.stderr.toString('hex'), e.output[0], e.output[1] === e.stdout, e.output[2] === e.stderr);
+      }
+    }
+  `, async (_name, _args, options) => {
+    await options!.stdout!.write(Uint8Array.of(0, 255));
+    await options!.stderr!.write(new TextEncoder().encode('err'));
+    return { exitCode: 7 };
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '7 null 00ff 657272 null true true\n'.repeat(2));
+  assert.equal(result.stderr, 'errerr');
+});
+
+test('invalid child options fail before dispatch', async () => {
+  const result = await run(`
+    const cp=require('child_process');
+    for (const options of [{cwd:'/missing'}, {env:'no'}, {input:123}, {timeout:1}, {env:{BAD:'a\u0000b'}}]) {
+      try { cp.execFileSync('tool', [], options); console.log('accepted'); } catch(e) { console.log('rejected'); }
+    }
+  `, async () => { assert.fail('invalid options dispatched'); });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'rejected\n'.repeat(5));
+});
+
+test('child input respects byte view offsets and explicit string encodings', async () => {
+  const inputs: Uint8Array[] = [];
+  const result = await run(`
+    const cp=require('child_process');
+    const bytes=Uint8Array.from([99,0,255,99]);
+    cp.execFileSync('tool', {input:new DataView(bytes.buffer,1,2)});
+    cp.execFileSync('tool', {input:'00ff',encoding:'hex'});
+    cp.execFileSync('tool');
+  `, async (_name, _args, options) => {
+    inputs.push(await collectBytes(options!.stdin!, { maxBytes: 100 }));
+    return { exitCode: 0 };
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inputs, [Uint8Array.of(0, 255), Uint8Array.of(0, 255), new Uint8Array()]);
+});
+
+test('child dispatch observes caller cancellation and preserves its reason', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const controller = new AbortController();
+  const reason = new Error('stop child');
+  try {
+    await assert.rejects(async () => createNodeCommand().execute({
+      command: 'node', args: ['-e', `try {require('child_process').execSync('tool');}catch {}`],
+      fs, cwd: '/', env: {}, signal: controller.signal, stdin: toByteSource(''),
+      stdout: { async write() { assert.fail('unexpected output'); } },
+      stderr: { async write() { assert.fail('caller cancellation is not a diagnostic'); } },
+      async invoke(_name, _args, options) {
+        controller.abort(reason);
+        assert.equal(options!.signal!.reason, reason);
+        options!.signal!.throwIfAborted();
+        return { exitCode: 0 };
+      },
+    }), (error: unknown) => error === reason);
+  } finally { await fs.destroy(); }
+});
+
+test('caught child input and aggregate output limit violations remain fatal', async () => {
+  let called = 0;
+  const input = await run(`try {require('child_process').execSync('cat',{input:new Uint8Array(9)});} catch {}`, async () => {
+    called++; return { exitCode: 0 };
+  }, { fileBytes: 8 });
+  assert.equal(input.exitCode, 1);
+  assert.equal(called, 0);
+  assert.match(input.stderr, /child input limit exceeded/);
+  const output = await run(`try {for(let i=0;i<3;i++)require('child_process').execSync('tool');}catch {}`, async (_name, _args, options) => {
+    await options!.stdout!.write(new Uint8Array(32));
+    return { exitCode: 0 };
+  }, { outputBytes: 64 });
+  assert.equal(output.exitCode, 1);
+  assert.match(output.stderr, /child output limit exceeded/);
+});

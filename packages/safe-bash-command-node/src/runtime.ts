@@ -103,16 +103,25 @@ const https = {
   request() { throw new Error('Network access is unavailable in embedded Node'); },
 };
 const childResult = (command, args, options = {}) => {
-  for (const key of Object.keys(options)) if (key !== 'encoding') throw new Error('Unsupported child_process option: ' + key);
-  encoding(options.encoding);
-  const result = call('exec', command, args);
-  const stdout = Buffer.from(result.bytes);
-  if (result.status !== 0) throw Object.assign(new Error('Command failed: ' + command), {status: result.status, stdout});
-  return options.encoding ? stdout.toString(options.encoding) : stdout;
+  for (const key of Object.keys(options)) if (!['encoding','input','cwd','env'].includes(key)) throw new Error('Unsupported child_process option: ' + key);
+  const enc = options.encoding === 'buffer' ? undefined : encoding(options.encoding);
+  let input = options.input;
+  if (input === undefined) input = [];
+  else if (typeof input === 'string') input = Array.from(Buffer.from(input, enc));
+  else if (ArrayBuffer.isView(input)) input = Array.from(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
+  else throw new TypeError('Child input must be a string or ArrayBuffer view');
+  const env = options.env === undefined ? process.env : options.env;
+  if (env === null || typeof env !== 'object' || Array.isArray(env)) throw new TypeError('Child environment must be an object');
+  const environment = Object.fromEntries(Object.entries(env).filter(([,value]) => value !== undefined).map(([key,value]) => [key,String(value)]));
+  const result = call('exec', command, args, input, options.cwd === undefined ? process.cwd() : options.cwd, environment);
+  const output = result.output.map(bytes => { const data = Buffer.from(bytes); return enc ? data.toString(enc) : data; });
+  const [stdout, stderr] = output;
+  if (result.status !== 0) throw Object.assign(new Error('Command failed: ' + command), {status: result.status, signal: null, stdout, stderr, output: [null, stdout, stderr]});
+  return stdout;
 };
 const child = {
   execSync(command, options) { return childResult('sh', ['-c', command], options); },
-  execFileSync(command, args = [], options) { return childResult(command, args, options); },
+  execFileSync(command, args = [], options) { if (!Array.isArray(args)) { options = args; args = []; } return childResult(command, args, options); },
 };
 function __setup(config) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,

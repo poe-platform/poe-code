@@ -67,6 +67,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let hashId = 0;
     let timerId = 0;
     let outputBytes = 0;
+    let childOutputBytes = 0;
     let sourceBytes = 0;
     let operations = 0;
     let stdinConsumed = false;
@@ -279,17 +280,38 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }
             case 'exec': {
               if (!context.invoke) throw new Error('safe-bash command dispatch unavailable');
-              if (typeof values[0] !== 'string' || !Array.isArray(values[1]) || !values[1].every(v => typeof v === 'string')) throw new TypeError('Expected command and string argv');
-              const chunks: Uint8Array[] = [];
-              let total = 0;
+              if (typeof values[0] !== 'string' || !values[0] || values[0].includes('\0') || !Array.isArray(values[1]) || !values[1].every(v => typeof v === 'string' && !v.includes('\0'))) throw new TypeError('Expected command and string argv');
+              const input = new Uint8Array(values[2] as number[]);
+              bound(input.length, limits.fileBytes, 'child input');
+              const cwd = path(values[3]);
+              const directory = await statFusePath(fs, cwd, { signal });
+              if (directory.type !== 'directory') throw Object.assign(new Error('Child cwd is not a directory'), { code: 'ENOTDIR' });
+              const env = values[4] as Record<string, string>;
+              for (const [key, value] of Object.entries(env)) {
+                if (key.includes('\0') || key.includes('=') || value.includes('\0')) throw new TypeError('Invalid child environment');
+              }
+              const chunks: Uint8Array[][] = [[], []];
+              const totals = [0, 0];
+              const capture = async (bytes: Uint8Array, stream: number) => {
+                childOutputBytes += bytes.length;
+                bound(childOutputBytes, limits.outputBytes, 'child output');
+                totals[stream]! += bytes.length;
+                chunks[stream]!.push(new Uint8Array(bytes));
+                if (stream === 1) await emit(bytes, true);
+                check();
+              };
               const result = await context.invoke(values[0], values[1], {
-                signal, stdin: { async *[Symbol.asyncIterator]() {} },
-                stdout: { async write(bytes) { total += bytes.length; bound(total, limits.outputBytes, 'child output'); chunks.push(new Uint8Array(bytes)); } },
-                stderr: { async write(bytes) { await emit(bytes, true); } },
+                signal, cwd, env, replaceEnv: true, externalInvocation: true,
+                stdin: { async *[Symbol.asyncIterator]() { if (input.length) yield input; } },
+                stdout: { async write(bytes) { await capture(bytes, 0); } },
+                stderr: { async write(bytes) { await capture(bytes, 1); } },
               });
-              const bytes = new Uint8Array(total); let offset = 0;
-              for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-              value = { status: result.exitCode, bytes: Array.from(bytes) }; break;
+              const output = chunks.map((stream, index) => {
+                const bytes = new Uint8Array(totals[index]!); let offset = 0;
+                for (const chunk of stream) { bytes.set(chunk, offset); offset += chunk.length; }
+                return Array.from(bytes);
+              });
+              value = { status: result.exitCode, output }; break;
             }
             default: throw new Error('Unsupported host operation');
           }

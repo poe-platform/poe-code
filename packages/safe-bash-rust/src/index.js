@@ -164,20 +164,16 @@ function streamHost(x) {
 
 // Each executing fork leases its own slots: concurrent handlers can resume in any order.
 const freeCommandSlots = new WeakMap();
-function bindHostCommands(shell, definitions, commandContract, diagnostics, scopeFuseFileSystem, bindFileOutputBudget, fs, options, middleware, composeMiddleware, creationUmask) {
+function bindHostCommands(shell, definitions, commandContract, diagnostics, scopeFuseFileSystem, bindFileOutputBudget, fs, options, middleware, composeMiddleware, creationUmask, cleanupFailures) {
   const x = shell.exports, table = x.__indirect_function_table;
   const free = freeCommandSlots.get(x) ?? [];
   freeCommandSlots.set(x, free);
-  const slots = [], cleanupFailures = [], top = x.__stack_pointer.value;
+  const slots = [], top = x.__stack_pointer.value;
   const executionSignal = options.signal ?? new AbortController().signal, childSignals = [];
   const {onInternalError} = options;
   const terminals = middleware.length ? new Map(definitions.map(d=>[d.name,d])) : undefined;
   const release = () => {
     for (const slot of slots) { table.set(slot, null); free.push(slot); }
-    if (!executionSignal.aborted && cleanupFailures.length) {
-      if (cleanupFailures.length === 1) throw cleanupFailures[0];
-      throw new AggregateError(cleanupFailures, "Invocation cleanup failed");
-    }
   };
   try {
     for (const definition of middleware.length ? [...definitions,null] : definitions) {
@@ -519,7 +515,7 @@ async function untilAbort(pending, signal) {
   finally { signal.removeEventListener("abort",onAbort); }
 }
 
-async function execAsyncStdin(shell, script, source, signal) {
+async function execAsyncStdin(shell, script, source, signal, cleanupFailures) {
   // Start on an idle linear stack, including for calls from a reentrant host callback.
   await Promise.resolve();
   signal?.throwIfAborted();
@@ -532,7 +528,7 @@ async function execAsyncStdin(shell, script, source, signal) {
     fuseDriver(shell).context.enter(undefined);
     await host.exec(id,code.ptr,code.len,host.slot);
     signal?.throwIfAborted();
-    return shell._execResult();
+    return shell._execResult(cleanupFailures);
   } finally {
     host.jobs.delete(id);
     shell._freeBytes(code);
@@ -680,7 +676,7 @@ class WasmShell {
     return JSON.parse(decoder.decode(new Uint8Array(this.exports.memory.buffer, this.exports.safe_bash_output_ptr(this.sessionId), n)));
   }
 
-  _execResult() {
+  _execResult(cleanupFailures) {
     const outPtr = this.exports.safe_bash_output_ptr(this.sessionId);
     const outLen = this.exports.safe_bash_output_len(this.sessionId);
     if (outLen < 16) {
@@ -719,6 +715,11 @@ class WasmShell {
       const m = /Shell limit exceeded: (\w+)/.exec(stderr);
       if (m) {
         throw new this.ShellLimitError(m[1]);
+      }
+      if (cleanupFailures?.length) {
+        const failures = cleanupFailures.splice(0);
+        if (failures.length === 1) throw failures[0];
+        throw new AggregateError(failures, "Invocation cleanup failed");
       }
       throw new Error(stderr.trim() || "Execution aborted");
     }
@@ -1062,7 +1063,7 @@ export class RustWasmBash extends WasmShell {
             throw new Error("Standalone JavaScript command handlers require WebAssembly Promise Integration");
           }
           commandFs = nativeFuseView(shell, false, domains);
-          releaseCommands = bindHostCommands(shell, definitions, this.#commandContract, this.#diagnostics, scopeFuseFileSystem, this.#bindFileOutputBudget, commandFs, options, this.#middleware, this.#composeMiddleware, this.#creationUmask);
+          releaseCommands = bindHostCommands(shell, definitions, this.#commandContract, this.#diagnostics, scopeFuseFileSystem, this.#bindFileOutputBudget, commandFs, options, this.#middleware, this.#composeMiddleware, this.#creationUmask, failures);
         }
       }
       if (hostWait) {
@@ -1071,7 +1072,7 @@ export class RustWasmBash extends WasmShell {
         if (!asyncInput) timerHost.jobs.set(shell.sessionId, {shell, signal:options.signal, top:shell.exports.__stack_pointer.value});
       }
       if (asyncInput && typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function") {
-        res = await execAsyncStdin(shell,script,stdinData,options.signal);
+        res = await execAsyncStdin(shell,script,stdinData,options.signal,failures);
       } else if (releaseCommands || releaseFs || timerHost) {
         const scriptBytes = shell._allocBytes(encoder.encode(script));
         let input;
@@ -1082,7 +1083,7 @@ export class RustWasmBash extends WasmShell {
           fuseDriver(shell).context.enter(undefined);
           await WebAssembly.promising(shell.exports.safe_bash_exec)(shell.sessionId,scriptBytes.ptr,scriptBytes.len,ptr,input.len);
           options.signal?.throwIfAborted();
-          res = shell._execResult();
+          res = shell._execResult(failures);
         } finally { shell._freeBytes(scriptBytes); if (input) shell._freeBytes(input); }
       } else {
         if (asyncInput) {
@@ -1332,6 +1333,7 @@ export class RustWasmBash extends WasmShell {
       const failures = [];
       const retire = async action => { try { await action(); } catch (error) { failures.push(error); } };
       for (const plugin of this.#plugins.splice(0).reverse()) await retire(() => plugin.dispose?.());
+      const pluginFailures = failures.splice(0);
       this.#middleware.length = 0;
       this.#providedCapabilities = undefined;
       this.#filesystems.clear();
@@ -1350,6 +1352,7 @@ export class RustWasmBash extends WasmShell {
       });
       await retire(() => super.dispose());
       this.#nativeDomains.clear();
+      if (pluginFailures.length) throw new AggregateError([...failures, ...pluginFailures], "Plugin disposal failed");
       if (failures.length) throw failures[0];
     });
     void this.#stopExecutions();

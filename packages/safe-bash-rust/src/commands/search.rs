@@ -6393,7 +6393,15 @@ fn read_search_file(
     path: &str,
     op: &str,
 ) -> Result<Vec<u8>, String> {
-    super::collect_operand(fs, budget, path).map_err(|e| search_fs_error(&e, op, path))
+    super::collect_operand(fs, budget, path).map_err(|error| {
+        // Resolution can identify the failing operation and a different operand
+        // before a read opens. Preserve that diagnostic, including cleanup errors.
+        if error.split_once(", ").is_some_and(|(_, location)| location.contains(" '")) {
+            error
+        } else {
+            search_fs_error(&error, op, path)
+        }
+    })
 }
 
 impl GrepFiles<'_> {

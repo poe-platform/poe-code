@@ -125,30 +125,32 @@ function fixture(empty = false) {
 it("keeps the private edge rejected without a freshly collected closure", () => {
   const { manifest, metafile, packed } = fixture();
   expect(policy.findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({
-    external: "poe-code/safe-fs",
-    reason: "external-canonical-dependency"
+    external: specifier,
+    reason: "invalid-external"
   });
 });
 
 for (const empty of [false, true])
-  it(`authorizes only the freshly collected registry-owned Node closure: empty=${empty}`, async () => {
+  it(`authenticates the native closure while rejecting root-package duplication: empty=${empty}`, async () => {
     const { fs, manifest, metafile, packed } = fixture(empty);
     const facts = await policy.collectCanonicalNativeAssets("/repo", fs);
     expect(facts.canonicalNativeAssets?.assets).toHaveLength(empty ? 3 : 4);
-    expect(policy.findBundleIssues(manifest, new Set(), { ...metafile, ...facts }, packed)).toEqual(
-      []
-    );
+    expect(nativeAssets.isCanonicalNativeClosure(facts.canonicalNativeAssets, manifest.imports, packed)).toBe(true);
+    expect(policy.findBundleIssues(manifest, new Set(), { ...metafile, ...facts }, packed)).toContainEqual({
+      external: "poe-code/safe-fs",
+      reason: "private-canonical-import"
+    });
     expect(
       vi.mocked(fs.readFile).mock.calls.filter(([filename]) => filename.endsWith(".node"))
     ).toEqual([]);
   });
 
 it("does not authorize deserialized native claims", async () => {
-  const { fs, manifest, metafile, packed } = fixture();
+  const { fs, manifest, packed } = fixture();
   const facts = JSON.parse(JSON.stringify(await policy.collectCanonicalNativeAssets("/repo", fs)));
   expect(
-    policy.findBundleIssues(manifest, new Set(), { ...metafile, ...facts }, packed).length
-  ).toBeGreaterThan(0);
+    nativeAssets.isCanonicalNativeClosure(facts.canonicalNativeAssets, manifest.imports, packed)
+  ).toBe(false);
 });
 
 it("keeps registry-free canonical fixtures valid and removes stale serialized facts", async () => {
@@ -299,9 +301,9 @@ it("refreshes source and binary facts instead of trusting saved metafile claims"
     JSON.stringify({ ...setup.metafile, ...facts })
   );
   const build = await loadBuildView(setup.fs, "/repo");
-  expect(policy.findBundleIssues(setup.manifest, new Set(), build!.metafile, setup.packed)).toEqual(
-    []
-  );
+  expect(nativeAssets.isCanonicalNativeClosure(
+    build!.metafile.canonicalNativeAssets, setup.manifest.imports, setup.packed
+  )).toBe(true);
   setup.volume.writeFileSync(
     `/repo/${assetRoot}/linux-x64-glibc.node`,
     new Uint8Array(setup.binary.length)
@@ -495,14 +497,9 @@ it("accepts the maintained local createRequire and registry-template dispatch fo
   setup.nativeManifest.build.loaderSha256 = digest(loader);
   setup.saveManifest();
   const facts = await policy.collectCanonicalNativeAssets("/repo", setup.fs);
-  expect(
-    policy.findBundleIssues(
-      setup.manifest,
-      new Set(),
-      { ...setup.metafile, ...facts },
-      setup.packed
-    )
-  ).toEqual([]);
+  expect(nativeAssets.isCanonicalNativeClosure(
+    facts.canonicalNativeAssets, setup.manifest.imports, setup.packed
+  )).toBe(true);
 });
 
 it("requires browser/workerd null conditions before the default loader condition", async () => {
@@ -515,14 +512,9 @@ it("requires browser/workerd null conditions before the default loader condition
     browser: null,
     workerd: null
   };
-  expect(
-    policy.findBundleIssues(
-      setup.manifest,
-      new Set(),
-      { ...setup.metafile, ...facts },
-      setup.packed
-    ).length
-  ).toBeGreaterThan(0);
+  expect(nativeAssets.isCanonicalNativeClosure(
+    facts.canonicalNativeAssets, setup.manifest.imports, setup.packed
+  )).toBe(false);
 });
 
 for (const reason of ["node-type", "browser-type", "foreign-declaration", "declaration-reference"])
@@ -541,7 +533,7 @@ for (const reason of ["node-type", "browser-type", "foreign-declaration", "decla
     } else {
       const facts = await policy.collectCanonicalNativeAssets("/repo", setup.fs);
       setup.metafile.canonicalTypes[
-        `dist/types/safe-fs/platform/${reason === "node-type" ? "node" : "browser"}.d.ts`
+        `dist/types/safe-fs/${reason === "node-type" ? "index" : "core"}.d.ts`
       ].push(specifier);
       expect(
         policy.findBundleIssues(
@@ -549,8 +541,8 @@ for (const reason of ["node-type", "browser-type", "foreign-declaration", "decla
           new Set(),
           { ...setup.metafile, ...facts },
           setup.packed
-        ).length
-      ).toBe(reason === "node-type" ? 0 : 1);
+        )
+      ).toContainEqual({ external: "poe-code/safe-fs", reason: "noncanonical-types" });
     }
   });
 
@@ -688,7 +680,9 @@ for (const profile of ["portable", "single", "all"]) {
     const count = profile === "portable" ? 0 : profile === "single" ? 1 : registry.targets.length;
     expect(facts.canonicalNativeAssets?.assets).toHaveLength(count + 3);
     for (const asset of facts.canonicalNativeAssets!.assets) setup.packed.add(asset.path);
-    expect(policy.findBundleIssues(setup.manifest, new Set(), { ...setup.metafile, ...facts }, setup.packed)).toEqual([]);
+    expect(nativeAssets.isCanonicalNativeClosure(
+      facts.canonicalNativeAssets, setup.manifest.imports, setup.packed
+    )).toBe(true);
     expect(compile).toHaveBeenCalledTimes(count * 2);
   });
 }

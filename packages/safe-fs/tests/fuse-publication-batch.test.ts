@@ -371,3 +371,30 @@ test("scoped batch applies creation masks, rejects foreign bindings and revalida
     await assert.rejects(memory.lookup(directory.ino, bytes("c")), { code: "ENOENT" });
   } finally { await fs.destroy(); await memory.destroy(); }
 });
+
+test("null-only devices refuse a mixed batch before pulling and retain the lower directory", async () => {
+  const memory = createMemoryFuseFileSystem();
+  const directory = await memory.mkdir!(memory.root, bytes("dev"), 0o755);
+  await memory.forget(directory.ino, 1);
+  await writeFuseFile(memory, "/dev/null", bytes("backing"));
+  const fs = createDeviceFuseFileSystem(memory, undefined, "null");
+  const retained = await fs.lookup(fs.root, bytes("dev"));
+  let acquired = 0;
+  const source = { [Symbol.asyncIterator]() { acquired++; return toByteSource("x")[Symbol.asyncIterator](); } };
+  try {
+    await assert.rejects(fs.publishBatch!([
+      { ...file(fs, "ordinary"), parent: retained.ino, source },
+      { ...file(fs, "null"), parent: retained.ino, source },
+    ]), { code: "EBUSY" });
+    assert.equal(acquired, 0);
+    await assert.rejects(readFuseFile(memory, "/dev/ordinary"), { code: "ENOENT" });
+    await memory.rename!(memory.root, bytes("dev"), memory.root, bytes("moved"));
+    const replacement = await memory.mkdir!(memory.root, bytes("dev"), 0o755);
+    await memory.forget(replacement.ino, 1);
+    const output = await fs.publishBatch!([{ ...file(fs, "ordinary"), parent: retained.ino }]);
+    for (const entry of output) await fs.forget(entry.ino, 1);
+    assert.deepEqual(await readFuseFile(memory, "/moved/ordinary"), bytes("ordinary"));
+    assert.deepEqual(await readFuseFile(memory, "/moved/null"), bytes("backing"));
+    await assert.rejects(readFuseFile(memory, "/dev/ordinary"), { code: "ENOENT" });
+  } finally { await fs.forget(retained.ino, 1); await fs.destroy(); await memory.destroy(); }
+});

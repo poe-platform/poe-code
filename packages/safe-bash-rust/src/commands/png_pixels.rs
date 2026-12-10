@@ -202,23 +202,23 @@ impl Raster {
         (format,path): (&str,&str),
         quality: f64,
         cwd: &str,
-        fs: &dyn super::SafeBashFs,
+        fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
     ) -> super::BuiltinOutcome {
         let bytes=if format=="png"{self.png()}else{
-            let bytes = match super::frame_output::encode(&self,format,quality,self.density,fs.max_input_bytes()) {
+            let bytes = match super::frame_output::encode(&self,format,quality,self.density,budget.limits.max_input_bytes) {
                 Ok(data)=>data,Err(e)=>return super::err_out(&format!("magick: {e}\n"),1),
             };
             drop(self);
             bytes
         };
-        Self::publish_bytes(&bytes,path,cwd,fs)
+        Self::publish_bytes(&bytes,path,cwd,fs, budget)
     }
 
-    pub fn publish_bytes(bytes: &[u8], path: &str, cwd: &str, fs: &dyn super::SafeBashFs) -> super::BuiltinOutcome {
+    pub fn publish_bytes(bytes: &[u8], path: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> super::BuiltinOutcome {
         if path == "-" {
             return super::ok_out(&crate::vfs::bytes_to_stream_string(bytes));
         }
-        match super::publish_magick_output(fs, &super::resolve_posix_path(cwd, path), bytes) {
+        match super::publish_media_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, path), bytes, false) {
             Ok(()) => super::ok_out(""),
             Err(e) => super::err_out(&format!("shell: line 1: {e}\n"), 1),
         }

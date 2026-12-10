@@ -1,4 +1,4 @@
-use super::{MediaInput, SafeBashFs, mp4, resolve_posix_path};
+use super::{MediaInput,  mp4};
 use crate::vfs::dirname_posix_path;
 
 fn attribute<'a>(mut text: &'a str, name: &str) -> Option<&'a str> {
@@ -92,18 +92,21 @@ pub(super) fn read(
     id: &str,
     bytes: &[u8],
     path: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Result<Manifest, String> {
     let text = String::from_utf8_lossy(bytes);
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let dir = dirname_posix_path(path);
     let mut remaining = limit.saturating_sub(bytes.len());
     let mut read = |uri: &str| -> Result<Vec<u8>, String> {
         if uri.contains(':') && !uri.starts_with("file:") {
             return Err("Streaming media requires local segment files".into());
         }
-        let path = resolve_posix_path(&dir, uri.strip_prefix("file:").unwrap_or(uri));
-        let data = fs.read_file(&path).map_err(|e| {
+        let path = crate::vfs::path::absolute_operand(&dir, uri.strip_prefix("file:").unwrap_or(uri));
+        let data = crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::read_fuse_file(fs,
+            &crate::vfs::stream_string_to_bytes(&path), &crate::vfs::fuse_runtime::FuseReadOptions {
+                resolution: budget.fuse_path_options(&path)?, max_bytes: Some(remaining), ..Default::default()
+            })).map_err(|e| {
             format!(
                 "{}, readFile '{path}'",
                 e.split_once(", ").map_or(e.as_str(), |(reason, _)| reason)

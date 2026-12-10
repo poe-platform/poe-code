@@ -1,4 +1,4 @@
-use crate::vfs::{SafeBashFs, VfsEntryKind, resolve_posix_path};
+use crate::vfs::{ VfsEntryKind};
 use std::collections::{HashSet, VecDeque};
 
 fn whitespace(c: char) -> bool {
@@ -68,13 +68,13 @@ fn physical_line(line: &str) -> Option<String> {
 pub(super) fn expand(
     args: &[String],
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Result<Vec<String>, String> {
     let mut frames = vec![(None, args.iter().cloned().collect::<VecDeque<_>>())];
     let mut active = HashSet::new();
     let mut result = Vec::new();
     let (mut literal, mut takes_value) = (false, false);
-    let limits = fs.shell_limits();
+    let limits = &budget.limits;
     let (mut input_bytes, mut fields) = (0usize, 0usize);
     while let Some((source, args)) = frames.last_mut() {
         let Some(arg) = args.pop_front() else {
@@ -108,39 +108,46 @@ pub(super) fn expand(
                 if input == "-" || input.contains('\0') {
                     return Err("Argument-file stdin/invalid paths are not supported".into());
                 }
-                let path = resolve_posix_path(cwd, &input);
+                let path = crate::vfs::path::absolute_operand(cwd, &input);
                 if !active.insert(path.clone()) {
                     return Err("Argument-file cycle is not supported".into());
                 }
-                let (entry, stat) =
-                    fs.inspect_command_entry(&path, false, "lstat")
-                        .map_err(|e| {
-                            if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
-                                format!("ENOENT: no such file or directory, lstat '{path}'")
-                            } else {
-                                e
-                            }
-                        })?;
+                let mut resolution = budget.fuse_path_options(&path)?;
+                resolution.follow_final = false;
+                let mut stream = crate::vfs::fuse_runtime::run_fuse_future(
+                    crate::vfs::fuse_runtime::read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&path),
+                        &crate::vfs::fuse_runtime::FuseReadOptions {
+                            resolution,
+                            max_bytes: Some(limits.max_input_bytes.saturating_sub(input_bytes)),
+                            ..Default::default()
+                        })
+                ).map_err(|e| {
+                    if e.starts_with("ENOENT:") { format!("ENOENT: no such file or directory, lstat '{path}'") } else { e }
+                })?;
+                let stat = stream.stat().metadata.clone();
                 if stat.kind != VfsEntryKind::File {
                     return Err("Only regular VFS argument files are admitted".into());
                 }
                 if stat.mode & 0o400 == 0 {
                     return Err(format!("EACCES: permission denied, readStream '{path}'"));
                 }
-                let size = usize::try_from(stat.size)
-                    .map_err(|_| fs.limit_error("maxInputBytes", limits.max_input_bytes))?;
-                input_bytes = input_bytes.saturating_add(size);
-                if input_bytes > limits.max_input_bytes {
-                    return Err(fs.limit_error("maxInputBytes", limits.max_input_bytes));
+                if stat.size as u64 > limits.max_input_bytes.saturating_sub(input_bytes) as u64 {
+                    return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)));
                 }
                 let mut bytes = Vec::new();
-                fs.read_chunks(&entry, &mut |chunk| {
-                    if chunk.len() > size.saturating_sub(bytes.len()) {
+                for chunk in &mut stream {
+                    let chunk = chunk?;
+                    if chunk.len() as u64 > (stat.size as u64).saturating_sub(bytes.len() as u64) {
                         return Err("Argument file grew beyond admitted size".into());
                     }
-                    bytes.extend_from_slice(chunk);
-                    Ok(true)
-                })?;
+                    input_bytes = input_bytes.checked_add(chunk.len()).ok_or_else(||
+                        budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)))?;
+                    if input_bytes > limits.max_input_bytes {
+                        return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)));
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                stream.close()?;
                 let text = std::str::from_utf8(&bytes)
                     .map_err(|_| "Only UTF-8 argument files are currently supported")?;
                 let mut expanded = VecDeque::new();
@@ -153,7 +160,7 @@ pub(super) fn expand(
                     fields += 1;
                     if fields > limits.max_expansion_fields {
                         return Err(
-                            fs.limit_error("maxExpansionFields", limits.max_expansion_fields)
+                            budget.record_exceeded(crate::ShellLimits::limit_error("maxExpansionFields", limits.max_expansion_fields))
                         );
                     }
                     expanded.push_back(line);

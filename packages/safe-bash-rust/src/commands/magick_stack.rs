@@ -1,10 +1,10 @@
 use super::{
-    SafeBashFs, gif,
+     gif,
     magick_color::Canvas,
     magick_coordinates::{Geometry, Gravity},
     magick_resize::Kernel,
     png_pixels::Raster,
-    resolve_posix_path,
+
 };
 use std::{collections::HashMap, ops::Range, rc::Rc};
 
@@ -250,12 +250,12 @@ impl Snapshots {
         Ok(())
     }
 
-    pub fn publish(self, cwd: &str, fs: &dyn SafeBashFs) -> super::BuiltinOutcome {
+    pub fn publish(self, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> super::BuiltinOutcome {
         let mut files = self.files.into_iter().collect::<Vec<_>>();
         files.sort_unstable_by_key(|(_, (order, _))| *order);
         for (path, (_, bytes)) in files {
             if let Err(e) =
-                super::publish_magick_output(fs, &resolve_posix_path(cwd, &path), &bytes)
+                super::publish_media_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, &path), &bytes, false)
             {
                 return super::err_out(&format!("shell: line 1: {e}\n"), 1);
             }

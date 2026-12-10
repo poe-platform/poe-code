@@ -459,6 +459,8 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
 
 #[cfg(test)]
 mod tests {
+    use crate::vfs::fuse_runtime as fuse_io;
+
     #[test]
     fn unsupported_heif_payloads_do_not_become_black_images_or_thumbnails() {
         let png = terminal_png_rust::png::encode(2, 1, &[255, 0, 0, 255, 0, 80, 160, 128]).unwrap();
@@ -482,16 +484,17 @@ mod tests {
                 super::decode(&unsupported, 1 << 20).is_err(),
                 "{format}: thumbnail replaced unsupported primary pixels"
             );
-            use crate::SafeBashFs;
-            let (mut shell, fs) = crate::Shell::with_memory_fs();
-            fs.write_file("/source.heic", &unsupported).unwrap();
-            fs.write_file("/output.png", b"existing file").unwrap();
+
+            let (mut shell, _) = crate::Shell::with_memory_fs();
+        let fs = shell.fs().clone();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/source.heic", &unsupported, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/output.png", b"existing file", &Default::default())).unwrap();
             let result = shell.exec("magick /source.heic /output.png").unwrap();
             assert_ne!(
                 result.exit_code, 0,
                 "{format}: conversion silently succeeded"
             );
-            assert_eq!(fs.read_file("/output.png").unwrap(), b"existing file");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/output.png", &Default::default())).unwrap(), b"existing file");
             let mut damaged = encoded;
             damaged[marker + 10] ^= 255;
             assert!(

@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -64,6 +64,9 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
     const textDecoders = new Map<number, TextDecoder>();
     const hashes = new Map<number, RustHash>();
+    const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; writable: boolean; append: boolean; position: bigint; bytes: number; flushed: boolean }>();
+    let fileId = 2;
+    let failed = false;
     let hashId = 0;
     let timerId = 0;
     let outputBytes = 0;
@@ -89,6 +92,37 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(cwd, value); };
     const fs = context.fs;
+    const closeFile = async (id: number, discard: boolean) => {
+      const entry = files.get(id);
+      if (!entry) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+      files.delete(id);
+      let flushFailed = false;
+      let flushError: unknown;
+      try {
+        if (!discard && entry.writable && !entry.flushed) await fs.flush?.(entry.file.ino, entry.file.fh, { signal });
+      } catch (error) { flushFailed = true; flushError = error; }
+      try { await entry.file.release(discard || flushFailed ? { discard: true } : undefined); }
+      catch (error) { if (!flushFailed) throw error; }
+      if (flushFailed) throw flushError;
+    };
+    const closeFiles = async () => {
+      const closed = await Promise.allSettled([...files.keys()].map(id => closeFile(id, failed || signal.aborted)));
+      context.signal.throwIfAborted();
+      const failure = closed.find(result => result.status === 'rejected');
+      if (!failed && failure?.status === 'rejected') throw failure.reason;
+    };
+    const dispose = async () => {
+      try {
+        for (const timer of timers.values()) timer.callback.dispose();
+        timers.clear();
+        textDecoders.clear();
+        for (const hash of hashes.values()) hash.destroy();
+        hashes.clear();
+        callbackError?.dispose();
+        if (vm?.alive) vm.dispose();
+      } catch (error) { if (!failed) { failed = true; throw error; } }
+      finally { try { await closeFiles(); } finally { clearTimeout(timeout); completed(); } }
+    };
     const readInput = async (source = false) => {
       check();
       if (stdinConsumed) return new Uint8Array();
@@ -188,6 +222,55 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           const values: unknown[] = JSON.parse(contextVm.getString(payload));
           let value: unknown = null;
           switch (op) {
+            case 'fileOpen': {
+              const [name, flags, writable, position, mode] = values;
+              if (typeof flags !== 'string' || typeof writable !== 'boolean' ||
+                !(writable ? ['w','wx','a','ax','r+','w+','wx+','a+','ax+'] : ['r','r+']).includes(flags) ||
+                typeof position !== 'number' || !Number.isSafeInteger(position) || position < 0 ||
+                (mode !== null && (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 0o7777))) throw new TypeError('Invalid file stream options');
+              if (writable) bound(position, limits.fileBytes, 'file');
+              const append = flags.startsWith('a');
+              const file = await openFuseFile(fs, path(name), {
+                flag: (flags.endsWith('+') ? flags.slice(0, -1) : flags) as 'r' | 'w' | 'wx' | 'a' | 'ax',
+                access: flags.endsWith('+') ? 'readwrite' : writable ? 'write' : 'read',
+                ...(writable ? { writeOperation: append ? 'append' as const : 'write' as const } : {}), ...(mode === null ? {} : { mode }), signal,
+              });
+              value = ++fileId;
+              files.set(fileId, { file, writable, append, position: BigInt(position), bytes: 0, flushed: !writable });
+              break;
+            }
+            case 'fileRead': {
+              const entry = files.get(Number(values[0])), size = values[1];
+              if (!entry || entry.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > 65536) throw new RangeError('Invalid file read size');
+              const bytes = await fs.read(entry.file.ino, entry.file.fh, entry.position, Math.min(size, limits.fileBytes - entry.bytes + 1), { signal });
+              if (!(bytes instanceof Uint8Array) || bytes.length > size) throw Object.assign(new Error('Invalid filesystem read'), { code: 'EIO' });
+              entry.bytes += bytes.length;
+              bound(entry.bytes, limits.fileBytes, 'file');
+              entry.position += BigInt(bytes.length);
+              value = Array.from(bytes); break;
+            }
+            case 'fileWrite': {
+              const entry = files.get(Number(values[0])), data = values[1];
+              if (!entry?.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              if (!Array.isArray(data) || data.length > 65536 || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bounded bytes');
+              bound(entry.bytes + data.length, limits.fileBytes, 'file');
+              if (data.length === 0) { value = 0; break; }
+              const end = (entry.append ? (await fs.getattr(entry.file.ino, entry.file.fh, { signal })).size : entry.position) + BigInt(data.length);
+              if (entry.file.attr.type === 'file') bound(Number(end), limits.fileBytes, 'file');
+              const bytes = new Uint8Array(data);
+              const count = entry.append ? (await fs.append!(entry.file.ino, entry.file.fh, bytes, { signal })).count
+                : await fs.write!(entry.file.ino, entry.file.fh, entry.position, bytes, { signal });
+              if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length) throw Object.assign(new Error('Invalid filesystem write'), { code: 'EIO' });
+              entry.position += BigInt(count); entry.bytes += count; entry.flushed = false;
+              value = count; break;
+            }
+            case 'fileFlush': {
+              const entry = files.get(Number(values[0]));
+              if (!entry?.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              await fs.flush?.(entry.file.ino, entry.file.fh, { signal }); entry.flushed = true; break;
+            }
+            case 'fileClose': await closeFile(Number(values[0]), values[1] === true); break;
             case 'hashCreate': {
               if (typeof values[0] !== 'string') throw new TypeError('Expected a hash algorithm');
               const algorithm = values[0].toLowerCase().replaceAll('-', '');
@@ -413,22 +496,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) throw new Error('Invalid process.exitCode');
       return { exitCode };
     } catch (error) {
+      failed = true;
       context.signal.throwIfAborted();
       const message = error instanceof Error ? error.message : typeof error === 'bigint' ? String(error) : JSON.stringify(error);
       await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
       return { exitCode: error instanceof UsageError ? 2 : 1 };
-    } finally {
-      clearTimeout(timeout);
-      try {
-        for (const timer of timers.values()) timer.callback.dispose();
-        timers.clear();
-        textDecoders.clear();
-        for (const hash of hashes.values()) hash.destroy();
-        hashes.clear();
-        callbackError?.dispose();
-        if (vm?.alive) vm.dispose();
-      } finally { completed(); }
-    }
+    } finally { await dispose(); }
   } };
 }
 

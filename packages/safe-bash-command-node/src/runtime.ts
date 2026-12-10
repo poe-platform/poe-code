@@ -1,6 +1,7 @@
 import { bufferSource } from './commands/node/buffer.js';
 import { webPlatformSource } from './web-platform.js';
 import { builtinsSource } from './builtins.js';
+import { fileStreamsSource } from './file-streams.js';
 
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
@@ -175,6 +176,7 @@ function __setup(config, platformSource) {
     return builtins[name];
   }, platform);
   Object.assign(builtins, platform.exports);
+  ${fileStreamsSource}
   const cache = new Map();
   const load = base => name => {
     if (typeof name !== 'string') throw new TypeError('Module name must be a string');

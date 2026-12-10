@@ -345,3 +345,20 @@ support from import-only smoke tests or substitute APIs.
   The test now schedules cancellation after guest Promise-loop readiness and
   checks exact caller-reason identity. The resulting 92-case unit run and scoped
   lint/typecheck pass; the post-rebase 27 integrations and packaging test pass.
+- Stream support and cancellation-readiness fixes are verified on remote main
+  as `57b5a29b3e` and `d6205d82e8`. Their Package CI run was still pending at
+  the start of the next increment; no release or CI success claimed.
+- Added virtual file streams using retained handles and bounded 64 KiB transfers.
+  Tests cover ranges/Unicode, short writes, append/exclusive creation, pathname
+  replacement, early close, blocked-read cancellation, fatal byte limits, flush
+  and release failure ordering, creation modes, and the deadline during cleanup.
+  A real DOCX workflow streams generation to a file, streams it back into
+  patchDocument, and saves the edited archive; independent ZIP/XML checks pass.
+  Mammoth's Node entry now converts a virtual DOCX path to HTML and raw text.
+  No host filesystem/process fallback is used. Guest AbortSignal delivery remains
+  between filesystem calls; parent cancellation can interrupt in-flight calls.
+- File-stream verification: 110 Node unit tests, 28 library/shell integrations,
+  14 public boundary tests, scoped lint/typecheck/build and actual local workerd
+  execution pass. The selected worker bundle is 2,875,927 compressed bytes with
+  five WASM modules. The prior stream-support CI run was canceled by later main
+  activity. No publication is claimed.

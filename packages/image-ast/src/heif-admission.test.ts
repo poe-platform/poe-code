@@ -1,9 +1,10 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { legacyHeifFixture } from "./legacy-heif-fixture.js";
 import { decodeImage } from "./codecs/index.js";
-import {expect,it} from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
 import {readImageMetadata} from "./codecs/index.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 import {readImageMetadataFromSource} from "./codecs/metadata-source.js";
 
 for(const offset of [64,1028,16384,65536])for(const brand of ["heic","heif","avif"])it(`retains ${brand} with a compatible brand at ${offset}`,async()=>{
@@ -14,11 +15,12 @@ for(const offset of [64,1028,16384,65536])for(const brand of ["heic","heif","avi
  let largest=0;
  expect(await readImageMetadataFromSource({size:bytes.length,async read(position,length){largest=Math.max(largest,length);return bytes.slice(position,position+length);}},new AbortController().signal)).toEqual(readImageMetadata(bytes));
  expect(largest).toBeLessThanOrEqual(4096);
- const fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
- const filesystem=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/in", bytes);
+ const filesystem=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  expect(await sharp("/in",{filesystem}).metadata()).toEqual(expected);
  await sharp("/in",{filesystem}).flip().png().toFile("/out");
- expect(sharp(await fs.readFile("/out")).raw().toBufferSync()).toEqual(sharp(bytes).flip().raw().toBufferSync());
+ expect(sharp(await readFuseFile(fs, "/out")).raw().toBufferSync()).toEqual(sharp(bytes).flip().raw().toBufferSync());
 });
 
 import {detectHeifFormat,detectHeifFormatFromSource} from "./codecs/heif-format.js";

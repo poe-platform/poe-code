@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import sharp, { encodeImage } from "../index.js";
 import { encodeStoredImage } from "../image-encode.js";
 import type { RgbaImage } from "../ast.js";
@@ -57,11 +58,12 @@ it("rejects truncated pixel storage and honors cancellation before reading", asy
 });
 
 it("infers Sun raster from the SDK output filename", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
   const input = await sharp({ create: { width: 7, height: 3, channels: 3, background: "red" } }).png().toBuffer();
-  const pipeline = sharp(input, { filesystem: filesystem.fuse! });
+  const pipeline = sharp(input, { filesystem: filesystem });
   const info = await pipeline.toFile("/image.sun");
   expect(info).toMatchObject({ format: "sun", width: 7, height: 3, channels: 3 });
-  const bytes = await filesystem.readFile("/image.sun");
+  const bytes = await readFuseFile(filesystem, "/image.sun");
   expect(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0)).toBe(0x59a66a95);
 });

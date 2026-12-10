@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { decodeImage } from "./codecs/index.js";
 import { readImageResource } from "./image-resources.js";
 // Frozen original text rasterization at 94c0d40dcb.
@@ -1346,10 +1347,12 @@ it.each(vectors)("retains text raster semantics %j", async (v) => {
       memory.set(bytes, at);
     }
   };
+  const fixtureFs1 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs1.destroy());
   const result = readImageResource(
     undefined,
     { text: v.spec, density: 96 },
-    new MemoryFileSystem().fuse!,
+    fixtureFs1,
     storage,
     new AbortController().signal
   );
@@ -1376,8 +1379,9 @@ import { vi } from "vitest";
 it.each(["over", "multiply", "source"] as const)(
   "composites text with %s without whole-file I/O",
   async (blend) => {
-    const fs = new MemoryFileSystem(),
-      input = sharp({
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const input = sharp({
         create: {
           width: 67,
           height: 39,
@@ -1387,8 +1391,8 @@ it.each(["over", "multiply", "source"] as const)(
       })
         .png()
         .toBufferSync();
-    await fs.writeFile("/in", input);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", input);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -1408,11 +1412,11 @@ it.each(["over", "multiply", "source"] as const)(
     const expected = sharp(input).composite(layers).png().toBufferSync();
     await sharp("/in", { filesystem: guarded }).composite(layers).png().toFile("/out");
     expect(
-      sharp(await fs.readFile("/out"))
+      sharp(await readFuseFile(fs, "/out"))
         .raw()
         .toBufferSync()
     ).toEqual(sharp(expected).raw().toBufferSync());
-    expect((await fs.readdir("/")).map((e) => e.name)).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((e) => new TextDecoder().decode(e.name)).sort()).toEqual(["in", "out"]);
   }
 );
 it("bounds allocations for wide text and repeated style spans", async () => {
@@ -1483,8 +1487,9 @@ for (const cancel of [false, true])
   });
 
 it("publishes generated text through caller storage without whole-file writes", async () => {
-  const fs = new MemoryFileSystem(),
-    guarded = new Proxy(fs.fuse!, {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -1497,16 +1502,17 @@ it("publishes generated text through caller storage without whole-file writes", 
     text = { text: '<span color="red">Generated</span>', width: 173, height: 31, rgba: true };
   const expected = sharp({ text }).resize(73, 19).png().toBufferWithObjectSync();
   const info = await sharp({ text, filesystem: guarded }).resize(73, 19).png().toFile("/out.png");
-  const bytes = await fs.readFile("/out.png");
+  const bytes = await readFuseFile(fs, "/out.png");
   expect(info).toEqual({ ...expected.info, size: bytes.length });
   expect(sharp(bytes).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
-  expect((await fs.readdir("/")).map((e) => e.name)).toEqual(["out.png"]);
+  expect((await readFuseDirectory(fs, "/")).map((e) => new TextDecoder().decode(e.name)).sort()).toEqual(["out.png"]);
 });
 
 it("publishes generated color images without acquiring input read authority", async () => {
-  const fs = new MemoryFileSystem(),
-    create = { width: 71, height: 29, channels: 3 as const, background: "red" },
-    guarded = new Proxy(fs.fuse!, {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const create = { width: 71, height: 29, channels: 3 as const, background: "red" },
+    guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile" || key === "open")
           return () => {
@@ -1518,20 +1524,21 @@ it("publishes generated color images without acquiring input read authority", as
     });
   const expected = sharp({ create }).rotate(13).png().toBufferWithObjectSync();
   const info = await sharp({ create, filesystem: guarded }).rotate(13).png().toFile("/out.png");
-  const bytes = await fs.readFile("/out.png");
+  const bytes = await readFuseFile(fs, "/out.png");
   expect(info).toEqual({ ...expected.info, size: bytes.length });
   expect(sharp(bytes).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
 });
 for (const cancel of [false, true])
   it(`preserves the destination and closes text scratch after publication ${cancel ? "cancellation" : "failure"}`, async () => {
-    const fs = new MemoryFileSystem(),
-      before = Uint8Array.of(7, 8, 9),
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const before = Uint8Array.of(7, 8, 9),
       controller = new AbortController(),
       reason = new Error("publication failed");
-    await fs.writeFile("/out.png", before);
+    await writeFuseFile(fs, "/out.png", before);
     let opened = 0,
       closed = 0;
-    const guarded = new Proxy(fs.fuse!, {
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "publish")
           return async () => {
@@ -1555,8 +1562,8 @@ for (const cancel of [false, true])
     ).rejects.toBe(reason);
     expect(opened).toBeGreaterThan(0);
     expect(closed).toBe(opened);
-    expect(await fs.readFile("/out.png")).toEqual(before);
-    expect((await fs.readdir("/")).map((e) => e.name)).toEqual(["out.png"]);
+    expect(await readFuseFile(fs, "/out.png")).toEqual(before);
+    expect((await readFuseDirectory(fs, "/")).map((e) => new TextDecoder().decode(e.name)).sort()).toEqual(["out.png"]);
   });
 
 it("reads text metadata without allocating its pixel canvas", async () => {

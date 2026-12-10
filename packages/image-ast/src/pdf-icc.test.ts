@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { PdfDocument, dictGet, type PdfCosStream } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeImage, encodeImage } from "./portable.js";
 import { encodePdfFromStorage } from "./codecs/pdf-storage.js";
@@ -29,8 +30,10 @@ for (const mode of ["buffered", "stored"] as const) {
         const grayJpeg = encodeImage(gray, { format: "jpeg" }).data;
         const { icc: ignored, ...untagged } = rgb;
         const pages = [original, rgb, { ...rgb, isPalette: true }, { ...rgb, hasAlpha: true, data: Uint8Array.of(255, 0, 0, 64, 0, 128, 255, 255) }, gray, decodeImage(jpeg), decodeImage(grayJpeg), untagged];
-        const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-        const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal }, 1);
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        const signal = new AbortController().signal;
+        const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal }, 1);
         let output: Uint8Array;
         try {
             if (mode === "buffered") output = encodeImage({ ...original, pdfPages: pages }, { format: "pdf" }).data;

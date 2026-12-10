@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import sharp from "./index.js";
 import { decodeTiffImage } from "./codecs/netpbm.js";
 
@@ -11,9 +12,10 @@ import { decodeTiffImage } from "./codecs/netpbm.js";
 it.each(["be", "le"])("decodes the libtiff float64 LZW regression (%s)", async endian => {
     const bytes = readFileSync(new URL(`./fixtures/tiff/float64-predictor2-${endian}.tif`, import.meta.url));
     expect(decodeTiffImage(bytes).data).toEqual(new Uint8Array(20 * 20 * 4).fill(255));
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.tif", bytes);
-    expect(await sharp("/in.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).toEqual(new Uint8Array(20 * 20).fill(255));
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.tif", bytes);
+    expect(await sharp("/in.tif", { filesystem: filesystem }).raw().toBuffer()).toEqual(new Uint8Array(20 * 20).fill(255));
 });
 
 function fixture(le: boolean, tiled: boolean, planar: boolean, bits = 64, predictor = 2) {
@@ -55,16 +57,18 @@ for (const le of [false, true]) for (const tiled of [false, true]) for (const pl
         const { bytes, expected } = fixture(le, tiled, planar);
         const image = decodeTiffImage(bytes);
         expect(image.data.filter((_, i) => i % 4 !== 3)).toEqual(expected);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tif", bytes);
-        expect(await sharp("/in.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).toEqual(expected);
+        const filesystem = createMemoryFuseFileSystem();
+        onTestFinished(() => filesystem.destroy());
+        await writeFuseFile(filesystem, "/in.tif", bytes);
+        expect(await sharp("/in.tif", { filesystem: filesystem }).raw().toBuffer()).toEqual(expected);
     });
 }
 
 it.each([[12, 2], [24, 2], [64, 3], [64, 9]])("rejects unsupported %i-bit predictor %i", async (bits, predictor) => {
     const { bytes } = fixture(true, false, false, bits, predictor);
     expect(() => decodeTiffImage(bytes)).toThrow("Unsupported TIFF predictor");
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.tif", bytes);
-    await expect(sharp("/in.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).rejects.toThrow("Unsupported TIFF predictor");
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.tif", bytes);
+    await expect(sharp("/in.tif", { filesystem: filesystem }).raw().toBuffer()).rejects.toThrow("Unsupported TIFF predictor");
 });

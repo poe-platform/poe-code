@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { buildExifApp1Segment } from "./codecs/exif.js";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { decodeWebpImage } from "./codecs/webp.js";
 import { decodeWebpToStorage } from "./codecs/webp-input-storage.js";
 // Frozen against a85c5fc9e5, including independent libwebp lossless bitstreams.
@@ -819,17 +820,18 @@ it.each(vectors)("preserves WebP $name", async (v) => {
   expect(createHash("sha256").update(data).digest("hex")).toBe(v.hash);
 });
 
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import sharp from "./index.js";
 it.each(["png", "webp"] as const)(
   "converts retained WebP files to %s and resolves WebP overlays through caller storage",
   async (format) => {
-    const fs = new MemoryFileSystem(),
-      input = new Uint8Array(Buffer.from(vectors.at(-1)!.input, "base64"));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const input = new Uint8Array(Buffer.from(vectors.at(-1)!.input, "base64"));
     const overlay = new Uint8Array(Buffer.from(vectors[0]!.input, "base64"));
-    await fs.writeFile("/in", input);
-    await fs.writeFile("/overlay", overlay);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", input);
+    await writeFuseFile(fs, "/overlay", overlay);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -849,10 +851,10 @@ it.each(["png", "webp"] as const)(
       .resize(19, 17)
       .toFormat(format)
       .toFile("/out");
-    const actual = await fs.readFile("/out");
+    const actual = await readFuseFile(fs, "/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
     expect(sharp(actual).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
-    expect((await fs.readdir("/")).map((e) => e.name)).toEqual(["in", "out", "overlay"]);
+    expect((await readFuseDirectory(fs, "/")).map((e) => new TextDecoder().decode(e.name)).sort()).toEqual(["in", "out", "overlay"]);
   }
 );
 

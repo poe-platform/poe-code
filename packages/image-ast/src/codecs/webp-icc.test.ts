@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import fixtures from "../../../../tests/fixtures/media/webp-icc.json" with { type: "json" };
 import { decodeWebpImage, readWebpMetadata } from "./webp.js";
@@ -19,7 +20,9 @@ for (const kind of ["lossless", "lossy", "animated"] as const) {
     const signal = new AbortController().signal;
     expect(readWebpMetadata(bytes).icc).toEqual(icc);
     expect((await readWebpMetadataFromSource(source, signal)).icc).toEqual(icc);
-    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal }, 1);
     try {
       for (let page = 0; page < (kind === "animated" ? 2 : 1); page++) {
         expect(decodeWebpImage(bytes, { page }).icc).toEqual(icc);

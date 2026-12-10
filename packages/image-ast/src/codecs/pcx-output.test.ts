@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import sharp, { encodeImage } from "../index.js";
 import { encodeStoredImage } from "../image-encode.js";
 import type { RgbaImage } from "../ast.js";
@@ -97,9 +98,10 @@ it("propagates short reads, storage errors and cancellation", async () => {
 });
 
 it("infers PCX from an SDK output filename", async () => {
-  const filesystem = new MemoryFileSystem();
-  const pipeline = sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 }, filesystem: filesystem.fuse! });
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  const pipeline = sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 }, filesystem: filesystem });
   const info = await pipeline.toFile("/image.pcx");
   expect(info).toMatchObject({ format: "pcx", width: 3, height: 2, channels: 3 });
-  expect([...(await filesystem.readFile("/image.pcx")).subarray(0, 4)]).toEqual([10, 5, 1, 8]);
+  expect([...(await readFuseFile(filesystem, "/image.pcx")).subarray(0, 4)]).toEqual([10, 5, 1, 8]);
 });

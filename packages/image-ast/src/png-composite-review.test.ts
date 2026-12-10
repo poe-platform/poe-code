@@ -1,10 +1,11 @@
+import { readFuseFile, readFuseDirectory, createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import * as codecs from "./codecs/index.js";
 import {compositeImage} from "./ops/transform.js";
 import sharp from "./index.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {createHash} from "node:crypto";
-import {expect,it,vi} from "vitest";
+import { onTestFinished, expect, it, vi } from "vitest";
 import type {CompositeLayer,RgbaImage} from "./ast.js";
 import type {StoredRgbaImage} from "./codecs/png-storage.js";
 import {compositeStoredImage} from "./ops/storage-composite.js";
@@ -155,28 +156,31 @@ it("forwards generated, raw and sliced byte resources without losing options or 
  expect(calls[0]![0]).toEqual(Buffer.from([9,10,11]));expect(calls[0]![1]).toEqual({raw:{width:1,height:1,channels:3,premultiplied:false},density:72,page:2,pages:3,animated:true});expect(calls[0]![2]).toBe(signal);
  expect(calls[1]![0]).toBeUndefined();expect(calls[1]![1]).toMatchObject({create:{width:1,height:1,channels:3,background:"red"},density:200});expect(new TextDecoder().decode(calls[2]![0])).toBe(" <svg/>");expect(overlay.width).toBe(13);
 });
-async function publicFiles(){const fs=new MemoryFileSystem(),bytes=sharp({create:{width:17,height:11,channels:4,background:"red"}}).png().toBufferSync();await fs.writeFile("/in.png",bytes);await fs.writeFile("/layer.png",bytes);await fs.writeFile("/out.png",Uint8Array.of(42));return {fs,bytes};}
-function guarded(fs:MemoryFileSystem,overrides:Partial<FuseFileSystem>):FuseFileSystem{return new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
+async function publicFiles(){const fs=createMemoryFuseFileSystem();
+onTestFinished(() => fs.destroy());
+const bytes=sharp({create:{width:17,height:11,channels:4,background:"red"}}).png().toBufferSync();
+await writeFuseFile(fs, "/in.png", bytes);await writeFuseFile(fs, "/layer.png", bytes);await writeFuseFile(fs, "/out.png", Uint8Array.of(42));return {fs,bytes};}
+function guarded(fs:FuseFileSystem,overrides:Partial<FuseFileSystem>):FuseFileSystem{return new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
 it.each(["abort","decode"])("cleans later-layer %s failure and preserves destination over close failure",async phase=>{
- const {fs,bytes}=await publicFiles(),controller=new AbortController(),reason={cancel:"second layer"},closeFailure=new Error("secondary close");await fs.writeFile("/bad.png",phase==="decode"?bytes.subarray(0,20):bytes);const closed:string[]=[];
- const native=fs.fuse!,entries=await Promise.all(["bad.png","in.png","layer.png"].map(name=>native.lookup(native.root,new TextEncoder().encode(name))));
+ const {fs,bytes}=await publicFiles(),controller=new AbortController(),reason={cancel:"second layer"},closeFailure=new Error("secondary close");await writeFuseFile(fs, "/bad.png", phase==="decode"?bytes.subarray(0,20):bytes);const closed:string[]=[];
+ const native=fs,entries=await Promise.all(["bad.png","in.png","layer.png"].map(name=>native.lookup(native.root,new TextEncoder().encode(name))));
  const paths=new Map(entries.map((entry,index)=>[entry.ino,["/bad.png","/in.png","/layer.png"][index]!]));
  const filesystem=guarded(fs,{open:async(...args)=>{const handle=await native.open(...args);if(paths.get(args[0])==="/bad.png"&&phase==="abort")controller.abort(reason);return handle;},release:async(...args)=>{const path=paths.get(args[0])!;closed.push(path);await native.release(...args);if(path==="/bad.png")throw closeFailure;}});
  const result=sharp("/in.png",{filesystem,signal:controller.signal}).composite([{input:"/layer.png"},{input:"/bad.png"}]).png().toFile("/out.png");
  if(phase==="abort")await expect(result).rejects.toBe(reason);else {await expect(result).rejects.not.toBe(closeFailure);await expect(result).rejects.toThrow();}
  await Promise.all(entries.map(entry=>native.forget(entry.ino,1)));
- expect(closed.sort()).toEqual(["/bad.png","/in.png","/layer.png"]);expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["bad.png","in.png","layer.png","out.png"]);
+ expect(closed.sort()).toEqual(["/bad.png","/in.png","/layer.png"]);expect(await readFuseFile(fs, "/out.png")).toEqual(Uint8Array.of(42));expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["bad.png","in.png","layer.png","out.png"]);
 });
 it("keeps generated later layers backed and closes retained resources",async()=>{
  const {fs,bytes}=await publicFiles();let opened=0,closed=0;
- const filesystem=guarded(fs,{open:async(...args)=>{opened++;return fs.fuse!.open(...args);},release:async(...args)=>{closed++;await fs.fuse!.release(...args);}});
+ const filesystem=guarded(fs,{open:async(...args)=>{opened++;return fs.open(...args);},release:async(...args)=>{closed++;await fs.release(...args);}});
  const generated:CompositeLayer={input:{create:{width:2,height:3,channels:4,background:"blue"}},blend:"xor",gravity:"southeast"};
  const expected=sharp(bytes).composite([{input:bytes},generated]).png().toBufferSync();await sharp("/in.png",{filesystem}).composite([{input:"/layer.png"},generated]).png().toFile("/out.png");
- expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(Buffer.compare(sharp(await fs.readFile("/out.png")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);
+ expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(Buffer.compare(sharp(await readFuseFile(fs, "/out.png")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);
 });
 it("treats inline SVG layers as bytes during fallback, never filesystem paths",async()=>{
  const {fs,bytes}=await publicFiles(),svg='  <svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"><rect width="3" height="2" fill="blue"/></svg>',paths:string[]=[];
- const filesystem=guarded(fs,{lookup:async(...args)=>{paths.push(new TextDecoder().decode(args[1]));return fs.fuse!.lookup(...args);}});
+ const filesystem=guarded(fs,{lookup:async(...args)=>{paths.push(new TextDecoder().decode(args[1]));return fs.lookup(...args);}});
  const expected=sharp(bytes).composite([{input:svg}]).png().toBufferSync();await sharp("/in.png",{filesystem}).composite([{input:svg}]).png().toFile("/out.png");
- expect(paths.every(path=>path==="in.png"||path==="out.png")).toBe(true);expect(Buffer.compare(sharp(await fs.readFile("/out.png")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);
+ expect(paths.every(path=>path==="in.png"||path==="out.png")).toBe(true);expect(Buffer.compare(sharp(await readFuseFile(fs, "/out.png")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);
 });

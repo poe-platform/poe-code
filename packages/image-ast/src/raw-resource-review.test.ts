@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createHash} from "node:crypto";
-import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage,SharpInputOptions} from "./ast.js";
 import {decodeImage} from "./codecs/index.js";
@@ -123,9 +124,12 @@ it.each(["read","write","allocate"])("propagates raw %s faults",async phase=>{co
 it.each(["write","allocate"])("propagates generated %s faults",async phase=>{const {storage}=backing(),reason=new Error(phase);if(phase==="write")storage.write.mockRejectedValueOnce(reason);else storage.allocate.mockReturnValueOnce(-1);const result=createStoredResource(storage,{create:{width:2,height:3,channels:4}},new AbortController().signal);if(phase==="write")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toThrow("Invalid image backing allocation");});
 it("preserves explicit generated pixel limits before allocation",async()=>{const {storage}=backing();await expect(createStoredResource(storage,{create:{width:10,height:10,channels:4},limitInputPixels:99},new AbortController().signal)).rejects.toThrow("pixel limit");expect(storage.allocate).not.toHaveBeenCalled();});
 it.each(["version","read","abort"])("closes raw retained resource after %s failure and retains original error",async phase=>{
- const fs=new MemoryFileSystem(),bytes=Uint8Array.from({length:2048},(_,i)=>i%256);await fs.writeFile("/raw",bytes);const {storage}=backing(),controller=new AbortController(),reason={cancel:"raw"};let closed=0;
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const bytes=Uint8Array.from({length:2048},(_,i)=>i%256);
+await writeFuseFile(fs, "/raw", bytes);const {storage}=backing(),controller=new AbortController(),reason={cancel:"raw"};let closed=0;
  let stats=0;
- const filesystem:FuseFileSystem=new Proxy(fs.fuse!,{get(target,key){
+ const filesystem:FuseFileSystem=new Proxy(fs,{get(target,key){
   if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++stats>2 && phase==="version"?{...attr,revision:{} as NonNullable<typeof attr.revision>}:attr;};
   if(key==="read")return async(...[ino,fh,position,length,options]:Parameters<typeof target.read>)=>{if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():target.read(ino,fh,position,Math.min(7,length),options);};
   if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);throw new Error("secondary close");};
@@ -133,4 +137,9 @@ it.each(["version","read","abort"])("closes raw retained resource after %s failu
  }});
  const result=readImageResource("/raw",{raw:{width:512,height:1,channels:4}},filesystem,storage,controller.signal);if(phase==="abort")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toMatchObject({code:phase==="read"?"EIO":"EAGAIN"});expect(closed).toBe(1);
 });
-it("uses parent authority for raw bytes and generated resources",async()=>{const fs=new MemoryFileSystem(),open=vi.spyOn(fs.fuse!,"open"),foreign=new MemoryFileSystem().fuse!,foreignOpen=vi.spyOn(foreign,"open"),{storage}=backing(),bytes=Buffer.from([1,2,3,4,5,6]);await readImageResource(bytes.subarray(1,5),{raw:{width:1,height:1,channels:4},filesystem:foreign},fs.fuse!,storage,new AbortController().signal);await readImageResource(undefined,{create:{width:1,height:1,channels:4},filesystem:foreign},fs.fuse!,storage,new AbortController().signal);expect(open).not.toHaveBeenCalled();expect(foreignOpen).not.toHaveBeenCalled();});
+it("uses parent authority for raw bytes and generated resources",async()=>{const fixtureFs1 = createMemoryFuseFileSystem();
+onTestFinished(() => fixtureFs1.destroy());
+const fs=createMemoryFuseFileSystem();
+onTestFinished(() => fs.destroy());
+const open=vi.spyOn(fs,"open"),foreign=fixtureFs1,foreignOpen=vi.spyOn(foreign,"open"),{storage}=backing(),bytes=Buffer.from([1,2,3,4,5,6]);
+await readImageResource(bytes.subarray(1,5),{raw:{width:1,height:1,channels:4},filesystem:foreign},fs,storage,new AbortController().signal);await readImageResource(undefined,{create:{width:1,height:1,channels:4},filesystem:foreign},fs,storage,new AbortController().signal);expect(open).not.toHaveBeenCalled();expect(foreignOpen).not.toHaveBeenCalled();});

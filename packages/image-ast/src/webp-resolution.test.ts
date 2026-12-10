@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeImage, decodeImageToStorage, encodeImage, readImageMetadata, tryImageFile } from "./index.js";
 import { encodeWebpImage } from "./codecs/webp.js";
@@ -13,8 +14,10 @@ for (const retained of [false, true]) for (const unit of ["inch", "cm", "unknown
       format: "webp", space: "srgb", channels: 3, depth: "uchar",
       hasAlpha: false, density: resolution ? 180 : 72, ...(resolution ? { resolution } : {})
     }, { lossless: true, synthesizeExif: unit !== undefined });
-    const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const signal = new AbortController().signal;
+    const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal });
     try {
       const image = retained
         ? await decodeImageToStorage({ size: bytes.length, async read(at, length) { return bytes.subarray(at, at + length); } }, storage, signal)
@@ -25,8 +28,8 @@ for (const retained of [false, true]) for (const unit of ["inch", "cm", "unknown
         let output: Uint8Array;
         if ("position" in image) {
           await tryImageFile({ image, storage, async close() {} }, `/output.${format}`,
-            { filesystem:fs.fuse!, workingDirectory: "/" }, { format });
-          output = await fs.readFile(`/output.${format}`);
+            { filesystem:fs, workingDirectory: "/" }, { format });
+          output = await readFuseFile(fs, `/output.${format}`);
         } else output = encodeImage(image, { format }).data;
         if (format === "pdf") {
           const page = PdfDocument.load(output).getPage(0), scale = unit === "cm" ? 2.54 : 1;

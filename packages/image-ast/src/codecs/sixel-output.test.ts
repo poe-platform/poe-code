@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import sharp, { encodeImage } from "../index.js";
 import { encodeStoredImage } from "../image-encode.js";
 import type { RgbaImage } from "../ast.js";
@@ -58,9 +59,10 @@ it("rejects truncated storage and honors cancellation before reading", async () 
 });
 
 it("infers SIXEL from the SDK output filename", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
   const input = await sharp({ create: { width: 32, height: 16, channels: 3, background: "red" } }).png().toBuffer();
-  const info = await sharp(input, { filesystem: filesystem.fuse! }).toFile("/image.sixel");
+  const info = await sharp(input, { filesystem: filesystem }).toFile("/image.sixel");
   expect(info).toMatchObject({ format: "sixel", width: 32, height: 16, channels: 3 });
-  expect(new TextDecoder().decode(await filesystem.readFile("/image.sixel")).startsWith('\x1bP0;1;0q"1;1;32;16')).toBe(true);
+  expect(new TextDecoder().decode(await readFuseFile(filesystem, "/image.sixel")).startsWith('\x1bP0;1;0q"1;1;32;16')).toBe(true);
 });

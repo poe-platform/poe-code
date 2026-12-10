@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RgbaImage } from "../ast.js";
 import { decodeWebpImage, encodeWebpImage, readWebpMetadata } from "./webp.js";
@@ -9,7 +10,9 @@ import { encodeWebpFromStorage } from "./webp-storage.js";
 for (const animated of [false, true]) for (const lossless of [false, true]) {
   it(`preserves XMP through buffered and paged WebP codecs (animated=${animated}, lossless=${lossless})`, async () => {
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal }, 1);
     try {
       for (const length of [undefined, 0, 32, 8193]) {
         const xmp = length === undefined ? undefined : Uint8Array.from({ length }, (_, i) => i % 251);

@@ -1,5 +1,6 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage} from "../ast.js";
 import type {StoredRgbaImage} from "../codecs/png-storage.js";
@@ -75,22 +76,24 @@ it.each([90,270])("rejects multi-page rotation %i before allocation",async angle
 });
 
 it.each(["cancel", "io", "geometry"])("cleans spilled storage and preserves output after chained transform %s failure",async failure=>{
-  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error("injected transform failure");
+  const fs=createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const controller=new AbortController(),reason=new Error("injected transform failure");
   const bytes=await sharp({create:{width:513,height:513,channels:4,background:"red"}}).png().toBuffer();
-  await fs.writeFile("/input.png",bytes);await fs.writeFile("/output.png",Uint8Array.of(42));
+  await writeFuseFile(fs, "/input.png", bytes);await writeFuseFile(fs, "/output.png", Uint8Array.of(42));
   let sourceClosed=false,opened=0,closed=0,injected=false;
-  const scratch=new Set<unknown>(),native=fs.fuse!;
+  const scratch=new Set<unknown>(),native=fs;
   const overrides:Partial<FuseFileSystem>={
     createAnonymous:async(...args)=>{opened++;const entry=await native.createAnonymous!(...args);scratch.add(entry.fh);return entry;},
     write:async(...args)=>{if(sourceClosed&&!injected&&failure!=="geometry"){injected=true;if(failure==="cancel")controller.abort(reason);else throw reason;}return native.write!(...args);},
     release:async(...args)=>{if(scratch.has(args[1]))closed++;else sourceClosed=true;await native.release(...args);}
   };
-  const filesystem=new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile" || key==="writeFile")return async()=>{throw new Error("whole-file fallback forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const filesystem=new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile" || key==="writeFile")return async()=>{throw new Error("whole-file fallback forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const operation=sharp("/input.png",{filesystem,signal:controller.signal}).flip().flop();
   if(failure==="geometry")operation.extract({left:512,top:0,width:2,height:2});
   if(failure==="geometry")await expect(operation.png().toFile("/output.png")).rejects.toThrow("extract_area");
   else await expect(operation.png().toFile("/output.png")).rejects.toBe(reason);
   expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(sourceClosed).toBe(true);
-  expect(await fs.readFile("/output.png")).toEqual(Uint8Array.of(42));
-  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input.png","output.png"]);
+  expect(await readFuseFile(fs, "/output.png")).toEqual(Uint8Array.of(42));
+  expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["input.png","output.png"]);
 });

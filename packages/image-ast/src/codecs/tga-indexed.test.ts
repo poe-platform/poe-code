@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeImage, readImageMetadata } from "./index.js";
 import { decodeImageToStorage } from "./source-decode.js";
@@ -19,7 +20,9 @@ for (const retained of [false, true]) {
   async function decode(bytes: Uint8Array, limitInputPixels?: number) {
     if (!retained) return decodeImage(bytes, { limitInputPixels });
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal });
     const source = { size: bytes.length, async read(position: number, length: number) { return bytes.slice(position, position + length); } };
     try {
       expect(await readImageMetadataFromSource(source, signal)).toEqual(readImageMetadata(bytes));

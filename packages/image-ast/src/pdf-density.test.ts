@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { PdfDocument, extractDocumentImages } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import { encodeImage, tryImageFile, type ImageMetadata } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -20,13 +21,14 @@ for (const retained of [false, true]) {
             const data = new Uint8Array(30 * 15 * 4).fill(255);
             let bytes: Uint8Array;
             if (retained) {
-                const fs = new MemoryFileSystem();
+                const fs = createMemoryFuseFileSystem();
+                onTestFinished(() => fs.destroy());
                 await tryImageFile({ image: { ...image, position: 0 }, storage: {
                     allocate() { throw new Error("unexpected allocation"); },
                     async write() { throw new Error("unexpected write"); },
                     async read(position, length) { return data.subarray(position, position + length); },
-                }, async close() {} }, "/output.pdf", { filesystem:fs.fuse!, workingDirectory: "/" }, { format: "pdf" });
-                bytes = await fs.readFile("/output.pdf");
+                }, async close() {} }, "/output.pdf", { filesystem:fs, workingDirectory: "/" }, { format: "pdf" });
+                bytes = await readFuseFile(fs, "/output.pdf");
             } else bytes = encodeImage({ ...image, data }, { format: "pdf" }).data;
             const document = PdfDocument.load(bytes), page = document.getPage(0);
             expect(page.width).toBeCloseTo(size[0]!, 4);

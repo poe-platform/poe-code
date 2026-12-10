@@ -1,14 +1,17 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import sharp, { decodeImage, tryImageFile } from "./index.js";
 
 it.each(["complete", "truncated", "cleanup failure"])("publishes an encoded snapshot: %s", async mode => {
     const bytes = await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).png().toBuffer();
-    const { data: ignored, ...image } = decodeImage(bytes), fs = new MemoryFileSystem(), original = new Uint8Array([7, 8, 9]);
-    await fs.writeFile("/out.png", original);
+    const { data: ignored, ...image } = decodeImage(bytes), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const original = new Uint8Array([7, 8, 9]);
+    await writeFuseFile(fs, "/out.png", original);
     let retired = false;
     const cleanupError = new Error("snapshot cleanup failed");
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file snapshot I/O forbidden"); };
         if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
             const result=await target.publish!(...args);
@@ -29,14 +32,14 @@ it.each(["complete", "truncated", "cleanup failure"])("publishes an encoded snap
     } } }, async close() { retired = true; if (mode === "cleanup failure") throw cleanupError; } }, "/out.png", { filesystem, workingDirectory: "/" }, { format: "png" });
     if (mode === "complete") {
         expect(await result).toEqual(info);
-        expect(await fs.readFile("/out.png")).toEqual(bytes);
+        expect(await readFuseFile(fs, "/out.png")).toEqual(bytes);
     } else {
         if (mode === "cleanup failure") await expect(result).rejects.toBe(cleanupError);
         else await expect(result).rejects.toThrow("Truncated encoded image snapshot");
-        expect(await fs.readFile("/out.png")).toEqual(original);
+        expect(await readFuseFile(fs, "/out.png")).toEqual(original);
     }
     expect(retired).toBe(true);
-    expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["out.png"]);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["out.png"]);
 });
 it("owns published chunks when an encoded source lends its read window", async () => {
     const width = 101, height = 101, pixels = new Uint8Array(width * height * 4);
@@ -44,9 +47,11 @@ it("owns published chunks when an encoded source lends its read window", async (
     for (let i = 0; i < pixels.length; i++) { random ^= random << 13; random ^= random >>> 17; random ^= random << 5; pixels[i] = random & 255; }
     const bytes = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     expect(bytes.length).toBeGreaterThan(32768);
-    const { data: ignored, ...image } = decodeImage(bytes), fs = new MemoryFileSystem(), window = new Uint8Array(16384);
+    const { data: ignored, ...image } = decodeImage(bytes), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const window = new Uint8Array(16384);
     let retired = false;
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
             const source=args[2];
             const chunks: Uint8Array[] = [];

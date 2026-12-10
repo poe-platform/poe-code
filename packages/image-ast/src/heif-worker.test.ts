@@ -10,19 +10,23 @@ it("rejects HEIF output in Workerd and releases injected scratch", async () => {
       sourcefile: "stream-output-worker.ts",
       contents: `
  import sharp from './packages/image-ast/src/index.ts';
+ import {createMemoryFuseFileSystem} from './packages/safe-fs/src/core.ts';
  export default {async fetch(request,env){
  const {observeInfo}=await request.json();let handles=0,closed=0,writes=0,maxAllocation=0;
- const fs={capabilities:{},async stat(){return {type:'directory'};},async removeFileConditional(){},async open(){const id=++handles;return {
- capabilities:{positionedRead:true,positionedWrite:true},async stat(){return {type:'file',size:0};},
- async write(bytes,position){if(bytes.length>16384)throw new Error('large write');writes++;await env.SCRATCH.fetch('https://scratch/'+id+'?position='+position,{method:'PUT',body:bytes});return bytes.length;},
- async read(bytes,position){if(bytes.length>16384)throw new Error('large read');const result=await env.SCRATCH.fetch('https://scratch/'+id+'?position='+position+'&length='+bytes.length);bytes.set(new Uint8Array(await result.arrayBuffer()));return bytes.length;},
- async close(){closed++;}};},readFile(){throw new Error('whole read');},writeFile(){throw new Error('whole write');}};
+ const native=createMemoryFuseFileSystem(),ids=new Map();
+ const fs=new Proxy(native,{get(target,key){
+ if(key==='createAnonymous')return async(...args)=>{const file=await target.createAnonymous(...args);ids.set(file.fh,++handles);return file;};
+ if(key==='write')return async(ino,fh,position,bytes)=>{if(bytes.length>16384)throw new Error('large write');writes++;await env.SCRATCH.fetch('https://scratch/'+ids.get(fh)+'?position='+position,{method:'PUT',body:bytes});return bytes.length;};
+ if(key==='read')return async(ino,fh,position,maximum)=>{if(maximum>16384)throw new Error('large read');const result=await env.SCRATCH.fetch('https://scratch/'+ids.get(fh)+'?position='+position+'&length='+maximum);return new Uint8Array(await result.arrayBuffer());};
+ if(key==='release')return async(...args)=>{await target.release(...args);ids.delete(args[1]);closed++;};
+ const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+ }});
  const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('large allocation');return Reflect.construct(target,args);}});
  const input=sharp({create:{width:531,height:513,channels:4,background:'red'},filesystem:fs,workingDirectory:'/'}).heif();let error,chunks=0;
  if(observeInfo)input.on('info',()=>{});
  try{for await(const bytes of input){chunks++;}}
  catch(reason){error=reason.message;}
- finally{await input.dispose();globalThis.Uint8Array=Native;}
+ finally{try{await input.dispose();}finally{await fs.destroy();globalThis.Uint8Array=Native;}}
  return Response.json({error,chunks,handles,closed,writes,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }};`
     },

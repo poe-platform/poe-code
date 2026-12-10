@@ -1,16 +1,19 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 
 for (const operation of ["metadata", "stats", "file", "stream", "composite", "join"] as const)
 for (const failureMode of ["none", "read", "cancel", "close"] as const)
 it(`rejects unknown file resources without buffering: ${operation}/${failureMode}`, async () => {
-    const fs = new MemoryFileSystem(), size = 1048593, controller = new AbortController(), failure = new Error("unknown source " + failureMode);
-    await fs.writeFile("/input", Uint8Array.of(0)); await fs.writeFile("/output.png", Uint8Array.of(7));
-    await fs.writeFile("/base", await sharp({ create: { width: 7, height: 9, channels: 4, background: "red" } }).png().toBuffer());
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const size = 1048593, controller = new AbortController(), failure = new Error("unknown source " + failureMode);
+    await writeFuseFile(fs, "/input", Uint8Array.of(0)); await writeFuseFile(fs, "/output.png", Uint8Array.of(7));
+    await writeFuseFile(fs, "/base", await sharp({ create: { width: 7, height: 9, channels: 4, background: "red" } }).png().toBuffer());
     let opened = 0, closed = 0, readBytes = 0;
-    const native=fs.fuse!,input=await native.lookup(native.root,new TextEncoder().encode("input"));
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const native=fs,input=await native.lookup(native.root,new TextEncoder().encode("input"));
+    const filesystem = new Proxy(fs, { get(target, key) {
         if(key==="open")return async(...args:Parameters<typeof target.open>)=>{if(args[0]===input.ino)opened++;return target.open(...args);};
         if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[0]===input.ino?{...attr,size:BigInt(size)}:attr;};
         if(key==="read")return async(...args:Parameters<typeof target.read>)=>{
@@ -38,6 +41,6 @@ it(`rejects unknown file resources without buffering: ${operation}/${failureMode
     await native.forget(input.ino,1);
     expect(closed).toBe(opened); expect(opened).toBeGreaterThan(0);
     expect(readBytes).toBeLessThan(size + 16384);
-    expect(await fs.readFile("/output.png")).toEqual(Uint8Array.of(7));
-    expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["base", "input", "output.png"]);
+    expect(await readFuseFile(fs, "/output.png")).toEqual(Uint8Array.of(7));
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["base", "input", "output.png"]);
 });

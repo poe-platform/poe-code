@@ -1305,6 +1305,25 @@ mod rm;
 use rm::cmd_rm;
 
 
+fn source_observations(
+    fs: &dyn FuseFileSystem,
+    entry: &FuseEntryBinding,
+    ancestors: &[FuseAncestorBinding],
+    local_ancestors: &mut Vec<FuseAncestorBinding>,
+) -> Result<Vec<FuseAtomicObservation>, String> {
+    let mut observations = vec![fs.observe(FuseAtomicCondition::Entry(entry))?];
+    for ancestor in ancestors {
+        match fs.observe(FuseAtomicCondition::Ancestor(ancestor)) {
+            Ok(observation) => observations.push(observation),
+            // Mount routing validates immutable mount boundaries on the operation
+            // itself. A mutable cross-storage ancestor must have an observation.
+            Err(error) if error.starts_with("EXDEV:") => local_ancestors.push(ancestor.clone()),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(observations)
+}
+
 fn copy_error(error: &str, op: &str, path: &str) -> String {
     if error.starts_with("ENAMETOOLONG: name too long, resolve '")
         || error

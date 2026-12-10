@@ -5,7 +5,7 @@ import { fuseReferences } from "./fuse-refs.js";
 import { decodeResult, encodeRequest, requestArity, Writer } from "./fuse-wire.js";
 
 const encoder = new TextEncoder();
-const operations = ["lookup", "forget", "sameInode", "access", "getattr", "getpath", "getxattr", "listxattr", "ioctl", "open", "openSnapshot", "read", "write", "append", "flush", "fsync", "release",
+const operations = ["lookup", "forget", "sameInode", "access", "getattr", "getpath", "getxattr", "listxattr", "ioctl", "open", "openSnapshot", "openReadRange", "read", "write", "append", "flush", "fsync", "release",
   "opendir", "readdir", "fsyncdir", "releasedir", "readlink", "confirmFollow", "seekEnd", "probeRead", "fileInfo", "create", "createAnonymous", "mkdir", "setattr", "rename", "symlink", "link", "checkLink",
   "unlink", "rmdir", "checkEntries", "publish", "publishBatch", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "trashPut", "trashList", "trashRestore"];
 const wireOptions = new Set(["access", "open", "write", "append", "release", "create", "mkdir", "setattr", "rename", "symlink", "link", "unlink", "rmdir",

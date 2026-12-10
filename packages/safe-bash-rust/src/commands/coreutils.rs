@@ -10420,9 +10420,8 @@ fn render_vertical_ncal_month(
     } else {
         mname.to_string()
     };
-    let left_pad = 19usize.saturating_sub(title.len()) / 2;
-    let centered = format!(" {}{title}", " ".repeat(left_pad));
-    let header = format!("{centered:<22}");
+    let month_w = (cell_w + 1) * 6;
+    let header = format!("    {title:<month_w$}");
     let sun_days = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
     let ordered: Vec<&str> = if monday_first {
         vec!["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -10924,11 +10923,10 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
         } else {
             per_row
         };
-        let col_w = if julian { 26usize } else { 22usize };
         let mut lines: Vec<String> = Vec::new();
         if whole_year {
             let y_str = year.to_string();
-            let total_w = col_w * vertical_per_row;
+            let total_w = (if julian { 24usize } else { 18usize }) * vertical_per_row;
             let left = total_w.saturating_sub(y_str.len()) / 2;
             lines.push(format!("{}{y_str}", " ".repeat(left)));
         }
@@ -10940,14 +10938,14 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                 let mut row_str = String::new();
                 for (g_idx, grid) in group.iter().enumerate() {
                     let raw = &grid[line_idx];
-                    let text = if line_idx == 0 || g_idx == 0 {
-                        raw.clone()
-                    } else if raw.len() >= 2 {
-                        format!("  {}", &raw[2..])
+                    let prefix = if g_idx == 0 {
+                        0
+                    } else if line_idx == 0 {
+                        4
                     } else {
-                        raw.clone()
+                        2
                     };
-                    row_str.push_str(&format!("{text:<col_w$}"));
+                    row_str.push_str(&raw[prefix..]);
                 }
                 lines.push(row_str);
             }

@@ -21,7 +21,10 @@ export function resolveWorkerdRuntimeBuild(rootDir, graph) {
   return {
     loader: { ".wasm": "copy" },
     absWorkingDir: rootDir,
-    entryPoints: { workerd: path.join(rootDir, "packages/safe-js/src/workerd.ts") },
+    entryPoints: {
+      core: path.join(rootDir, "packages/safe-js/src/core.ts"),
+      workerd: path.join(rootDir, "packages/safe-js/src/workerd.ts")
+    },
     alias: {
       ...graph.alias,
       "safe-bash-command-mcp": path.join(rootDir, "packages/safe-bash-command-mcp/src/index.browser.ts"),

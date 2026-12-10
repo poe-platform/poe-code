@@ -949,6 +949,7 @@
     "!packages/*/dist/**/*.d.ts",
     "!packages/*/dist/**/*.d.mts",
     "!packages/*/dist/**/*.d.cts",
+    "packages/safe-js/dist/core.js",
     "packages/safe-js/dist/workerd.js",
     "packages/safe-bash-command-playwright-cli/dist",
     "packages/safe-bash-mime-engine/dist",

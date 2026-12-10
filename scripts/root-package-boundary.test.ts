@@ -41,6 +41,7 @@ it('ships bundled command entrypoints and runtime assets without duplicate works
     'packages/superintendent/dist/mcp.js',
     'packages/safe-bash/dist/core.browser.js',
     'packages/safe-bash/dist/commands/media/index.browser.js',
+    'packages/safe-js/dist/core.js',
     'packages/safe-js/dist/workerd.js',
     'packages/safe-playwright/dist/index.js',
     'packages/remote-execution/dist/providers/custom.js',
@@ -72,4 +73,7 @@ it('ships bundled command entrypoints and runtime assets without duplicate works
     Object.fromEntries([...retained, ...duplicates].map(filename => ['/repo/' + filename, 'fixture']))
   ));
   expect([...files].sort()).toEqual(retained.sort());
+  for (const specifier of ['./safe-js/core', './safejs/core']) {
+    expect(files.has(manifest.exports[specifier].browser.slice(2))).toBe(true);
+  }
 });

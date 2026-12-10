@@ -18,6 +18,17 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
   await writeFuseFile(backing, "/dev/null", Uint8Array.of(1));
   await writeFuseFile(backing, "/dev/zero", Uint8Array.of(2));
   const sourceName = Uint8Array.of(255), destinationName = Uint8Array.of(254);
+  let confirmations = 0;
+  const linkName = new TextEncoder().encode("alias");
+  const link = await backing.symlink(backing.root, linkName, new TextEncoder().encode("dev/zero"));
+  backing.confirmFollow = async proof => {
+    assert.equal(proof.root, backing.root);
+    assert.equal(proof.link.parent, backing.root);
+    assert.equal(proof.link.ino, link.ino);
+    assert.deepEqual(proof.link.name, linkName);
+    assert.equal(new TextDecoder().decode(proof.canonical), "/dev/zero");
+    confirmations++;
+  };
   let admissions = 0;
   backing.checkLink = async (sourceParent, source, destinationParent, destination) => {
     assert.equal(sourceParent, backing.root);
@@ -79,6 +90,10 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     assert.ok(!called.includes("publish"));
     await fs.checkLink(fs.root, sourceName, fs.root, destinationName);
     assert.equal(admissions, 1);
+    assert.deepEqual(await readFuseFile(fs, "/alias"), Uint8Array.of(2));
+    assert.equal(confirmations, 1);
+    assert.ok(called.includes("confirmFollow"));
+    await backing.forget(link.ino, 1);
     assert.equal((await statFusePath(fs, "/dev/null")).type, "character");
     assert.deepEqual(await readFuseFile(fs, "/dev/zero"), Uint8Array.of(2));
     await writeFuseFile(fs, "/dev/sibling", Uint8Array.of(3));

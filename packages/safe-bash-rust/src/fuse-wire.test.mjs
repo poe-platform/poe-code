@@ -216,3 +216,12 @@ test("access preserves an absent or exact appended byte count", () => {
   }
   for (const size of [1, -1n, 1n << 64n]) assert.throws(() => frame({ appendBytes: size }));
 });
+
+test("follow confirmation carries rooted byte paths and borrows each inode", () => {
+  const proof = { root: handle, link: { parent: handle, name: Uint8Array.of(255), ino: handle },
+    operand: Uint8Array.of(47, 255), canonical: Uint8Array.of(47, 254),
+    confined: true, followFinal: false, allowMissing: true, absolutePrefix: Uint8Array.of(47, 128) };
+  const frame = encodeRequest("confirmFollow", [proof], refs);
+  assert.deepEqual(decodeRequest(frame, refs), { operation: "confirmFollow", args: [proof] });
+  assert.throws(() => decodeRequest(frame.subarray(0, -1), refs));
+});

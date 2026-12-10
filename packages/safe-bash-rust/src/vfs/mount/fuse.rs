@@ -1944,6 +1944,8 @@ impl FuseFileSystem for MountFuse {
         options: &'a FuseRenameOptions<'a>,
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move {
+            let source = self.lookup(parent, name, &options.mutation.operation)?;
+            self.forget(source.ino, 1)?;
             let (node, other, entries, ancestors, operation) = {
                 let mut state = self.live()?;
                 options.mutation.operation.check()?;

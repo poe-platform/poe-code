@@ -62,10 +62,10 @@ pub use backend::{
 };
 pub use budget::{AllocationGuard, CancellationToken, ExecutionBudget, ShellLimits};
 pub use commands::archive::render_dot_svg;
-#[cfg(not(target_arch = "wasm32"))]
-pub use fs::RealVfs;
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+pub use fs::RealFuse;
 pub use fs::{
-    FileStat, FsError, FsErrorCode, MemoryVfs, MemoryVfsLimits, MountVfs, OverlayVfs, SafeBashFs,
+    FileStat, FsError, FsErrorCode, FuseMount, MemoryFuse, MemoryVfs, MemoryVfsLimits, MountFuse, OverlayFuse,
     VfsEntryKind, VfsFileEntry,
 };
 pub use shell::{ExecOptions, ExecOutput, Shell, ShellOptions};

@@ -513,7 +513,6 @@ impl MemoryFuse {
                 path.clone(),
                 bytes,
                 0o100000 | mode,
-                None,
                 name_charge,
                 inode_charge,
             );
@@ -643,8 +642,7 @@ impl MemoryFuse {
             let ino = storage.insert_new_file(
                 locations.target.clone(),
                 stage.take(),
-                0o100000 | options.mode.unwrap_or(0o666),
-                None, charge, target_inode.unwrap(),
+                0o100000 | options.mode.unwrap_or(0o666), charge, target_inode.unwrap(),
             );
             storage.files.get_mut(&ino).unwrap().set_times(times);
         }
@@ -654,7 +652,7 @@ impl MemoryFuse {
             match backup {
                 Backup::File(data, mode, atime, mtime) => {
                     storage.total_bytes += data.len();
-                    let ino = storage.insert_new_file(path, data, mode, None, charge, backup_inode.unwrap());
+                    let ino = storage.insert_new_file(path, data, mode, charge, backup_inode.unwrap());
                     storage
                         .files
                         .get_mut(&ino)

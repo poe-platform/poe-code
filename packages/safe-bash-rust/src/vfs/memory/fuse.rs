@@ -271,10 +271,8 @@ impl MemoryFuse {
                     let ino = *ino;
                     storage.files.get_mut(&ino).unwrap().opens += 1;
                     Pin::File(Arc::new(RetainedFile {
-                        _handle_charge: None,
                         fs: self.storage.clone(),
                         ino,
-                        access: crate::vfs::RedirectAccess::ReadWrite,
                     }))
                 }
                 MemoryNode::Directory {
@@ -294,8 +292,6 @@ impl MemoryFuse {
                         location
                     });
                     Pin::Directory(Arc::new(descriptor::RetainedDirectory {
-                        _handle_charge: None,
-                        fs: self.storage.clone(),
                         location,
                     }))
                 }
@@ -1009,8 +1005,6 @@ impl FuseFileSystem for MemoryFuse {
                     path.clone(),
                     b"",
                     0o100000 | options.mode,
-                    None,
-                    None,
                 )?;
                 self.storage.bump_generation();
             }
@@ -1578,10 +1572,8 @@ impl FuseFileSystem for MemoryFuse {
             }
             let charge = storage.ledger.reserve(0, 0, 1)?;
             let file = RetainedFile {
-                _handle_charge: None,
                 fs: self.storage.clone(),
                 ino: storage.create_anonymous_file(0o100000 | mode)?,
-                access: crate::vfs::RedirectAccess::ReadWrite,
             };
             let stat = file.stat_locked(&storage);
             let identity = stat.identity.clone().unwrap();
@@ -1701,7 +1693,6 @@ impl FuseFileSystem for MemoryFuse {
                         file.mode = (file.mode & !0o7777) | mode;
                     }
                     file.set_times((atime, mtime));
-                    file.publication = None;
                     file.status_changed(now);
                 }
                 Pin::Directory(dir) => {

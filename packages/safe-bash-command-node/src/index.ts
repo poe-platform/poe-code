@@ -69,6 +69,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let outputBytes = 0;
     let sourceBytes = 0;
     let operations = 0;
+    let stdinConsumed = false;
     let limitFailure: Error | undefined;
     const loadedLibraries = new Map<string, Awaited<ReturnType<NodeLibrary[string]>>>();
     const loadLibrary = async (name: string) => {
@@ -86,6 +87,18 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(context.cwd, value); };
     const fs = context.fs;
+    const readInput = async (source = false) => {
+      check();
+      if (stdinConsumed) return new Uint8Array();
+      stdinConsumed = true;
+      return collectBytes(context.stdin, { signal, maxBytes: source ? limits.sourceBytes : limits.fileBytes }).catch(error => {
+        if (isFsError(error, 'EFBIG')) {
+          limitFailure = new Error(`Node ${source ? 'source' : 'input'} limit exceeded`);
+          throw limitFailure;
+        }
+        throw error;
+      });
+    };
     const read = async (name: unknown, source = false) => {
       check();
       const bytes = await readFuseFile(fs, path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes }).catch(error => {
@@ -119,7 +132,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       else if (selected.file !== '-') {
         if (inputType) throw new UsageError('--input-type can only be used with eval or stdin');
         filename = path(selected.file); source = decoder.decode(await read(filename, true));
-      } else source = decoder.decode(await collectBytes(context.stdin, { signal, maxBytes: limits.sourceBytes }));
+      } else source = decoder.decode(await readInput(true));
       if (filename[0] === '[') sourceBytes = encoder.encode(source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');
       if (source.startsWith('#!')) { const end = source.indexOf('\n'); source = end < 0 ? '' : source.slice(end); }
@@ -205,7 +218,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               for (let offset = 0; offset < size; offset += 65536) globalThis.crypto.getRandomValues(bytes.subarray(offset, offset + 65536));
               value = Array.from(bytes); break;
             }
-            case 'read': value = Array.from(await read(values[0])); break;
+            case 'read': {
+              if (typeof values[0] === 'number' && values[0] !== 0) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              value = Array.from(values[0] === 0 ? await readInput() : await read(values[0])); break;
+            }
             case 'source': value = decoder.decode(await read(values[0], true)); break;
             case 'package': {
               value = (await loadLibrary(String(values[0]))).source;
@@ -214,11 +230,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'write': {
               if (!Array.isArray(values[1]) || !values[1].every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bytes');
               bound(values[1].length, limits.fileBytes, 'file');
+              if (values[0] === 1 || values[0] === 2) { await emit(new Uint8Array(values[1]), values[0] === 2); break; }
+              if (typeof values[0] === 'number') throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
             case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size) }; break; }
             case 'mkdir': await mkdirFusePath(fs, path(values[0]), { signal, recursive: values[1] === true }); break;
-            case 'output': await emit(String(values[0]), values[1] === true); break;
+            case 'output': await emit(Array.isArray(values[0]) ? new Uint8Array(values[0]) : String(values[0]), values[1] === true); break;
             case 'encode': {
               const encoding = values[1] == null || values[1] === '' ? 'utf8' : String(values[1]);
               bound(byteLength(String(values[0]), encoding), limits.fileBytes, 'encoding');

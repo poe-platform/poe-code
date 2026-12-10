@@ -23,7 +23,7 @@ console.log(result.stdout); // 42
 | Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
 | Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`; `node:path` alias |
 | Builtins | Incremental MD5/SHA-1/SHA-256/SHA-384/SHA-512 and HMAC, random bytes/UUIDs, virtual `os`, basic `util.format`/`inspect`, file URLs and basic assertions |
-| I/O | `console.log`, `console.error`, `process.stdout.write`, `process.stderr.write` |
+| I/O | `console.log`, `console.error`, binary/encoded `process.stdout.write` and `process.stderr.write`; `fs.readFileSync(0)` consumes stdin, `fs.writeFileSync(1/2, bytes)` writes stdout/stderr |
 | Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.exitCode` |
 
 Select packages once when constructing the command. The companion package provides prepared bundles; core Node includes no document libraries:
@@ -51,6 +51,13 @@ Each invocation owns a fresh QuickJS WASM instance. `nodeCommands({ limits, repl
 The default public command entry accepts `{ libraries, limits, replace }`. The explicit `@poe-platform/safe-bash/commands/node/quickjs` entry also exports `createNodeCommand`, `createNodeCommands`, `NodeCommandsOptions`, `NodeLibrary` and `NodeLimits`.
 
 CLI preloads (`--require`/`-r`), virtual environment files (`--env-file`, `--env-file-if-exists`) and syntax checks (`--check`/`-c`) are supported. Syntax checks do not execute imports or preloads. Source maps (`--enable-source-maps`) currently require the explicit SafeJS adapter. Basic assertions cover primitives, plain objects, arrays, dates and regular expressions; they are not full Node assertion parity.
+
+File and inline programs can read piped data with `fs.readFileSync(0)`, optionally
+with an encoding. Reading to EOF consumes the input; later reads return empty
+bytes. When stdin supplies the program itself, it is already consumed. Data reads
+share `fileBytes`, cancellation and deadline limits. Binary stdout survives shell
+pipes and redirects. Descriptors other than stdin/stdout/stderr and Node's full
+stream APIs are not yet available.
 
 ## Explicit SafeJS adapter
 

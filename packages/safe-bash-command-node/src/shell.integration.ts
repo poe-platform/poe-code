@@ -38,6 +38,18 @@ test('child_process dispatches shell syntax and literal argv through safe-bash',
   assert.equal(result.stdout, 'hello\na; echo unsafe\n');
 });
 
+test('binary stdin and stdout survive shell pipelines and redirects', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = Uint8Array.of(0, 255, 128, 65, 10);
+  await writeFuseFile(fs, '/input', bytes);
+  const shell = new Shell({ fs }).use(standardCommands()).use(nodeCommands());
+  try {
+    const result = await shell.exec(`cat /input | node -e 'process.stdout.write(require("fs").readFileSync(0))' | cat > /output`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await readFuseFile(fs, '/output'), bytes);
+  } finally { await shell.dispose(); }
+});
+
 test('stdin scripts and guest failures report the correct status', async () => {
   const shell = new Shell({fs:createMemoryFuseFileSystem()}).use(standardCommands()).use(nodeCommands());
   const result = await shell.exec(`printf 'console.log(6*7)' | node`);

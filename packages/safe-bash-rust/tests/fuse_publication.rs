@@ -1541,3 +1541,102 @@ fn batch_reclaims_quota_when_it_replaces_every_closed_link() {
         fs.forget(entry.ino, 1).unwrap();
     }
 }
+
+#[test]
+fn batch_routes_one_mount_and_rejects_a_cross_mount_before_demand() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+
+    let disk = MemoryVfs::new();
+    let fs = MountFuse::new(vec![
+        FuseMount {
+            path: "/".into(),
+            core: Arc::new(disk.fuse()),
+            read_only: false,
+        },
+        FuseMount {
+            path: "/mnt".into(),
+            core: Arc::new(MemoryVfs::new().fuse()),
+            read_only: false,
+        },
+    ])
+    .unwrap();
+    let mounted = fs.lookup(fs.root(), b"mnt", &Default::default()).unwrap();
+    let (input, polls, _) = source(&[b"x"], false);
+    let files = vec![
+        batch_file(fs.root(), b"x", None, input),
+        batch_file(mounted.ino, b"y", None, source(&[b"y"], false).0),
+    ];
+    assert!(
+        ready(fs.publish_batch(files, &Default::default()))
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    assert_eq!(polls.load(Ordering::Relaxed), 0);
+    let files = vec![
+        batch_file(fs.root(), b"x", None, source(&[b"x"], false).0),
+        batch_file(fs.root(), b"y", None, source(&[b"yy"], false).0),
+    ];
+    let entries = ready(fs.publish_batch(files, &Default::default())).unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|e| e.stat.metadata.size)
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(disk.read_file("/y").unwrap(), b"yy");
+    for entry in entries {
+        fs.forget(entry.ino, 1).unwrap();
+    }
+    fs.forget(mounted.ino, 1).unwrap();
+}
+
+#[test]
+fn overlay_batch_replaces_lower_file_and_refuses_unmaterialized_parent_before_demand() {
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+
+    let lower = MemoryVfs::new();
+    lower.write_file("/old", b"old").unwrap();
+    lower.mkdir_all("/low").unwrap();
+    let upper = MemoryVfs::new();
+    let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+    let dir = fs.lookup(fs.root(), b"low", &Default::default()).unwrap();
+    let (input, polls, _) = source(&[b"first"], false);
+    let files = vec![
+        batch_file(fs.root(), b"x", None, input),
+        batch_file(dir.ino, b"y", None, source(&[b"y"], false).0),
+    ];
+    assert!(
+        ready(fs.publish_batch(files, &Default::default()))
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    assert_eq!(polls.load(Ordering::Relaxed), 0);
+    assert!(upper.lstat("/low").is_err());
+    let old = fs.lookup(fs.root(), b"old", &Default::default()).unwrap();
+    let files = vec![
+        batch_file(fs.root(), b"x", None, source(&[b"x"], false).0),
+        batch_file(
+            fs.root(),
+            b"old",
+            old.stat.revision,
+            source(&[b"new"], false).0,
+        ),
+    ];
+    let entries = ready(fs.publish_batch(files, &Default::default())).unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|e| e.stat.metadata.size)
+            .collect::<Vec<_>>(),
+        [1, 3]
+    );
+    assert_eq!(lower.read_file("/old").unwrap(), b"old");
+    assert_eq!(upper.read_file("/old").unwrap(), b"new");
+    assert_eq!(upper.read_file("/x").unwrap(), b"x");
+    for entry in entries {
+        fs.forget(entry.ino, 1).unwrap();
+    }
+    fs.forget(old.ino, 1).unwrap();
+    fs.forget(dir.ino, 1).unwrap();
+}

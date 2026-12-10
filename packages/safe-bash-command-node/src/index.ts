@@ -4,7 +4,7 @@ import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-c
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
-import { callGuestFunction, executePendingJob } from './async-jobs.js';
+import { callGuestFunction, executePendingJob, trackPromiseRejections } from './async-jobs.js';
 import { byteLength, decodeBytes, encodeBytes, isByteEncoding } from 'safe-bash-io-engine/byte-encoding';
 import { UsageError } from 'safe-bash-io-engine/internal';
 import { nodeInvocation } from './commands/node/options.js';
@@ -152,6 +152,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       vm.runtime.setMemoryLimit(limits.memoryBytes);
       vm.runtime.setMaxStackSize(512 * 1024);
       vm.runtime.setInterruptHandler(() => signal.aborted || closeRequested || Date.now() > deadline || !!limitFailure);
+      const checkRejections = trackPromiseRejections(vm);
       if (selected.check) {
         // QuickJS resolves module edges while compiling. Syntax checks must not
         // read or execute dependencies; export linkage is checked only on run.
@@ -380,6 +381,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             // replenishing the queue without doing any asynchronous I/O.
             if (++jobs % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
           } else {
+            checkRejections();
             let next: [number, { callback: QuickJSHandle; at: number }] | undefined;
             for (const timer of timers) if (!next || timer[1].at < next[1].at) next = timer;
             const [id, timer] = next!;
@@ -399,6 +401,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         }
         check();
         if (callbackError) throw vm.dump(callbackError);
+        checkRejections();
         const state = vm.getPromiseState(entry);
         if (moduleMode && state.type === 'pending') throw new Error('Unsettled top-level await');
         if (state.type === 'rejected') {
@@ -412,7 +415,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       return { exitCode };
     } catch (error) {
       context.signal.throwIfAborted();
-      const message = error instanceof Error ? error.message : JSON.stringify(error);
+      const message = error instanceof Error ? error.message : typeof error === 'bigint' ? String(error) : JSON.stringify(error);
       await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
       return { exitCode: error instanceof UsageError ? 2 : 1 };
     } finally {

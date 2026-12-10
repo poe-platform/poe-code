@@ -6,6 +6,52 @@ import loader from '#node-engine';
 import wasmModule from '#node-wasm';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './commands/node/index.js';
+import { trackPromiseRejections } from './async-jobs.js';
+
+test('exhausting rejection tracking memory remains fatal after heap space is restored', async () => {
+  const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
+    type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => loader,
+  }, { wasmModule }));
+  const vm = engine.newContext();
+  const check = trackPromiseRejections(vm);
+  try {
+    vm.unwrapResult(await vm.evalCodeAsync('globalThis.pending = new Promise((_, reject) => { globalThis.reject = reject; });')).dispose();
+    const reject = vm.getProp(vm.global, 'reject');
+    vm.runtime.setMemoryLimit(1);
+    const result = vm.callFunction(reject, vm.undefined, vm.undefined);
+    vm.runtime.setMemoryLimit(8 * 1024 * 1024);
+    reject.dispose();
+    vm.unwrapResult(result).dispose();
+    assert.throws(check, error => /out of memory/i.test(JSON.stringify(error)));
+  } finally { vm.dispose(); }
+});
+
+test('rejection records are released with their context without affecting another context', async () => {
+  const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
+    type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => loader,
+  }, { wasmModule }));
+  const runtime = engine.newRuntime();
+  runtime.setMemoryLimit(8 * 1024 * 1024);
+  const first = runtime.newContext();
+  const second = runtime.newContext();
+  trackPromiseRejections(first);
+  const checkSecond = trackPromiseRejections(second);
+  try {
+    first.unwrapResult(await first.evalCodeAsync(`for (let i=0; i<1000; i++) Promise.reject(new Uint8Array(4096)); void 0;`)).dispose();
+    first.dispose();
+    checkSecond();
+    const allocation = second.unwrapResult(await second.evalCodeAsync('new Uint8Array(6 * 1024 * 1024).byteLength'));
+    assert.equal(second.getNumber(allocation), 6 * 1024 * 1024);
+    allocation.dispose();
+    second.unwrapResult(await second.evalCodeAsync(`Promise.reject('remaining'); void 0;`)).dispose();
+    assert.throws(checkSecond, error => error === 'remaining');
+    checkSecond();
+  } finally {
+    if (first.alive) first.dispose();
+    second.dispose();
+    runtime.dispose();
+  }
+});
 
 test('caught guest heap exhaustion fails the invocation without poisoning the next one', async () => {
   const command = createNodeCommand({ limits: { memoryBytes: 16 * 1024 * 1024 } });

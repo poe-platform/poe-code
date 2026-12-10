@@ -290,3 +290,26 @@ support from import-only smoke tests or substitute APIs.
   deployed service's bundle, startup or memory limits. The package README now
   recommends individual catalogs. PDF.js cleanup uses its loading task's
   `destroy()` method; the document proxy in this version has no such method.
+- NG 0.18.0 delivery is verified on remote main as `aa017ffd76`; the associated
+  DOCX fixture corrections are `094ceba2ce`. Repository ESLint passed in a
+  tracked-only checkout (35,144 subjects) without raising its input limits.
+  The full unit route stopped during the older task-list-rust build because its
+  filesystem types had been removed; main already contained that migration,
+  and the working checkout is now rebased onto it. Broad verification remains
+  incomplete. Main CI runs continue to be queued or superseded.
+- Callback filesystem support is verified on remote main as `0d1c01c48a`:
+  `fs.readFile` and `fs.writeFile`, error-first callbacks after current microtasks,
+  binary data, encodings, errors and fatal budget enforcement. All 77 Node unit
+  tests and 25 library/shell integrations pass, including DOCX callback generation.
+  Workerd executes the document bundle, callback-based shell pipeline, redirects
+  and literal child arguments; its selected bundle is 2,844,850 compressed bytes
+  including five WASM modules. This is local worker execution, not deployment.
+- Rejection-hook qualification: the NG bridge retains unhandled Promise reasons
+  in guest-accounted memory, removes handled records, and frees records when a
+  context closes. Unreturned document-generation failures now fail before a
+  later timer or successful exit. Tests cover same-turn handlers, combinators,
+  first-error ordering, primitive reasons, cross-context cleanup and failure to
+  allocate tracking records. BigInt reasons no longer break host error reporting.
+  Both artifacts reproduce; 85 unit tests, 26 library/shell integrations, 14 public
+  boundary cases, lint/typecheck and scoped build pass. Actual workerd execution
+  also rejects an unhandled Promise and runs the next invocation successfully.

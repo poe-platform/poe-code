@@ -61,7 +61,7 @@
     },
     {
       "path": "symbols.json",
-      "sha256": "0f6d878321867bb202ff078a25a917b1a5def2a9f6ca0c5b5a54ec3195a8adc5"
+      "sha256": "268b4935d5aebdecb8f232c255ce9979045590dfe6d2d476d1dbc14ca7ff6080"
     },
     {
       "path": "asyncify-remove.json",
@@ -74,18 +74,22 @@
     {
       "path": "emscripten-memory.patch",
       "sha256": "0acf19120247da606bedf0cda328f852d53b5c550b6ac48e1564c208669d5e17"
+    },
+    {
+      "path": "promise-rejections.patch",
+      "sha256": "a3dbbba3d54a612408396cca633105b48a200c86913a6fb83bd8bf80468439fd"
     }
   ],
   "artifacts": [
     {
       "path": "engine/quickjs.wasm",
-      "bytes": 1164804,
-      "sha256": "99a813fb88b6ee5dbeacc83e5e726068bf9ba933ec311d2a7723d6b3b219b68f"
+      "bytes": 1166607,
+      "sha256": "434ff4cc9da1d4b32f4eaecd08c70dff882d07f77ffaa5e98ae766de404e5823"
     },
     {
       "path": "engine/loader.mjs",
-      "bytes": 11398,
-      "sha256": "697b169367ff524d56006c75b00a39da45a98a2d5c9230f8c8d56b64ecde100f"
+      "bytes": 11475,
+      "sha256": "ba7b8ac1efa91b05f57f4bb9519f50b08570a6e534eb80c90409726c8c8a4d6a"
     }
   ]
 }

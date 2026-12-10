@@ -1,5 +1,20 @@
 import type { QuickJSAsyncContext, QuickJSHandle } from 'quickjs-emscripten-core';
 
+export function trackPromiseRejections(context: QuickJSAsyncContext): () => void {
+  const { memory } = context as unknown as { memory: ReturnType<QuickJSAsyncContext['getMemory']> };
+  const enable = memory.module.cwrap('QTS_EnablePromiseRejectionTracker', null, ['number']);
+  const take = memory.module.cwrap('QTS_TakeUnhandledRejection', 'number', ['number']) as
+    (ctx: typeof memory.ctx.value) => ReturnType<typeof memory.ffi.QTS_NewObject>;
+  enable(memory.ctx.value);
+  return () => {
+    const pointer = take(memory.ctx.value);
+    if (!pointer) return;
+    const value = memory.heapValueHandle(pointer);
+    try { throw context.dump(value); }
+    finally { value.dispose(); }
+  };
+}
+
 /** quickjs-emscripten-core 0.32 exposes only a synchronous job runner, and its
  * release FFI omits cwrap's async option even for the MaybeAsync entrypoint.
  * Use the pinned ABI when a Promise continuation calls our asyncified fs.

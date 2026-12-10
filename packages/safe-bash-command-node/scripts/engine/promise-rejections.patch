@@ -1,0 +1,116 @@
+--- a/c/interface.c
++++ b/c/interface.c
+@@ -123,8 +123,17 @@
+ char *qts_host_normalize_module(JSRuntime *rt, JSContext *ctx, const char *module_base_name, const char *module_name);
+ #endif
+ 
++typedef struct qts_Rejection {
++  JSContext *ctx;
++  JSValue promise;
++  JSValue reason;
++  struct qts_Rejection *next;
++} qts_Rejection;
++
+ typedef struct qts_RuntimeData {
+   bool debug_log;
++  bool rejection_tracking_failed;
++  qts_Rejection *rejections;
+ } qts_RuntimeData;
+ 
+ qts_RuntimeData *qts_get_runtime_data(JSRuntime *rt) {
+@@ -132,6 +141,8 @@
+   if (data == NULL) {
+     data = malloc(sizeof(qts_RuntimeData));
+     data->debug_log = false;
++    data->rejection_tracking_failed = false;
++    data->rejections = NULL;
+     JS_SetRuntimeOpaque(rt, data);
+   }
+   return data;
+@@ -573,11 +584,78 @@
+  * Standard FFI functions
+  */
+ 
++static void qts_clear_rejections(JSRuntime *rt, JSContext *ctx) {
++  qts_RuntimeData *data = JS_GetRuntimeOpaque(rt);
++  if (!data) return;
++  qts_Rejection **entry = &data->rejections;
++  while (*entry) {
++    qts_Rejection *current = *entry;
++    if (ctx && current->ctx != ctx) { entry = &current->next; continue; }
++    *entry = current->next;
++    JS_FreeValueRT(rt, current->promise);
++    JS_FreeValueRT(rt, current->reason);
++    js_free_rt(rt, current);
++  }
++}
++
++static void qts_track_rejection(JSContext *ctx, JSValueConst promise,
++                                JSValueConst reason, bool handled, void *opaque) {
++  qts_RuntimeData *data = opaque;
++  JSRuntime *rt = JS_GetRuntime(ctx);
++  if (handled) {
++    qts_Rejection **entry = &data->rejections;
++    while (*entry) {
++      qts_Rejection *current = *entry;
++      if (JS_IsStrictEqual(ctx, current->promise, promise)) {
++        *entry = current->next;
++        JS_FreeValueRT(rt, current->promise);
++        JS_FreeValueRT(rt, current->reason);
++        js_free_rt(rt, current);
++        return;
++      }
++      entry = &current->next;
++    }
++  } else {
++    qts_Rejection *entry = js_malloc_rt(rt, sizeof(*entry));
++    if (!entry) { data->rejection_tracking_failed = true; return; }
++    entry->ctx = ctx;
++    entry->promise = JS_DupValue(ctx, promise);
++    entry->reason = JS_DupValue(ctx, reason);
++    entry->next = data->rejections;
++    data->rejections = entry;
++  }
++}
++
++void QTS_EnablePromiseRejectionTracker(JSContext *ctx) {
++  JSRuntime *rt = JS_GetRuntime(ctx);
++  JS_SetHostPromiseRejectionTracker(rt, qts_track_rejection, qts_get_runtime_data(rt));
++}
++
++JSValue *QTS_TakeUnhandledRejection(JSContext *ctx) {
++  JSRuntime *rt = JS_GetRuntime(ctx);
++  qts_RuntimeData *data = qts_get_runtime_data(rt);
++  if (data->rejection_tracking_failed) {
++    JS_ThrowOutOfMemory(ctx);
++    return jsvalue_to_heap(JS_GetException(ctx));
++  }
++  qts_Rejection **selected = NULL;
++  for (qts_Rejection **entry = &data->rejections; *entry; entry = &(*entry)->next)
++    if ((*entry)->ctx == ctx) selected = entry;
++  if (!selected) return NULL;
++  qts_Rejection *entry = *selected;
++  JSValue reason = entry->reason;
++  *selected = entry->next;
++  JS_FreeValueRT(rt, entry->promise);
++  js_free_rt(rt, entry);
++  return jsvalue_to_heap(reason);
++}
++
+ JSRuntime *QTS_NewRuntime() {
+   return JS_NewRuntime();
+ }
+ 
+ void QTS_FreeRuntime(JSRuntime *rt) {
++  qts_clear_rejections(rt, NULL);
+   void *data = JS_GetRuntimeOpaque(rt);
+   if (data) {
+     free(data);
+@@ -662,6 +740,7 @@
+ }
+ 
+ void QTS_FreeContext(JSContext *ctx) {
++  qts_clear_rejections(JS_GetRuntime(ctx), ctx);
+   JS_FreeContext(ctx);
+ }
+ 

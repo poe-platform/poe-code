@@ -16,6 +16,12 @@ included in the package's combined notices. Source revisions, consumed-file
 digests and compiler version are recorded in `scripts/engine/sources.json`.
 The wrapper remains on its pinned 0.32.0 TypeScript FFI ABI. Only its `/ffi`
 export is used; its old engine and loader are not included by our runtime.
+Two additional entrypoints enable NG's Promise rejection hook and retrieve the
+oldest unhandled reason. Rejection records use the QuickJS allocator, retain the
+promise and reason until handled, and release both when their context closes.
+The command checks them after microtasks drain, before timers or successful
+return. Handled rejections remain successful; allocation failure while tracking
+rejections fails the invocation.
 
 To reproduce the frozen artifacts, obtain the unpatched NG 0.18.0 release
 amalgam and the recorded quickjs-emscripten revision, then run:
@@ -25,7 +31,7 @@ node scripts/engine/build.mjs /path/to/ng-amalgam /path/to/quickjs-emscripten /p
 ```
 
 Use Emscripten 5.0.1. The recipe verifies consumed source files, applies the
-recorded module-detection, NG 0.18 C API and Emscripten memory-accounting patches, builds inside the
+recorded module-detection, NG 0.18 C API, Promise rejection and Emscripten memory-accounting patches, builds inside the
 repository's `out` directory, and compares both artifacts byte for byte by hash.
 The C API patch changes the interrupt callback to receive a context and updates
 external ArrayBuffer callbacks to the realloc contract, preserving their original

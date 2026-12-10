@@ -46,6 +46,7 @@ function run(command, args, name, cwd = work) {
 }
 assert.equal(run(compiler, ['--version'], 'compiler').split('\n')[0], manifest.toolchain.versionLine);
 run('patch', ['-t', '-p1', '-i', join(directory, 'interface-ng18.patch')], 'wrapper-patch', source);
+run('patch', ['-t', '-p1', '-i', join(directory, 'promise-rejections.patch')], 'rejection-patch', source);
 run('patch', ['-t', '-p1', '-i', join(directory, 'module-detection.patch')], 'module-patch', join(source, 'vendor/quickjs-ng'));
 run('patch', ['-t', '-p1', '-i', join(directory, 'emscripten-memory.patch')], 'memory-patch', join(source, 'vendor/quickjs-ng'));
 const flags = [

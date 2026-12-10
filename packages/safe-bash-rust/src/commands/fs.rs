@@ -1213,6 +1213,7 @@ impl<'a> PromptAnswers<'a> {
     }
 }
 
+mod cp;
 mod rm;
 use rm::cmd_rm;
 

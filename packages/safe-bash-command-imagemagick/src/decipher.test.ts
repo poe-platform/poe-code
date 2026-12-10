@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
       const fs = createMemoryFuseFileSystem();
       onTestFinished(() => fs.destroy());
       for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
-      const result = await runConvertCli(["/cipher.png", "-decipher", "/key.txt", "/recovered.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+      const result = await runConvertCli(["/cipher.png", "-decipher", "/key.txt", `${fixture.coder}:/recovered.png`], retained ? { filesystem: fs, cwd: "/" } : files);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
       const actual = decodeImage(retained ? await readFuseFile(fs, "/recovered.png") : files.get("/recovered.png")!);

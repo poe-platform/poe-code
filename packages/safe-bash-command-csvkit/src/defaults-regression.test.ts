@@ -1,4 +1,5 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { expect, test, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import type { CommandContext } from "safe-bash-contracts";
@@ -8,18 +9,18 @@ import { portableLocale } from "./portable-locale.js";
 async function invoke(name: string, input: string | Uint8Array, args: string[], files: Record<string, string | Uint8Array> = {}, options: CsvkitCommandsOptions = {}) {
   let stdout = "", stderr = "";
   const encoder = new TextEncoder();
-  const backing = new MemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const decoder = new TextDecoder();
-  for (const [path, value] of Object.entries(files)) await backing.writeFile(path, typeof value === "string" ? encoder.encode(value) : value);
+  for (const [path, value] of Object.entries(files)) await writeFuseFile(backing, path, typeof value === "string" ? encoder.encode(value) : value);
   const context = {
     command: name, args, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { yield typeof input === "string" ? encoder.encode(input) : input; })(),
     stdout: { async write(bytes: Uint8Array) { stdout += decoder.decode(bytes, { stream: true }); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-    fs: backing.fuse
+    fs: backing
   } as unknown as CommandContext;
   const result = await createCsvkitCommand({ ...options, name }).execute(context);
-  for (const entry of await backing.readdir("/")) if (entry.type === "file") files[`/${entry.name}`] = await backing.readFile(`/${entry.name}`);
+  for (const entry of await readFuseDirectory(backing, "/")) if (entry.type === "file") files[`/${new TextDecoder().decode(entry.name)}`] = await readFuseFile(backing, `/${new TextDecoder().decode(entry.name)}`);
   return { ...result, stdout, stderr };
 }
 

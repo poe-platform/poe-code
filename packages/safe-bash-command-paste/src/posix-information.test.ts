@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createPasteCommand } from "./index.js";
 
 async function run(args: string[], files: Record<string, string>, env: Record<string, string> = {}, stdin = "") {
- const fs = createMemoryFileSystem();
- for (const [path, content] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(content));
+ const fs = createMemoryFuseFileSystem();
+ for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(content));
  const values = createCommandArguments(args);
  let stdout = "", stderr = "";
  const result = await createPasteCommand().execute({

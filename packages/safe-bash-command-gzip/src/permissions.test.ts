@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { createMemoryFileSystem, createReadOnlyFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { FsError } from "safe-bash-contracts";
 import { run } from "./test-helpers.js";
@@ -13,46 +14,46 @@ for (const [command, args, source, destination, mode] of [
 ] as const) {
   for (const creationMask of [0o022, 0o077]) {
     test(`${command} ${args.join(" ")} preserves ${mode.toString(8)} permissions with umask ${creationMask.toString(8)}`, async () => {
-      const memory = createMemoryFileSystem();
+      const memory = createMemoryFuseFileSystem();
       const content = Buffer.from("x\n");
-      await memory.writeFile(source, command === "gunzip" ? gzipSync(content) : content, { mode });
+      await writeFuseFile(memory, source, command === "gunzip" ? gzipSync(content) : content, { mode });
       const signal = new AbortController().signal;
-      const fs = scopeFuseFileSystem(memory.fuse!, () => {}, signal, { creationMask });
+      const fs = scopeFuseFileSystem(memory, () => {}, signal, { creationMask });
       const result = await run(command, args, undefined, { fs, signal });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
-      assert.equal((await memory.stat(destination)).mode & 0o7777, mode);
-      if (command === "gunzip") assert.deepEqual(Buffer.from(await memory.readFile(destination)), content);
+      assert.equal((await statFusePath(memory, destination)).mode! & 0o7777, mode);
+      if (command === "gunzip") assert.deepEqual(Buffer.from(await readFuseFile(memory, destination)), content);
       if (args[0] === "-k") {
-        assert.equal((await memory.stat(source)).mode & 0o7777, mode);
-        assert.deepEqual(Buffer.from(await memory.readFile(source)), content);
-      } else await assert.rejects(memory.stat(source), { code: "ENOENT" });
+        assert.equal((await statFusePath(memory, source)).mode! & 0o7777, mode);
+        assert.deepEqual(Buffer.from(await readFuseFile(memory, source)), content);
+      } else await assert.rejects(statFusePath(memory, source), { code: "ENOENT" });
     });
   }
 }
 
 test("gzip retains the source and existing destination when guarded mode publication fails", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", Buffer.from("x\n"), { mode: 0o644 });
-  await fs.writeFile("/a.gz", Buffer.from("existing"), { mode: 0o600 });
-  const native = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Buffer.from("x\n"), { mode: 0o644 });
+  await writeFuseFile(fs, "/a.gz", Buffer.from("existing"), { mode: 0o600 });
+  const native = fs;
   native.publish = async (_parent, _name, _source, options) => {
     assert.equal(options.mode, 0o644);
     throw new FsError("EPERM");
   };
-  const result = await run("gzip", ["-f", "a"], undefined, { fs: fs.fuse! });
+  const result = await run("gzip", ["-f", "a"], undefined, { fs: fs });
   assert.equal(result.exitCode, 1);
-  assert.equal(Buffer.from(await fs.readFile("/a")).toString(), "x\n");
-  assert.equal((await fs.stat("/a")).mode & 0o7777, 0o644);
-  assert.equal(Buffer.from(await fs.readFile("/a.gz")).toString(), "existing");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["a", "a.gz"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/a")).toString(), "x\n");
+  assert.equal((await statFusePath(fs, "/a")).mode! & 0o7777, 0o644);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/a.gz")).toString(), "existing");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a", "a.gz"]);
 });
 
 for (const permissions of [false, undefined]) {
   test(`gzip publication respects native permission authority ${String(permissions)}`, async () => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/a", Buffer.from("payload"));
-    const fs = memory.fuse!, getattr = fs.getattr.bind(fs), access = fs.access.bind(fs), publish = fs.publish!.bind(fs);
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/a", Buffer.from("payload"));
+    const fs = memory, getattr = fs.getattr.bind(fs), access = fs.access.bind(fs), publish = fs.publish!.bind(fs);
     fs.getattr = async (ino, fh, options) => {
       const attr = await getattr(ino, fh, options);
       if (ino !== fs.root) return attr;
@@ -73,29 +74,29 @@ for (const permissions of [false, undefined]) {
     assert.equal(result.exitCode, permissions === false ? 0 : 1, result.stderr);
     assert.equal(permissionChecks, permissions === false ? 0 : 1);
     assert.equal(publications, permissions === false ? 1 : 0);
-    assert.equal(Buffer.from(await memory.readFile("/a")).toString(), "payload");
-    if (permissions === false) assert.ok((await memory.stat("/a.gz")).size > 0);
-    else await assert.rejects(memory.stat("/a.gz"), { code: "ENOENT" });
+    assert.equal(Buffer.from(await readFuseFile(memory, "/a")).toString(), "payload");
+    if (permissions === false) assert.ok((await statFusePath(memory, "/a.gz")).size > 0);
+    else await assert.rejects(statFusePath(memory, "/a.gz"), { code: "ENOENT" });
   });
 }
 
 for (const args of [["a"], ["-k", "a"]]) test(`gzip ${args.join(" ")} refuses readonly native publication before acquiring source bytes`, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/a", Buffer.from("payload"));
-  const fs = createReadOnlyFileSystem(memory).fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/a", Buffer.from("payload"));
+  const fs = createReadOnlyFuseFileSystem(memory);
   let reads = 0;
   fs.read = async () => { reads++; assert.fail("readonly output must be rejected before source reads"); };
   const result = await run("gzip", args, undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EROFS/u);
   assert.equal(reads, 0);
-  await assert.rejects(memory.stat("/a.gz"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(memory, "/a.gz"), { code: "ENOENT" });
 });
 
 test("gzip checks source directory write and search permission before removal capability", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("payload"));
-  const fs = memory.fuse!, getattr = fs.getattr.bind(fs), access = fs.access.bind(fs);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("payload"));
+  const fs = { ...memory }, getattr = fs.getattr.bind(fs), access = fs.access.bind(fs);
   fs.getattr = async (...args) => ({ ...await getattr(...args), conditionalRemoval: false });
   let checks = 0;
   fs.access = async (ino, mask, options) => {
@@ -108,14 +109,14 @@ test("gzip checks source directory write and search permission before removal ca
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EACCES/u);
   assert.equal(checks, 1);
-  assert.deepEqual(await memory.readFile("/input"), new TextEncoder().encode("payload"));
-  await assert.rejects(memory.stat("/input.gz"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(memory, "/input"), new TextEncoder().encode("payload"));
+  await assert.rejects(statFusePath(memory, "/input.gz"), { code: "ENOENT" });
 });
 
 test("gzip refuses a provider without atomic publication admission before reading", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/a", Buffer.from("payload"));
-  const fs = memory.fuse!, getattr = fs.getattr.bind(fs);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/a", Buffer.from("payload"));
+  const fs = memory, getattr = fs.getattr.bind(fs);
   fs.getattr = async (...args) => {
     const { atomicPublication: ignored, ...attr } = await getattr(...args);
     return attr;
@@ -125,15 +126,15 @@ test("gzip refuses a provider without atomic publication admission before readin
   const result = await run("gzip", ["-k", "a"], undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /atomic publication unavailable/u);
-  await assert.rejects(memory.stat("/a.gz"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(memory, "/a.gz"), { code: "ENOENT" });
 });
 
 for (const conditionalRemoval of [false, undefined]) for (const keep of [false, true]) {
   test(`gzip requires positive source removal admission unless keeping input: removal=${conditionalRemoval}, keep=${keep}`, async () => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/input", Buffer.from("source"));
-    await memory.writeFile("/input.gz", Buffer.from("previous"));
-    const fs = memory.fuse!, getattr = fs.getattr.bind(fs), read = fs.read.bind(fs);
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/input", Buffer.from("source"));
+    await writeFuseFile(memory, "/input.gz", Buffer.from("previous"));
+    const fs = memory, getattr = fs.getattr.bind(fs), read = fs.read.bind(fs);
     let reads = 0;
     fs.getattr = async (...args) => {
       const { conditionalRemoval: ignored, ...attr } = await getattr(...args);
@@ -145,8 +146,8 @@ for (const conditionalRemoval of [false, undefined]) for (const keep of [false, 
     if (!keep) {
       assert.match(result.stderr, /conditional source removal unavailable/u);
       assert.equal(reads, 0);
-      assert.deepEqual(await memory.readFile("/input.gz"), new TextEncoder().encode("previous"));
+      assert.deepEqual(await readFuseFile(memory, "/input.gz"), new TextEncoder().encode("previous"));
     } else assert.ok(reads > 0);
-    assert.deepEqual(await memory.readFile("/input"), new TextEncoder().encode("source"));
+    assert.deepEqual(await readFuseFile(memory, "/input"), new TextEncoder().encode("source"));
   });
 }

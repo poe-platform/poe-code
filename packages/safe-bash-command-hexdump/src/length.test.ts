@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 
 for (const [args, expected] of [
@@ -10,9 +11,9 @@ for (const [args, expected] of [
   [["-s", "04"], "00000004  65 66 67 68                                       |efgh|\n00000008\n"],
   [["-n", "1m"], "00000000  61 62 63 64 65 66 67 68                           |abcdefgh|\n00000008\n"],
 ] as const) test(`default hexdump reads file bytes with ${args.join(" ")}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/f", Buffer.from("abcdefgh"));
-  const result = await run(["-C", ...args, "/f"], undefined, {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/f", Buffer.from("abcdefgh"));
+  const result = await run(["-C", ...args, "/f"], undefined, {}, { fs: fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdout, "hex").toString(), expected);

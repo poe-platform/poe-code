@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createHexdumpCommand } from './index.js';
-import { MemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { outputFailure, type ByteSink, type CommandContext, type InvocationCleanup } from 'safe-bash-contracts';
 import { registerYieldCheckpoint } from 'safe-bash-contracts/yield';
 
@@ -18,7 +18,7 @@ function fixture() {
   const cleanups: InvocationCleanup[] = [];
   let pulls = 0;
   const context: CommandContext = {
-    command: 'hexdump', args: ['-C'], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    command: 'hexdump', args: ['-C'], cwd: '/', env: { LC_ALL: 'C' }, fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65); } },
     stdout: { async write() {} }, stderr: { async write() { assert.fail('unexpected stderr'); } },
     registerCleanup(cleanup) { assert.equal(this, context); cleanups.push(cleanup); },

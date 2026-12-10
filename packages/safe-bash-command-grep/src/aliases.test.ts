@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createGrepAliases } from "./aliases.js";
 import { createGrepCommand } from "./index.js";
@@ -17,17 +18,17 @@ const cases = [
 
 for (const { args, output, code = 0 } of cases) {
   test(`rgrep ${args.join(" ")}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/src/nested", { recursive: true });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/src/nested", { recursive: true });
     for (const path of ["src/a.ts", "src/nested/b.ts", "src/nested/c.txt"]) {
-      await fs.writeFile(`/${path}`, await readFile(new URL(`../fixtures/rgrep/${path}`, import.meta.url)));
+      await writeFuseFile(fs, `/${path}`, await readFile(new URL(`../fixtures/rgrep/${path}`, import.meta.url)));
     }
     const command = createGrepAliases(createGrepCommand()).find(command => command.name === "rgrep");
     assert.ok(command, "rgrep is registered");
     const values = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: "rgrep", args: values.args, argumentValues: values, fs: fs.fuse!, cwd: "/", env: {},
+      command: "rgrep", args: values.args, argumentValues: values, fs: fs, cwd: "/", env: {},
       stdin: toByteSource("needle stdin\nother\n"), stdinIsDefault: false,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

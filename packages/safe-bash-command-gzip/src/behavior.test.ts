@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { constants, gunzipSync, gzipSync } from "node:zlib";
 import { toByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { binary, chunks, emptyMember, helloMember, run } from "./test-helpers.js";
 
 
@@ -157,15 +158,15 @@ test("truncated deflate preserves recoverable stdout across chunk boundaries", a
 test("truncated deflate never publishes partial file output", async () => {
   const bytes = gzipSync(binary).subarray(0, -12);
   for (const existing of [false, true]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.gz", bytes);
-    if (existing) await fs.writeFile("/input", Buffer.from("original"));
-    const result = await run("gunzip", ["-f", "input.gz"], undefined, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.gz", bytes);
+    if (existing) await writeFuseFile(fs, "/input", Buffer.from("original"));
+    const result = await run("gunzip", ["-f", "input.gz"], undefined, { fs: fs });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout.length, 0);
-    assert.deepEqual(Buffer.from(await fs.readFile("/input.gz")), bytes);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), existing ? ["input", "input.gz"] : ["input.gz"]);
-    if (existing) assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "original");
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input.gz")), bytes);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), existing ? ["input", "input.gz"] : ["input.gz"]);
+    if (existing) assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "original");
   }
 });
 
@@ -190,11 +191,11 @@ for (const [name, bytes] of [
 
 for (const flag of ["-0", "-x", "--unknown", "--stdout=yes", "--suffix", "-S", "--suffix=", "-N"]) {
   test(`rejects invalid option ${flag} before mutation`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", binary);
-    const result = await run("gzip", ["input", flag], undefined, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", binary);
+    const result = await run("gzip", ["input", flag], undefined, { fs: fs });
     assert.equal(result.exitCode, 2);
-    assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["input"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), ["input"]);
   });
 }
 
@@ -216,48 +217,48 @@ test("last level flag wins and headers have zero timestamp and no filename", asy
 });
 
 test("file defaults replace input only after success; keep preserves originals", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", binary);
-  assert.equal((await run("gzip", ["input"], undefined, { fs: fs.fuse! })).exitCode, 0);
-  await assert.rejects(fs.stat("/input"), { code: "ENOENT" });
-  assert.equal((await run("gunzip", ["--keep", "input.gz"], undefined, { fs: fs.fuse! })).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/input"), binary);
-  assert.equal((await fs.readdir("/")).length, 2);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", binary);
+  assert.equal((await run("gzip", ["input"], undefined, { fs: fs })).exitCode, 0);
+  await assert.rejects(statFusePath(fs, "/input"), { code: "ENOENT" });
+  assert.equal((await run("gunzip", ["--keep", "input.gz"], undefined, { fs: fs })).exitCode, 0);
+  assert.deepEqual(await readFuseFile(fs, "/input"), binary);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 2);
 });
 
 test("multiple file stdout produces separate members and preserves inputs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/first", binary);
-  await fs.writeFile("/second", Buffer.from("last"));
-  const result = await run("gzip", ["--to-stdout", "first", "-", "second"], toByteSource("middle"), { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", binary);
+  await writeFuseFile(fs, "/second", Buffer.from("last"));
+  const result = await run("gzip", ["--to-stdout", "first", "-", "second"], toByteSource("middle"), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(gunzipSync(result.stdout), Buffer.concat([binary, Buffer.from("middlelast")]));
-  assert.equal((await fs.readdir("/")).length, 2);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 2);
 });
 
 for (const [source, destination] of [["file.gz", "file"], ["file.z", "file"], ["file-gz", "file"], ["file_z", "file"], ["file.GZ", "file"], ["archive.tgz", "archive.tar"], ["archive.taz", "archive.tar"]]) {
   test(`suffix ${source} becomes ${destination}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile(`/${source}`, helloMember);
-    const result = await run("gunzip", [source!], undefined, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, `/${source}`, helloMember);
+    const result = await run("gunzip", [source!], undefined, { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(Buffer.from(await fs.readFile(`/${destination}`)).toString(), "hello\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, `/${destination}`)).toString(), "hello\n");
   });
 }
 
 test("unknown suffix errors for file output but works with stdout/test", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", helloMember);
-  assert.equal((await run("gunzip", ["input"], undefined, { fs: fs.fuse! })).exitCode, 1);
-  assert.equal((await run("gzip", ["--decompress", "--stdout", "input"], undefined, { fs: fs.fuse! })).stdout.toString(), "hello\n");
-  assert.equal((await run("gzip", ["--test", "input"], undefined, { fs: fs.fuse! })).exitCode, 0);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", helloMember);
+  assert.equal((await run("gunzip", ["input"], undefined, { fs: fs })).exitCode, 1);
+  assert.equal((await run("gzip", ["--decompress", "--stdout", "input"], undefined, { fs: fs })).stdout.toString(), "hello\n");
+  assert.equal((await run("gzip", ["--test", "input"], undefined, { fs: fs })).exitCode, 0);
 });
 
 test("option terminator permits dash-leading files", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/-input", binary);
-  assert.equal((await run("gzip", ["-k", "--", "-input"], undefined, { fs: fs.fuse! })).exitCode, 0);
-  assert.deepEqual(gunzipSync(await fs.readFile("/-input.gz")), Buffer.from(binary));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/-input", binary);
+  assert.equal((await run("gzip", ["-k", "--", "-input"], undefined, { fs: fs })).exitCode, 0);
+  assert.deepEqual(gunzipSync(await readFuseFile(fs, "/-input.gz")), Buffer.from(binary));
 });
 
 test("force stdout passes non-gzip data through and forced test follows GNU", async () => {
@@ -268,24 +269,24 @@ test("force stdout passes non-gzip data through and forced test follows GNU", as
 });
 
 test("gzip/gunzip/zcat process valid operands past missing files, resolve foo.gz on decompress, reject empty/slash suffixes, and accept -v/-l", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.txt", Buffer.from("hello\n"));
-  await fs.writeFile("/b.txt", Buffer.from("world\n"));
-  const partial = await run("gzip", ["a.txt", "missing.txt", "b.txt"], undefined, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.txt", Buffer.from("hello\n"));
+  await writeFuseFile(fs, "/b.txt", Buffer.from("world\n"));
+  const partial = await run("gzip", ["a.txt", "missing.txt", "b.txt"], undefined, { fs: fs });
   assert.equal(partial.exitCode, 1);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["a.txt.gz", "b.txt.gz"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a.txt.gz", "b.txt.gz"]);
 
-  const zcatResolved = await run("zcat", ["a.txt"], undefined, { fs: fs.fuse! });
+  const zcatResolved = await run("zcat", ["a.txt"], undefined, { fs: fs });
   assert.equal(zcatResolved.exitCode, 0, zcatResolved.stderr);
   assert.equal(zcatResolved.stdout.toString(), "hello\n");
 
   for (const args of [["-S", "", "b.txt.gz"], ["-S", "/bad", "b.txt.gz"], ["--suffix=", "b.txt.gz"]]) {
-    const badSuffix = await run("gzip", args, undefined, { fs: fs.fuse! });
+    const badSuffix = await run("gzip", args, undefined, { fs: fs });
     assert.equal(badSuffix.exitCode, 2);
   }
 
   for (const flag of ["-v", "--verbose", "-l", "--list"]) {
-    const ok = await run("gzip", [flag, "-d", "-c", "a.txt.gz"], undefined, { fs: fs.fuse! });
+    const ok = await run("gzip", [flag, "-d", "-c", "a.txt.gz"], undefined, { fs: fs });
     assert.equal(ok.exitCode, 0, ok.stderr);
   }
 

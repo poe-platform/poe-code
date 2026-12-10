@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ByteSource } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 
 const asciiA = "00000000  41                                                |A|\n00000001\n";
@@ -47,14 +48,14 @@ for (const reason of [false, 0, "", null]) {
 }
 
 test("native reads charge actual extent before retaining input", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", Uint8Array.of(65));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(65));
   const chunk = Uint8Array.of(65, 66, 67, 68);
   let lengths = 0;
   Object.defineProperty(chunk, "length", { get() { lengths++; return 1; } });
   let supplied = false;
-  fs.fuse!.read = async () => supplied ? new Uint8Array() : (supplied = true, chunk);
-  const result = await run(["-C", "file"], undefined, { limits: { maxInputBytes: 1 } }, { fs: fs.fuse! });
+  fs.read = async () => supplied ? new Uint8Array() : (supplied = true, chunk);
+  const result = await run(["-C", "file"], undefined, { limits: { maxInputBytes: 1 } }, { fs: fs });
   assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, lengths }, { exitCode: 1, stdout: "", lengths: 0 });
   assert.match(Buffer.from(result.stderr, "hex").toString(), /input bytes limit exceeded/);
 });

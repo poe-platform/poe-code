@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import { toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { RegexExecutor } from "safe-bash-regex-engine/execution/portable";
 import type { RegexWorkerRequest } from "safe-bash-regex-engine/execution/provider";
 import { createGrepCommands, type GrepLimits } from "./grep.js";
@@ -27,7 +28,7 @@ async function run(args: readonly string[], overrides: Partial<CommandContext> =
   } });
   const errors: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "grep", args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "grep", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdinIsDefault: false, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("admission fixture must not produce output"); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } }, ...overrides,
@@ -86,11 +87,11 @@ for (const chunks of [["xxx\n"], ["xxx"], ["x", "xx\n"], ["xxxx\n"], ["xxxx"], [
 }
 
 test("grep rejects the modest pattern-file spread reproduction before dispatch", { timeout: 5000 }, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/patterns", Buffer.from("x\n".repeat(131072)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/patterns", Buffer.from("x\n".repeat(131072)));
   let consumed = false;
   const stdin = (async function* () { consumed = true; yield Buffer.from("subject"); })();
-  const result = await run(["-f", "/patterns"], { fs: fs.fuse!, stdin });
+  const result = await run(["-f", "/patterns"], { fs: fs, stdin });
   assert.equal(result.code, 2);
   assert.match(result.stderr, /pattern count limit exceeded/u);
   assert.equal(result.created, 0);
@@ -115,10 +116,10 @@ test("grep count admission stops and closes pattern stdin before reading later c
 });
 
 test("grep count ceiling is cumulative across explicit options and files", { timeout: 5000 }, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("x\n".repeat(512)));
-  await fs.writeFile("/second", Buffer.from("x\n".repeat(512)));
-  const result = await run(["-e", "", "-f", "/first", "-f", "/second"], { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("x\n".repeat(512)));
+  await writeFuseFile(fs, "/second", Buffer.from("x\n".repeat(512)));
+  const result = await run(["-e", "", "-f", "/first", "-f", "/second"], { fs: fs });
   assert.equal(result.code, 2);
   assert.match(result.stderr, /pattern count limit exceeded/u);
   assert.equal(result.created, 0);
@@ -160,11 +161,11 @@ test("grep counts repeated empty options and unterminated patterns across chunks
 });
 
 test("grep preserves empty files, empty options, CR, NUL and split raw bytes", { timeout: 5000 }, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
   const chunks = [Buffer.from([0xff]), new Uint8Array(), Buffer.from([13, 10, 10, 0, 0xfe])];
   const stdin = (async function* () { for (const chunk of chunks) yield chunk; })();
-  const result = await run(["-e", "", "-e", "é\n", "-f", "/empty", "-f", "-"], { fs: fs.fuse!, stdin });
+  const result = await run(["-e", "", "-e", "é\n", "-f", "/empty", "-f", "-"], { fs: fs, stdin });
   assert.equal(result.code, 1);
   assert.equal(result.stderr, "");
   assert.deepEqual((result.messages[0]!.descriptor as { patterns: readonly string[] }).patterns, ["", "\xc3\xa9", "", "\xff\r", "", "\0\xfe"]);

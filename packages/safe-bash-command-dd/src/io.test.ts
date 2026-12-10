@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFsFromVolume, Volume } from "memfs";
-import { FsError, createMemoryFileSystem, toByteSource } from "@poe-code/safe-fs";
+import { FsError, createMemoryFuseFileSystem, toByteSource } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts/command";
 import type { DdFileHandle, DdFileOpener, DdFileRequest } from "./io.js";
 import { openDdFile } from "./io.js";
@@ -16,9 +17,9 @@ for (const operation of ["setattr", "getattr", "fileInfo"] as const) {
     [new Error("setup"), null, "cleanup"],
   ] as const) {
     test(`native ${operation} setup failure preserves primary ${String(primary)} and cleanup ${String(secondary)} (abort=${abortAt})`, async () => {
-      const backing = createMemoryFileSystem();
-      await backing.writeFile("/out", bytes("original"));
-      const core = backing.fuse!;
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/out", bytes("original"));
+      const core = backing;
       const controller = new AbortController();
       const cleanups: (() => void | Promise<void>)[] = [];
       let releases = 0;
@@ -65,7 +66,7 @@ for (const operation of ["setattr", "getattr", "fileInfo"] as const) {
           await assert.rejects(async () => cleanup(), reason => Object.is(reason, abortAt ? -0 : secondary));
         }
         assert.equal(releases, 1);
-        assert.deepEqual(await backing.readFile("/out"), bytes("original"));
+        assert.deepEqual(await readFuseFile(backing, "/out"), bytes("original"));
       } finally { await core.destroy(); }
     });
   }
@@ -358,12 +359,12 @@ test("partial writes are retried, accounted, and a failing write is not replayed
 });
 
 test("output failures close both streams without hanging on unconsumed pipe data", async () => {
-  const fs = createMemoryFileSystem();
-  fs.fuse!.write = async (_ino, _fh, _offset, chunk) => {
+  const fs = createMemoryFuseFileSystem();
+  fs.write = async (_ino, _fh, _offset, chunk) => {
     assert.ok(chunk.length > 0);
     throw new FsError("ENOSPC");
   };
-  const result = await run(["of=/out", "bs=2", "status=none"], bytes("abcdef"), { fs: fs.fuse! });
+  const result = await run(["of=/out", "bs=2", "status=none"], bytes("abcdef"), { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("No space left on device"));
 });

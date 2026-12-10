@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createPasteCommand } from "./index.js";
 
@@ -23,7 +24,7 @@ for (const serial of [false, true]) {
     const stdout: Buffer[] = [], stderr: Buffer[] = [];
     const result = await createPasteCommand().execute({
      command: "paste", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: locale },
-     fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+     fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
      stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
      stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
     });
@@ -35,8 +36,8 @@ for (const serial of [false, true]) {
  }
  for (const name of ["x\u2028y", "x\u2029y", "x\u0378y", "x\u009fy", "café"]) {
   test(`paste opens the original Unicode filename: ${JSON.stringify({ name, serial })}`, async () => {
-   const fs = createMemoryFileSystem();
-   await fs.writeFile(`/${name}`, Buffer.from("first\nsecond\n"));
+   const fs = createMemoryFuseFileSystem();
+   await writeFuseFile(fs, `/${name}`, Buffer.from("first\nsecond\n"));
    const values = createCommandArguments(serial ? ["-s", name] : [name]);
    const stdout: Buffer[] = [], stderr: Buffer[] = [];
    const result = await createPasteCommand().execute({

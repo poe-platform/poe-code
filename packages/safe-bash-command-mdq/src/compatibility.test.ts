@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import { mdq } from "./index.js";
 
@@ -2718,7 +2718,7 @@ for (const fixture of [...fixtures, ...extraFixtures, ...deepFixtures, ...valida
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = await mdq({
       command: "mdq", args: fixture.argv, cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: toByteSource(new TextEncoder().encode(fixture.stdin)),
       stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
       stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }
@@ -2741,7 +2741,7 @@ for (const selector of ["P: !s/()/x/", "P: !s/./😀/"]) {
     let stdout = "", stderr = "";
     const result = await mdq({
       command: "mdq", args: [selector], cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: toByteSource(new TextEncoder().encode("α**β**γ\n")),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

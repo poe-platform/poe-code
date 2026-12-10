@@ -1,14 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource, type ByteSource, type FsOptions } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { classify } from "./classify.js";
 import { fixtures } from "./fixtures.js";
 import { deferred, proxyFs, run } from "./helpers.js";
 
 test("bounded reads close retained authority at the prefix and ignore reported file size", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("hello"));
+  const core = memory;
   let reads = 0, released = 0, offset: bigint | undefined, size: number | undefined, signal: AbortSignal | undefined;
   const fs = proxyFs(core, {
     async getattr(...args: Parameters<typeof core.getattr>) { return { ...await core.getattr(...args), size: 1n << 60n }; },
@@ -25,8 +26,8 @@ test("bounded reads close retained authority at the prefix and ignore reported f
 });
 
 test("bounded file inspection reads through retained authority without a whole-file fallback", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from('{"ok":1}'));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from('{"ok":1}'));
+  const core = memory;
   let reads = 0;
   const fs = proxyFs(core, { async read(...args: Parameters<typeof core.read>) {
     reads++; assert.ok(args[3] <= 4); return core.read(...args);
@@ -37,8 +38,8 @@ test("bounded file inspection reads through retained authority without a whole-f
 });
 
 test("prefix cancellation reaches the core before handle release", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("hello"));
+  const core = memory;
   let released = false, signal: AbortSignal | undefined;
   const fs = proxyFs(core, {
     async read(...args: Parameters<typeof core.read>) { signal = args[4]?.signal; return core.read(...args); },
@@ -58,16 +59,16 @@ test("limit-error diagnostics still honor the active deadline", async () => {
 });
 
 test("oversized core read results fail before classification", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("x"));
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("x"));
   let allocated = false;
-  const fs = proxyFs(memory.fuse!, { async read() { allocated = true; return new Uint8Array(100); } });
+  const fs = proxyFs(memory, { async read() { allocated = true; return new Uint8Array(100); } });
   const result = await run(["entry"], { limits: { maxSniffBytes: 8 } }, { fs });
   assert.equal(allocated, true); assert.equal(result.exitCode, 1); assert.match(result.stderr, /EIO/); assert.equal(result.stdout, "");
 });
 
 test("metadata size zero does not suppress permission or stream errors", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", new Uint8Array());
-  const fs = proxyFs(memory.fuse!, { async read() { throw new FsError("EACCES", { path: "/entry" }); } });
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", new Uint8Array());
+  const fs = proxyFs(memory, { async read() { throw new FsError("EACCES", { path: "/entry" }); } });
   const result = await run(["entry"], {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /permission denied/);
 });
@@ -131,8 +132,8 @@ test("signature truncation, invalid PNG dimensions, invalid tar checksum and ove
 
 test("stream late read and return failures are not mistaken for EOF success", async () => {
   const denied = new FsError("EACCES", { path: "/entry", message: "late stream permission denied" });
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("x"));
-  const fs = proxyFs(memory.fuse!, { async read(_ino: unknown, _fh: unknown, offset: bigint) { if (offset === 0n) return Buffer.from("hello"); throw denied; } });
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("x"));
+  const fs = proxyFs(memory, { async read(_ino: unknown, _fh: unknown, offset: bigint) { if (offset === 0n) return Buffer.from("hello"); throw denied; } });
   const result = await run(["entry"], {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /late stream permission denied/);
   const reason = new Error("return failed");
@@ -144,7 +145,7 @@ test("stream late read and return failures are not mistaken for EOF success", as
 
 test("entry and argument preflight happen before filesystem access", async () => {
   let reads = 0;
-  const fs = proxyFs(createMemoryFileSystem().fuse!, { async lookup() { reads++; throw new Error("unexpected"); } });
+  const fs = proxyFs(createMemoryFuseFileSystem(), { async lookup() { reads++; throw new Error("unexpected"); } });
   for (const limits of [{ maxEntries: 1 }, { maxArgumentBytes: 2 }]) {
     const result = await run(["one", "two"], { limits }, { fs });
     assert.equal(result.exitCode, 1); assert.match(result.stderr, /entry|argument/);
@@ -153,21 +154,21 @@ test("entry and argument preflight happen before filesystem access", async () =>
 });
 
 test("ENOENT after a successful lookup remains a processing failure", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("hello"));
   const failure = new FsError("ENOENT", { message: "processing failed" });
   for (const overrides of [
     { async open() { throw failure; } },
     { async read(_ino: unknown, _fh: unknown, offset: bigint) { if (offset === 0n) return Buffer.from("x"); throw failure; } },
-    { async release(...args: Parameters<NonNullable<typeof memory.fuse>["release"]>) { await memory.fuse!.release(...args); throw failure; } },
+    { async release(...args: Parameters<typeof memory["release"]>) { await memory.release(...args); throw failure; } },
   ]) {
-    const result = await run(["-b", "entry"], { limits: { maxSniffBytes: 4 } }, { fs: proxyFs(memory.fuse!, overrides) });
+    const result = await run(["-b", "entry"], { limits: { maxSniffBytes: 4 } }, { fs: proxyFs(memory, overrides) });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
     assert.equal(result.stderr, "file: entry: ENOENT: processing failed\n");
   }
 });
 
 test("shared input/output/chunk/step limits include multiple operands and bounded diagnostics", async () => {
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!; await backing.writeFile("/one", Buffer.from("hello")); await backing.writeFile("/two", Buffer.from("world"));
+  const backing = createMemoryFuseFileSystem(); const fs = backing; await writeFuseFile(backing, "/one", Buffer.from("hello")); await writeFuseFile(backing, "/two", Buffer.from("world"));
   const input = await run(["-b", "one", "two"], { limits: { maxInputBytes: 9 } }, { fs });
   assert.equal(input.exitCode, 1); assert.equal(input.stdout, "ASCII text\n"); assert.match(input.stderr, /input limit/);
   for (const limits of [{ maxChunkBytes: 4 }, { maxSteps: 1 }]) {
@@ -207,10 +208,10 @@ test("abort during pending stream read returns upstream and observes late reject
 
 test("pending lookup and retained reads propagate signal and observe late rejections", async () => {
   for (const method of ["lookup", "read"] as const) {
-    const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
+    const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("hello"));
     const started = deferred(), controller = new AbortController(), reason = new FsError("ENOENT", { message: "cancel host" });
     let rejectHost!: (reason: unknown) => void, suppliedSignal: AbortSignal | undefined;
-    const fs = proxyFs(memory.fuse!, { [method](...args: unknown[]) {
+    const fs = proxyFs(memory, { [method](...args: unknown[]) {
       suppliedSignal = (args.at(-1) as FsOptions).signal;
       started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; });
     } });
@@ -223,7 +224,7 @@ test("pending lookup and retained reads propagate signal and observe late reject
 });
 
 test("family deadline interrupts uncooperative host operations without claiming to stop their effects", async () => {
-  const fs = proxyFs(createMemoryFileSystem().fuse!, { lookup() { return new Promise(() => {}); } });
+  const fs = proxyFs(createMemoryFuseFileSystem(), { lookup() { return new Promise(() => {}); } });
   await assert.rejects(run(["entry"], { limits: { maxDurationMs: 5 } }, { fs }), /time limit exceeded/);
 });
 
@@ -247,7 +248,7 @@ test("deadline does not retry a blocked diagnostic sink after timeout", async co
 });
 
 test("sink backpressure blocks next operand; rejection and abort retain their identities", async () => {
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!; await backing.writeFile("/one", Buffer.from("hello")); await backing.writeFile("/two", Buffer.from("world"));
+  const backing = createMemoryFuseFileSystem(); const fs = backing; await writeFuseFile(backing, "/one", Buffer.from("hello")); await writeFuseFile(backing, "/two", Buffer.from("world"));
   const started = deferred(), controller = new AbortController(), reason = new FsError("EIO", { message: "abort sink" });
   let inspected = 0, rejectWrite!: (reason: unknown) => void;
   const proxy = proxyFs(fs, { async open(...args: Parameters<typeof fs.open>) { inspected++; return fs.open(...args); } });

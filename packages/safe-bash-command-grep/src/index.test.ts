@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createGrepCommands } from "./index.js";
 import { createGrepAliases } from "./aliases.js";
@@ -14,7 +15,7 @@ for (const name of ["grep", "egrep", "fgrep", "rgrep"]) {
       let stdout = "", stderr = "";
       const result = await command.execute({
         command: name, args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: createMemoryFileSystem().fuse!,
+        fs: createMemoryFuseFileSystem(),
         stdin: { [Symbol.asyncIterator]() { assert.fail("version must not read stdin"); } },
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,7 +39,7 @@ for (const option of ["--color", "--colour"]) {
       let stdout = "", stderr = "";
       const result = await createGrepCommands()[0]!.execute({
         command: "grep", args: [...args], cwd: "/work", env: {},
-        fs: createMemoryFileSystem().fuse!, stdin: toByteSource(args[0] === "-e" || args[0] === "--" ? `${option}\n` : "a\nb\n"),
+        fs: createMemoryFuseFileSystem(), stdin: toByteSource(args[0] === "-e" || args[0] === "--" ? `${option}\n` : "a\nb\n"),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         signal: new AbortController().signal,
@@ -54,10 +55,10 @@ for (const recursive of [["-r"], ["-R"], ["-d", "recurse"], []]) {
       const name = recursive.length ? "grep" : "rgrep";
       const args = [...recursive, ...mode, "x", ...operands];
       test(`${name} ${args.join(" ")} preserves implicit versus explicit directory paths`, async () => {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/work/sub", { recursive: true });
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work/sub", { recursive: true });
         for (const file of ["a.txt", "sub/b.txt"]) {
-          await fs.writeFile(`/work/${file}`, new TextEncoder().encode("x\n"));
+          await writeFuseFile(fs, `/work/${file}`, new TextEncoder().encode("x\n"));
         }
         const grep = createGrepCommands()[0]!;
         const command = name === "grep" ? grep : createGrepAliases(grep).find(command => command.name === name)!;
@@ -65,7 +66,7 @@ for (const recursive of [["-r"], ["-R"], ["-d", "recurse"], []]) {
         let stdout = "", stderr = "";
         const result = await command.execute({
           command: name, args: values.args, argumentValues: values, cwd: "/work", env: {},
-          fs: fs.fuse!, stdin: toByteSource(""), stdinIsDefault: true,
+          fs: fs, stdin: toByteSource(""), stdinIsDefault: true,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           signal: new AbortController().signal,
@@ -87,7 +88,7 @@ test("grep help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createGrepCommands()[0]!.execute({
   command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -98,8 +99,8 @@ test("grep help works through the standalone portable factory", async () => {
 
 test("grep reads each tenant's batched input without a global Buffer", async () => {
   const filesystems = await Promise.all(["first", "other"].map(async tenant => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode(`${tenant} line\n`.repeat(40)));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(`${tenant} line\n`.repeat(40)));
     return fs;
   }));
   const originalBuffer = globalThis.Buffer;
@@ -111,7 +112,7 @@ test("grep reads each tenant's batched input without a global Buffer", async () 
       let stdout = "", stderr = "";
       const result = await command.execute({
         command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: fs.fuse!, stdin: toByteSource(""),
+        fs: fs, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         signal: new AbortController().signal,
@@ -129,13 +130,13 @@ for (const flags of [["-n"], ["-n", "--line-buffered"]]) {
   test(`concurrent grep isolates large numbered batches (${flags.join(" ")})`, async () => {
     const command = createGrepCommands()[0]!;
     await Promise.all(["A", "B"].map(async tenant => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const lines = Array.from({ length: 200 }, (_, i) => `TENANT_${tenant}_${i}_${tenant.repeat(600)}`);
-      await fs.writeFile("/input", new TextEncoder().encode(lines.join("\n") + "\n"));
+      await writeFuseFile(fs, "/input", new TextEncoder().encode(lines.join("\n") + "\n"));
       let stdout = "", stderr = "";
       const values = createCommandArguments([...flags, "TENANT_", "/input"]);
       const result = await command.execute({
-        command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+        command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -160,7 +161,7 @@ for (const [pattern, input, expected] of [
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
     command: "grep", args: ["-oP", pattern], cwd: "/work", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), stdinIsDefault: false,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input), stdinIsDefault: false,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -182,7 +183,7 @@ for (const [args, input, expected] of [
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
     command: "grep", args, cwd: "/work", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), stdinIsDefault: false,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input), stdinIsDefault: false,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -202,13 +203,13 @@ for (const [args, input, expected] of [
   [["é"], "è\n", ""],
 ] as const) {
   test(`grep matches UTF-8 literals: ${args.join(" ")}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/f", new TextEncoder().encode(input));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/f", new TextEncoder().encode(input));
     const values = createCommandArguments([...args, "/f"]);
     let stdout = "", stderr = "";
     const result = await createGrepCommands()[0]!.execute({
       command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: fs.fuse!, stdin: toByteSource(""), stdinIsDefault: true,
+      fs: fs, stdin: toByteSource(""), stdinIsDefault: true,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

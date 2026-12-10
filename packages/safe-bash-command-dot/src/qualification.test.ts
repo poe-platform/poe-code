@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { parseXml, type XmlElement } from "@poe-code/xml-ast";
 import sharp from "@poe-code/image-ast";
 import { layoutGraph, parseDot, renderSvg, serializeDot } from "@poe-code/graphviz-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createDotCommand } from "./index.js";
 import { createNeatoCommand } from "safe-bash-command-neato";
@@ -208,7 +208,7 @@ async function run(command: CommandDefinition, args: string[], source: string) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(source),
     stdout: {
       async write(bytes) {

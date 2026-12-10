@@ -1,5 +1,6 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { FuseFileSystem } from "safe-bash-contracts/filesystem";
 import type { CsvkitContext } from "./contracts.js";
 import { createReplayFile } from "./table/storage.js";
@@ -7,9 +8,9 @@ import { defaultLimits, run } from "./engine.js";
 import { utf8Codec } from "./codecs/utf8.js";
 
 function instrumentedStorage() {
-  const backing = new MemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const metrics = { bytesWritten: 0, largestWrite: 0, largestRead: 0, outstanding: 0, peakOutstanding: 0, live: 0, peakLive: 0 };
-  const core = backing.fuse!;
+  const core = backing;
   const live = new Set<unknown>();
   const fs: FuseFileSystem = { ...core,
     async createAnonymous(...args) {
@@ -80,7 +81,7 @@ test.each([800, 3200])("sort spills increasing inputs through bounded caller sto
   expect(metrics.largestWrite).toBeLessThanOrEqual(16384);
   expect(metrics.peakLive).toBeLessThanOrEqual(5);
   expect(metrics.live).toBe(0);
-  expect(await backing.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(backing, "/")).toEqual([]);
 });
 
 test("sequential formatting stops pulling reused input while its sink is blocked", async () => {
@@ -114,7 +115,7 @@ test("cancellation during output removes every spill and preserves the abort rea
   await expect(run({ command: "csvsort", settings: { sniff_limit: 0, no_inference: true } }, context(source, stdout, fs, controller.signal))).rejects.toBe(reason);
   expect(metrics.bytesWritten).toBeGreaterThan(65536);
   expect(metrics.live).toBe(0);
-  expect(await backing.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(backing, "/")).toEqual([]);
 });
 
 test("replay inference captures the clock after input consumption and preserves read-error precedence", async () => {
@@ -155,5 +156,5 @@ test("join spills duplicate groups and restores left and right-match input order
   expect(metrics.peakOutstanding).toBeLessThanOrEqual(16384);
   expect(metrics.peakLive).toBeLessThanOrEqual(8);
   expect(metrics.live).toBe(0);
-  expect(await backing.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(backing, "/")).toEqual([]);
 });

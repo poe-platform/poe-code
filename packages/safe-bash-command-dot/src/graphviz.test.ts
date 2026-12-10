@@ -1,12 +1,13 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createDotCommand } from "./index.js";
 import { createNeatoCommand } from "safe-bash-command-neato";
 import { createSvgoCommand } from "safe-bash-command-svgo";
 async function run(command: CommandDefinition, args: string[], input = "digraph { a -> b }") {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.dot", new TextEncoder().encode(input));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.dot", new TextEncoder().encode(input));
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await command.execute({
@@ -14,7 +15,7 @@ async function run(command: CommandDefinition, args: string[], input = "digraph 
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: toByteSource(input),
     stdout: {
       async write(b) {
@@ -65,7 +66,7 @@ test("raster output preserves bytes on stdout and in files", async () => {
     expect([...r.bytes.slice(0, magic.length)]).toEqual(magic);
     const f = await run(createDotCommand(), ["-T" + format, "-o", "image"]);
     expect(f.exitCode, f.stderr).toBe(0);
-    expect(await f.fs.readFile("/image")).toEqual(r.bytes);
+    expect(await readFuseFile(f.fs, "/image")).toEqual(r.bytes);
     expect(f.bytes.length).toBe(0);
   }
 });
@@ -113,7 +114,7 @@ test("svgo supports strings, streaming, precision, multipass, pretty and file ou
   expect(b.exitCode, b.stderr).toBe(0);
   const c = await run(createSvgoCommand(), ["-i", "in.dot", "-o", "out.svg"], svg);
   expect(c.exitCode, c.stderr).toBe(0);
-  expect(new TextDecoder().decode(await c.fs.readFile("/out.svg"))).toBe(b.text);
+  expect(new TextDecoder().decode(await readFuseFile(c.fs, "/out.svg"))).toBe(b.text);
   for (const args of [["-p", "-1"], ["--indent", "999"], ["-s"], ["--unknown"]])
     expect((await run(createSvgoCommand(), args, svg)).exitCode).not.toBe(0);
 });
@@ -123,20 +124,20 @@ test("Graphviz family registers all commands and works in shell pipelines", asyn
   const { Shell } = await import(shellSource);
   const { graphvizCommands, parseDot } = await import(pluginSource);
   expect(parseDot("digraph { a }").directed).toBe(true);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(graphvizCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(graphvizCommands());
   try {
     expect(await shell.exec("dot -Tsvg graph.dot | svgo - -o graph.svg --multipass")).toMatchObject(
       { exitCode: 0, stdout: "", stderr: "" }
     );
-    expect(new TextDecoder().decode(await fs.readFile("/graph.svg"))).toContain("<svg");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/graph.svg"))).toContain("<svg");
     expect(await shell.exec("neato -Twebp graph.dot -o graph.webp")).toMatchObject({
       exitCode: 0,
       stdout: "",
       stderr: ""
     });
-    expect(new TextDecoder().decode((await fs.readFile("/graph.webp")).slice(0, 4))).toBe("RIFF");
+    expect(new TextDecoder().decode((await readFuseFile(fs, "/graph.webp")).slice(0, 4))).toBe("RIFF");
   } finally {
     await shell.dispose();
   }

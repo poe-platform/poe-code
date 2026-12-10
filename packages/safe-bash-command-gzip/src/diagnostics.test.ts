@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { FsError } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { chunks, run } from "./test-helpers.js";
 
 for (const command of ["gzip", "gunzip", "zcat"]) {
@@ -13,13 +14,13 @@ for (const command of ["gzip", "gunzip", "zcat"]) {
       ["len.gz", Buffer.from(member).fill(0, member.length - 4)],
       ["short.gz", member.subarray(0, -1)],
     ] as const;
-    const fs = createMemoryFileSystem();
-    for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
-    const result = await run(command, ["-t", ...files.map(([name]) => name)], undefined, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+    const result = await run(command, ["-t", ...files.map(([name]) => name)], undefined, { fs: fs });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout.length, 0);
     assert.equal(result.stderr, `${command}: /crc.gz: incorrect data check (CRC)\n${command}: /len.gz: incorrect length check\n${command}: /short.gz: unexpected end of file\n`);
-    for (const [name, bytes] of files) assert.deepEqual(Buffer.from(await fs.readFile(`/${name}`)), bytes);
+    for (const [name, bytes] of files) assert.deepEqual(Buffer.from(await readFuseFile(fs, `/${name}`)), bytes);
   });
 
   test(`${command} labels implicit and explicit stdin diagnostics`, async () => {
@@ -38,10 +39,10 @@ for (const command of ["gzip", "gunzip", "zcat"]) {
 }
 
 test("gzip preserves filesystem diagnostics during operand execution", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.gz", gzipSync("payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.gz", gzipSync("payload"));
   const error = new FsError("EIO", { path: "/input.gz" });
-  const core = { ...fs.fuse!, async open() { throw error; } };
+  const core = { ...fs, async open() { throw error; } };
   const result = await run("gzip", ["-t", "input.gz"], undefined, { fs: core });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout.length, 0);

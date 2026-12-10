@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createPasteCommand } from "./index.js";
 
@@ -21,10 +22,10 @@ for (const [args, stdout, stderr, exitCode] of [
  [["a{b}"], "", "paste: a{b}: No such file or directory\n", 1],
 ] as const) {
  test(`paste C-locale file diagnostics for ${JSON.stringify(args)}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", new TextEncoder().encode("A\nB\nC"));
-  await fs.writeFile("/b", new TextEncoder().encode("1\n2\n"));
-  await fs.mkdir("/dir");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new TextEncoder().encode("A\nB\nC"));
+  await writeFuseFile(fs, "/b", new TextEncoder().encode("1\n2\n"));
+  await mkdirFusePath(fs, "/dir");
   const values = createCommandArguments(args);
   const output = { stdout: "", stderr: "" };
   const result = await createPasteCommand().execute({
@@ -56,7 +57,7 @@ for (const serial of [false, true]) {
    const output = { stdout: "", stderr: "" };
    const result = await createPasteCommand().execute({
     command: "paste", args: values.args, argumentValues: values, cwd: "/", env,
-    fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { output.stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { output.stderr += new TextDecoder().decode(bytes); } },
    });

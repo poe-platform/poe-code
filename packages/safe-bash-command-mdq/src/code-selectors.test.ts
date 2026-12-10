@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import { mdq } from "./index.js";
 
@@ -165,7 +165,7 @@ const fixtures = [
 for (const fixture of fixtures) test(`code selector ${JSON.stringify(fixture.argv)}`, async () => {
   let stdout = "", stderr = "";
   const result = await mdq({
-    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: toByteSource(new TextEncoder().encode(fixture.stdin)),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

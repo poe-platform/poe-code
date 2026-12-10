@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createLessCommand, settings } from "./index.js";
 
@@ -21,9 +22,9 @@ test("less input quotas are optional with equivalent flat and nested options", (
 });
 
 test("less preserves leading UTF-8 BOM in pattern search and line-number modes and recovers across missing files", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bomText = new TextEncoder().encode("\uFEFFalpha\n\n\nbeta\n");
-  await fs.writeFile("/doc.txt", bomText);
+  await writeFuseFile(fs, "/doc.txt", bomText);
 
   const run = async (rawArgs: string[]) => {
     let stdout = "";
@@ -33,7 +34,7 @@ test("less preserves leading UTF-8 BOM in pattern search and line-number modes a
       args: createCommandArguments(rawArgs).args,
       cwd: "/",
       env: {},
-      fs: fs.fuse!,
+      fs: fs,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },

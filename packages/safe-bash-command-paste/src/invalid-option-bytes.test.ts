@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
 import { createPasteCommand } from "./index.js";
 
@@ -19,7 +19,7 @@ for (const prefix of ["-", "-sz"]) {
    const stdout: number[] = [], stderr: number[] = [];
    const result = await createPasteCommand().execute({
     command: "paste", args: args.args, argumentValues: args, cwd: "/", env: { LC_ALL: "C" },
-    fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(...bytes); } },
     stderr: { async write(bytes) { stderr.push(...bytes); } },
     signal: new AbortController().signal,

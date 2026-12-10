@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { sniff } from "../csv/sniffer.js";
 import { RowStorage } from "../table/external.js";
 import { createReplayFile } from "../table/storage.js";
@@ -14,8 +14,8 @@ test("external dialect inference preserves quote patterns and frequency modes", 
     for (let index = 0; index < 35; index++) { seed = (seed * 1664525 + 1013904223) >>> 0; text += alphabet[seed % alphabet.length]; }
     samples.push(text);
   }
-  const backing = new MemoryFileSystem();
-  const storage = new RowStorage(() => createReplayFile(backing.fuse!, "/", new AbortController().signal));
+  const backing = createMemoryFuseFileSystem();
+  const storage = new RowStorage(() => createReplayFile(backing, "/", new AbortController().signal));
   try {
     for (const sample of samples) {
       const source = async function* () { for (const char of sample) yield char; };

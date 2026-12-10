@@ -1,13 +1,14 @@
+import { resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { createPasteCommand } from "./index.js";
 
 async function fixture(args: string[], stdin: ByteSource, separator = "\n") {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/A", new TextEncoder().encode(`1${separator}2${separator}`));
- await fs.writeFile("/B", new TextEncoder().encode(`x${separator}`));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/A", new TextEncoder().encode(`1${separator}2${separator}`));
+ await writeFuseFile(fs, "/B", new TextEncoder().encode(`x${separator}`));
  const values = createCommandArguments(args);
  const output = { stdout: "", stderr: "" };
  const context: CommandContext = {
@@ -41,14 +42,21 @@ for (const separator of ["\n", "\0"]) {
 for (const serial of [false, true]) {
  test(`paste continues after a named stream read error, serial=${serial}`, async () => {
   const { context, output } = await fixture([...(serial ? ["-s"] : []), "A", "B"], toByteSource(""));
-  const readStream = context.fs.readStream!.bind(context.fs);
+  const source = await resolveFusePath(context.fs, "/A");
+  await source.forget();
+  const read = context.fs.read.bind(context.fs);
+  const release = context.fs.release.bind(context.fs);
   let closed = false;
-  context.fs.readStream = async function* (path, options) {
-   if (path !== "/A") { yield* readStream(path, options); return; }
-   try {
-    yield new TextEncoder().encode("partial");
-    throw new FsError("EIO", { path });
-   } finally { closed = true; }
+  const handles = new Set();
+  context.fs.read = async (...args) => {
+   if ((await context.fs.getattr(args[0], args[1])).ino !== source.attr.ino) return read(...args);
+   handles.add(args[1]);
+   if (args[2] === 0n) return new TextEncoder().encode("partial");
+   throw new FsError("EIO");
+  };
+  context.fs.release = async (...args) => {
+   await release(...args);
+   if (handles.has(args[1])) closed = true;
   };
   const result = await createPasteCommand().execute(context);
   assert.equal(result.exitCode, 1);

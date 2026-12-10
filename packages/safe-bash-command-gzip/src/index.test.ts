@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { commandRuntimeIdentity, createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createGzipCommand, createGzipCommands, gzipCommands } from "./index.js";
 
@@ -9,7 +9,7 @@ async function run(command: CommandDefinition, args: string[], input = "") {
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,

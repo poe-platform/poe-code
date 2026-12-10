@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ByteSource } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createHexdumpCommand } from "./index.js";
 import { run } from "./test-helpers.js";
 
@@ -29,35 +30,35 @@ for (const reason of [false, 0, "", null]) {
   });
   test("stat type admission " + JSON.stringify(reason), async () => {
     const caller = new AbortController();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/file", Buffer.from("A"));
-    const core = fs.fuse!, lookup = core.lookup;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Buffer.from("A"));
+    const core = fs, lookup = core.lookup;
     let capabilities = 0;
     core.lookup = async (...args) => {
       const entry = await lookup(...args);
       return { ...entry, attr: { ...entry.attr, get type() { caller.abort(reason); return "file" as const; } } };
     };
     Object.defineProperty(core, "open", { get() { capabilities++; return () => assert.fail("cancelled"); } });
-    await assert.rejects(run(["file"], undefined, {}, { fs: fs.fuse!, signal: caller.signal }), error => Object.is(error, reason));
+    await assert.rejects(run(["file"], undefined, {}, { fs: fs, signal: caller.signal }), error => Object.is(error, reason));
     assert.equal(capabilities, 0);
   });
   test("cwd getter blocks fs getter " + JSON.stringify(reason), async () => {
     const caller = new AbortController();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let filesystem = 0;
     await assert.rejects(async () => createHexdumpCommand().execute({ command: "hexdump", args: ["a"], env: {}, signal: caller.signal,
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
-      get cwd() { caller.abort(reason); return "/"; }, get fs() { filesystem++; return fs.fuse!; },
+      get cwd() { caller.abort(reason); return "/"; }, get fs() { filesystem++; return fs; },
     }), error => Object.is(error, reason));
     assert.equal(filesystem, 0);
   });
   test("native read getter blocks descriptor dispatch " + JSON.stringify(reason), async () => {
     const caller = new AbortController();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/file", Buffer.from("A"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Buffer.from("A"));
     let reads = 0;
-    Object.defineProperty(fs.fuse!, "read", { get() { caller.abort(reason); return async () => { reads++; return Buffer.from("A"); }; } });
-    await assert.rejects(run(["file"], undefined, {}, { fs: fs.fuse!, signal: caller.signal }), error => Object.is(error, reason));
+    Object.defineProperty(fs, "read", { get() { caller.abort(reason); return async () => { reads++; return Buffer.from("A"); }; } });
+    await assert.rejects(run(["file"], undefined, {}, { fs: fs, signal: caller.signal }), error => Object.is(error, reason));
     assert.equal(reads, 0);
   });
 }

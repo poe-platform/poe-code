@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 
 for (const [args, expected] of [
@@ -9,9 +10,9 @@ for (const [args, expected] of [
   [["--no-squeezing", "-C"], "00000000  61 62 63 64 65 66 67 68                           |abcdefgh|\n00000008\n"],
   [["-X"], "0000000  61  62  63  64  65  66  67  68" + " ".repeat(32) + "\n0000008\n"],
 ] as const) test(`hexdump file regression: ${args.join(" ")}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/f", new TextEncoder().encode("abcdefgh"));
-  const result = await run([...args, "/f"], undefined, {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/f", new TextEncoder().encode("abcdefgh"));
+  const result = await run([...args, "/f"], undefined, {}, { fs: fs });
   assert.equal(result.exitCode, 0, Buffer.from(result.stderr, "hex").toString());
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdout, "hex").toString(), expected);
@@ -38,7 +39,7 @@ for (const args of [["--length"], ["--skip"], ["--format"], ["--unknown"], ["--c
 }
 
 test("option terminator preserves long-looking filenames", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/--canonical", new TextEncoder().encode("a"));
-  assert.deepEqual(await run(["--", "--canonical"], undefined, {}, { fs: fs.fuse! }), await run(["/--canonical"], undefined, {}, { fs: fs.fuse! }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/--canonical", new TextEncoder().encode("a"));
+  assert.deepEqual(await run(["--", "--canonical"], undefined, {}, { fs: fs }), await run(["/--canonical"], undefined, {}, { fs: fs }));
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createHexdumpCommand } from './index.js';
-import { MemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import type { CommandContext, InvocationCleanup } from 'safe-bash-contracts';
 
 function deferred() {
@@ -15,7 +15,7 @@ function fixture() {
   const signal = new AbortController().signal;
   let close: InvocationCleanup | undefined;
   const context: { -readonly [Key in keyof CommandContext]: CommandContext[Key] } = {
-    command: 'hexdump', args: [], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!, signal,
+    command: 'hexdump', args: [], cwd: '/', env: {}, fs: createMemoryFuseFileSystem(), signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { assert.equal(this, context); close = cleanup; },
   };

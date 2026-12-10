@@ -1,16 +1,17 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { layoutGraph, parseDot, renderSvg } from "@poe-code/graphviz-ast";
 import { expect, test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createDotCommand, dotCommands, type DotCommandsOptions } from "./index.js";
 
 async function run(source: string, args: string[] = [], options: DotCommandsOptions = {}, signal = new AbortController().signal) {
-  const fs = createMemoryFileSystem(); let stdout = ""; let stderr = "";
+  const fs = createMemoryFuseFileSystem(); let stdout = ""; let stderr = "";
   const result = await createDotCommand(options).execute({ command: "dot", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs: fs.fuse!, signal, stdin: toByteSource(source),
+    cwd: "/", env: {}, fs: fs, signal, stdin: toByteSource(source),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stdout, stderr };
 }
@@ -47,25 +48,25 @@ test("pipes DOT through SVG conversion from a virtual shell script", async () =>
   const { Shell } = await import(shellSource);
   const converterSource: string = "../../safe-bash-command-rsvg-convert/src/index.js";
   const { rsvgConvertCommands } = await import(converterSource);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
-  await fs.writeFile("/render.sh", new TextEncoder().encode("dot -Tsvg graph.dot | rsvg-convert -f pdf -o graph.pdf\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(dotCommands()).use(rsvgConvertCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
+  await writeFuseFile(fs, "/render.sh", new TextEncoder().encode("dot -Tsvg graph.dot | rsvg-convert -f pdf -o graph.pdf\n"));
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(dotCommands()).use(rsvgConvertCommands());
   try {
     const result = await shell.exec("sh /render.sh");
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-    expect(PdfDocument.load(await fs.readFile("/graph.pdf")).pageCount).toBe(1);
+    expect(PdfDocument.load(await readFuseFile(fs, "/graph.pdf")).pageCount).toBe(1);
   } finally { await shell.dispose(); }
 });
 
 test.each(["svg", "pdf", "png"])("renders DOT to %s in the VFS", async format => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/graph.dot", new TextEncoder().encode('digraph { a [label="Build"]; a -> b; }'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode('digraph { a [label="Build"]; a -> b; }'));
   const result = await createDotCommand().execute({ command: "dot", args: createCommandArguments([`-T${format}`, "graph.dot", "-o", `out.${format}`]).args,
-    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs: fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0);
-  const bytes = await fs.readFile(`/out.${format}`);
+  const bytes = await readFuseFile(fs, `/out.${format}`);
   if (format === "svg") expect(new TextDecoder().decode(bytes)).toContain("Build");
   if (format === "pdf") expect(PdfDocument.load(bytes).pageCount).toBe(1);
   if (format === "png") expect(decodePng(bytes).width).toBeGreaterThan(0);

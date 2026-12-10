@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import { admitLimits, MdqBudget, type LimitOptions } from "./budget.js";
 import { MdqWriter } from "./writer.js";
 
 function setup(width?: number, limits: LimitOptions = {}) {
   const caller = new AbortController();
-  const budget = new MdqBudget({ command: "mdq", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  const budget = new MdqBudget({ command: "mdq", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: caller.signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }
   }, admitLimits(limits));
   return { writer: new MdqWriter(budget, width), caller, budget };

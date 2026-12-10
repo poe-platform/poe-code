@@ -1,17 +1,18 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createGrepCommands } from "./index.js";
 
 async function run(args: string[], bytes: Uint8Array) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/bin", bytes);
-  await fs.writeFile("/work/t", new TextEncoder().encode("a1\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/bin", bytes);
+  await writeFuseFile(fs, "/work/t", new TextEncoder().encode("a1\n"));
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
-    command: "grep", args, cwd: "/work", env: {}, fs: fs.fuse!,
+    command: "grep", args, cwd: "/work", env: {}, fs: fs,
     stdin: toByteSource(bytes), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

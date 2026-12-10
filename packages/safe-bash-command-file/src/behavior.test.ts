@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CommandRegistry, FsError, toByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createFileCommand, createFileCommands, fileCommands } from "./index.js";
 import { fixtures } from "./fixtures.js";
 import { proxyFs, run } from "./helpers.js";
@@ -29,8 +30,8 @@ test("Latin-1 fallback decodes JSON and rejects controls without overriding Unic
 
 for (const specimen of fixtures) {
   test(`byte fixture: ${specimen.name} (MIME exact; human semantic)`, async () => {
-    const backing = createMemoryFileSystem(); const fs = backing.fuse!;
-    await backing.writeFile("/misleading.exe", specimen.bytes);
+    const backing = createMemoryFuseFileSystem(); const fs = backing;
+    await writeFuseFile(backing, "/misleading.exe", specimen.bytes);
     const mime = await run(["-bi", "misleading.exe"], {}, { fs });
     assert.equal(mime.exitCode, 0); assert.equal(mime.stderr, "");
     assert.equal(mime.stdout, `${specimen.mime}; charset=${specimen.encoding}\n`);
@@ -140,15 +141,15 @@ test("options, missing operands, terminator, MIME accumulation and version profi
   }
   assert.match((await run(["--version"])).stdout, /virtual-bash-file-v1/);
   assert.match((await run(["--help"])).stdout, /Usage: file/);
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!; await backing.writeFile("/-x", Buffer.from("hello\n"));
+  const backing = createMemoryFuseFileSystem(); const fs = backing; await writeFuseFile(backing, "/-x", Buffer.from("hello\n"));
   assert.equal((await run(["-b", "--mime-type", "--mime-encoding", "--", "-x"], {}, { fs })).stdout, "text/plain; charset=us-ascii\n");
   assert.equal((await run(["--mime-encoding", "-"], {}, { stdin: toByteSource("hello") })).stdout, "/dev/stdin: us-ascii\n");
 });
 
 test("filename lists and output separators accept short and long options", async () => {
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!;
-  await backing.writeFile("/input", Buffer.from("hello\n"));
-  await backing.writeFile("/names", Buffer.from("input\n"));
+  const backing = createMemoryFuseFileSystem(); const fs = backing;
+  await writeFuseFile(backing, "/input", Buffer.from("hello\n"));
+  await writeFuseFile(backing, "/names", Buffer.from("input\n"));
   for (const args of [["--separator=:", "input"], ["-F:", "input"], ["-F", ":", "input"], ["--separator", ":", "input"]]) {
     assert.equal((await run(args, {}, { fs })).stdout, "input: ASCII text\n");
   }
@@ -164,17 +165,17 @@ test("filename lists and output separators accept short and long options", async
 });
 
 test("filename lists preserve lines, option order, stdin consumption and entry bounds", async () => {
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!;
-  await backing.writeFile("/input", Buffer.from("hello\n"));
-  await backing.writeFile("/two words", Buffer.from("hello\n"));
-  await backing.writeFile("/names", Buffer.from("two words\ninput"));
+  const backing = createMemoryFuseFileSystem(); const fs = backing;
+  await writeFuseFile(backing, "/input", Buffer.from("hello\n"));
+  await writeFuseFile(backing, "/two words", Buffer.from("hello\n"));
+  await writeFuseFile(backing, "/names", Buffer.from("two words\ninput"));
   assert.equal((await run(["-f", "names", "-F", "=", "input"], {}, { fs })).stdout,
     "two words: ASCII text\ninput: ASCII text\ninput= ASCII text\n");
   assert.equal((await run(["-f", "-", "-"], {}, { fs, stdin: toByteSource("input\n") })).stdout,
     "input: ASCII text\n/dev/stdin: empty\n");
-  await backing.writeFile("/names", Buffer.from(""));
+  await writeFuseFile(backing, "/names", Buffer.from(""));
   assert.equal((await run(["-f", "names"], {}, { fs })).exitCode, 0);
-  await backing.writeFile("/names", Buffer.from("input\ninput\n"));
+  await writeFuseFile(backing, "/names", Buffer.from("input\ninput\n"));
   const limited = await run(["-f", "names"], { limits: { maxEntries: 1 } }, { fs });
   assert.equal(limited.exitCode, 1); assert.match(limited.stderr, /entry limit/);
   for (const args of [["-f"], ["-F"], ["--files-from"], ["--separator"]]) {
@@ -191,8 +192,8 @@ test("filename lists preserve lines, option order, stdin consumption and entry b
 });
 
 test("directories, empty files, links, dangling links, errors and multiple operands", async () => {
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!; await backing.mkdir("/dir"); await backing.writeFile("/empty", new Uint8Array());
-  await backing.writeFile("/text", Buffer.from("hello\n")); await backing.symlink!("text", "/link"); await backing.symlink!("missing", "/dangling");
+  const backing = createMemoryFuseFileSystem(); const fs = backing; await mkdirFusePath(backing, "/dir"); await writeFuseFile(backing, "/empty", new Uint8Array());
+  await writeFuseFile(backing, "/text", Buffer.from("hello\n")); await symlinkFusePath(backing, "text", "/link"); await symlinkFusePath(backing, "missing", "/dangling");
   const mixed = await run(["dir", "empty", "missing", "text"], {}, { fs });
   assert.equal(mixed.exitCode, 0); assert.equal(mixed.stdout, "dir: directory\nempty: empty\nmissing: cannot open `missing' (No such file or directory)\ntext: ASCII text\n");
   assert.equal(mixed.stderr, "");
@@ -224,8 +225,8 @@ test("missing diagnostics retain MIME-independent text and configured record for
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
     assert.equal(result.stdout, stdout);
   }
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!;
-  await backing.writeFile("/names", Buffer.from("absent\n"));
+  const backing = createMemoryFuseFileSystem(); const fs = backing;
+  await writeFuseFile(backing, "/names", Buffer.from("absent\n"));
   const listed = await run(["-f", "names", "-b", "absent"], {}, { fs });
   assert.equal(listed.exitCode, 0); assert.equal(listed.stderr, "");
   assert.equal(listed.stdout, `absent: ${diagnostic}\n${diagnostic}\n`);
@@ -233,7 +234,7 @@ test("missing diagnostics retain MIME-independent text and configured record for
 
 test("missing-file handling does not turn host faults or stdin failures into success", async () => {
   const fault = Object.assign(new Error("host fault"), { code: "ENOENT" });
-  const fs = proxyFs(createMemoryFileSystem().fuse!, { async lookup() { throw fault; } });
+  const fs = proxyFs(createMemoryFuseFileSystem(), { async lookup() { throw fault; } });
   await assert.rejects(run(["absent"], {}, { fs }), error => error === fault);
   const stdin = { async *[Symbol.asyncIterator]() { yield Buffer.from("hello"); throw new FsError("ENOENT", { message: "input failed" }); } };
   const result = await run(["-b", "-"], {}, { stdin });
@@ -242,19 +243,19 @@ test("missing-file handling does not turn host faults or stdin failures into suc
 });
 
 test("terminal-dangerous filenames and link targets are escaped without mutating VFS paths", async () => {
-  const backing = createMemoryFileSystem(); const fs = backing.fuse!; const name = "bad\n\u001b\u202e";
-  await backing.writeFile("/" + name, Buffer.from("hello\n")); await backing.symlink!(name, "/link");
+  const backing = createMemoryFuseFileSystem(); const fs = backing; const name = "bad\n\u001b\u202e";
+  await writeFuseFile(backing, "/" + name, Buffer.from("hello\n")); await symlinkFusePath(backing, name, "/link");
   const result = await run([name, "link"], {}, { fs });
   assert.equal(result.stdout, "bad\\u{a}\\u{1b}\\u{202e}: ASCII text\nlink: symbolic link to bad\\u{a}\\u{1b}\\u{202e}\n");
 });
 
 test("permission errors retain meaning, status and later operand processing", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/ok", Buffer.from("hello\n")); await memory.writeFile("/denied", Buffer.from("secret"));
-  await memory.chmod("/denied", 0);
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/ok", Buffer.from("hello\n")); await writeFuseFile(memory, "/denied", Buffer.from("secret"));
+  await setattrFusePath(memory, "/denied", { mode: 0 });
+  const fs = memory;
   const result = await run(["denied", "ok"], {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "ok: ASCII text\n");
   assert.match(result.stderr, /file: denied: EACCES: permission denied/);
-  await memory.chmod("/denied", 0o600);
-  assert.equal(Buffer.from(await memory.readFile("/denied")).toString(), "secret");
+  await setattrFusePath(memory, "/denied", { mode: 0o600 });
+  assert.equal(Buffer.from(await readFuseFile(memory, "/denied")).toString(), "secret");
 });

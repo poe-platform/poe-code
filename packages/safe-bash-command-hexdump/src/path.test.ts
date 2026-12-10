@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 
 test("empty filename reports ENOENT rather than resolving to cwd", async () => {
@@ -9,17 +10,17 @@ test("empty filename reports ENOENT rather than resolving to cwd", async () => {
 });
 
 test("trailing slash on a regular file reports ENOTDIR", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", Buffer.from("A"));
-  const result = await run(["-C", "a/"], undefined, {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Buffer.from("A"));
+  const result = await run(["-C", "a/"], undefined, {}, { fs: fs });
   assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: Buffer.from("hexdump: a/: Not a directory\n").toString("hex") });
 });
 
 for (const [flag, fields] of [["b", "101 102"], ["c", "  A   B"], ["d", "  16961"], ["x", "   4241"]]) {
   test(`-${flag} renders the reported VFS bytes exactly`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(65, 66));
-    assert.deepEqual(await run([`-${flag}`, "input"], undefined, {}, { fs: fs.fuse! }), {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Uint8Array.of(65, 66));
+    assert.deepEqual(await run([`-${flag}`, "input"], undefined, {}, { fs: fs }), {
       exitCode: 0, stdout: Buffer.from(`0000000 ${fields}${" ".repeat(56)}\n0000002\n`).toString("hex"), stderr: "",
     });
   });

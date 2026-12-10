@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import { mdq } from "./index.js";
 import fixtures from "./oracle-fixtures.json" with { type: "json" };
@@ -8,14 +9,14 @@ import renderFixtures from "./render-oracle-fixtures.json" with { type: "json" }
 
 const encoder = new TextEncoder();
 for (const fixture of [...fixtures, ...renderFixtures]) test(`mdq v0.10.0: ${fixture.id}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [name, text] of Object.entries(fixture.files)) {
     assert.equal(typeof text, "string");
-    await fs.writeFile("/" + name, encoder.encode(text as string));
+    await writeFuseFile(fs, "/" + name, encoder.encode(text as string));
   }
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await mdq({
-    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(encoder.encode(fixture.stdin)),
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }

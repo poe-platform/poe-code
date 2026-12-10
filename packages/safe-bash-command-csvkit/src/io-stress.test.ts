@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { execute, defaultLimits } from "./engine.js";
@@ -7,7 +8,7 @@ import type { CsvkitContext } from "./contracts.js";
 import { LazyInput } from "./io/index.js";
 import { Runtime } from "./runtime.js";
 import { csvcut } from "./commands/csvcut.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import ioReference from "../../../docs/csvkit/io-reference.json" with { type: "json" };
 
 function fixture(argv: readonly string[], overrides: Partial<CsvkitContext> = {}) {
@@ -30,9 +31,9 @@ function fixture(argv: readonly string[], overrides: Partial<CsvkitContext> = {}
 
 test.each([false, true])("IO stress: unlimited file reads support finite-only filesystem APIs (side input=%s)", async sideInput => {
   for (const maximum of [undefined, Infinity, 4]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/data.csv", new TextEncoder().encode("a\n"));
-    const f = fixture([], { fs: { readFile: fs.readFile.bind(fs), writeFile: fs.writeFile.bind(fs) },
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data.csv", new TextEncoder().encode("a\n"));
+    const f = fixture([], { fs: { readFile: (path, options) => readFuseFile(fs, path, options), writeFile: (path, bytes, options) => writeFuseFile(fs, path, bytes, options) },
       limits: { ...defaultLimits, ...(maximum === undefined ? {} : { maxInputBytes: maximum }) } });
     const runtime = new Runtime(f.context, csvcut, {});
     const read = async () => {

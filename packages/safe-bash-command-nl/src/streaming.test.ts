@@ -1,14 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { createNlCommand, type NlCommandsOptions } from "./index.js";
 
 async function run(stdin: ByteSource, options: NlCommandsOptions = {}, args: string[] = [], quota = Infinity) {
   let stdout = "";
   const events: string[] = [];
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/next", new TextEncoder().encode("d\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/next", new TextEncoder().encode("d\n"));
   const values = createCommandArguments(["-w1", "-s|", ...args]);
   const context: CommandContext & { remainingOutputBytes(): number } = {
     command: "nl", args: values.args, argumentValues: values, cwd: "/", env: {}, fs, stdin,
@@ -67,7 +68,7 @@ test("nl flushes complete records before requesting another input chunk", async 
   }
   const result = await createNlCommand().execute({
     command: "nl", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: input(),
+    fs: createMemoryFuseFileSystem(), stdin: input(),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write() {} }, signal: new AbortController().signal,
   });

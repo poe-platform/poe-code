@@ -7013,7 +7013,7 @@ pub(super) fn cmd_gzip(
     for plan in plans {
         let mut stop_on_corruption = false;
         let failure = |e: String| err_out(&format!("{invoked}: {e}\n"), 1);
-        let run = (|| {
+        let run : Result<(), BuiltinOutcome> = (|| {
             let check_source = || {
                 if let Some(p) = &plan {
                     let stat = fs.getattr(p.input.path.entry.ino, Some(p.input.fh),

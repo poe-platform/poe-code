@@ -18,13 +18,13 @@ async function publicImport(name, subpath) {
 const { Shell } = await publicImport('safe-bash', '.');
 const { pythonCommands } = await publicImport('safe-bash', './commands/python');
 const { createDockerPythonExecutorPool } = await publicImport('safe-bash', './commands/python/docker');
-const { MemoryFileSystem } = await publicImport('safe-fs', './core');
+const { createMemoryFuseFileSystem, readFuseFile, readFuseDirectory } = await publicImport('safe-fs', './core');
 const configuration = { socketPath, image, memoryBytes: 268435456, cpus: 1, deadlineMs: 15000, maxConcurrentExecutors: 2 };
 const command = source => "python -c '" + source.split("'").join("'\\''") + "'";
 
 test('public Docker executor runs real native Python with canonical binary files and temporary cleanup', { timeout: 45000 }, async context => {
   const pool = await createDockerPythonExecutorPool(configuration);
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   try {
     const result = await shell.exec(command(`import tempfile, pathlib, zlib, sys
@@ -35,8 +35,8 @@ with tempfile.TemporaryDirectory(dir="/") as directory:
 pathlib.Path("/output").write_bytes(bytes([0, 255, 42]))
 print(sys.version_info[:3], flush=True)`));
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile('/output'), new Uint8Array([0, 255, 42]));
-    assert.deepEqual(await fs.readdir('/'), [{ name: 'output', type: 'file' }]);
+    assert.deepEqual(await readFuseFile(fs, '/output'), new Uint8Array([0, 255, 42]));
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type })), [{ name: 'output', type: 'file' }]);
     assert.equal(pool.inspect().active, 0);
     context.diagnostic(JSON.stringify({ python: result.stdout.trim(), canonicalBinary: true, temporaryCleanup: true, retired: true }));
   } finally { await shell.dispose(); await pool.dispose(); }
@@ -50,7 +50,7 @@ test('reflected native networking cannot reach a listener on the Docker host', {
   server.on('connection', () => { connections++; });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '0.0.0.0', resolve); });
   const pool = await createDockerPythonExecutorPool(configuration);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   try {
     const probe = `const net = require('node:net');
 const socket = net.connect({host: ${JSON.stringify(address)}, port: ${server.address().port}});
@@ -76,10 +76,10 @@ test('shared admission and CPU cancellation preserve a blocked sibling interpret
   const controller = new AbortController();
   let ready;
   const initialized = new Promise(resolve => { ready = resolve; });
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor,
+  const first = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor,
     onProgress(event) { if (event.phase === 'ready') ready(); } }));
-  const sibling = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
-  const saturated = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const sibling = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const saturated = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   let reading;
   const blocked = new Promise(resolve => { reading = resolve; });
   let supply;
@@ -118,7 +118,7 @@ test('shared admission and CPU cancellation preserve a blocked sibling interpret
 
 test('cancellation retires real Python blocked on opaque input without admitting a late write', { timeout: 45000 }, async () => {
   const pool = await createDockerPythonExecutorPool(configuration);
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   const controller = new AbortController();
   let entered;
@@ -138,7 +138,7 @@ test('cancellation retires real Python blocked on opaque input without admitting
     assert.equal(pool.inspect().active, 0);
     supply({ done: false, value: new Uint8Array([99]) });
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(await fs.readdir('/'), []);
+    assert.deepEqual(await readFuseDirectory(fs, '/'), []);
     const result = await shell.exec(command('print("recovered", flush=True)'));
     assert.equal(result.exitCode, 0, result.stderr);
   } finally { controller.abort(reason); await running; await shell.dispose(); await pool.dispose(); }
@@ -148,7 +148,7 @@ test('JavaScript reflection stays inside the non-root read-only container withou
   const previous = process.env.POE_PYTHON_HOST_CANARY;
   process.env.POE_PYTHON_HOST_CANARY = 'not-granted-to-the-container';
   const pool = await createDockerPythonExecutorPool(configuration);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   try {
     const result = await shell.exec(command(`import pyodide_js, json
 probe = pyodide_js._module.FS.readFile.constructor("""
@@ -177,7 +177,7 @@ print(probe(), flush=True)`));
 
 test('an external deadline terminates a CPU loop and preserves acknowledged canonical writes', { timeout: 45000 }, async () => {
   const pool = await createDockerPythonExecutorPool({ ...configuration, deadlineMs: 4000 });
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   try {
     const result = await shell.exec(command(`import os
@@ -189,7 +189,7 @@ while True:
     pass`));
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /host deadline/);
-    assert.deepEqual(await fs.readFile('/acknowledged'), new Uint8Array([42]));
+    assert.deepEqual(await readFuseFile(fs, '/acknowledged'), new Uint8Array([42]));
     assert.equal(pool.inspect().active, 0);
     const recovered = await shell.exec(command('print("recovered", flush=True)'));
     assert.equal(recovered.exitCode, 0, recovered.stderr);
@@ -199,7 +199,7 @@ while True:
 
 test('allocation pressure is bounded and leaves a new invocation usable', { timeout: 45000 }, async () => {
   const pool = await createDockerPythonExecutorPool(configuration);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   try {
     const result = await shell.exec(command('payload = bytearray(1024 * 1024 * 1024)\nprint("unbounded allocation succeeded", flush=True)'));
     assert.equal(result.exitCode, 1, result.stdout);

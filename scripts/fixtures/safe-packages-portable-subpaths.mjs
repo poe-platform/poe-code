@@ -2,7 +2,7 @@ import { createPandocCommands } from '@poe-platform/safe-bash/commands/pandoc';
 import { createCsvkitCommands } from '@poe-platform/safe-bash/commands/csvkit';
 import { createSsconvertCommands } from '@poe-platform/safe-bash/commands/ssconvert';
 import { Shell, createSearchCommands } from '@poe-platform/safe-bash/search';
-import { createMemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import { createMetadataCommands } from '@poe-platform/safe-bash/commands/metadata';
 import { createArchiveCommands } from '@poe-platform/safe-bash/commands/archive';
 import { createTableTextCommands } from '@poe-platform/safe-bash/commands/table-text';
@@ -20,9 +20,9 @@ import { createExprCommands } from '@poe-platform/safe-bash/commands/expr';
 import { createApplyPatchCommands } from '@poe-platform/safe-bash/commands/apply-patch';
 
 export async function verifyPortableSubpaths() {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', new TextEncoder().encode('héllo\n'));
-  const shell = new Shell({ fs: fs.fuse });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new TextEncoder().encode('héllo\n'));
+  const shell = new Shell({ fs });
   for (const factory of [createSearchCommands, createMetadataCommands, createArchiveCommands,
     createTableTextCommands, createStreamInspectionCommands, createStreamFormatCommands,
     createSplitCommands, createTimeEnvCommands, createTreeCommands, createFileCommands,
@@ -31,8 +31,8 @@ export async function verifyPortableSubpaths() {
     for (const command of factory()) shell.commands.register(command);
   }
   try {
-    await fs.writeFile('/table.csv', new TextEncoder().encode('name,value\nhéllo,2\n'));
-    await fs.writeFile('/filter.lua', new TextEncoder().encode('function Str(el) el.text = string.upper(el.text); return el end'));
+    await writeFuseFile(fs, '/table.csv', new TextEncoder().encode('name,value\nhéllo,2\n'));
+    await writeFuseFile(fs, '/filter.lua', new TextEncoder().encode('function Str(el) el.text = string.upper(el.text); return el end'));
     for (const [source, stdin, expected] of [
       ['pandoc -f markdown -t html --lua-filter=/filter.lua', 'hello', '<p>HELLO</p>\n'],
       ['csvcut -c name /table.csv', '', 'name\nhéllo\n'],
@@ -59,7 +59,7 @@ export async function verifyPortableSubpaths() {
         throw new Error(`${source}: ${JSON.stringify(result)}`);
       }
     }
-    if (!new TextDecoder().decode(await fs.readFile('/roundtrip.csv')).includes('héllo')) throw new Error('Spreadsheet round trip failed');
-    if (new TextDecoder().decode(await fs.readFile('/patched')) !== 'héllo\n') throw new Error('Patch bytes differ');
-  } finally { await shell.dispose(); }
+    if (!new TextDecoder().decode(await readFuseFile(fs, '/roundtrip.csv')).includes('héllo')) throw new Error('Spreadsheet round trip failed');
+    if (new TextDecoder().decode(await readFuseFile(fs, '/patched')) !== 'héllo\n') throw new Error('Patch bytes differ');
+  } finally { await shell.dispose(); await fs.destroy(); }
 }

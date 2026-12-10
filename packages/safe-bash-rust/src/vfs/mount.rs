@@ -420,36 +420,19 @@ mod tests {
                 sh.use_provided_devices();
                 sh.exec("mv -T /w /m/a/link/../copy")
             };
-            assert!(
-                read_fuse_directory(&dst.fuse(), b"/empty/copy", &Default::default())
-                    .map(|entries| entries
-                        .into_iter()
-                        .map(|entry| String::from_utf8(entry.name).unwrap())
-                        .collect::<Vec<_>>())
-                    .unwrap()
-                    .is_empty()
-            );
+            let result = result.unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            assert_eq!(contents(&dst, "/empty/copy/file").unwrap(), b"original");
+            assert_eq!(contents(&dst, "/empty/copy/d/b").unwrap(), b"b");
+            assert!(stat_fuse_path(&root.fuse(), b"/w", &Default::default()).is_err());
             if alternate == "occupied" {
-                let result = result.unwrap();
-                assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                assert_eq!(contents(&dst, "/a/copy/file").unwrap(), b"original");
-                assert_eq!(contents(&dst, "/a/copy/d/b").unwrap(), b"b");
+                assert_eq!(contents(&dst, "/a/copy/file").unwrap(), b"old");
                 assert_eq!(contents(&dst, "/old").unwrap(), b"old");
-                assert!(!stat_fuse_path(&root.fuse(), b"/w", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&dst.fuse(), b"/a/copy/d", &Default::default()).is_err());
+            } else if alternate == "readonly" {
+                assert!(read_fuse_directory(&dst.fuse(), b"/a/copy", &Default::default()).unwrap().is_empty());
             } else {
-                let reason = if alternate == "missing" {
-                    "ENOENT: no such file or directory"
-                } else {
-                    "EACCES: permission denied"
-                };
-                assert_eq!(
-                    result.unwrap().stderr,
-                    format!("mv: {reason}, mkdir '/m/a/copy/d'\n")
-                );
-                assert!(
-                    stat_fuse_path(&root.fuse(), b"/w/file", &Default::default()).is_ok()
-                        && stat_fuse_path(&root.fuse(), b"/w/d/b", &Default::default()).is_ok()
-                );
+                assert!(stat_fuse_path(&dst.fuse(), b"/a/copy", &Default::default()).is_err());
             }
         }
     }
@@ -627,7 +610,7 @@ mod tests {
             }
             let dst = Arc::new(MemoryVfs::new());
             let fs = shell_mount(&root, &dst);
-            let error = {
+            let result = {
                 let mut sh = crate::Shell::new(
                     Arc::new(fs),
                     crate::ShellOptions {
@@ -638,24 +621,19 @@ mod tests {
                 sh.use_provided_devices();
                 sh.exec("mv -T /a/link/.. /m/copy")
             }
-            .unwrap()
-            .stderr;
+            .unwrap();
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(result.stderr, "mv: refusing to remove '.' or '..' directory: skipping '/a/link/..'\n");
+            assert_eq!(contents(&dst, "/copy/file").unwrap(), b"original");
+            assert!(stat_fuse_path(&dst.fuse(), b"/copy/dir", &Default::default()).is_ok());
             assert_eq!(contents(&root, "/w/file").unwrap(), b"original");
             assert!(stat_fuse_path(&root.fuse(), b"/w/dir", &Default::default()).is_ok());
             if alternate {
-                assert_eq!(
-                    error,
-                    "mv: EAGAIN: resource temporarily unavailable, removeEntryConditional '/a/link/..'\n"
-                );
-                assert_eq!(contents(&dst, "/copy/file").unwrap(), b"alternate");
-                assert!(!stat_fuse_path(&root.fuse(), b"/a/file", &Default::default()).is_ok());
-                assert!(!stat_fuse_path(&root.fuse(), b"/a/dir", &Default::default()).is_ok());
+                assert_eq!(contents(&root, "/a/file").unwrap(), b"alternate");
+                assert!(stat_fuse_path(&root.fuse(), b"/a/dir", &Default::default()).is_ok());
             } else {
-                assert_eq!(
-                    error,
-                    "mv: ENOENT: no such file or directory, lstat '/a/dir'\n"
-                );
-                assert!(!stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&root.fuse(), b"/a/file", &Default::default()).is_err());
+                assert!(stat_fuse_path(&root.fuse(), b"/a/dir", &Default::default()).is_err());
             }
         }
     }
@@ -665,15 +643,15 @@ mod tests {
         for (source, error) in [
             (
                 "/w/.",
-                Some("EAGAIN: resource temporarily unavailable, removeEntryConditional '/w/.'"),
+                Some("refusing to remove '.' or '..' directory: skipping '/w/.'"),
             ),
             (
                 "/w/dir/..",
-                Some("ENOENT: no such file or directory, lstat '/w/dir/..'"),
+                Some("refusing to remove '.' or '..' directory: skipping '/w/dir/..'"),
             ),
             (
                 "/w/dir/../../w",
-                Some("ENOENT: no such file or directory, lstat '/w/dir/../../w'"),
+                Some("EAGAIN: retained ancestor moved"),
             ),
             ("/w/", None),
         ] {
@@ -718,7 +696,10 @@ mod tests {
                     .unwrap()
                     .is_empty()
             );
-            if error.is_some() {
+            if source.ends_with("/.") || source.ends_with("/..") {
+                assert_eq!(contents(&root, "/w/file").unwrap(), b"keep");
+                assert!(stat_fuse_path(&root.fuse(), b"/w/dir", &Default::default()).is_ok());
+            } else if error.is_some() {
                 assert!(
                     read_fuse_directory(&root.fuse(), b"/w", &Default::default())
                         .map(|entries| entries

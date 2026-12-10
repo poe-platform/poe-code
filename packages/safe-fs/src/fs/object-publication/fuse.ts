@@ -313,6 +313,16 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
   };
   const core: FuseFileSystem = {
     ...owned,
+    openSnapshot(ino, controls = {}) {
+      const settings = { ...controls, access: "read" as const };
+      admission(settings); opening++;
+      return track((async () => {
+        try {
+          if ((await owned.getattr(ino, undefined, settings)).type !== "file") fail("ENOTSUP");
+          return await acquire(ino, await owned.open(ino, settings), settings);
+        } finally { opening--; }
+      })());
+    },
     open(ino, controls = {}) {
       admission(controls); opening++;
       return track((async () => {

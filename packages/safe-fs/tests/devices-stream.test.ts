@@ -32,9 +32,9 @@ it("closes a late native read acquisition without pulling and awaits cleanup", a
   const backing = createMemoryFuseFileSystem();
   await writeFuseFile(backing, "/ordinary", Uint8Array.of(1));
   const opened = deferred<void>(), acquiring = deferred<void>(), cleanup = deferred<void>(), closing = deferred<void>();
-  const open = backing.open, release = backing.release;
+  const open = backing.openSnapshot!, release = backing.release;
   let reads = 0, releases = 0;
-  backing.open = async (...args) => { const fh = await open(...args); acquiring.resolve(); await opened.promise; return fh; };
+  backing.openSnapshot = async (...args) => { const fh = await open(...args); acquiring.resolve(); await opened.promise; return fh; };
   backing.read = async () => { reads++; throw new Error("closed acquisition must not read"); };
   backing.release = async (...args) => { releases++; closing.resolve(); await cleanup.promise; await release(...args); };
   const view = createDeviceFuseFileSystem(backing);

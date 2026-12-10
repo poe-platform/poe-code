@@ -141,9 +141,17 @@ with contextlib.ExitStack() as stack:
   assert json.loads(files[batch.journal].splitlines()[-1])==[str(i+1),str(i)]
  assert opened[batch.journal]<=2,('journal reopened for every insertion',opened[batch.journal])
  assert len(live_files)==1
+ entry_reads=sum(count for path,count in opened.items() if path.endswith('.entry'))
  assert list(batch)==[str(i) for i in range(128)] and not live_files
+ assert sum(count for path,count in opened.items() if path.endswith('.entry'))==entry_reads,'append-only traversal reopened every name entry'
  batch.add('later');assert list(batch)[-1]=='later' and not live_files
  batch.add('last');batch.close();assert not live_files
+ # A deletion during traversal must invalidate the journal-only path immediately.
+ batch=namespace['_SafeNames'](['first','second','third'])
+ traversal=iter(batch);assert next(traversal)=='first'
+ batch.discard('second');assert list(traversal)==['third']
+ batch.add('second');assert list(batch)==['first','third','second']
+ batch.close();assert not live_files
  # Some canonical providers publish a writable handle only at close.
  deferred_journal=True
  batch=namespace['_SafeNames'](str(i) for i in range(128))
@@ -161,6 +169,15 @@ with contextlib.ExitStack() as stack:
   else:raise AssertionError('journal failure swallowed')
   flush_failure=None
   assert 'unpublished' not in batch and list(batch)==['before']
+  batch.close();assert not live_files
+ for failure in (PermissionError('entry denied'),asyncio.CancelledError()):
+  batch=namespace['_SafeNames'](['before'])
+  entry_failure=failure
+  try:batch.add('unpublished')
+  except BaseException as error:assert error is failure
+  else:raise AssertionError('entry failure swallowed')
+  entry_failure=None
+  assert list(batch)==['before'],'unpublished journal entry became visible'
   batch.close();assert not live_files
  # A constructor has no caller to retire its writer if an entry write fails.
  # Even a secondary close failure must leave the entry error unchanged.

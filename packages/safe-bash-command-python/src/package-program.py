@@ -41,7 +41,8 @@ class _SafeNames(_SafeMutableSet):
   with open(self.journal, encoding='utf-8') as source:
    for line in source:
     ordinal, name = json.loads(line)
-    if self.entry(name) == ordinal:yield name
+    # Without deletions or failed additions, every journal row is live.
+    if self.count == self.serial or self.entry(name) == ordinal:yield name
  def add(self, name):
   import json, os
   if name in self:return

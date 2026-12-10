@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { makeSafeJsFsModule, makeSafeJsShellModule, readFuseDirectory, writeFuseFile } from "virtual-bash";
+import { makeSafeJsShellModule, readFuseDirectory, writeFuseFile } from "@poe-platform/safe-bash";
 import { command, declareHostOperation, makeFsModule, memory, rejected, run } from "./helpers.mjs";
 
 const mode = process.argv[2];
@@ -32,7 +32,7 @@ if (mode === "command-fs") {
   }));
 } else if (mode === "fs-module") {
   fs.read = () => stop();
-  const module = makeSafeJsFsModule(makeFsModule, fs, { cwd: "/work", signal: controller.signal });
+  const module = makeFsModule({ adapter: fs, cwd: "/work", signal: controller.signal });
   error = await rejected(run('import { readFile, writeFile } from "fs"; await readFile("pending", "utf8"); await writeFile("after", "wrong");', {
     modules: { fs: module }, signal: controller.signal,
   }));

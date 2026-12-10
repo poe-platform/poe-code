@@ -7,6 +7,11 @@ test("canonical conformance identifies the private workspace without claiming a 
   const source = await sourceState();
   assert.equal(source["canonical:profile"], "private-workspace");
   assert.ok(source["canonical:version"]);
+  for (const path of ["../safe-js/src/filesystem.ts", "../safe-js/src/modules/fs.ts",
+    "../safe-fs/src/fs/fuse-runtime.ts", "../safe-fs/src/fs/memory/index.ts",
+    "../safe-fs/src/fs/real/fuse.ts", "../safe-fs/src/fs/s3/fuse.ts", "../safe-fs/src/fs/webdav/webdav.ts"]) {
+    assert.match(source[path] ?? "", /^[0-9a-f]{64}$/u, path);
+  }
   assert.equal(Object.hasOwn(source, "canonical:lock-integrity"), false);
 });
 

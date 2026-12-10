@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 
@@ -19,13 +20,13 @@ for (const mode of ["eval", "eval-all"]) for (const [expression, perDocument, to
   [".a | documentIndex", "0\n1\n0\n", undefined],
   [".a as $x | select(false) | $x", "1\n2\n3\n", undefined],
 ] as const) test(`yq ${mode} literal context: ${expression}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.yml", new TextEncoder().encode("a: 1\n---\na: 2\n"));
-  await fs.writeFile("/b.yml", new TextEncoder().encode("a: 3\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.yml", new TextEncoder().encode("a: 1\n---\na: 2\n"));
+  await writeFuseFile(fs, "/b.yml", new TextEncoder().encode("a: 3\n"));
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", expression, "/a.yml", "/b.yml"]),
-    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -36,7 +37,7 @@ test("yq fresh literals preserve YAML numeric spelling on empty input", async ()
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["select(false) | 1.20"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

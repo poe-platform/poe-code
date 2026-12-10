@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { CommandRegistry, createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createYqCommand, createYqCommands, yqCommands } from "./index.js";
 
@@ -10,11 +11,11 @@ for (const factory of [() => createYqCommand(), () => createYqCommands()[0]!, ()
   return commands.get("yq")!;
 }]) {
   test(`default yq factory supports native flags: ${factory.toString()}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const encoder = new TextEncoder(), decoder = new TextDecoder();
-    await fs.writeFile("/data.yaml", encoder.encode("a: 1\nb: hello\n"));
-    await fs.writeFile("/a.yml", encoder.encode("a: 1\n"));
-    await fs.writeFile("/b.yml", encoder.encode("b: 2\n"));
+    await writeFuseFile(fs, "/data.yaml", encoder.encode("a: 1\nb: hello\n"));
+    await writeFuseFile(fs, "/a.yml", encoder.encode("a: 1\n"));
+    await writeFuseFile(fs, "/b.yml", encoder.encode("b: 2\n"));
     for (const [args, input, expected, status] of [
       [['.a as $v | {"k": $v}'], "a: x\n", "k: x\n", 0],
       [["-o=json", "-I=0", ".[] as $x | $x + 1"], "[1,2]\n", "2\n3\n", 0],
@@ -52,7 +53,7 @@ for (const factory of [() => createYqCommand(), () => createYqCommands()[0]!, ()
       const stdout: string[] = [], stderr: string[] = [];
       const carrier = createCommandArguments([...args]);
       const result = await factory().execute({ command: "yq", args: carrier.args, argumentValues: carrier,
-        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: toByteSource(encoder.encode(input)),
+        cwd: "/", env: {}, fs: fs, signal: new AbortController().signal, stdin: toByteSource(encoder.encode(input)),
         stdout: { async write(bytes) { stdout.push(decoder.decode(bytes)); } },
         stderr: { async write(bytes) { stderr.push(decoder.decode(bytes)); } },
       });

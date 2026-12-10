@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createMikeYqCommand } from "./mike.js";
 import { createYqCommand } from "./query.js";
@@ -30,7 +30,7 @@ for (const [command, args, input, expected, diagnostic = ""] of [
     command: "yq", args: [...args], stdin: toByteSource(new TextEncoder().encode(input)),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
   };
   const saved = globalThis.Buffer;
   let result;

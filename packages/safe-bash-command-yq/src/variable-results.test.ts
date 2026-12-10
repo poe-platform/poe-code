@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 
@@ -33,7 +34,7 @@ for (const [expression, evaluated, all] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-pjson", "-ojson", "-I0", expression]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(documents), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(documents), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -44,7 +45,7 @@ test("yq exit-status reports an unbound variable as no matches", async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["-e", "$missing"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a: 1\n"), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource("a: 1\n"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -52,16 +53,16 @@ test("yq exit-status reports an unbound variable as no matches", async () => {
 });
 
 test("yq in-place assignment keeps existing values when the variable has no binding", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const source = "a: 1\nb: 10\n---\na: 2\nb: 20\n";
-  await fs.writeFile("/data.yml", new TextEncoder().encode(source));
+  await writeFuseFile(fs, "/data.yml", new TextEncoder().encode(source));
   let stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["-i", ".a = $missing", "/data.yml"]), cwd: "/", env: {},
-    fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {assert.equal(bytes.length, 0);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
   assert.equal(result.exitCode, 0, stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/data.yml")), source);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/data.yml")), source);
 });

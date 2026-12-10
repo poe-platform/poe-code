@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 import {createYqCommand as createQueryYqCommand} from "./query.js";
@@ -11,7 +12,7 @@ for (const item of cases) test(`yq assignment token: ${item.args.at(-1)}`, async
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -20,26 +21,26 @@ for (const item of cases) test(`yq assignment token: ${item.args.at(-1)}`, async
 
 
 for (const operator of ["/", "//"]) for (const args of [["-i", `.a ${operator}= 2`, "/data.yaml"], ["-s", `.a ${operator}= 2`, ".", "/data.yaml"]]) test(`yq invalid assignment preserves files: ${args.join(" ")}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data.yaml", new TextEncoder().encode("a: 4\n"));
-  await fs.writeFile("/0.yml", new TextEncoder().encode("old\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.yaml", new TextEncoder().encode("a: 4\n"));
+  await writeFuseFile(fs, "/0.yml", new TextEncoder().encode("old\n"));
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
   assert.deepEqual([result.exitCode, stdout, stderr], [1, "", `Error: '${operator}' expects 2 args but there is 1\n`]);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/data.yaml")), "a: 4\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/0.yml")), "old\n");
-  assert.equal((await fs.readdir("/")).length, 2);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/data.yaml")), "a: 4\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/0.yml")), "old\n");
+  assert.equal((await readFuseDirectory(fs, "/")).length, 2);
 });
 
 for (const [expression, input, expected] of [[".a /= 2", "a: 4\n", '"a": 2\n'], [".a //= 2", "a: null\n", '"a": 2\n']] as const) test(`internal query profile retains ${expression}`, async () => {
   let stdout = "", stderr = "";
   const result = await createQueryYqCommand().execute({
-    command: "yq", ...createCommandArguments([expression]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "yq", ...createCommandArguments([expression]), cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

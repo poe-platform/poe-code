@@ -1,13 +1,14 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createMemoryFileSystem} from '@poe-code/safe-fs';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
 import {createCommandArguments} from 'safe-bash-contracts';
 import {createMikeYqCommand} from './mike.js';
 import {NativeWork, limitsFor} from './native-work.js';
 
 for (const mode of ['complete', 'sink-limit', 'cancel'] as const) test(`exhausted work budget keeps diagnostic output bounded and respects ${mode}`, async () => {
  const controller = new AbortController(), failure = new Error(mode), chunks: Uint8Array[] = [];
- const work = new NativeWork({command:'yq', ...createCommandArguments([]), cwd:'/', env:{}, fs:createMemoryFileSystem().fuse!, signal:controller.signal,
+ const work = new NativeWork({command:'yq', ...createCommandArguments([]), cwd:'/', env:{}, fs:createMemoryFuseFileSystem(), signal:controller.signal,
   stdin:{async *[Symbol.asyncIterator](){}}, stdout:{async write(){assert.fail();}}, stderr:{async write(bytes){
    assert.ok(bytes.length <= 12288, 'diagnostics must use bounded UTF-8 chunks');
    chunks.push(new Uint8Array(bytes));
@@ -30,24 +31,24 @@ for (const mode of ['complete', 'sink-limit', 'cancel'] as const) test(`exhauste
 });
 
 test('split output cleanup ownership stays bounded across completed files', async () => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  let registered = 0;
  const cleanups: (() => void | Promise<void>)[] = [];
- const result = await createMikeYqCommand().execute({command:'yq', ...createCommandArguments(['-n','--split-exp','"result"',JSON.stringify(Array.from({length:100}, (_,i) => i)) + ' | .[]']), cwd:'/', env:{}, fs: fs.fuse!,
+ const result = await createMikeYqCommand().execute({command:'yq', ...createCommandArguments(['-n','--split-exp','"result"',JSON.stringify(Array.from({length:100}, (_,i) => i)) + ' | .[]']), cwd:'/', env:{}, fs: fs,
   signal:new AbortController().signal, registerCleanup(cleanup){registered++; assert.ok(registered <= 2, 'completed split files retain shell cleanup registrations'); cleanups.push(cleanup);},
   stdin:{async *[Symbol.asyncIterator](){}}, stdout:{async write(){assert.fail();}}, stderr:{async write(bytes){assert.fail(new TextDecoder().decode(bytes));}}});
  assert.equal(result.exitCode, 0);
- assert.equal(new TextDecoder().decode(await fs.readFile('/result.yml')), '99\n');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result.yml')), '99\n');
  for (const cleanup of cleanups) await cleanup();
 });
 
 for (const mode of ['late-cancel', 'close-failure'] as const) test(`split output retires owned descriptors on ${mode}`, async () => {
  const {NativeWork, limitsFor} = await import('./native-work.js');
- const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error(mode);
+ const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
  let signalOpened!: () => void, release!: () => void, closed = 0;
  const opened = new Promise<void>(resolve => {signalOpened = resolve;});
  const held = new Promise<void>(resolve => {release = resolve;});
- const native = fs.fuse!;
+ const native = fs;
  const filesystem = { ...native,
   async create(...args: Parameters<NonNullable<typeof native.create>>) {
    const created = await native.create!(...args); signalOpened();

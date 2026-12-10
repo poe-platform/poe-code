@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 
@@ -38,13 +39,13 @@ for (const [expression, evaluated, all, secondFile = false] of [
   ["(.b += (select(fileIndex == 1) | .x)) | .b", "0\n10\n24\n", "4\n14\n24\n", true],
   ["(select(fileIndex == 0) | .b += 1) | .b", "1\n11\n", "1\n11\n", true],
 ] as const) for (const mode of ["eval", "eval-all"]) test(`yq ${mode} compound context: ${expression}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.yml", new TextEncoder().encode("flag: false\nb: 0\nx: 2\n---\nflag: false\nb: 10\nx: 3\n"));
-  if (secondFile) await fs.writeFile("/b.yml", new TextEncoder().encode("flag: false\nb: 20\nx: 4\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.yml", new TextEncoder().encode("flag: false\nb: 0\nx: 2\n---\nflag: false\nb: 10\nx: 3\n"));
+  if (secondFile) await writeFuseFile(fs, "/b.yml", new TextEncoder().encode("flag: false\nb: 20\nx: 4\n"));
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", expression, "/a.yml", ...(secondFile ? ["/b.yml"] : [])]),
-    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -55,7 +56,7 @@ for (const mode of ["eval", "eval-all"]) test(`yq ${mode} checks every compound 
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", ".b += (true,1)"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource("b: 0\n---\nb: 10\n"), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource("b: 0\n---\nb: 10\n"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -72,7 +73,7 @@ for (const [expression, input, evaluated, all] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", expression]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

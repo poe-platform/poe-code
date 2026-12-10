@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {parse} from "yaml";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 
@@ -15,10 +16,10 @@ const escapes = [
   [0x10ffff, "\\U0010FFFF"], [34, '\\"'], [92, "\\\\"],
 ] as const;
 
-async function run(args: string[], input: string, fs = createMemoryFileSystem(), maxOutputBytes?: number) {
+async function run(args: string[], input: string, fs = createMemoryFuseFileSystem(), maxOutputBytes?: number) {
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits: maxOutputBytes === undefined ? {} : {maxOutputBytes}}).execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -48,10 +49,10 @@ for (const [code, escaped] of escapes) test(`yq YAML escapes U+${code.toString(1
 });
 
 test("yq escapes saved YAML without changing comments or ordinary Unicode", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/doc.yml", new TextEncoder().encode('# heading\na: "a\\Nb" # note\nb: λ\nc: "λ"\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.yml", new TextEncoder().encode('# heading\na: "a\\Nb" # note\nb: λ\nc: "λ"\n'));
   assert.deepEqual(await run(["-i", ".", "/doc.yml"], "", fs), [0, "", ""]);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/doc.yml")), '# heading\na: "a\\Nb" # note\nb: λ\nc: "λ"\n');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/doc.yml")), '# heading\na: "a\\Nb" # note\nb: λ\nc: "λ"\n');
   for (const value of ["a\x7fb", "a\ufeffb", "a😀b"]) {
     const result = await run(["."], `a: ${value}\n`);
     assert.equal(result[0], 0, result[2]);

@@ -7,6 +7,22 @@ import { scopeFuseFileSystem } from '../src/fs/fuse-scoped.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const method of ['rename', 'copyFile'] as const) {
+  it(`retains both caller operands in ${method} errors`, async () => {
+    const core = createMemoryFuseFileSystem();
+    await mkdirFusePath(core, '/work');
+    const bridge = createNodeFsBridge(core, { cwd: '/work' });
+    try {
+      await expect(bridge[method]('missing', 'destination')).rejects.toMatchObject({
+        code: 'ENOENT', syscall: method, path: 'missing', dest: 'destination',
+      });
+      const reason = new Error('provider failed');
+      core.lookup = async () => { throw reason; };
+      await expect(bridge[method]('missing', 'destination')).rejects.toBe(reason);
+    } finally { await core.destroy(); }
+  });
+}
+
 for (const root of ['/', '/confined']) for (const mode of [undefined, 0o755, 0o777]) {
   it(`preserves directory mode ${mode} through the bridge rooted at ${root}`, async () => {
     const core = createMemoryFuseFileSystem();

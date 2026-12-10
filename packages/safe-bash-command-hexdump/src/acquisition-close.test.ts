@@ -16,8 +16,9 @@ for (const origin of ["caller", "registered-close"] as const) for (const held of
     let close: InvocationCleanup | undefined, closure: Promise<void> | undefined;
     let acquisitions = 0, releases = 0, reads = 0, settled = false;
     const fs: FuseFileSystem = { ...core,
-      async open(...args) {
-        const handle = await core.open(...args); acquisitions++;
+      async openSnapshot(...args) {
+        assert.ok(core.openSnapshot);
+        const handle = await core.openSnapshot(...args); acquisitions++;
         if (origin === "caller") caller.abort(false);
         else { assert.ok(close); closure = Promise.resolve(close()); }
         return handle;

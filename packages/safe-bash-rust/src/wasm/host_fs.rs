@@ -1006,6 +1006,7 @@ impl FuseFileSystem for HostFs {
             );
             let mut closed = false;
             let mut eof = false;
+            let mut close_requested = false;
             let mut failure = None;
             let mut cancel = options
                 .mutation
@@ -1045,8 +1046,18 @@ impl FuseFileSystem for HostFs {
                             match chunk {
                                 Some(Ok(bytes)) => (0, bytes),
                                 None => {
-                                    eof = true;
-                                    (1, Vec::new())
+                                    // A host may commit immediately when it receives EOF.
+                                    closed = true;
+                                    match std::future::poll_fn(|cx| source.poll_close(cx)).await {
+                                        Ok(()) => {
+                                            eof = true;
+                                            (1, Vec::new())
+                                        }
+                                        Err(error) => {
+                                            failure = Some(error.clone());
+                                            (3, error.into_bytes())
+                                        }
+                                    }
                                 }
                                 Some(Err(error)) => {
                                     failure = Some(error.clone());
@@ -1054,8 +1065,13 @@ impl FuseFileSystem for HostFs {
                                 }
                             }
                         }
+                        PublicationStatus::Close if closed && !close_requested => {
+                            close_requested = true;
+                            (2, Vec::new())
+                        }
                         PublicationStatus::Close if !closed => {
                             closed = true;
+                            close_requested = true;
                             match std::future::poll_fn(|cx| source.poll_close(cx)).await {
                                 Ok(()) => (2, Vec::new()),
                                 Err(error) => {

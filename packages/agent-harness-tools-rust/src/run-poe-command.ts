@@ -1,4 +1,4 @@
-import {native} from "./native.js";
+import { native } from "./native.js";
 import { randomBytes } from "node:crypto";
 import type { StateManager } from "./config/core.js";
 import type { RunHandle } from "./runner-types.js";
@@ -43,7 +43,7 @@ export async function runPoeCommand(opts: {
 
   let env: OpenedEnv | null = null;
   let handle: RunHandle | null = null;
-  const lifecycle=new native.NativeHarnessCommand();
+  const lifecycle = new native.NativeHarnessCommand();
   let shouldClose = false;
 
   try {
@@ -73,15 +73,17 @@ export async function runPoeCommand(opts: {
         });
     const running = opts.detach
       ? undefined
-      : settleRunSync(runSync({
-          env,
-          handle,
-          jobId,
-          openSpec: opts.openSpec,
-          signal: opts.signal,
-          wrapCommand,
-          closeAfterDownload: false
-        }));
+      : settleRunSync(
+          runSync({
+            env,
+            handle,
+            jobId,
+            openSpec: opts.openSpec,
+            signal: opts.signal,
+            wrapCommand,
+            closeAfterDownload: false
+          })
+        );
 
     if (execution?.input !== undefined) {
       await writeExecutionInput(handle, execution.input);
@@ -129,17 +131,19 @@ export async function runPoeCommand(opts: {
     };
   } catch (error) {
     await pendingJob.catch(() => undefined);
-    const failureAction=lifecycle.failureAction;
+    const failureAction = lifecycle.failureAction;
     if (failureAction === "remove") {
       if (handle !== null) {
         tryKill(handle, "SIGTERM");
       }
       await opts.state.jobs.remove(jobId).catch(() => undefined);
     } else if (failureAction === "lost") {
-      await opts.state.jobs.update(jobId, {
-        status: "lost",
-        exited_at: new Date().toISOString()
-      }).catch(() => undefined);
+      await opts.state.jobs
+        .update(jobId, {
+          status: "lost",
+          exited_at: new Date().toISOString()
+        })
+        .catch(() => undefined);
     }
     throw error;
   } finally {
@@ -223,19 +227,23 @@ export function createPoeCommandSession(opts: {
             stderr: openSpec.execution?.stderr ?? "pipe",
             signal,
             killProcessGroup:
-              wrapCommand || signal !== undefined || openSpec.execution?.activityTimeoutMs !== undefined
+              wrapCommand ||
+              signal !== undefined ||
+              openSpec.execution?.activityTimeoutMs !== undefined
                 ? true
                 : undefined
           });
-      const running = settleRunSync(runSync({
-        env: currentEnv,
-        handle,
-        jobId,
-        openSpec,
-        signal,
-        wrapCommand,
-        closeAfterDownload: false
-      }));
+      const running = settleRunSync(
+        runSync({
+          env: currentEnv,
+          handle,
+          jobId,
+          openSpec,
+          signal,
+          wrapCommand,
+          closeAfterDownload: false
+        })
+      );
 
       if (openSpec.execution?.input !== undefined) {
         await writeExecutionInput(handle, openSpec.execution.input);
@@ -280,7 +288,7 @@ function getDisplayArgv(openSpec: OpenSpec): string[] {
 function validateActivityTimeout(activityTimeoutMs: number | undefined): void {
   if (
     activityTimeoutMs !== undefined &&
-    (typeof activityTimeoutMs!=="number" || !native.harnessActivityTimeout(activityTimeoutMs))
+    (typeof activityTimeoutMs !== "number" || !native.harnessActivityTimeout(activityTimeoutMs))
   ) {
     throw new Error("activityTimeoutMs must be a finite positive number");
   }
@@ -446,14 +454,22 @@ function captureRunStreams(
     });
   };
 
-  bind(handle.stdout, (chunk) => {
-    if (execution?.captureStdout !== false) stdout += chunk;
-    execution?.onStdout?.(chunk);
-  }, true);
-  bind(handle.stderr, (chunk) => {
-    stderr += chunk;
-    execution?.onStderr?.(chunk);
-  }, execution?.activityTimeoutSource !== "stdout");
+  bind(
+    handle.stdout,
+    (chunk) => {
+      if (execution?.captureStdout !== false) stdout += chunk;
+      execution?.onStdout?.(chunk);
+    },
+    true
+  );
+  bind(
+    handle.stderr,
+    (chunk) => {
+      stderr += chunk;
+      execution?.onStderr?.(chunk);
+    },
+    execution?.activityTimeoutSource !== "stdout"
+  );
 
   return {
     stdout: () => stdout,
@@ -591,7 +607,10 @@ function tryKill(handle: RunHandle, signal: NodeJS.Signals): void {
 
 function toLogStreamEnv(env: OpenedEnv): LogStreamEnv {
   const candidate = env as OpenedEnv & LogStreamEnv;
-  return candidate.fs === undefined ? {} : { fs: candidate.fs };
+  return {
+    ...(candidate.fs === undefined ? {} : { fs: candidate.fs }),
+    ...(candidate.watch === undefined ? {} : { watch: candidate.watch })
+  };
 }
 
 function setDetachedJobContext(
@@ -639,6 +658,6 @@ function createActivityTimeoutError(timeoutMs: number): Error {
   return error;
 }
 
-function createUlid():string {
-  return native.harnessUlid(BigInt(Date.now()),randomBytes(10));
+function createUlid(): string {
+  return native.harnessUlid(BigInt(Date.now()), randomBytes(10));
 }

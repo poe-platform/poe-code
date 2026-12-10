@@ -217,12 +217,14 @@ pub(super) struct IgnoreFile {
 
 impl IgnoreFile {
     pub(super) fn read(
-        fs: &dyn super::SafeBashFs,
+        fs: &dyn super::FuseFileSystem,
+        budget: &crate::ExecutionBudget,
         path: &str,
         base: &str,
         priority: u8,
     ) -> Result<Self, RuleError> {
-        let bytes = super::read_search_file(fs, path, "readFile").map_err(RuleError::Read)?;
+        let bytes =
+            super::read_search_file(fs, budget, path, "readFile").map_err(RuleError::Read)?;
         let text = String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes));
         Self::parse(
             text.lines().filter(|line| !line.contains('\u{fffd}')),
@@ -254,7 +256,7 @@ impl IgnoreFile {
             }
         }
         Ok(Self {
-            base: base.to_owned(),
+            base: super::resolve_posix_path("/", base),
             priority,
             rules,
         })
@@ -310,8 +312,10 @@ impl IgnoreFile {
 
     pub(super) fn load(
         files: &mut Vec<Self>,
-        fs: &dyn super::SafeBashFs,
+        fs: &dyn super::FuseFileSystem,
+        budget: &crate::ExecutionBudget,
         dir: &str,
+        base: &str,
         entries: Option<&[String]>,
         no_vcs: bool,
     ) -> Result<(), RuleError> {
@@ -322,7 +326,7 @@ impl IgnoreFile {
                 continue;
             }
             let path = format!("{}/{name}", dir.trim_end_matches('/'));
-            match Self::read(fs, &path, dir, priority) {
+            match Self::read(fs, budget, &path, base, priority) {
                 Ok(file) if !file.rules.is_empty() => files.push(file),
                 Ok(_) => {}
                 Err(RuleError::Read(e)) if e.starts_with("ENOENT:") || e.starts_with("EISDIR:") => {

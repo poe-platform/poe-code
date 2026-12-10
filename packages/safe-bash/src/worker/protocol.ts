@@ -27,5 +27,5 @@ export const filesystemOptionsIndex = {
   prepareTreeCleanup: 3, checkEntries: 0, checkTreeCleanup: 2,
   trashPut: 2, trashList: 1, trashRestore: 2, rename: 4, link: 3,
   symlink: 3, publish: 3, publishSymlink: 3, release: -1,
-  readlink: 1, opendir: 1, readdir: 4, releasedir: -1,
+  readlink: 1, confirmFollow: 1, opendir: 1, readdir: 4, releasedir: -1,
 } as const;

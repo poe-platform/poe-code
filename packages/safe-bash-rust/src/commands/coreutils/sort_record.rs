@@ -1,35 +1,81 @@
-use super::{SafeBashFs, stream_file_error};
-use crate::vfs::{OpenRedirectFile, VfsEntryKind};
+use super::{ExecutionBudget, FuseFileSystem, stream_file_error};
+use crate::vfs::VfsEntryKind;
 use std::{borrow::Cow, cmp::Ordering, rc::Rc};
 
 pub(super) const PAGE: usize = 16 * 1024;
 
-pub(super) fn scratch(fs: &dyn SafeBashFs, path: &str) -> Result<Rc<dyn OpenRedirectFile>, String> {
-    let (entry, stat) = fs
-        .inspect_command_entry(path, true, "stat")
-        .map_err(|e| stream_file_error(e, "stat", path))?;
-    if stat.kind != VfsEntryKind::Directory {
-        return Err(format!("ENOTDIR: not a directory '{path}'"));
-    }
-    fs.scratch_file(&entry)
+pub(super) struct Scratch<'a> {
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
+    file: crate::vfs::fuse::FuseCreatedEntry,
 }
 
-pub(super) enum Record {
+impl Drop for Scratch<'_> {
+    fn drop(&mut self) {
+        let _ = self.fs.release(self.file.entry.ino, self.file.fh, &Default::default());
+        let _ = self.fs.forget(self.file.entry.ino, 1);
+    }
+}
+
+impl Scratch<'_> {
+    pub(super) fn write(&self, mut offset: u64, mut bytes: &[u8]) -> Result<(), String> {
+        let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
+        let mutation = crate::vfs::fuse::FuseMutationOptions { operation, ..Default::default() };
+        while !bytes.is_empty() {
+            self.budget.tick_fs_op()?;
+            let chunk = &bytes[..bytes.len().min(PAGE)];
+            let n = self.fs.write(self.file.entry.ino, self.file.fh, offset, chunk, &mutation)?;
+            if n == 0 || n > chunk.len() { return Err("EIO: invalid sort scratch write count".into()); }
+            offset = offset.checked_add(n as u64).ok_or("EFBIG: sort scratch offset overflow")?;
+            bytes = &bytes[n..];
+        }
+        Ok(())
+    }
+
+    pub(super) fn read(&self, offset: u64, size: usize) -> Result<Vec<u8>, String> {
+        let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
+        let mut bytes = Vec::new();
+        while bytes.len() < size {
+            self.budget.tick_fs_op()?;
+            let wanted = (size - bytes.len()).min(PAGE);
+            let pos = offset.checked_add(bytes.len() as u64).ok_or("EFBIG: sort scratch offset overflow")?;
+            let chunk = self.fs.read(self.file.entry.ino, self.file.fh, pos, wanted, &operation)?;
+            if chunk.is_empty() || chunk.len() > wanted { return Err("EIO: incomplete sort scratch read".into()); }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+}
+
+pub(super) fn scratch<'a>(fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, path: &str) -> Result<Rc<Scratch<'a>>, String> {
+    let options = budget.fuse_path_options(path)?;
+    let mut parent = crate::vfs::fuse_runtime::resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)
+        .map_err(|e| stream_file_error(e, "stat", path))?;
+    if parent.entry.stat.metadata.kind != VfsEntryKind::Directory {
+        return Err(format!("ENOTDIR: not a directory '{path}'"));
+    }
+    let file = crate::vfs::fuse_runtime::run_fuse_future(fs.create_anonymous(parent.entry.ino, 0o600, &options.operation))?;
+    let scratch = Rc::new(Scratch { fs, budget, file });
+    parent.forget()?;
+    Ok(scratch)
+}
+
+pub(super) enum Record<'a> {
     Bytes(Vec<u8>),
     Stored {
-        file: Rc<dyn OpenRedirectFile>,
+        file: Rc<Scratch<'a>>,
         offset: usize,
         length: usize,
     },
 }
 
-impl Default for Record {
+impl Default for Record<'_> {
     fn default() -> Self {
         Self::Bytes(Vec::new())
     }
 }
 
-impl Record {
+impl<'a> Record<'a> {
     pub(super) fn len(&self) -> usize {
         match self {
             Self::Bytes(b) => b.len(),
@@ -41,7 +87,8 @@ impl Record {
         &mut self,
         chunk: &[u8],
         inline_limit: usize,
-        fs: &dyn SafeBashFs,
+        fs: &'a dyn FuseFileSystem,
+        budget: &'a ExecutionBudget,
         directory: &str,
     ) -> Result<(), String> {
         let end = self
@@ -53,8 +100,8 @@ impl Record {
                 bytes.extend_from_slice(chunk);
                 return Ok(());
             }
-            let file = scratch(fs, directory)?;
-            file.write_at(Some(0), bytes)?;
+            let file = scratch(fs, budget, directory)?;
+            file.write(0, bytes)?;
             *self = Self::Stored {
                 file,
                 offset: 0,
@@ -65,7 +112,7 @@ impl Record {
             unreachable!()
         };
         for part in chunk.chunks(PAGE) {
-            file.write_at(Some(*length), part)?;
+            file.write(*length as u64, part)?;
             *length += part.len();
         }
         Ok(())
@@ -75,7 +122,7 @@ impl Record {
         match self {
             Self::Bytes(b) => Ok(Cow::Borrowed(&b[start..start + size])),
             Self::Stored { file, offset, .. } => {
-                let data = file.read_at(offset + start, size)?;
+                let data = file.read((*offset as u64) + start as u64, size)?;
                 if data.len() != size {
                     return Err("EIO: incomplete sort record".into());
                 }

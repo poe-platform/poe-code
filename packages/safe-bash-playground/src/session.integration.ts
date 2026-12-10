@@ -39,6 +39,17 @@ afterEach(async () => {
 afterAll(() => vi.unstubAllGlobals());
 
 describe("PlaygroundSession browser compatibility", () => {
+  it("keeps listings and edits usable after an ANSI-C filename escape", async () => {
+    const session = await createSession();
+    const before = await session.entries();
+    const result = await session.run("touch $'\\xff'");
+    expect(result.exitCode).toBe(0);
+    expect((await session.entries()).length).toBe(before.length + 1);
+    await session.writeFile("after.txt", "still editable");
+    expect(await session.readFile("after.txt")).toBe("still editable");
+    expect(await session.upload([{ name: "after-upload.txt", data: Uint8Array.of(65) }])).toHaveLength(1);
+  });
+
   it("registers accurate playground help in the real shell", async () => {
     const session = await createSession();
     const result = await session.run("help");

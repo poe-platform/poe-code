@@ -346,9 +346,13 @@ impl MemoryFuse {
             options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
         )?;
         let locations = self.publication_locations(&session, &storage, parent, name, options, false)?;
-        let entries = usize::from(!storage.nodes.contains_key(&locations.target))
-            + usize::from(locations.backup.as_ref().is_some_and(|path| !storage.nodes.contains_key(path)));
-        let replaceable = replaceable_file_bytes(&storage, &locations.target, options.preserve_identity, options.backup.is_some());
+        let (entries, replaceable) = if options.reserve_copy_up_capacity {
+            let entries = usize::from(!storage.nodes.contains_key(&locations.target))
+                + usize::from(locations.backup.as_ref().is_some_and(|path| !storage.nodes.contains_key(path)));
+            (entries, replaceable_file_bytes(&storage, &locations.target, options.preserve_identity, options.backup.is_some()))
+        } else {
+            (0, 0)
+        };
         let mut pins = vec![parent];
         for mutation in std::iter::once(&options.mutation)
             .chain(options.backup.as_ref().map(|backup| &backup.mutation))
@@ -452,13 +456,16 @@ impl MemoryFuse {
                     return Err("EFBIG: publication size limit exceeded".into());
                 }
                 let ledger = {
-                    let mut storage = self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?;
+                    let storage = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
                     if chunk.len() > storage.limits.max_file_bytes.saturating_sub(length) {
                         return Err("EFBIG: file too large".into());
                     }
-                    operation.reserve_bytes(&mut storage, chunk.len())?;
                     storage.ledger.clone()
                 };
+                if options.reserve_copy_up_capacity {
+                    let mut storage = self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?;
+                    operation.reserve_bytes(&mut storage, chunk.len())?;
+                }
                 chunks.push(Allocation::copy(&ledger, &chunk, chunk.len())?);
                 length += chunk.len();
             }
@@ -561,7 +568,7 @@ impl MemoryFuse {
             let mut storage = self
                 .storage
                 .mutation_storage(&mutation.operation, mutation.observations.iter())?;
-            let paths = self.batch_locations(&session, &storage, &targets, mutation)?;
+            self.batch_locations(&session, &storage, &targets, mutation)?;
             if targets.is_empty() {
                 return Ok(Vec::new());
             }
@@ -570,9 +577,7 @@ impl MemoryFuse {
             for binding in mutation.ancestors {
                 pins.extend([binding.parent, binding.ino]);
             }
-            let entries = paths.iter().filter(|path| !storage.nodes.contains_key(*path)).count();
-            let replaceable = replaceable_batch_bytes(&storage, &paths);
-            self.register_publication(&mut session, &mut storage, pins, entries, replaceable)?
+            self.register_publication(&mut session, &mut storage, pins, 0, 0)?
         };
         // Source state and private allocations retire before the session operation.
         let mut data = Vec::with_capacity(targets.len());

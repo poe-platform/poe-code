@@ -1395,6 +1395,7 @@ impl FuseFileSystem for MemoryFuse {
             if options.own_cleanup
                 || !options.remove.is_empty()
                 || options.preserve_identity
+                || options.reserve_copy_up_capacity
             {
                 return Err("ENOTSUP: symlink publication option unavailable".into());
             }

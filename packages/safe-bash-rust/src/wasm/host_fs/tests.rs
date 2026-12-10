@@ -99,6 +99,26 @@ fn host() -> HostFs {
 }
 
 #[test]
+fn copy_up_capacity_refuses_before_host_or_producer_admission() {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn count(_: *const Request, _: *mut Reply, _: u32) -> i32 {
+        CALLS.fetch_add(1, Ordering::SeqCst);
+        -1
+    }
+    let mut fs = host();
+    fs.call = count;
+    let closed = Arc::new(AtomicUsize::new(0));
+    let result = run_fuse_future(fs.publish(
+        fs.root(), b"name",
+        Box::new(Source { polls: 0, closed: closed.clone(), waiting: None }),
+        &FusePublicationOptions { reserve_copy_up_capacity: true, ..Default::default() },
+    ));
+    assert!(result.err().unwrap().starts_with("ENOTSUP:"));
+    assert_eq!(CALLS.load(Ordering::SeqCst), 0);
+    assert_eq!(closed.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn publication_closes_once_after_the_last_demand() {
     let fs = host();
     let closed = Arc::new(AtomicUsize::new(0));

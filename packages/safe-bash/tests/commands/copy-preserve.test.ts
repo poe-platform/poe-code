@@ -340,7 +340,7 @@ test("cp refuses a backup suffix that aliases a dangling source entry", async ()
   const before = await statFusePath(fs, "/work/source/output.bak", {followFinal:false});
   const result = await run("cp", ["-db", "--attributes-only", "-S", ".bak", "source/output.bak", "alias/output"], { fs });
   assert.equal(result.exitCode, 1, result.stderr);
-  assert.ok(result.stderr.includes("backup would destroy source"), result.stderr);
+  assert.ok(result.stderr.includes("backup would overwrite source or destination"), result.stderr);
   assert.equal(await readlinkFusePath(fs, "/work/source/output.bak"), "missing");
   assert.equal((await statFusePath(fs, "/work/source/output.bak", {followFinal:false})).ino, before.ino);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/source/output")), "old");

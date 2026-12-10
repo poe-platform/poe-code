@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, readFuseDirectory, statFusePath, symlinkFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -20,19 +21,19 @@ function extended(records: Uint8Array, following = member({ name: "file", data: 
 }
 
 async function unchangedOutside(fs: Awaited<ReturnType<typeof fixture>>): Promise<void> {
-  assert.equal(Buffer.from(await fs.readFile("/outside/sentinel")).toString(), "must remain unchanged");
-  assert.deepEqual((await fs.readdir("/outside")).map(entry => entry.name), ["sentinel"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/outside/sentinel")).toString(), "must remain unchanged");
+  assert.deepEqual((await readFuseDirectory(fs, "/outside")).map(entry => new TextDecoder().decode(entry.name)), ["sentinel"]);
 }
 
 async function rejected(bytes: Uint8Array, diagnostic: RegExp, options: Parameters<typeof tar>[3] = {}): Promise<void> {
   for (const gzip of [false, true]) {
     const fs = await fixture();
-    await fs.writeFile("/output/file", Buffer.from("protected"));
+    await writeFuseFile(fs, "/output/file", Buffer.from("protected"));
     const result = await tar(fs, [gzip ? "-xzf" : "-xf", "-", "-C", "/output"], { stdin: source(gzip ? gzipSync(bytes) : bytes, 31) }, options);
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, diagnostic);
-    assert.equal(Buffer.from(await fs.readFile("/output/file")).toString(), "protected");
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name), ["file"]);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output/file")).toString(), "protected");
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
     await unchangedOutside(fs);
   }
 }
@@ -52,12 +53,12 @@ test("P01 optional vendor metadata is opaque, not file data, paths, ownership or
     success(listed);
     assert.equal(listed.stdout.toString(), "file\n");
     success(await tar(fs, [gzip ? "-xzf" : "-xf", "-", "-C", "/output"], { stdin: source(gzip ? gzipSync(bytes) : bytes) }));
-    assert.deepEqual(Buffer.from(await fs.readFile("/output/file")), payload);
-    const stat = await fs.stat("/output/file");
-    assert.equal(stat.size, payload.length);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/file")), payload);
+    const stat = await statFusePath(fs, "/output/file");
+    assert.equal(stat.size, BigInt(payload.length));
     assert.equal(stat.mode & 0o777, 0o640);
-    assert.equal(stat.mtimeMs, epochSeconds * 1000);
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name), ["file"]);
+    assert.equal(stat.mtimeNs, BigInt(epochSeconds) * 1_000_000_000n);
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
     await unchangedOutside(fs);
   }
 });
@@ -72,10 +73,10 @@ test("P02 ignored local/global metadata does not leak into supported PAX state",
   );
   const fs = await fixture();
   success(await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(bytes, 31) }));
-  assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name).sort(), ["following", "renamed"]);
-  assert.equal((await fs.stat("/output/renamed")).mtimeMs, 1700000001250);
-  assert.equal((await fs.stat("/output/following")).mtimeMs, 1700000000125);
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/renamed")), payload);
+  assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["following", "renamed"]);
+  assert.equal((await statFusePath(fs, "/output/renamed")).mtimeNs, 1700000001250000000n);
+  assert.equal((await statFusePath(fs, "/output/following")).mtimeNs, 1700000000125000000n);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/renamed")), payload);
 });
 
 test("P03 essential text remains strict UTF-8 with NUL and binary charset rejected", async () => {
@@ -110,7 +111,7 @@ test("P05 sparse and layout-changing extensions remain fail-closed before public
   const result = await tar(fs, ["-xf", "-", "-C", "/output", "--exclude=file"], { stdin: source(hidden) });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /unsupported PAX keyword/);
-  assert.deepEqual(await fs.readdir("/output"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/output"), []);
   await unchangedOutside(fs);
 });
 
@@ -123,7 +124,7 @@ test("P06 optional bytes retain extended-header, member and effective-size limit
   await rejected(extended(rawRecord("SCHILY.xattr.user.large", Buffer.alloc(1024 * 1024))), /extended header byte limit/, { limits: { maxPaxBytes: 1024 * 1024 } });
   const fs = await fixture();
   success(await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(bytes) }, { limits: { maxPaxBytes: record.length, maxEntryBytes: payload.length, maxMembers: 2 } }));
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/file")), payload);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/file")), payload);
 });
 
 test("P07 optional metadata cannot bypass effective path, symlink or member-type controls", async () => {
@@ -134,21 +135,21 @@ test("P07 optional metadata cannot bypass effective path, symlink or member-type
   special.write(`${special.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `, 148, "ascii");
   await rejected(extended(optional, special), /unsupported.*type/);
   const fs = await fixture();
-  await fs.symlink!("/outside", "/output/pivot");
+  await symlinkFusePath(fs, "/outside", "/output/pivot");
   const result = await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(extended(Buffer.concat([optional, pax(["path", "pivot/sentinel"])]))) });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /symlink ancestor/);
   await unchangedOutside(fs);
-  assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name), ["pivot"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["pivot"]);
 });
 
 test("P08 virtual global/local mtime follows the deterministic POSIX fixture independently of native profiles", async () => {
   const fs = await fixture();
   success(await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(paxSample()) }));
-  assert.equal((await fs.stat(`/output/${longName}`)).mtimeMs, 1700123401125);
-  assert.equal((await fs.stat("/output/following")).mtimeMs, 1700123400000);
-  assert.deepEqual(Buffer.from(await fs.readFile(`/output/${longName}`)), pattern(1031));
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/following")), pattern(17, 7));
+  assert.equal((await statFusePath(fs, `/output/${longName}`)).mtimeNs, 1700123401125000000n);
+  assert.equal((await statFusePath(fs, "/output/following")).mtimeNs, 1700123400000000000n);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${longName}`)), pattern(1031));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/following")), pattern(17, 7));
 });
 
 test("P09 immutable formerly rejected BSD PAX archives now extract exact contents in both formats", async () => {
@@ -159,14 +160,10 @@ test("P09 immutable formerly rejected BSD PAX archives now extract exact content
     const listing = await tar(fs, [gzip ? "-tzf" : "-tf", "-"], { stdin: source(bytes) });
     success(listing);
     assert.equal(listing.stdout.toString(), `deep/leaf\nspace name\n${crossName}\nsymbol\n`);
-    const unsupported = await tar(fs, [gzip ? "-xzf" : "-xf", "-", "-C", "/output"], { stdin: source(bytes) });
-    assert.equal(unsupported.exitCode, 2);
-    assert.match(unsupported.stderr, /not supported/);
-    await assert.rejects(fs.lstat("/output/symbol"), { code: "ENOENT" });
-    success(await tar(fs, [gzip ? "-xmzf" : "-xmf", "-", "-C", "/output"], { stdin: source(bytes) }));
-    for (const [name, expected] of [["deep/leaf", pattern(1237, 713)], ["space name", pattern(0)], [crossName, pattern(65563, 81)]] as const) assert.deepEqual(Buffer.from(await fs.readFile(`/output/${name}`)), expected);
-    assert.equal(await fs.readlink!("/output/symbol"), crossName);
-    assert.equal((await fs.lstat("/output/symbol")).type, "symlink");
+    success(await tar(fs, [gzip ? "-xzf" : "-xf", "-", "-C", "/output"], { stdin: source(bytes) }));
+    for (const [name, expected] of [["deep/leaf", pattern(1237, 713)], ["space name", pattern(0)], [crossName, pattern(65563, 81)]] as const) assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${name}`)), expected);
+    assert.equal(await readlinkFusePath(fs, "/output/symbol"), crossName);
+    assert.equal((await statFusePath(fs, "/output/symbol", { followFinal: false })).type, "symlink");
     await unchangedOutside(fs);
   }
 });

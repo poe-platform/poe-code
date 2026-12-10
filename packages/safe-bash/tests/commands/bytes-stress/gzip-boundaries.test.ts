@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -23,7 +24,10 @@ for (const value of gzipBoundaryCases()) test(`GNU gzip boundary: ${value.name}`
     assert.equal(actual.stderr.length > 0, expected.stderr.length > 0);
     if (expected.exitCode === 2) assert.match(actual.stderr.toString(), /decompression OK, trailing garbage ignored/u);
     const files: Record<string, string> = {};
-    for (const entry of await actual.fs.readdir("/work")) files[entry.name] = Buffer.from(await actual.fs.readFile(`/work/${entry.name}`)).toString("hex");
+    for (const entry of await readFuseDirectory(actual.fs, "/work")) {
+      const name = new TextDecoder().decode(entry.name);
+      files[name] = Buffer.from(await readFuseFile(actual.fs, `/work/${name}`)).toString("hex");
+    }
     assert.deepEqual(files, expected.files);
   }
 });

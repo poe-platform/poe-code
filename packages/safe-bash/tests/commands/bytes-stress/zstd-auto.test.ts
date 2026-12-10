@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "../../shell/helpers.js";
@@ -23,7 +24,7 @@ for (const alias of ["zstd", "unzstd", "zstdcat"]) {
         const named = await run(alias, ["-dc", "frame"], "", { files: { frame: encoded } });
         assert.equal(named.exitCode, 0, named.stderr.toString());
         assert.deepEqual(named.stdout, result.stdout);
-        assert.deepEqual(Buffer.from(await named.fs.readFile("/work/frame")), encoded);
+        assert.deepEqual(Buffer.from(await readFuseFile(named.fs, "/work/frame")), encoded);
       });
     }
   }
@@ -63,13 +64,13 @@ for (const alias of ["zstd", "unzstd", "zstdcat"]) {
       const { shell, fs, commands } = setup();
       for (const command of createByteCommands()) commands.register(command);
       const encoded = Buffer.concat(frames);
-      await fs.writeFile("/frame", encoded);
+      await writeFuseFile(fs, "/frame", encoded);
       try {
         const command = delivery === "named" ? `${alias} -dc /frame` : `pass < /frame | ${alias} -dc`;
         const result = await shell.exec(`${command} > /restored`);
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.deepEqual(Buffer.from(await fs.readFile("/restored")), Buffer.concat(frames.map(() => payload)));
-        assert.deepEqual(Buffer.from(await fs.readFile("/frame")), encoded);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/restored")), Buffer.concat(frames.map(() => payload)));
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/frame")), encoded);
       } finally { await shell.dispose(); }
     });
   }

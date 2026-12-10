@@ -40,6 +40,7 @@ export async function withStream(source: ByteSource, observed?: (path: string, s
   const streams = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array }>();
   return new Proxy(core, {
     get(target, property) {
+      if (property === "openSnapshot" || property === "openReadRange") return undefined;
       if (property === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
         const handle = await target.open(...args);
         streams.set(handle, { iterator: source[Symbol.asyncIterator](), pending: new Uint8Array() });

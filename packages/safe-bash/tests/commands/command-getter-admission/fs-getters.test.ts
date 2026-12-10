@@ -14,6 +14,8 @@ for (const [name, create, args] of [["pr", createPrCommand, ["-t", "input"]], ["
         const backing = createMemoryFuseFileSystem();
         await writeFuseFile(backing, "/input", Buffer.from("12 18\n"));
         const fs = backing;
+        fs.openSnapshot = undefined;
+        fs.openReadRange = undefined;
         const method = fs[family]!;
         const caller = new AbortController();
         let getters = 0, calls = 0, writes = 0;

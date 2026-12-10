@@ -3398,7 +3398,7 @@ fn extraction_target<'a>(fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, p
 fn extraction_directory<'a>(fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str, target: &FusePublicationTarget<'_>, mode: u32) -> Result<ResolvedFusePath<'a>, String> {
     let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
     let created = if target.entry.is_none() {
-        Some(run_fuse_future(fs.mkdir(target.parent, &target.name, mode, &FuseMkdirOptions {
+        Some(run_fuse_future(fs.mkdir(target.parent, &target.name, Some(mode), &FuseMkdirOptions {
             mutation: FuseMutationOptions { operation, ancestors: &target.ancestors, ..Default::default() },
             expected: FuseExpected::Absent, ..Default::default()
         }))?.entry)
@@ -4719,7 +4719,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             raw_tar
         };
 
-        if let Some(path) = &dest {
+        if dest.is_some() {
             if let Err(e) = (|| -> Result<(), String> {
                 let target = publication.as_ref().unwrap();
                 let expected = target.expected_revision()?;
@@ -6960,7 +6960,7 @@ pub(super) fn cmd_gzip(
             options.follow_final = false;
             let source = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&operand), &options)?;
             let input = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&operand),
-                &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() }, &options))?;
+                &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &options))?;
             if source.entry.as_ref().is_none_or(|e| e.ino != input.path.entry.ino || !stat.same_snapshot(&e.stat.metadata))
                 || !stat.same_snapshot(&input.path.entry.stat.metadata) {
                 return Err(format!("EBUSY: input identity or metadata changed; input retained '{operand}'"));
@@ -7269,7 +7269,7 @@ impl<'a> ZipInput<'a> {
             return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
         }
         let handle = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(path),
-            &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() },
+            &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None },
             &budget.fuse_path_options(path)?))?;
         let mut input = Self::Retained { fs, budget, path, expected, handle };
         input.validate()?;
@@ -8123,7 +8123,7 @@ pub(super) fn cmd_zip(
                     mutation: FuseMutationOptions { operation: operation.clone(), ancestors, ..Default::default() },
                     expected: None, mode: Some(0o600), max_bytes: Some(bytes.len() as u64), own_cleanup: true, ..Default::default()
                 }))?;
-                let result = (|| {
+                let result = (|| -> Result<bool, String> {
                     budget.check_cancelled()?;
                     if !test_archive { return Ok(true); }
                     let mut remaining = budget.limits.max_expansion_bytes;
@@ -8145,7 +8145,7 @@ pub(super) fn cmd_zip(
                     budget.check_cancelled()?;
                     Ok(valid)
                 })();
-                let cleanup = stage.cleanup.as_ref().ok_or("EIO: ZIP stage lacks owned cleanup")
+                let cleanup = stage.cleanup.as_ref().ok_or_else(|| "EIO: ZIP stage lacks owned cleanup".to_owned())
                     .and_then(|cleanup| run_fuse_future(cleanup.remove(&FuseCleanupOptions::default())));
                 let release = fs.forget(stage.entry.ino, 1);
                 match (result, cleanup.and(release)) {
@@ -9497,7 +9497,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                         if target.is_empty() || target.contains('\0') {
                             return Err("invalid empty, NUL, or non-Unicode path".into());
                         }
-                        let parent = operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dest), false).map(|st| st.metadata)?;
+                        operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dest), false)?;
                         check_archive_symlink(fs, budget, &out_dir, &dest, target, true)?;
                         if !quiet {
                             progress(
@@ -9510,7 +9510,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                                 ),
                             )?;
                         }
-                        links.push((dest, shown, target.to_owned(), parent, existing, stamp));
+                        links.push((dest, shown, target.to_owned(), stamp));
                     } else {
                         let time = Some(entry.mtime * 1000.);
                         (|| -> Result<(), String> {
@@ -9543,7 +9543,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                     "finishing deferred symbolic links:\n",
                 )?;
             }
-            for (dest, shown, target, parent, existing, stamp) in links {
+            for (dest, shown, target, stamp) in links {
                 check_extraction_root(fs, budget, &crate::vfs::dirname_posix_path(&dest))?;
                 check_archive_symlink(fs, budget, &out_dir, &dest, &target, true)?;
                 (|| -> Result<(), String> {
@@ -11664,9 +11664,9 @@ fn cmd_gpg(
     };
     let save_keyring = |keys: &[GpgKey], previous: usize| {
         let dir = "/home/user/.gnupg";
-        (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes("/home/user"), &FuseMkdirPathOptions { resolution: budget.fuse_path_options("/home/user")?, recursive: true, mode: 0o755 })).map(|_| ()) })()?;
+        (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes("/home/user"), &FuseMkdirPathOptions { resolution: budget.fuse_path_options("/home/user")?, recursive: true, mode: None })).map(|_| ()) })()?;
         match run_fuse_future(mkdir_fuse_path(fs, dir.as_bytes(), &FuseMkdirPathOptions {
-            resolution: budget.fuse_path_options(dir)?, recursive: false, mode: 0o700,
+            resolution: budget.fuse_path_options(dir)?, recursive: false, mode: Some(0o700),
         })) {
             Err(e) if e.starts_with("EEXIST") || e.ends_with("(os error 17)") => {}
             other => { other?; }
@@ -13178,7 +13178,7 @@ fn cmd_ssh_keygen(
                 expected: Some(expected), mode: Some(original.stat.metadata.mode & 0o777), max_bytes: Some(kept.len() as u64),
                 backup: Some(FusePublicationBackup {
                     mutation: FuseMutationOptions { operation, ancestors: &backup.ancestors, ..Default::default() },
-                    parent: backup.parent, name: &backup.name, expected: backup_expected,
+                    parent: backup.parent, name: backup.name.clone(), expected: backup_expected,
                 }), ..Default::default()
             }))?;
             fs.forget(published.entry.ino, 1)
@@ -13435,7 +13435,7 @@ fn cmd_ssh_keygen(
         if let Some((dir, _)) = out_path.rsplit_once('/')
             && !dir.is_empty()
         {
-            (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(dir), &FuseMkdirPathOptions { resolution: budget.fuse_path_options(dir)?, recursive: true, mode: 0o755 })).map(|_| ()) })()?;
+            (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(dir), &FuseMkdirPathOptions { resolution: budget.fuse_path_options(dir)?, recursive: true, mode: None })).map(|_| ()) })()?;
         }
         for (path, bytes, mode) in [
             (out_path.clone(), priv_pem.as_bytes(), 0o600),
@@ -13467,7 +13467,7 @@ mod tests {
 
     fn seed_file(fs: &dyn FuseFileSystem, path: &str, bytes: &[u8]) -> Result<(), String> {
         run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(path)),
-            &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() }))?;
+            &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() }))?;
         write_operand(fs, &ExecutionBudget::default(), path, bytes, FuseCreateFlag::Write)
     }
 
@@ -13764,7 +13764,7 @@ mod tests {
     #[test]
     fn tar_with_bzip2_xz_and_zstd_writes_genuine_compressed_archives() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/src"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/src"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         seed_file(&vfs.fuse(), "/src/hello.txt", b"archive parity payload\n")
             .unwrap();
 
@@ -13785,7 +13785,7 @@ mod tests {
             assert!(bytes.starts_with(magic), "wrong magic for {ext}");
 
             let out_dir = format!("/out_{ext}");
-            run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes(&out_dir), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+            run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes(&out_dir), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
             let extract = cmd_tar(
                 &args(&[flag, "-xf", &archive_path, "-C", &out_dir]),
                 "",
@@ -13803,7 +13803,7 @@ mod tests {
     #[test]
     fn graphviz_dot_and_neato_render_svg_and_dot_layouts() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         seed_file(&vfs.fuse(), "/work/g.dot", b"digraph G { a -> b; b -> c; }\n")
             .unwrap();
         let dot_svg = cmd_graphviz("dot", &args(&["-Tsvg", "/work/g.dot"]), "", "/work", &vfs.fuse(), &ExecutionBudget::default());
@@ -13868,7 +13868,7 @@ mod tests {
     #[test]
     fn zip_move_preserves_replaced_sources_and_refuses_to_unlink_in_a_replaced_parent() {
         let fs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         seed_file(&fs.fuse(), "/dir/entry", b"archive").unwrap();
         seed_file(&fs.fuse(), "/file", b"before").unwrap();
         run_fuse_future(symlink_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("file"), &crate::vfs::stream_string_to_bytes("/link"), &Default::default())).unwrap();
@@ -13885,7 +13885,7 @@ mod tests {
             .collect();
         seed_file(&fs.fuse(), "/file", b"edited").unwrap();
         run_fuse_future(rename_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &crate::vfs::stream_string_to_bytes("/saved"), false, &Default::default())).unwrap();
-        run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         run_fuse_future(rename_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/saved/entry"), &crate::vfs::stream_string_to_bytes("/dir/entry"), false, &Default::default())).unwrap();
         run_fuse_future(remove_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/link"), &FuseRemovePathOptions { recursive: false, ..Default::default() })).unwrap();
         run_fuse_future(symlink_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("dir/entry"), &crate::vfs::stream_string_to_bytes("/link"), &Default::default())).unwrap();
@@ -13911,7 +13911,7 @@ mod tests {
         ] {
             let fs = MemoryVfs::new();
             for (dir, bytes) in [("one", b"first".as_slice()), ("two", b"second")] {
-                run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes(&format!("/{dir}")), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+                run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes(&format!("/{dir}")), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
                 seed_file(&fs.fuse(), &format!("/{dir}/x"), bytes).unwrap();
             }
             seed_file(&fs.fuse(), "/keep", b"old member").unwrap();
@@ -13973,7 +13973,7 @@ mod tests {
     fn zip_collision_warnings_identify_the_sources_without_printing_credentials() {
         let fs = MemoryVfs::new();
         for p in ["one", "token=private"] {
-            run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes(&format!("/{p}")), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+            run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes(&format!("/{p}")), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
             seed_file(&fs.fuse(), &format!("/{p}/name"), b"input").unwrap();
         }
         let r = cmd_zip(
@@ -14037,7 +14037,7 @@ mod tests {
     fn hashes_base64_xxd_zip_and_qrencode_media_commands() {
         let vfs = MemoryVfs::new();
         let env = BTreeMap::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
 
         let sha = try_run_archive_command("sha256sum", &[], "abc", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(sha.exit_code, 0);
@@ -14077,7 +14077,7 @@ mod tests {
     #[test]
     fn unit_tar_list_and_xxd_reverse_roundtrip() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work/src"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work/src"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         seed_file(&vfs.fuse(), "/work/src/one.txt", b"111\n").unwrap();
         seed_file(&vfs.fuse(), "/work/src/two.txt", b"222\n").unwrap();
         let env = BTreeMap::new();
@@ -14131,7 +14131,7 @@ mod tests {
     #[test]
     fn unit_openssl_x509_ext_checkend_rsa2048_and_gpg_openpgp_ed25519_parity() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let gen_rsa = try_run_archive_command(
@@ -14345,7 +14345,7 @@ mod tests {
     #[test]
     fn unit_codec_invalid_options_od_hexdump_base32_strings_and_ssh_keygen_sign() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let bad_zstd =
@@ -14416,7 +14416,7 @@ mod tests {
     #[test]
     fn unit_wkhtmltopdf_qpdf_pdftk_svgo_rsvg_qrencode_magick_sips_exiftool_sox_ffmpeg_soffice() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         seed_file(&vfs.fuse(), "/work/doc.html", b"<h1>Title</h1><p>Body</p>")
@@ -14578,7 +14578,7 @@ mod tests {
     #[test]
     fn openssl_gpg_ssh_keygen_and_xxd_deep_workflows_succeed() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let p5 = try_run_archive_command(
@@ -14639,7 +14639,7 @@ mod tests {
     #[test]
     fn archive_compression_tar_zip_unzip_xxd_hexdump_od_strings_diagnostics_and_help_succeed() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let gz_h =
@@ -14760,7 +14760,7 @@ mod tests {
     #[test]
     fn crypto_checksum_base_openssl_gpg_ssh_diagnostics_and_parity_succeed() {
         let vfs = MemoryVfs::new();
-        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work/dir"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work/dir"), &FuseMkdirPathOptions { recursive: true, mode: None, ..Default::default() })).unwrap();
         seed_file(&vfs.fuse(), "/work/f.txt", b"hello\n").unwrap();
         let env = BTreeMap::new();
 

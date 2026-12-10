@@ -7,7 +7,7 @@ import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { mkdirFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js";
-import { resolveFusePath, statFusePath } from "../src/fs/fuse-runtime.js";
+import { readFuseFile, resolveFusePath, statFusePath } from "../src/fs/fuse-runtime.js";
 import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 async function fixture() {
@@ -43,10 +43,25 @@ for (const wrapper of ["native", "devices", "mount", "quota", "scope", "overlay-
                 await before.forget();
             }
             await removeFusePath(fs, "/parent/child/file");
+            await assert.rejects(statFusePath(fs, "/parent/child/file"), { code: "ENOENT" });
             assert.equal((await statFusePath(fs, "/parent/child")).type, "directory");
             if (wrapper === "overlay-lower") {
                 await transport.deleteObject({ Bucket: "bucket", Key: "parent/child/file" });
                 assert.equal((await statFusePath(fs, "/parent/child")).type, "directory");
+            }
+            else if (wrapper === "overlay-upper") {
+                const retained = await statFusePath(fs, "/parent/child");
+                const marker = { Bucket: "bucket", Key: "parent/child/" };
+                const metadata = await transport.headObject(marker);
+                const beforeRemoval = transport.requests.length;
+                // Snapshot-based S3 removal cannot meet an overlay's strict removal contract.
+                await assert.rejects(removeFusePath(fs, "/parent/child", { recursive: true }), { code: "ENOTSUP" });
+                assert.ok(transport.requests.slice(beforeRemoval).every(request =>
+                    request.operation !== "putObject" && request.operation !== "deleteObject" && request.operation !== "copyObject"));
+                assert.deepEqual(await statFusePath(fs, "/parent/child"), retained);
+                assert.deepEqual(await transport.headObject(marker), metadata);
+                await transport.putObject({ Bucket: "bucket", Key: "parent/child/later", Body: Uint8Array.of(2) });
+                assert.deepEqual(await readFuseFile(fs, "/parent/child/later"), Uint8Array.of(2));
             }
             else
                 await removeFusePath(fs, "/parent/child", { recursive: true });

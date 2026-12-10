@@ -8988,7 +8988,7 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
     #[test]
     fn du_uses_host_allocation_for_regular_files() {
         use std::os::unix::fs::MetadataExt;

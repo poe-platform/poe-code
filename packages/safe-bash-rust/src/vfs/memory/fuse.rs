@@ -150,7 +150,10 @@ impl Session {
 }
 
 impl MemoryFuse {
-    fn fuse_stat(&self, metadata: FileStat, device: bool) -> FuseStat {
+    fn fuse_stat(&self, mut metadata: FileStat, device: bool) -> FuseStat {
+        if device && metadata.kind == VfsEntryKind::File {
+            metadata.kind = VfsEntryKind::Character;
+        }
         let directory = !device && metadata.kind == VfsEntryKind::Directory;
         let mut stat = FuseStat::new(self.scope, metadata);
         stat.conditional_removal = directory;
@@ -1938,7 +1941,7 @@ impl FuseFileSystem for MemoryFuse {
         if storage.devices.entry(&directory) == Some("") {
             for name in ["null", "zero", "random", "urandom", "full"] {
                 if storage.devices.entry(&format!("{prefix}{name}")).is_some() {
-                    devices.insert(name.as_bytes().to_vec(), VfsEntryKind::File);
+                    devices.insert(name.as_bytes().to_vec(), VfsEntryKind::Character);
                 }
             }
         }
@@ -2080,6 +2083,27 @@ mod tests {
                 .starts_with("EAGAIN:")
         );
     }
+    #[test]
+    fn mounted_zero_reports_character_kind_in_lookup_getattr_and_readdir() {
+        let storage = MemoryVfs::new();
+        storage.set_devices(Devices::Mounted);
+        let fs = storage.fuse();
+        let options = FuseOptions::default();
+        let root = fs.root();
+        let zero = fs.lookup(root, b"zero", &options).unwrap();
+        assert_eq!(zero.stat.metadata.kind, VfsEntryKind::Character);
+        assert_eq!(
+            fs.getattr(zero.ino, None, &options).unwrap().metadata.kind,
+            VfsEntryKind::Character
+        );
+        let dir = fs.opendir(root, &options).unwrap();
+        let page = fs.readdir(root, dir, 0, 16, &options).unwrap();
+        let entry = page.entries.iter().find(|e| e.name == b"zero").unwrap();
+        assert_eq!(entry.kind, VfsEntryKind::Character);
+        fs.releasedir(root, dir).unwrap();
+        fs.forget(zero.ino, 1).unwrap();
+    }
+
     #[test]
     fn fuse_mounted_devices_preserve_write_policy() {
         let storage = MemoryVfs::new();

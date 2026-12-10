@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandDefinition } from "../../src/contracts/index.js";
 import { createDdCommand } from "../../../safe-bash-command-dd/src/index.js";
 import { createFmtCommands } from "../../../safe-bash-command-fmt/src/index.js";
@@ -40,9 +41,9 @@ const cases: [string, () => CommandDefinition, string[], string][] = [
 
 for (const [name, factory, args, input] of cases) {
   test(`${name} ${args.map(argument => argument.length > 80 ? `${argument.slice(0, 80)}…` : argument).join(" ")} repeatedly yields host turns with a frozen Worker clock`, async t => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode(input));
-    const native = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
+    const native = fs;
     if (name === "shuf" && args.includes("8")) {
       // Select the large-file reservoir path without allocating a huge fixture.
       const lookup = native.lookup.bind(native), getattr = native.getattr.bind(native);
@@ -102,7 +103,7 @@ for (const name of ["file", "diff-patch", "split", "du", "tree", "archive-member
     let turns = 0;
     t.mock.method(globalThis, "setTimeout", (callback: () => void, delay?: number) => timeout(() => { turns++; callback(); }, delay));
     const context = {
-      command: name, args: createCommandArguments([]).args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: name, args: createCommandArguments([]).args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal,
     };
     if (name === "archive-members") {

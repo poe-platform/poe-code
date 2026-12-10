@@ -634,7 +634,7 @@ see the [filesystem guide](../safe-fs/README.md). The root export includes
 
 ### Run JavaScript with Node
 
-`nodeCommands()` runs QuickJS-NG with the shell's virtual filesystem and command
+`nodeCommands()` runs QuickJS-NG 0.18.0 with the shell's virtual filesystem and command
 registry. Select bundled libraries when constructing the command; guest scripts
 use ordinary npm import names without installing packages.
 

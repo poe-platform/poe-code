@@ -28,7 +28,7 @@ export interface NodeCommandsOptions {
   readonly replace?: boolean;
   readonly libraries?: readonly NodeLibrary[];
 }
-const defaults: NodeLimits = { memoryBytes: 32 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
+const defaults: NodeLimits = { memoryBytes: 64 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -141,12 +141,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const env = await nodeEnvironment(selected.envFiles ?? [], context.env, context.cwd,
         async filename => decoder.decode(await read(filename, true)), signal, limits.sourceBytes - sourceBytes);
       check();
-      const [{ default: variant }, { default: wasmModule }] = await Promise.all([
-        import('@jitl/quickjs-ng-wasmfile-release-asyncify'), import('#node-wasm'),
+      const [{ QuickJSAsyncFFI }, { default: loader }, { default: wasmModule }] = await Promise.all([
+        import('@jitl/quickjs-ng-wasmfile-release-asyncify/ffi'), import('#node-engine'), import('#node-wasm'),
       ]);
-      // The upstream CommonJS declarations wrap the ESM variant in a default.
-      const baseVariant = 'default' in variant ? variant.default : variant;
-      const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant(baseVariant, { wasmModule }));
+      const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
+        type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => loader,
+      }, { wasmModule }));
       const contextVm = engine.newContext();
       vm = contextVm;
       vm.runtime.setMemoryLimit(limits.memoryBytes);

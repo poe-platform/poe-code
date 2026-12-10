@@ -2880,18 +2880,32 @@ it("retains Node platform sources and notices without document libraries in the 
   const { volume, options } = optionalLeftovers();
   const directory = '/repo/packages/safe-bash-command-node/dist';
   volume.writeFileSync('/repo/packages/safe-bash/dist/commands/node/quickjs.js', 'export * from "safe-bash-command-node";');
-  volume.writeFileSync(`${directory}/index.js`, 'export async function load() { return import("#node-platform"); }');
+  volume.writeFileSync(`${directory}/index.js`, 'export async function load() { return Promise.all([import("#node-platform"), import("#node-engine"), import("#node-wasm")]); }');
   const guest = 'globalThis.ReadableStream = class ReadableStream {};';
   volume.writeFileSync(`${directory}/platform/index.js`, `export default ${JSON.stringify(guest)};`);
   volume.writeFileSync(`${directory}/platform/LICENSES.txt`, 'Platform notices\n');
+  const engine = 'export default async function createEngine() {}';
+  const wasm = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+  volume.writeFileSync(`${directory}/platform/engine.mjs`, engine);
+  volume.writeFileSync(`${directory}/platform/node.wasm`, wasm);
+  volume.writeFileSync(`${directory}/platform/wasm.js`, 'export default new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]));');
+  volume.writeFileSync(`${directory}/platform/wasm.workerd.js`, 'export { default } from "./node.wasm";');
   await packageSafeLibraries({ ...options, outDir: '/output' });
   const output = '/output/safe-bash/dist/safe-bash-command-node/platform';
   expect(volume.readFileSync(`${output}/index.js`, 'utf8')).toBe(`export default ${JSON.stringify(guest)};`);
   expect(volume.readFileSync(`${output}/LICENSES.txt`, 'utf8')).toBe('Platform notices\n');
+  expect(volume.readFileSync(`${output}/engine.mjs`, 'utf8')).toBe(engine);
+  expect(new Uint8Array(volume.readFileSync(`${output}/node.wasm`))).toEqual(wasm);
   const manifest = JSON.parse(volume.readFileSync('/output/safe-bash/package.json', 'utf8').toString());
   expect(manifest.imports['#node-platform']).toBe('./dist/safe-bash-command-node/platform/index.js');
+  expect(manifest.imports['#node-engine']).toBe('./dist/safe-bash-command-node/platform/engine.mjs');
+  expect(manifest.imports['#node-wasm']).toEqual({
+    workerd: './dist/safe-bash-command-node/platform/wasm.workerd.js',
+    default: './dist/safe-bash-command-node/platform/wasm.js',
+  });
   expect(manifest.dependencies?.['safe-bash-command-node']).toBeUndefined();
   expect(manifest.dependencies?.['@poe-platform/safe-bash-node-libraries']).toBeUndefined();
+  expect(manifest.dependencies?.exceljs).toBeUndefined();
 });
 
 it("retains private Node worker URL assets beside their provider", async () => {

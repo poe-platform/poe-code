@@ -1825,7 +1825,9 @@
             "@poe-code/office-package": "*",
             "core-js": "3.51.0",
             "web-streams-polyfill": "4.5.1",
-            "@poe-platform/safe-bash-node-libraries": "*"
+            "@poe-platform/safe-bash-node-libraries": "*",
+            "esbuild": "0.28.1",
+            "exceljs": "4.4.0"
           },
           "portable": true,
           "assets": [

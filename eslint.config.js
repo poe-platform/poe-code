@@ -384,6 +384,12 @@ function policyConfig(safeBashInputs, compatibility = []) {
     rules: { 'no-unused-vars': 'off' },
   },
   {
+    // Frozen Emscripten branches and ABI bindings; build-platform verifies their hash.
+    name: 'safe-bash/generated-node-runtime',
+    files: ['packages/safe-bash-command-node/engine/loader.mjs'],
+    rules: { 'no-unused-vars': 'off', 'no-undef': 'off', 'no-empty': 'off' },
+  },
+  {
     // Compiler output retains ABI bindings and intentional switch fallthrough.
     // Keep the authenticated artifacts parsed and all other rules enabled.
     name: 'safe-bash/generated-compression-codecs',

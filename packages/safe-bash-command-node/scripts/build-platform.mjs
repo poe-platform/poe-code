@@ -2,11 +2,20 @@ import { build } from 'esbuild';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 const directory = new URL('../dist/platform/', import.meta.url);
 await mkdir(directory, { recursive: true });
-const wasm = await readFile(fileURLToPath(import.meta.resolve('@jitl/quickjs-ng-wasmfile-release-asyncify/wasm')));
+const engine = JSON.parse(await readFile(new URL('./engine/sources.json', import.meta.url), 'utf8'));
+for (const artifact of engine.artifacts) {
+  const bytes = await readFile(new URL('../' + artifact.path, import.meta.url));
+  assert.equal(bytes.length, artifact.bytes, `Engine artifact size changed: ${artifact.path}`);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), artifact.sha256, `Engine artifact changed: ${artifact.path}`);
+}
+const wasm = await readFile(new URL('../engine/quickjs.wasm', import.meta.url));
 await writeFile(new URL('node.wasm', directory), wasm);
+await writeFile(new URL('engine.mjs', directory), await readFile(new URL('../engine/loader.mjs', import.meta.url)));
 await writeFile(new URL('wasm.js', directory), `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(wasm.toString('base64'))}), char => char.charCodeAt(0)));\n`);
 await writeFile(new URL('wasm.workerd.js', directory), `export { default } from './node.wasm';\n`);
 const result = await build({
@@ -19,7 +28,9 @@ const result = await build({
 });
 await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);
 const notices = result.outputFiles.filter(file => file.path.endsWith('.LEGAL.txt')).map(file => file.text);
-notices.push(await readFile(new URL('./LICENSE', import.meta.resolve('@jitl/quickjs-ng-wasmfile-release-asyncify/package.json')), 'utf8'));
+for (const name of ['quickjs-ng', 'quickjs-emscripten', 'emscripten']) {
+  notices.push(await readFile(new URL('../engine/LICENSE.' + name, import.meta.url), 'utf8'));
+}
 const roots = new Set();
 for (const input of Object.keys(result.metafile.inputs)) {
   const parts = input.split('/'), index = parts.lastIndexOf('node_modules');

@@ -1,0 +1,50 @@
+diff --git a/c/interface.c b/c/interface.c
+index 4546fc5..cca7e43 100644
+--- a/c/interface.c
++++ b/c/interface.c
+@@ -699,11 +699,11 @@ JSValue *QTS_NewArray(JSContext *ctx) {
+   return jsvalue_to_heap(JS_NewArray(ctx));
+ }
+ 
+-void qts_free_buffer(JSRuntime *unused_rt, void *unused_opaque, void *ptr) { free(ptr); }
++void *qts_free_buffer(JSRuntime *unused_rt, void *unused_opaque, void *ptr, size_t size) { if (!size) { free(ptr); return NULL; } return realloc(ptr, size); }
+ 
+ JSValue *QTS_NewArrayBuffer(JSContext *ctx, JSVoid *buffer, size_t length) {
+   return jsvalue_to_heap(
+-      JS_NewArrayBuffer(ctx, (uint8_t *)buffer, length, qts_free_buffer, NULL, false));
++      JS_NewArrayBuffer(ctx, (uint8_t *)buffer, length, 0, qts_free_buffer, NULL, false));
+ }
+ 
+ JSValue *QTS_NewFloat64(JSContext *ctx, double num) {
+@@ -1398,8 +1398,8 @@ EM_JS(int, qts_host_interrupt_handler, (JSRuntime * rt), {
+ #endif
+ 
+ // interrupt: QuickJS -> C
+-int qts_interrupt_handler(JSRuntime *rt, void *_unused) {
+-  return qts_host_interrupt_handler(rt);
++int qts_interrupt_handler(JSContext *ctx, void *_unused) {
++  return qts_host_interrupt_handler(JS_GetRuntime(ctx));
+ }
+ 
+ // interrupt: Host -> QuickJS
+@@ -1540,8 +1540,9 @@ void QTS_RuntimeDisableModuleLoader(JSRuntime *rt) {
+ // Frees a buffer that was handed off to an ArrayBuffer created with
+ // JS_NewArrayBuffer. The buffer was allocated by QuickJS (JS_WriteObject), so
+ // it must be released through the runtime allocator.
+-static void qts_free_bjson_buffer(JSRuntime *rt, void *opaque, void *ptr) {
+-  js_free_rt(rt, ptr);
++static void *qts_free_bjson_buffer(JSRuntime *rt, void *opaque, void *ptr, size_t size) {
++  if (!size) { js_free_rt(rt, ptr); return NULL; }
++  return js_realloc_rt(rt, ptr, size);
+ }
+ 
+ JSValue *QTS_bjson_encode(JSContext *ctx, JSValueConst *val) {
+@@ -1552,7 +1553,7 @@ JSValue *QTS_bjson_encode(JSContext *ctx, JSValueConst *val) {
+ 
+   // Transfer ownership of the buffer to the ArrayBuffer instead of copying it.
+   // QuickJS will call qts_free_bjson_buffer when the ArrayBuffer is collected.
+-  JSValue array = JS_NewArrayBuffer(ctx, buffer, length, qts_free_bjson_buffer, NULL, false);
++  JSValue array = JS_NewArrayBuffer(ctx, buffer, length, 0, qts_free_bjson_buffer, NULL, false);
+   if (JS_IsException(array))
+     js_free(ctx, buffer);
+   return jsvalue_to_heap(array);

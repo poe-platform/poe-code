@@ -1,0 +1,91 @@
+{
+  "ng": {
+    "version": "0.18.0",
+    "commit": "d7215b0ad3fc2c562e8317fd9bca058fd4863804",
+    "url": "https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/quickjs-amalgam.zip"
+  },
+  "wrapper": {
+    "version": "0.32.0",
+    "commit": "7b7af98e4e69757c64c27aac46a74e1e07229545",
+    "url": "https://github.com/justjake/quickjs-emscripten"
+  },
+  "toolchain": {
+    "version": "5.0.1",
+    "versionLine": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 5.0.1 (8c5f43157a3f069ade75876e23061330521eabde)"
+  },
+  "inputs": [
+    {
+      "origin": "wrapper",
+      "path": "c/interface.c",
+      "sha256": "15327d978d6fb4b8efed6683dea2afca4b3c6f88aeb8b47947fd663b7cdf9f82"
+    },
+    {
+      "origin": "wrapper",
+      "path": "templates/pre-extension.js",
+      "sha256": "fba0e5621004cccbee7278ea1d2f3093f5bb7ff9312736a67cc1064e7e4d3fcf"
+    },
+    {
+      "origin": "wrapper",
+      "path": "templates/pre-wasmMemory.js",
+      "sha256": "ed9a77bd671e51f89823e4158c3741782d16320d7fef4accc50743cd88c05769"
+    },
+    {
+      "origin": "wrapper",
+      "path": "exportedRuntimeMethods.asyncify.json",
+      "sha256": "0c778f98c9e8e5455f236f4624f2d7c60cd6a1d2f1a7639741ecd90b07978ce4"
+    },
+    {
+      "origin": "ng",
+      "path": "quickjs-amalgam.c",
+      "sha256": "c58c7ee45ac100e89add606aa5a35ddd7648d8252835c5389b9439c9c9fcfc24"
+    },
+    {
+      "origin": "ng",
+      "path": "quickjs.h",
+      "sha256": "6d3879c856551653a1c64fabe52d6d07dc84e97bac3df45848df626702fc30de"
+    },
+    {
+      "origin": "ng",
+      "path": "quickjs-libc.h",
+      "sha256": "55c6b4504124941903fc09c35aecedddb88fa45c27d5e62c65962bb670ae17d1"
+    }
+  ],
+  "localInputs": [
+    {
+      "path": "interface-ng18.patch",
+      "sha256": "7915a8cd980cc0db8e21a2e03da2b778595ab5157f8da5b90f8783600bb37325"
+    },
+    {
+      "path": "module-detection.patch",
+      "sha256": "3dee819aa9f190fcc9e38b4d1695b90b64decd76bae22d42ce3461bde87cf550"
+    },
+    {
+      "path": "symbols.json",
+      "sha256": "0f6d878321867bb202ff078a25a917b1a5def2a9f6ca0c5b5a54ec3195a8adc5"
+    },
+    {
+      "path": "asyncify-remove.json",
+      "sha256": "8c03581d167e31b07305386c1370c8ff6030d5f9f38287cf969e08693f992e0f"
+    },
+    {
+      "path": "asyncify-imports.json",
+      "sha256": "86ca1b247ba47cea6963566882cf1ab32944cd45b905e61a0fb04dbf640d0b9f"
+    },
+    {
+      "path": "emscripten-memory.patch",
+      "sha256": "0acf19120247da606bedf0cda328f852d53b5c550b6ac48e1564c208669d5e17"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "engine/quickjs.wasm",
+      "bytes": 1164804,
+      "sha256": "99a813fb88b6ee5dbeacc83e5e726068bf9ba933ec311d2a7723d6b3b219b68f"
+    },
+    {
+      "path": "engine/loader.mjs",
+      "bytes": 11398,
+      "sha256": "697b169367ff524d56006c75b00a39da45a98a2d5c9230f8c8d56b64ecde100f"
+    }
+  ]
+}

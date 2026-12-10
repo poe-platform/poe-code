@@ -270,3 +270,23 @@ support from import-only smoke tests or substitute APIs.
   provenance using the repository's existing frozen-engine pattern, then replace
   the old engine with a regression case. Local toolchain and probes are under
   out/node-npm-baseline; normal runtime builds must not require Emscripten.
+- Qualified NG 0.18.0 frozen engine: reproducible WASM and browser loader,
+  pinned upstream inputs, toolchain and three patches. The Emscripten allocator
+  needs `malloc_usable_size` enabled; without it, retained typed arrays bypass
+  the guest heap budget. The regression now rejects caught heap exhaustion and
+  verifies the following invocation remains healthy. Correct accounting makes
+  the largest icon catalogs exceed 32 MiB, so the default heap is 64 MiB;
+  explicit lower limits remain enforced.
+- Local qualification: 70 Node unit tests, 24 library/shell integrations,
+  14 public export-boundary tests, 21 actual standalone tarball integrations,
+  scoped lint/typecheck/build and the package-assembly regression pass. Both
+  engine artifacts reproduce byte for byte. Root verification is still running.
+- Actual local workerd execution passes PDF creation/text extraction, DOCX,
+  PPTX, React icon SVG and JSZip using the extracted standalone npm artifact and
+  virtual filesystem. The selected document libraries plus FontAwesome require
+  5,867,228 JavaScript bytes and 2,269,028 compressed bytes including three WASM
+  modules. Registering all icon catalogs reaches 45,427,787 JavaScript bytes and
+  13,221,410 compressed bytes. Both execute locally; this does not verify a
+  deployed service's bundle, startup or memory limits. The package README now
+  recommends individual catalogs. PDF.js cleanup uses its loading task's
+  `destroy()` method; the document proxy in this version has no such method.

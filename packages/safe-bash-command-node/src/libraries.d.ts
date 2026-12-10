@@ -6,3 +6,7 @@ declare module '#node-platform' {
   const source: string;
   export default source;
 }
+declare module '#node-engine' {
+  const loader: Awaited<ReturnType<import('quickjs-emscripten-core').QuickJSAsyncVariant['importModuleLoader']>>;
+  export default loader;
+}

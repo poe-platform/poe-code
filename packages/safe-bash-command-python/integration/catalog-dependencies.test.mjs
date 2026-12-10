@@ -12,7 +12,45 @@ import { createNodePythonWorker } from '../dist/node.js';
 const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL
   ?? new URL('../../safe-bash/tests/integration/pyodide-runtime/node_modules/pyodide/pyodide.mjs', import.meta.url).href;
 
-test('catalog bitstring uses the patched dependency graph and writes files in fresh offline workers', async t => {
+for (const { name, version, script, filename, output, downloads, homeFiles = [] } of [
+  {
+    name: 'bitstring', version: '4.4.0', filename: 'byte', output: Uint8Array.of(13),
+    downloads: ['bitstring-4.4.0', 'bitarray-3.8.1'],
+    script: `
+import importlib.metadata as metadata
+from pathlib import Path
+from bitstring import BitArray
+assert metadata.version('bitstring') == '4.4.0'
+# The canonical wheel still declares tibs, which the pinned catalog omits.
+assert any(value.startswith('tibs') for value in metadata.requires('bitstring'))
+assert metadata.version('bitarray') == '3.8.1'
+value = BitArray(uint=13, length=8)
+assert value.bin == '00001101'
+with open('/work/byte', 'wb') as output: value.tofile(output)
+assert Path('/work/byte').read_bytes() == bytes([13])
+`,
+  },
+  ...[
+    ['astropy', '7.2.0', ['.astropy']],
+    ['galpy', '1.11.2', ['.astropy', '.galpyrc']],
+  ].map(([name, version, homeFiles]) => ({
+    name, version, homeFiles, filename: '星.txt', output: new TextEncoder().encode('1000.0'),
+    downloads: [`${name}-${version}`, 'astropy_iers_data-'],
+    script: `
+import ${name}
+import astropy, astropy_iers_data
+from astropy import units as u
+from pathlib import Path
+assert ${name}.__version__ == '${version}'
+assert astropy.__version__ == '7.2.0'
+assert (1 * u.km).to_value(u.m) == 1000
+path = Path('/work/星.txt')
+path.write_text(str((1 * u.km).to_value(u.m)))
+assert path.read_text() == '1000.0'
+`,
+  })),
+]) {
+test(`catalog ${name} resolves dependencies and writes files in fresh offline workers`, async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   await mkdirFusePath(fs, '/work');
@@ -29,7 +67,7 @@ test('catalog bitstring uses the patched dependency graph and writes files in fr
   let workers = 0;
   for (const offline of [false, true]) {
     const environment = createPythonPackageEnvironment({
-      cache, manifestStore, scope: 'catalog-bitstring', offline,
+      cache, manifestStore, scope: `catalog-${name}`, offline,
       authorize: request => ['cdn.jsdelivr.net', 'pypi.org', 'files.pythonhosted.org'].includes(new URL(request.url).hostname),
       transport: request => {
         assert.equal(offline, false, 'offline reuse must not call transport');
@@ -39,45 +77,33 @@ test('catalog bitstring uses the patched dependency graph and writes files in fr
     });
     const diagnostics = [];
     const [command] = createPythonExecutorCommands({
-      environment, packages: offline ? [] : ['bitstring==4.4.0'],
+      environment, packages: offline ? [] : [`${name}==${version}`],
       createWorker() { workers++; return createNodePythonWorker({ trustedPython: true, runtimeModuleURL }); },
       onDiagnostic: event => diagnostics.push(String(event.cause)),
     });
     let stdout = '', stderr = '';
     try {
       const result = await command.execute({
-        command: 'python', args: ['-c', `
-import importlib.metadata as metadata
-from pathlib import Path
-from bitstring import BitArray
-assert metadata.version('bitstring') == '4.4.0'
-# The canonical wheel still declares tibs, which the pinned catalog omits.
-assert any(value.startswith('tibs') for value in metadata.requires('bitstring'))
-assert metadata.version('bitarray') == '3.8.1'
-value = BitArray(uint=13, length=8)
-assert value.bin == '00001101'
-with open('/work/byte', 'wb') as output: value.tofile(output)
-assert Path('/work/byte').read_bytes() == bytes([13])
-print('bitstring file output passed')
-`], cwd: '/work', env: { HOME: '/work' }, fs,
+        command: 'python', args: ['-c', `${script}\nprint('file output passed')`], cwd: '/work', env: { HOME: '/work' }, fs,
         signal: AbortSignal.timeout(60000), stdin: toByteSource(''),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
       assert.equal(result.exitCode, 0, stderr + diagnostics.join('\n'));
-      assert.match(stdout, /bitstring file output passed/);
-      assert.deepEqual(await readFuseFile(fs, '/work/byte'), Uint8Array.of(13));
+      assert.match(stdout, /file output passed/);
+      assert.deepEqual(await readFuseFile(fs, `/work/${filename}`), output);
     } finally {
       await environment.dispose();
     }
     assert.deepEqual(await readFuseDirectory(fs, '/tmp'), [], 'retire installation and index storage');
-    assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => entry.name), [new TextEncoder().encode('byte')]);
+    assert.deepEqual((await readFuseDirectory(fs, '/work')).map(entry => entry.name).sort(Buffer.compare),
+      [filename, ...homeFiles].map(name => new TextEncoder().encode(name)).sort(Buffer.compare));
   }
   assert.equal(workers, 2);
-  assert.ok(requests.some(url => url.includes('bitstring-4.4.0')));
-  assert.ok(requests.some(url => url.includes('bitarray-3.8.1')));
+  for (const download of downloads) assert.ok(requests.some(url => url.includes(download)), download);
   assert.ok(!requests.some(url => url.includes('tibs')));
 });
+}
 
 test('a same-name local wheel still enforces PyPI dependencies, newly selected extras and constraints', async t => {
   const fs = createMemoryFuseFileSystem();

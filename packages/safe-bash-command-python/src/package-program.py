@@ -606,6 +606,7 @@ def _safe_distribution_requires(distribution):
   del headers
   package = _safe_compat.lockfile_packages[name]
   for dependency in package['depends']:
+   dependency = _safe_name(dependency)
    # The native loader owns shared libraries, which have no distribution metadata.
    if _safe_compat.lockfile_packages[dependency]['package_type'] == 'package':yield dependency
   return

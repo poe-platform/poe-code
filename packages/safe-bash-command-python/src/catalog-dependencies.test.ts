@@ -44,6 +44,14 @@ with patch.object(pathlib.Path, 'open', open_marker), patch.object(metadata.Path
  assert next(values) == 'bitarray'
  values.close()
  assert all(value.closed for value in opened)
+ for dependency in ('astropy_iers_data', 'astropy-iers-data', 'Astropy.IERS_Data'):
+  namespace['_safe_compat'].lockfile_packages = {
+   'bitstring': {'depends': [dependency, 'Native_Library']},
+   'astropy-iers-data': {'package_type': 'package'},
+   'native-library': {'package_type': 'shared_library'},
+  }
+  assert list(namespace['_safe_distribution_requires'](distribution)) == [canonicalize_name(dependency)]
+  assert all(value.closed for value in opened)
 `], {
   input: JSON.stringify(readFileSync(new URL('./package-program.py', import.meta.url), 'utf8')),
   encoding: 'utf8', timeout: 5000,

@@ -237,7 +237,7 @@ pub(in crate::commands) fn expr_match(
         0..=hay.len(),
         false,
         RxSearch::Expr,
-        false,
+        true,
         groups > 0,
         |_| Some(()),
         |_| true,

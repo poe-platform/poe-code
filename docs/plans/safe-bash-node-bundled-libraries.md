@@ -688,3 +688,27 @@ support from import-only smoke tests or substitute APIs.
   libraries; native Avro/Arrow independently decode the returned worker bytes.
   Combined test payload is 5,538,615 compressed bytes with five WASM modules.
   No new default selection, npm publication or deployed-worker claim.
+
+- Prepared Avro schema support is verified on remote main as 8bb8eae4b4.
+  Expanding to the actual Node entry/file-container APIs reproduced missing
+  util.deprecate and WriteStream defaultEncoding. Deprecation wrappers preserve
+  call receivers/results/errors, constructor/static inheritance and length;
+  warnings are scheduled once per wrapper or code and obey suppression,
+  throwDeprecation and output budgets. Warning events/trace flags remain absent.
+  Write-stream default encodings and explicit encoding precedence match native
+  Node WriteStream with memfs backing; invalid encodings create no file.
+- Streaming container decode then reproduced a separate data-corruption defect:
+  Buffer.concat stopped at an empty chunk and left later output zero-filled.
+  Removed that early exit and matched native empty-list semantics. Both QuickJS
+  and explicit SafeJS pass native comparisons with leading/middle/trailing empty
+  chunks, truncation, padding and copy independence. Corrected a prior fixture
+  that expected Buffer.concat([],1.5) to throw: native returns empty. Nonempty
+  invalid-length rejection remains tested. This fix is committed separately.
+- The full Avro Node entry now creates a deflate-compressed container in one
+  invocation, then extracts its header and streams 32 records in another.
+  Native Avro independently decodes the bytes fed in seven-byte chunks. The
+  workflow uses an explicit 10,000-operation cap. Verification passes 252 units,
+  46 integrations, 18 public Buffer/export cases, scoped lint/typecheck and the
+  maintained workspace build. Workerd passes the cross-invocation file workflow
+  plus prior libraries, with native container decoding (5,554,106 compressed
+  bytes, five WASM modules). CI remains in progress; no publication/deployment.

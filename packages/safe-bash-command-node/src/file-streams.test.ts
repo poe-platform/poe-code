@@ -75,6 +75,26 @@ test('file streams honor append, exclusive creation and positional overwrites', 
   } finally { await fs.destroy(); }
 });
 
+test('write streams honor defaultEncoding, explicit write encodings and encoding precedence', async () => {
+  const fs=createMemoryFuseFileSystem();
+  try {
+    const result=await run(fs, `
+      const fs=require('fs'),{finished}=require('stream/promises');
+      const cases=[['latin',{defaultEncoding:'latin1'}],['binary',{defaultEncoding:'binary'}],
+        ['wide',{defaultEncoding:'utf16le'}],['override',{defaultEncoding:'latin1',encoding:'utf8'}]];
+      for(const [name,options]of cases){const stream=fs.createWriteStream('/'+name,options);const done=finished(stream);stream.end('café');await done;}
+      const mixed=fs.createWriteStream('/mixed',{defaultEncoding:'latin1'}),done=finished(mixed);
+      mixed.write('é');mixed.write('é','utf8');mixed.end(Buffer.from([255]));await done;
+      for(const [name]of cases)console.log(name,fs.readFileSync('/'+name).toString('hex'));
+      console.log('mixed',fs.readFileSync('/mixed').toString('hex'));
+      try{fs.createWriteStream('/invalid',{defaultEncoding:'bogus'});throw new Error('invalid encoding accepted');}catch(error){if(error.message==='invalid encoding accepted')throw error;}
+      console.log(fs.existsSync('/invalid'));
+    `);
+    assert.equal(result.exitCode,0,result.stderr);
+    assert.equal(result.stdout,'latin 636166e9\nbinary 636166e9\nwide 630061006600e900\noverride 636166c3a9\nmixed e9c3a9ff\nfalse\n');
+  } finally {await fs.destroy();}
+});
+
 test('file stream construction rejects unsupported options before file effects', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

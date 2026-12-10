@@ -40,6 +40,7 @@ const inspect = value => {
   });
 };
 const debugPatterns = process.env.NODE_DEBUG ? process.env.NODE_DEBUG.toUpperCase().split(',') : [];
+const deprecationCodes = new Set();
 const debugMatches = (name, pattern) => {
   let index=0, token=0, star=-1, matched=0;
   while (index < name.length) {
@@ -53,6 +54,33 @@ const debugMatches = (name, pattern) => {
 };
 const util = {
   TextEncoder, TextDecoder, inspect,
+  deprecate(fn, message, code) {
+    if (typeof fn !== 'function') throw new TypeError('Expected a function to deprecate');
+    if (code !== undefined && typeof code !== 'string') throw Object.assign(new TypeError('Deprecation code must be a string'),{code:'ERR_INVALID_ARG_TYPE'});
+    let warned=false;
+    function deprecated(...args) {
+      if (!warned && !process.noDeprecation) {
+        warned=true;
+        if (code === undefined || !deprecationCodes.has(code)) {
+          if (typeof message !== 'string' && !(message instanceof Error)) throw Object.assign(new TypeError('Deprecation message must be a string or Error'),{code:'ERR_INVALID_ARG_TYPE'});
+          const warning=typeof message === 'string' ? Object.assign(new Error(message),{name:code === 'ExperimentalWarning' ? 'ExperimentalWarning' : 'DeprecationWarning'}) : message;
+          if (typeof message === 'string' && code !== undefined && code !== 'ExperimentalWarning') warning.code=code;
+          if (code !== undefined) deprecationCodes.add(code);
+          const throws=warning.name === 'DeprecationWarning' && process.throwDeprecation;
+          process.nextTick(() => {
+            if (throws) throw warning;
+            if (warning.name === 'DeprecationWarning' && process.noDeprecation) return;
+            process.stderr.write('(node:'+process.pid+') '+(warning.code ? '['+warning.code+'] ' : '')+warning.name+': '+warning.message+'\n');
+          });
+        }
+      }
+      return new.target ? Reflect.construct(fn,args,new.target) : Reflect.apply(fn,this,args);
+    }
+    Object.setPrototypeOf(deprecated,fn);
+    if (fn.prototype) deprecated.prototype=fn.prototype;
+    Object.defineProperty(deprecated,'length',Object.getOwnPropertyDescriptor(fn,'length'));
+    return deprecated;
+  },
   debuglog(set, callback) {
     let category, enabled, initialized=false;
     const isEnabled = () => {

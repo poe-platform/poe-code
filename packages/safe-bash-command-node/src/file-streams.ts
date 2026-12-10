@@ -5,7 +5,7 @@ const fileStreamOptions = (path, options, writable) => {
   if (typeof options === 'string') options = {encoding:options};
   if (options === undefined) options = {};
   if (options === null || typeof options !== 'object') throw new TypeError('Expected file stream options');
-  for (const key of Object.keys(options)) if (!['flags','encoding','mode','start','end','highWaterMark','signal','autoClose','emitClose'].includes(key)) throw new TypeError('Unsupported file stream option: ' + key);
+  for (const key of Object.keys(options)) if (!['flags','encoding','mode','start','end','highWaterMark','signal','autoClose','emitClose'].includes(key) && !(writable && key === 'defaultEncoding')) throw new TypeError('Unsupported file stream option: ' + key);
   if (options.autoClose !== undefined && options.autoClose !== true) throw new TypeError('File streams require autoClose');
   const flags = fileFlags(options.flags ?? (writable ? 'w' : 'r'));
   if (!(writable ? ['w','wx','a','ax','r+','w+','wx+','a+','ax+'] : ['r','r+']).includes(flags)) throw new TypeError('Unsupported file stream flags');
@@ -14,6 +14,7 @@ const fileStreamOptions = (path, options, writable) => {
   if (writable && options.end !== undefined) throw new TypeError('Write streams do not accept an end offset');
   if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
   encoding(options.encoding);
+  if (writable) encoding(options.defaultEncoding);
   return {...options,flags,start:options.start,end,mode,highWaterMark:options.highWaterMark ?? 65536};
 };
 function ReadStream(path, options) {
@@ -61,7 +62,7 @@ Object.assign(ReadStream.prototype, {
 function WriteStream(path, options) {
   if (!(this instanceof WriteStream)) return new WriteStream(path, options);
   options = fileStreamOptions(path, options, true);
-  builtins.stream.Writable.call(this, {...options,defaultEncoding:options.encoding ?? 'utf8'});
+  builtins.stream.Writable.call(this, {...options,defaultEncoding:options.encoding ?? options.defaultEncoding ?? 'utf8'});
   this.path = path; this.flags = options.flags; this.mode = options.mode;
   this.start = options.start; this.pos = this.start; this.fd = null; this.bytesWritten = 0;
 }

@@ -26,10 +26,6 @@
     "./copy-preserve": {
       "types": "./dist/copy-preserve.d.ts",
       "import": "./dist/copy-preserve.js"
-    },
-    "./copy-backup": {
-      "types": "./dist/copy-backup.d.ts",
-      "import": "./dist/copy-backup.js"
     }
   },
   "files": [

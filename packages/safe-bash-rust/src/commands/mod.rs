@@ -28,6 +28,53 @@ use crate::vfs::SafeBashFs;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+pub(crate) struct FuseBytesSource<'a> {
+    remaining: &'a [u8],
+}
+
+impl<'a> FuseBytesSource<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self { remaining: bytes }
+    }
+}
+
+impl crate::vfs::fuse::FuseByteSource for FuseBytesSource<'_> {
+    fn poll_next(
+        &mut self,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+        if self.remaining.is_empty() {
+            return std::task::Poll::Ready(None);
+        }
+        let (chunk, rest) = self.remaining.split_at(self.remaining.len().min(64 * 1024));
+        self.remaining = rest;
+        std::task::Poll::Ready(Some(Ok(chunk.to_vec())))
+    }
+
+    fn poll_close(
+        &mut self,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), String>> {
+        self.remaining = &[];
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+fn operand_stat(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow_final: bool,
+) -> Result<crate::vfs::fuse::FuseStat, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = follow_final;
+    let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(
+        fs, &crate::vfs::stream_string_to_bytes(path), &options,
+    )?;
+    entry.forget()?;
+    Ok(entry.entry.stat)
+}
+
 /// Collect a command operand with the execution's input cap, retaining its inode until EOF.
 fn collect_operand(
     fs: &dyn FuseFileSystem,
@@ -60,6 +107,55 @@ fn collect_operand(
             error
         }
     })
+}
+
+/// Read the exact revision pinned by a prepared publication target.
+fn read_observed_file(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    entry: &crate::vfs::fuse::FuseEntry,
+    operation: &crate::vfs::fuse::FuseOptions<'_>,
+) -> Result<Vec<u8>, String> {
+    use crate::vfs::fuse::{FuseAccess, FuseMutationOptions, FuseOpenOptions};
+    use crate::vfs::fuse_runtime::run_fuse_future;
+    let expected = entry.stat.revision.as_ref().ok_or("ENOTSUP: input revision unavailable")?;
+    let size = entry.stat.metadata.size as u64;
+    let limit = budget.limits.max_input_bytes;
+    if size > limit as u64 {
+        return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
+    }
+    let fh = run_fuse_future(fs.open(entry.ino, &FuseOpenOptions {
+        access: FuseAccess::Read, synchronization: None, special: None, write_operation: None,
+    }, &FuseMutationOptions { operation: operation.clone(), ..Default::default() }))?;
+    let read = (|| {
+        let check = || {
+            budget.tick_fs_op()?;
+            if fs.getattr(entry.ino, Some(fh), operation)?.revision.as_ref() != Some(expected) {
+                return Err("EAGAIN: input changed".to_owned());
+            }
+            Ok(())
+        };
+        check()?;
+        let mut bytes = Vec::new();
+        while (bytes.len() as u64) < size {
+            budget.tick_fs_op()?;
+            let count = (size - bytes.len() as u64).min(65536) as usize;
+            let chunk = fs.read(entry.ino, fh, bytes.len() as u64, count, operation)?;
+            if chunk.is_empty() || chunk.len() > count {
+                return Err("EAGAIN: input changed".into());
+            }
+            bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient memory for input")?;
+            bytes.extend_from_slice(&chunk);
+        }
+        check()?;
+        Ok(bytes)
+    })();
+    let release = fs.release(entry.ino, fh, &Default::default());
+    match (read, release) {
+        (Err(error), Err(cleanup)) => Err(format!("{error}; file cleanup failed: {cleanup}")),
+        (Err(error), _) => Err(error),
+        (Ok(bytes), result) => result.map(|()| bytes),
+    }
 }
 
 /// Named command output charges bytes before opening or mutating the destination.

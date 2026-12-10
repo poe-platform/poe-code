@@ -5,7 +5,6 @@ enum Source<'a> {
     Stdin,
     File(ChunkReader<'a>),
     Named(String),
-    Getline(String),
     Buffered,
 }
 
@@ -21,7 +20,8 @@ impl<'a> Reader<'a> {
         rs: Option<u8>,
         stdin: &mut super::super::CommandInput,
         output: &mut super::AwkOutput,
-        fs: &'a dyn super::SafeBashFs,
+        fs: &'a dyn super::FuseFileSystem,
+        budget: &'a super::ExecutionBudget,
     ) -> Result<Option<String>, String> {
         let mut partial = Vec::new();
         let mut newlines = 0;
@@ -32,27 +32,10 @@ impl<'a> Reader<'a> {
                 }
                 match &mut self.source {
                     Source::Stdin => stdin.next_stdin_chunk(&mut self.chunk)?,
-                    Source::Getline(path) => {
-                        let entry = fs.access_path(path, true).map_err(|e| {
-                            super::super::coreutils::stream_file_error(e, "readStream", path)
-                        })?;
-                        let mut next = fs.open_chunks(&entry).map_err(|e| {
-                            super::super::coreutils::stream_file_error(e, "readStream", path)
-                        })?;
-                        next(&mut self.chunk).map_err(|e| {
-                            super::super::coreutils::stream_file_error(e, "readStream", path)
-                        })?;
-                        self.source = Source::File(next);
-                    }
                     Source::Named(path) => {
-                        let mut next = if fs.supplies_single_chunk_input()
-                            && path != "/dev"
-                            && !path.starts_with("/dev/")
-                        {
-                            super::super::coreutils::record_chunks(fs, path, path.clone())?
-                        } else {
-                            super::super::coreutils::open_record_input(path, "/", fs, false)?
-                        };
+                        let mut next = super::super::coreutils::open_record_input(
+                            path, "/", fs, budget, false,
+                        )?;
                         next(&mut self.chunk)?;
                         self.source = Source::File(next);
                     }
@@ -136,7 +119,7 @@ impl AwkState<'_> {
                 source: if stdin {
                     Source::Stdin
                 } else {
-                    Source::Getline(path.clone())
+                    Source::Named(path.clone())
                 },
                 chunk: Vec::new(),
                 at: 0,
@@ -146,6 +129,7 @@ impl AwkState<'_> {
             &mut self.stdin,
             &mut self.output,
             self.vfs,
+            self.budget,
         ) {
             Ok(Some(line)) => {
                 if let Some(target) = target {
@@ -173,7 +157,7 @@ impl AwkState<'_> {
         }
     }
 
-    pub(super) fn read_main(&mut self, mut record_phase_start: bool) -> Option<String> {
+    pub(super) fn read_main(&mut self) -> Option<String> {
         loop {
             if self.reader.is_none() {
                 let (name, reset_fnr) = loop {
@@ -208,49 +192,21 @@ impl AwkState<'_> {
                 };
                 self.saw_file = true;
                 let path = crate::vfs::path::absolute_operand(&self.cwd, &name);
-                let reader = if name == "-" || name == "/dev/stdin" {
-                    Ok(Reader {
-                        source: Source::Stdin,
-                        chunk: Vec::new(),
-                        at: 0,
-                    })
-                } else if (record_phase_start || !self.finite_input_quota)
-                    && self.vfs.supplies_single_chunk_input()
-                    && path != "/dev"
-                    && !path.starts_with("/dev/")
-                {
-                    self.vfs
-                        .read_single_chunk_input(&path, None)
-                        .map(|chunk| Reader {
-                            source: Source::Buffered,
-                            chunk,
-                            at: 0,
-                        })
-                        .map_err(|e| {
-                            super::super::coreutils::stream_file_error(e, "readStream", &path)
-                        })
-                } else {
-                    Ok(Reader {
-                        source: Source::Named(path),
-                        chunk: Vec::new(),
-                        at: 0,
-                    })
-                };
-                match reader {
-                    Ok(reader) => self.reader = Some(reader),
-                    Err(e) => {
-                        self.runtime_err = Some(format!("awk: {e}\n"));
-                        self.error_status = 1;
-                        return None;
-                    }
-                }
+                self.reader = Some(Reader {
+                    source: if name == "-" || name == "/dev/stdin" {
+                        Source::Stdin
+                    } else {
+                        Source::Named(path)
+                    },
+                    chunk: Vec::new(),
+                    at: 0,
+                });
                 self.set_var("FILENAME", Scalar::Text(name));
                 if reset_fnr {
                     self.fnr = 0;
                     self.vars.remove("FNR");
                 }
             }
-            record_phase_start = false;
             let rs = crate::vfs::stream_string_to_bytes(&self.rs);
             if rs.len() > 1 {
                 self.runtime_err =
@@ -262,6 +218,7 @@ impl AwkState<'_> {
                 &mut self.stdin,
                 &mut self.output,
                 self.vfs,
+            self.budget,
             ) {
                 Ok(Some(line)) => {
                     self.nr = self.nr.wrapping_add(1);

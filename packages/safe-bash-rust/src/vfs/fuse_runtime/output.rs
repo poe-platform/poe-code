@@ -217,6 +217,54 @@ pub async fn open_fuse_output<'a>(
     })
 }
 
+/// A retained output for callers that push chunks, including commands that
+/// write one input chunk to several destinations before requesting another.
+pub(crate) struct FuseOutputStream<'fs, 'operation> {
+    file: OpenedFuseFile<'fs>,
+    options: OpenFuseOutputOptions<'operation>,
+    offset: u64,
+    failure: Option<String>,
+}
+
+impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
+    pub(crate) async fn open(
+        fs: &'fs dyn FuseFileSystem,
+        path: &[u8],
+        mut options: OpenFuseOutputOptions<'operation>,
+    ) -> Result<Self, String> {
+        if options.access == FuseAccess::Read {
+            return Err("EINVAL: output requires write access".into());
+        }
+        options.write_operation = Some(match options.flag {
+            FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => FuseWriteOperation::Append,
+            FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
+        });
+        let mut file = open_fuse_output(fs, path, &options).await?;
+        file.discard_on_drop = true;
+        Ok(Self { file, options, offset: 0, failure: None })
+    }
+
+    pub(crate) fn file(&self) -> &OpenedFuseFile<'fs> {
+        &self.file
+    }
+
+    pub(crate) fn push(&mut self, bytes: &[u8]) -> Result<(), String> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        let result = write_output_chunk(&self.file, bytes, &mut self.offset, &self.options);
+        if let Err(error) = &result {
+            self.failure = Some(error.clone());
+        }
+        result
+    }
+
+    pub(crate) async fn finish(mut self, result: Result<(), String>) -> Result<(), String> {
+        let result = self.failure.take().map_or(result, Err);
+        finish_output(&mut self.file, self.offset, result, &self.options).await
+    }
+}
+
 /// Non-atomic file writes may expose settled prefixes. Conditional all-or-nothing
 /// replacement belongs to publish. Each provider write is bounded to 64 KiB.
 pub async fn write_fuse_file(
@@ -225,21 +273,9 @@ pub async fn write_fuse_file(
     bytes: &[u8],
     options: &OpenFuseOutputOptions<'_>,
 ) -> Result<(), String> {
-    if options.access == FuseAccess::Read {
-        return Err("EINVAL: output requires write access".into());
-    }
-    let acquisition = OpenFuseOutputOptions {
-        write_operation: Some(match options.flag {
-            FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => FuseWriteOperation::Append,
-            FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
-        }),
-        ..options.clone()
-    };
-    let mut file = open_fuse_output(fs, path, &acquisition).await?;
-    file.discard_on_drop = true;
-    let mut offset = 0;
-    let result = write_output_chunk(&file, bytes, &mut offset, options);
-    finish_output(&mut file, offset, result, options).await
+    let mut output = FuseOutputStream::open(fs, path, options.clone()).await?;
+    let result = output.push(bytes);
+    output.finish(result).await
 }
 
 fn write_output_chunk(
@@ -339,20 +375,7 @@ pub fn write_fuse_file_stream<'a>(
     options: &'a OpenFuseOutputOptions<'a>,
 ) -> FuseFuture<'a, ()> {
     Box::pin(async move {
-        if options.access == FuseAccess::Read {
-            return Err("EINVAL: output requires write access".into());
-        }
-        let acquisition = OpenFuseOutputOptions {
-            write_operation: Some(match options.flag {
-                FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => {
-                    FuseWriteOperation::Append
-                }
-                FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
-            }),
-            ..options.clone()
-        };
-        let mut file = open_fuse_output(fs, path, &acquisition).await?;
-        file.discard_on_drop = true;
+        let mut output = FuseOutputStream::open(fs, path, options.clone()).await?;
         // Retire source resources before the handle if this future is dropped.
         let mut source = source;
         let mut cancel = options
@@ -360,7 +383,6 @@ pub fn write_fuse_file_stream<'a>(
             .operation
             .cancel
             .map(|token| Box::pin(token.cancelled()));
-        let mut offset = 0;
         let result: Result<(), String> = async {
             loop {
                 let chunk = std::future::poll_fn(|cx| {
@@ -376,7 +398,7 @@ pub fn write_fuse_file_stream<'a>(
                 })
                 .await?;
                 let Some(chunk) = chunk else { break };
-                write_output_chunk(&file, &chunk?, &mut offset, options)?;
+                output.push(&chunk?)?;
             }
             Ok(())
         }
@@ -394,6 +416,6 @@ pub fn write_fuse_file_stream<'a>(
         .await;
         let result = result.and(cleanup);
         drop(source);
-        finish_output(&mut file, offset, result, options).await
+        output.finish(result).await
     })
 }

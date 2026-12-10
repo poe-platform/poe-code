@@ -7,6 +7,9 @@ type StagedPatchWrites = Vec<(String, Option<Vec<u8>>)>;
 use crate::commands::search::{ZeroRegex, replace_regex_in_text};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{SafeBashFs, path::absolute_operand, resolve_posix_path};
+use crate::ExecutionBudget;
+use crate::vfs::fuse::{FuseCreateFlag, FuseFileSystem};
+use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, run_fuse_future};
 use std::collections::BTreeMap;
 
 pub fn try_run_text_command(
@@ -137,7 +140,8 @@ impl SedBuffer {
 }
 
 struct SedFile<'a> {
-    stream: crate::vfs::ChunkWriter<'a>,
+    stream: FuseOutputStream<'a, 'a>,
+    budget: &'a ExecutionBudget,
     pending: Vec<u8>,
     unterminated: bool,
     unbuffered: bool,
@@ -148,7 +152,7 @@ impl SedFile<'_> {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let result = (self.stream)(Some(&self.pending));
+        let result = self.budget.add_output_bytes(self.pending.len()).and_then(|()| self.stream.push(&self.pending));
         self.pending.clear();
         result
     }
@@ -168,7 +172,8 @@ impl SedFile<'_> {
         }
         let direct = bytes.len() / BLOCK * BLOCK;
         if direct != 0 {
-            (self.stream)(Some(&bytes[..direct]))?;
+            self.budget.add_output_bytes(direct)?;
+            self.stream.push(&bytes[..direct])?;
         }
         self.pending.extend_from_slice(&bytes[direct..]);
         Ok(())
@@ -193,7 +198,8 @@ impl SedFile<'_> {
 
 fn open_sed_files<'a>(
     cmds: &[SedCmd],
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     cwd: &str,
     mode: u32,
     unbuffered: bool,
@@ -202,7 +208,7 @@ fn open_sed_files<'a>(
     for cmd in cmds {
         let name = match &cmd.op {
             SedOp::Group(inner) => {
-                open_sed_files(inner, fs, cwd, mode, unbuffered, files)?;
+                open_sed_files(inner, fs, budget, cwd, mode, unbuffered, files)?;
                 continue;
             }
             SedOp::WriteFile(name)
@@ -213,8 +219,11 @@ fn open_sed_files<'a>(
             _ => continue,
         };
         if !files.contains_key(name) {
-            let stream = fs
-                .open_command_stream(&absolute_operand(cwd, name), false, false, mode, None)
+            let path = absolute_operand(cwd, name);
+            let stream = budget.fuse_path_options(&path).and_then(|resolution| {
+                run_fuse_future(FuseOutputStream::open(fs, &crate::vfs::stream_string_to_bytes(&path),
+                    OpenFuseOutputOptions { resolution, mode, ..Default::default() }))
+            })
                 .map_err(|err| {
                     format!(
                         "sed: couldn't open file {name}: {}\n",
@@ -225,6 +234,7 @@ fn open_sed_files<'a>(
                 name.clone(),
                 SedFile {
                     stream,
+                    budget,
                     pending: Vec::new(),
                     unterminated: false,
                     unbuffered,
@@ -236,7 +246,8 @@ fn open_sed_files<'a>(
 }
 
 struct SedQueue<'a> {
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     pending: Vec<SedAppend>,
     file_bytes: usize,
 }
@@ -253,20 +264,22 @@ impl SedQueue<'_> {
                     out.text.push('\n');
                 }
                 SedAppend::File(path) => {
-                    let fs = self.fs;
-                    let limit = fs.remaining_output_bytes();
-                    let result = fs.read_chunks(&path, &mut |bytes| {
-                        if bytes.len() > limit.saturating_sub(self.file_bytes) {
-                            return Err(fs.limit_error(
-                                "maxOutputBytes",
-                                fs.shell_limits().max_output_bytes,
-                            ));
+                    let limit = self.budget.remaining_output_bytes();
+                    let result = (|| {
+                        let mut next = super::coreutils::open_record_input(&path, "/", self.fs, self.budget, false)?;
+                        let mut chunk = Vec::new();
+                        loop {
+                            next(&mut chunk)?;
+                            if chunk.is_empty() { return Ok::<(), String>(()); }
+                            if chunk.len() > limit.saturating_sub(self.file_bytes) {
+                                return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                                    "maxOutputBytes", self.budget.limits.max_output_bytes,
+                                )));
+                            }
+                            self.file_bytes += chunk.len();
+                            out.text.push_str(&crate::vfs::bytes_to_stream_string(&chunk));
                         }
-                        self.file_bytes += bytes.len();
-                        out.text
-                            .push_str(&crate::vfs::bytes_to_stream_string(bytes));
-                        Ok(true)
-                    });
+                    })();
                     if let Err(error) = result
                         && !["ENOENT:", "EACCES:", "EPERM:", "EISDIR:", "ENOTDIR:"]
                             .iter()
@@ -291,43 +304,17 @@ struct SedCmd {
     range_start_line: usize,
 }
 
-fn read_sed_edit(
-    fs: &dyn SafeBashFs,
-    path: &str,
-) -> Result<(Vec<u8>, crate::vfs::FileStat, crate::vfs::PublicationStamp), String> {
-    let (original, stamp) = fs.inspect_extraction(path, false)?;
-    let original =
-        original.ok_or_else(|| format!("ENOENT: no such file or directory, lstat '{path}'"))?;
-    if original.kind != crate::vfs::VfsEntryKind::File {
-        return Err("in-place editing requires regular files and directory parents".into());
+fn sed_target<'a>(
+    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
+    let mut resolution = budget.fuse_path_options(path)?;
+    resolution.follow_final = false;
+    let bytes = crate::vfs::stream_string_to_bytes(path);
+    let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &bytes, &resolution)?;
+    if target.canonical_path != bytes {
+        return Err("in-place editing requires directory ancestry".into());
     }
-    for (end, _) in path.match_indices('/').skip(1) {
-        if fs.lstat(&path[..end])?.kind != crate::vfs::VfsEntryKind::Directory {
-            return Err("in-place editing requires directory ancestry".into());
-        }
-    }
-    let reader = fs.open_read_file(path, false)?;
-    if !original.same_snapshot(&reader.stat()?) {
-        return Err(format!("EAGAIN: input changed: {path}"));
-    }
-    let limit = fs.max_input_bytes();
-    if original.size > limit as u64 {
-        return Err(fs.limit_error("maxInputBytes", limit));
-    }
-    let mut bytes = Vec::new();
-    while (bytes.len() as u64) < original.size {
-        fs.command_descriptor_op()?;
-        let count = (original.size - bytes.len() as u64).min(65536) as usize;
-        let chunk = reader.read(bytes.len() as u64, count)?;
-        if chunk.is_empty() || chunk.len() > count {
-            return Err(format!("EAGAIN: input changed: {path}"));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    if !original.same_snapshot(&reader.stat()?) {
-        return Err(format!("EAGAIN: input changed: {path}"));
-    }
-    Ok((bytes, original, stamp))
+    Ok(target)
 }
 
 fn cmd_sed(
@@ -335,7 +322,8 @@ fn cmd_sed(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut unbuffered = false;
     let mut quiet = false;
@@ -427,7 +415,7 @@ fn cmd_sed(
                 if i + 1 < args.len() {
                     i += 1;
                     let p = resolve_posix_path(cwd, &args[i]);
-                    if let Ok(b) = fs.read_file(&p) {
+                    if let Ok(b) = super::collect_operand(fs, budget, &p) {
                         scripts.push(String::from_utf8_lossy(&b).into_owned());
                     } else {
                         return err_out(
@@ -440,7 +428,7 @@ fn cmd_sed(
                 }
             } else if let Some(rest) = a.strip_prefix("-f").or_else(|| a.strip_prefix("--file=")) {
                 let p = resolve_posix_path(cwd, rest);
-                if let Ok(b) = fs.read_file(&p) {
+                if let Ok(b) = super::collect_operand(fs, budget, &p) {
                     scripts.push(String::from_utf8_lossy(&b).into_owned());
                 } else {
                     return err_out(
@@ -489,7 +477,7 @@ fn cmd_sed(
                                 return err_out("sed: -f requires an argument\n", 2);
                             };
                             let path = resolve_posix_path(cwd, &fname);
-                            if let Ok(b) = fs.read_file(&path) {
+                            if let Ok(b) = super::collect_operand(fs, budget, &path) {
                                 scripts.push(String::from_utf8_lossy(&b).into_owned());
                             } else {
                                 return err_out(
@@ -586,13 +574,13 @@ fn cmd_sed(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    if let Err(msg) = open_sed_files(&parsed_cmds, fs, cwd, mode, unbuffered, &mut write_files) {
+    if let Err(msg) = open_sed_files(&parsed_cmds, fs, budget, cwd, mode, unbuffered, &mut write_files) {
         return err_out(&msg, 4);
     }
 
     let result = (|| {
         let mut queue = SedQueue {
-            fs,
+            fs, budget,
             pending: Vec::new(),
             file_bytes: 0,
         };
@@ -603,39 +591,42 @@ fn cmd_sed(
                 let full = resolve_posix_path(cwd, f);
                 let operand = absolute_operand(cwd, f);
                 if operand.split('/').any(|part| part == "..")
-                    || operand != full && fs.access_path(&operand, false).is_err()
+                    || operand != full && super::operand_stat(fs, budget, &operand, false).is_err()
                 {
                     return err_out(&format!("sed: invalid in-place operand: {f}\n"), 1);
                 }
-                let (bytes, stat, stamp) = match read_sed_edit(fs, &full) {
-                    Ok(input) => input,
+                let target = match sed_target(fs, budget, &full) {
+                    Ok(target) => target,
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
-                let backup = if in_place_suffix.is_empty() {
-                    None
-                } else {
+                let Some(source) = target.entry.as_ref() else {
+                    return err_out(&format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"), 1);
+                };
+                if source.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
+                    return err_out("sed: in-place editing requires regular files and directory parents\n", 1);
+                }
+                let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+                let bytes = match super::read_observed_file(fs, budget, source, &operation) {
+                    Ok(bytes) => bytes,
+                    Err(e) => return err_out(&format!("sed: {e}\n"), 1),
+                };
+                let backup = if in_place_suffix.is_empty() { None } else {
                     let path = format!("{full}{in_place_suffix}");
-                    match fs.inspect_extraction(&path, false) {
-                        Ok((Some(entry), _))
-                            if entry.kind == crate::vfs::VfsEntryKind::Directory =>
-                        {
-                            return err_out(
-                                &format!("sed: cannot rename {f}: Is a directory\n"),
-                                4,
-                            );
-                        }
-                        Ok((Some(entry), _))
-                            if entry.kind != crate::vfs::VfsEntryKind::File
-                                || entry.identity == stat.identity =>
-                        {
-                            return err_out(
-                                &format!("sed: invalid backup destination: {path}\n"),
-                                1,
-                            );
-                        }
-                        Ok((_, backup_stamp)) => Some((path, backup_stamp)),
+                    let backup = match sed_target(fs, budget, &path) {
+                        Ok(target) => target,
                         Err(e) => return err_out(&format!("sed: {e}\n"), 1),
+                    };
+                    if let Some(entry) = &backup.entry {
+                        if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+                            return err_out(&format!("sed: cannot rename {f}: Is a directory\n"), 4);
+                        }
+                        if entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File
+                            || entry.stat.revision.is_none()
+                            || !matches!(fs.same_inode(source.ino, entry.ino, &operation), Ok(Some(false))) {
+                            return err_out(&format!("sed: invalid backup destination: {path}\n"), 1);
+                        }
                     }
+                    Some(backup)
                 };
                 let content = crate::vfs::bytes_to_stream_string(&bytes);
                 let mut cmds_copy = parsed_cmds.clone();
@@ -654,22 +645,22 @@ fn cmd_sed(
                     Err(e) => return err_out(&e, 2),
                 };
                 let output = crate::vfs::stream_string_to_bytes(&out.text);
-                let publication = match backup {
-                    Some((path, backup_stamp)) => fs.replace_file_with_backup(
-                        &full,
-                        &output,
-                        stamp.version,
-                        &path,
-                        backup_stamp.version,
-                    ),
-                    None => fs.replace_file_entry_with_metadata(
-                        &full,
-                        &output,
-                        stat.mode & 0o7777,
-                        (None, None),
-                        stamp.version,
-                    ),
+                use crate::vfs::fuse::{FuseMutationOptions, FusePublicationBackup, FusePublicationOptions};
+                let options = FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                    expected: source.stat.revision.clone(),
+                    mode: Some(source.stat.metadata.mode & 0o7777),
+                    backup: backup.as_ref().map(|b| FusePublicationBackup {
+                        mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &b.ancestors, ..Default::default() },
+                        parent: b.parent, name: b.name.clone(), expected: b.entry.as_ref().and_then(|e| e.stat.revision.clone()),
+                    }),
+                    ..Default::default()
                 };
+                let publication = budget.add_output_bytes(output.len()).and_then(|()| {
+                    let published = run_fuse_future(fs.publish(target.parent, &target.name,
+                        Box::new(super::FuseBytesSource::new(&output)), &options))?;
+                    fs.forget(published.entry.ino, 1)
+                });
                 if let Err(e) = publication {
                     return err_out(&format!("sed: {e}\n"), 4);
                 }
@@ -689,8 +680,8 @@ fn cmd_sed(
                 let content = if f == "-" {
                     stdin.to_string()
                 } else {
-                    let full = resolve_posix_path(cwd, f);
-                    match fs.read_file(&full) {
+                    let full = absolute_operand(cwd, f);
+                    match super::collect_operand(fs, budget, &full) {
                         Ok(b) => crate::vfs::bytes_to_stream_string(&b),
                         Err(_) => {
                             return err_out(
@@ -736,8 +727,8 @@ fn cmd_sed(
             let content = if f == "-" {
                 std::borrow::Cow::Borrowed(std::mem::take(&mut stdin))
             } else {
-                let full = resolve_posix_path(cwd, f);
-                match fs.read_file(&full) {
+                let full = absolute_operand(cwd, f);
+                match super::collect_operand(fs, budget, &full) {
                     Ok(b) => std::borrow::Cow::Owned(crate::vfs::bytes_to_stream_string(&b)),
                     Err(_) => {
                         return err_out(
@@ -771,8 +762,9 @@ fn cmd_sed(
             exit_code: quit.unwrap_or(0),
         }
     })();
-    for file in write_files.values_mut() {
-        if let Err(error) = file.flush().and_then(|()| (file.stream)(None)) {
+    for (_, mut file) in write_files {
+        let flushed = file.flush();
+        if let Err(error) = run_fuse_future(file.stream.finish(flushed)) {
             return err_out(&error, 4);
         }
     }
@@ -2259,16 +2251,16 @@ struct AwkState<'a> {
     runtime_err: Option<String>,
     rng_state: u32,
     cwd: String,
-    vfs: &'a dyn SafeBashFs,
+    vfs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     getline_files: BTreeMap<String, awk_input::Reader<'a>>,
     stdin: super::CommandInput<'a>,
     reader: Option<awk_input::Reader<'a>>,
     argument: usize,
     saw_file: bool,
     operand_assignments: bool,
-    finite_input_quota: bool,
     error_status: i32,
-    redirect_written: std::collections::BTreeSet<String>,
+    redirects: BTreeMap<String, FuseOutputStream<'a, 'a>>,
     create_mode: u32,
 }
 
@@ -2276,7 +2268,8 @@ impl<'a> AwkState<'a> {
     fn new(
         funcs: AwkFuncMap,
         cwd: &str,
-        vfs: &'a dyn SafeBashFs,
+        vfs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
         stdin: super::CommandInput<'a>,
         output: AwkOutput<'a>,
         create_mode: u32,
@@ -2310,15 +2303,15 @@ impl<'a> AwkState<'a> {
             rng_state: 1,
             cwd: cwd.to_string(),
             vfs,
+            budget,
             getline_files: BTreeMap::new(),
             stdin,
             reader: None,
             argument: 1,
             saw_file: false,
             operand_assignments: true,
-            finite_input_quota: true,
             error_status: 2,
-            redirect_written: Default::default(),
+            redirects: Default::default(),
             create_mode,
         }
     }
@@ -2357,7 +2350,13 @@ impl<'a> AwkState<'a> {
         Scalar::Unset
     }
 
-    fn finish(self) -> BuiltinOutcome {
+    fn finish(mut self) -> BuiltinOutcome {
+        for (_, stream) in self.redirects {
+            if let Err(error) = run_fuse_future(stream.finish(Ok(()))) {
+                self.runtime_err.get_or_insert_with(|| format!("awk: {error}\n"));
+                self.error_status = 1;
+            }
+        }
         BuiltinOutcome {
             stdout: self.output.pending,
             exit_code: if self.runtime_err.is_some() {
@@ -2377,7 +2376,7 @@ impl<'a> AwkState<'a> {
         if let Some(target) = &target {
             target.get(self);
         }
-        if let Some(l) = self.read_main(false) {
+        if let Some(l) = self.read_main() {
             if let Some(target) = target {
                 target.set(Scalar::input(l), self);
             } else {
@@ -2421,14 +2420,27 @@ impl<'a> AwkState<'a> {
         }
         let full = absolute_operand(&self.cwd, raw_path);
         let bytes = crate::vfs::stream_string_to_bytes(data);
-        let open = self.redirect_written.contains(&full);
-        let result = self
-            .vfs
-            .write_command_path(&full, &bytes, open || append, self.create_mode);
+        let open = self.redirects.contains_key(&full);
+        let result = (|| {
+            self.budget.add_output_bytes(bytes.len())?;
+            let stream = match self.redirects.entry(full.clone()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let options = OpenFuseOutputOptions {
+                        flag: if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write },
+                        mode: self.create_mode,
+                        resolution: self.budget.fuse_path_options(&full)?,
+                        ..Default::default()
+                    };
+                    entry.insert(run_fuse_future(FuseOutputStream::open(
+                        self.vfs, &crate::vfs::stream_string_to_bytes(&full), options,
+                    ))?)
+                }
+            };
+            stream.push(&bytes)
+        })();
         match result {
-            Ok(()) => {
-                self.redirect_written.insert(full);
-            }
+            Ok(()) => {}
             Err(e) => {
                 let message = if full == "/" && e.starts_with("EISDIR:") {
                     "EISDIR: illegal operation on a directory '/'".into()
@@ -2637,7 +2649,8 @@ pub(super) fn cmd_awk(
     stdin: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut result = ok_out("");
@@ -2647,6 +2660,7 @@ pub(super) fn cmd_awk(
         cwd,
         env,
         fs,
+        budget,
         AwkOutput {
             pending: String::new(),
             send: &mut |fd, s| write(fd, s, &mut result),
@@ -2666,7 +2680,8 @@ fn run_awk<'a>(
     stdin: super::CommandInput<'a>,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     output: AwkOutput<'a>,
 ) -> BuiltinOutcome {
     let mut assignments = Vec::new();
@@ -2813,8 +2828,8 @@ fn run_awk<'a>(
                 return err_out(&format!("awk: {a} requires an argument\n"), 2);
             }
             i += 1;
-            let p = resolve_posix_path(cwd, &args[i]);
-            match fs.read_file(&p) {
+            let p = absolute_operand(cwd, &args[i]);
+            match super::collect_operand(fs, budget, &p) {
                 Ok(b) => {
                     if is_prog_file {
                         saw_explicit_prog = true;
@@ -2841,8 +2856,8 @@ fn run_awk<'a>(
                 .or_else(|| a.strip_prefix("--exec="))
         {
             let is_exec = a.starts_with("-E") || a.starts_with("--exec=");
-            let p = resolve_posix_path(cwd, rest);
-            match fs.read_file(&p) {
+            let p = absolute_operand(cwd, rest);
+            match super::collect_operand(fs, budget, &p) {
                 Ok(b) => {
                     saw_explicit_prog = true;
                     saw_prog_file = true;
@@ -2864,8 +2879,8 @@ fn run_awk<'a>(
                 .strip_prefix("-i")
                 .or_else(|| a.strip_prefix("--include="))
         {
-            let p = resolve_posix_path(cwd, rest);
-            match fs.read_file(&p) {
+            let p = absolute_operand(cwd, rest);
+            match super::collect_operand(fs, budget, &p) {
                 Ok(b) => {
                     program_parts.push(crate::vfs::bytes_to_stream_string(&b));
                 }
@@ -2925,8 +2940,8 @@ fn run_awk<'a>(
         if !saw_prog_file {
             return err_out("awk: debugging requires a program supplied with -f\n", 2);
         }
-        let dbg_path = resolve_posix_path(cwd, dbg);
-        let dbg_bytes = match fs.read_file(&dbg_path) {
+        let dbg_path = absolute_operand(cwd, dbg);
+        let dbg_bytes = match super::collect_operand(fs, budget, &dbg_path) {
             Ok(b) => b,
             Err(_) => {
                 return err_out(
@@ -2968,7 +2983,7 @@ fn run_awk<'a>(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    let mut state = AwkState::new(funcs, cwd, fs, stdin, output, mode);
+    let mut state = AwkState::new(funcs, cwd, fs, budget, stdin, output, mode);
     for (name, value) in assignments {
         state.set_var(&name, Scalar::input(value));
         if state.runtime_err.is_some() {
@@ -2978,8 +2993,6 @@ fn run_awk<'a>(
     state.set_var("FNR", Scalar::Number(0.0));
     state.timezone = env.get("TZ").cloned().unwrap_or_default();
     state.operand_assignments = operand_assignments;
-    state.finite_input_quota =
-        !cfg!(target_arch = "wasm32") || env.contains_key("\0has_finite_input_quota");
     state.arrays.insert(
         "ENVIRON".to_string(),
         env.iter()
@@ -3011,9 +3024,7 @@ fn run_awk<'a>(
         !state.exit_requested && rules.iter().any(|r| !matches!(r.cond, AwkCond::Begin));
 
     if needs_input {
-        let mut record_phase_start = state.reader.is_none();
-        'input_loop: while let Some(line) = state.read_main(std::mem::take(&mut record_phase_start))
-        {
+        'input_loop: while let Some(line) = state.read_main() {
             state.set_line(&line);
             state.next_requested = false;
 
@@ -4504,8 +4515,8 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 }
             } else if name != "/dev/stderr"
                 && !state
-                    .redirect_written
-                    .contains(&absolute_operand(&state.cwd, &name))
+                    .redirects
+                    .contains_key(&absolute_operand(&state.cwd, &name))
             {
                 return Some(Scalar::Number(-1.0));
             }
@@ -4516,8 +4527,11 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 let path = eval_awk_text(arg, state);
                 let full = absolute_operand(&state.cwd, &path);
                 let input = state.getline_files.remove(&full).is_some();
-                let output = state.redirect_written.remove(&full);
-                if input || output {
+                if let Some(output) = state.redirects.remove(&full) {
+                    let result = run_fuse_future(output.finish(Ok(())));
+                    return Some(Scalar::Number(if result.is_ok() { 0.0 } else { -1.0 }));
+                }
+                if input {
                     return Some(Scalar::Number(0.0));
                 }
             }
@@ -4934,8 +4948,28 @@ fn format_awk_printf(
     Ok(out)
 }
 
-fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn SafeBashFs, out: &mut Vec<String>) {
-    let mut entries = fs.list_dir(root).unwrap_or_default();
+fn directory_names(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<Vec<String>, String> {
+    let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
+        resolution: budget.fuse_path_options(path)?,
+        max_bytes: Some(budget.limits.max_memory_bytes),
+        ..Default::default()
+    };
+    crate::vfs::fuse_runtime::iterate_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(path), &options)?
+        .map(|entry| entry.map(|e| crate::vfs::bytes_to_stream_string(&e.name)))
+        .collect()
+}
+
+fn read_link_operand(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<Vec<u8>, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = false;
+    let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?;
+    let link = fs.readlink(entry.entry.ino, &options.operation);
+    let release = entry.forget();
+    link.and_then(|bytes| release.map(|()| bytes))
+}
+
+fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, out: &mut Vec<String>) {
+    let mut entries = directory_names(fs, budget, root).unwrap_or_default();
     entries.sort();
     for name in entries {
         let full = if root == "/" {
@@ -4948,8 +4982,8 @@ fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn SafeBashFs, out: &mu
         } else {
             format!("{rel_prefix}/{name}")
         };
-        if fs.is_dir(&full) {
-            collect_rel_files(&full, &rel, fs, out);
+        if super::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+            collect_rel_files(&full, &rel, fs, budget, out);
         } else {
             out.push(rel);
         }
@@ -5941,7 +5975,7 @@ fn diff_dirs_recursive(
     full_a: &str,
     full_b: &str,
     opts: &DiffOpts,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     out: &mut String,
     stderr: &mut String,
     any_diff: &mut bool,
@@ -5950,7 +5984,7 @@ fn diff_dirs_recursive(
     let new_file = opts.new_file;
     let unidir_new_file = opts.unidir_new_file;
     let mut map: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
-    for n in fs.list_dir(full_a).unwrap_or_default() {
+    for n in directory_names(fs, budget, full_a).unwrap_or_default() {
         let key = if opts.ignore_file_name_case {
             n.to_ascii_lowercase()
         } else {
@@ -5961,7 +5995,7 @@ fn diff_dirs_recursive(
             entry.0 = Some(n);
         }
     }
-    for n in fs.list_dir(full_b).unwrap_or_default() {
+    for n in directory_names(fs, budget, full_b).unwrap_or_default() {
         let key = if opts.ignore_file_name_case {
             n.to_ascii_lowercase()
         } else {
@@ -6004,8 +6038,8 @@ fn diff_dirs_recursive(
         };
         let da = format!("{}/{name_a}", disp_a.trim_end_matches('/'));
         let db = format!("{}/{name_b}", disp_b.trim_end_matches('/'));
-        let sym_a = fs.readlink(&ca).ok();
-        let sym_b = fs.readlink(&cb).ok();
+        let sym_a = read_link_operand(fs, budget, &ca).ok();
+        let sym_b = read_link_operand(fs, budget, &cb).ok();
         if opts.no_deref && (sym_a.is_some() || sym_b.is_some()) {
             if sym_a != sym_b {
                 *any_diff = true;
@@ -6013,19 +6047,18 @@ fn diff_dirs_recursive(
             }
             continue;
         }
-        let ex_a = left_opt.is_some() && (fs.exists(&ca) || sym_a.is_some());
-        let ex_b = right_opt.is_some() && (fs.exists(&cb) || sym_b.is_some());
+        let ex_a = left_opt.is_some() && (super::operand_stat(fs, budget, &ca, true).is_ok() || sym_a.is_some());
+        let ex_b = right_opt.is_some() && (super::operand_stat(fs, budget, &cb, true).is_ok() || sym_b.is_some());
         if ex_a && !ex_b {
             *any_diff = true;
             if new_file {
-                if fs.is_dir(&ca) {
+                if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     let mut rels = Vec::new();
-                    collect_rel_files(&ca, "", fs, &mut rels);
+                    collect_rel_files(&ca, "", fs, budget, &mut rels);
                     for r in rels {
                         let fa = format!("{ca}/{r}");
                         let l_a = format!("{da}/{r}");
-                        let txt = fs
-                            .read_file(&fa)
+                        let txt = super::collect_operand(fs, budget, &fa)
                             .map(|b| String::from_utf8_lossy(&b).into_owned())
                             .unwrap_or_default();
                         let ls: Vec<&str> = txt.lines().collect();
@@ -6038,8 +6071,7 @@ fn diff_dirs_recursive(
                         }
                     }
                 } else {
-                    let txt = fs
-                        .read_file(&ca)
+                    let txt = super::collect_operand(fs, budget, &ca)
                         .map(|b| String::from_utf8_lossy(&b).into_owned())
                         .unwrap_or_default();
                     let ls: Vec<&str> = txt.lines().collect();
@@ -6060,14 +6092,13 @@ fn diff_dirs_recursive(
         } else if !ex_a && ex_b {
             *any_diff = true;
             if new_file || unidir_new_file {
-                if fs.is_dir(&cb) {
+                if super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     let mut rels = Vec::new();
-                    collect_rel_files(&cb, "", fs, &mut rels);
+                    collect_rel_files(&cb, "", fs, budget, &mut rels);
                     for r in rels {
                         let fb = format!("{cb}/{r}");
                         let l_b = format!("{db}/{r}");
-                        let txt = fs
-                            .read_file(&fb)
+                        let txt = super::collect_operand(fs, budget, &fb)
                             .map(|b| String::from_utf8_lossy(&b).into_owned())
                             .unwrap_or_default();
                         let ls: Vec<&str> = txt.lines().collect();
@@ -6080,8 +6111,7 @@ fn diff_dirs_recursive(
                         }
                     }
                 } else {
-                    let txt = fs
-                        .read_file(&cb)
+                    let txt = super::collect_operand(fs, budget, &cb)
                         .map(|b| String::from_utf8_lossy(&b).into_owned())
                         .unwrap_or_default();
                     let ls: Vec<&str> = txt.lines().collect();
@@ -6099,12 +6129,12 @@ fn diff_dirs_recursive(
                     disp_b.trim_end_matches('/')
                 ));
             }
-        } else if fs.is_dir(&ca) != fs.is_dir(&cb) {
+        } else if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) != super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             *any_diff = true;
             let type_desc = |p: &str| -> &'static str {
-                if fs.is_dir(p) {
+                if super::operand_stat(fs, budget, p, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     "directory"
-                } else if fs.read_file(p).map(|b| b.is_empty()).unwrap_or(false) {
+                } else if super::collect_operand(fs, budget, p).map(|b| b.is_empty()).unwrap_or(false) {
                     "regular empty file"
                 } else {
                     "regular file"
@@ -6115,7 +6145,7 @@ fn diff_dirs_recursive(
                 type_desc(&ca),
                 type_desc(&cb)
             ));
-        } else if fs.is_dir(&ca) && fs.is_dir(&cb) {
+        } else if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) && super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             if opts.recursive {
                 let mut child_opts = opts.clone();
                 child_opts.starting_file = None;
@@ -6125,7 +6155,7 @@ fn diff_dirs_recursive(
                     &ca,
                     &cb,
                     &child_opts,
-                    fs,
+                    fs, budget,
                     out,
                     stderr,
                     any_diff,
@@ -6135,8 +6165,8 @@ fn diff_dirs_recursive(
                 out.push_str(&format!("Common subdirectories: {da} and {db}\n"));
             }
         } else {
-            let ba = fs.read_file(&ca).unwrap_or_default();
-            let bb = fs.read_file(&cb).unwrap_or_default();
+            let ba = super::collect_operand(fs, budget, &ca).unwrap_or_default();
+            let bb = super::collect_operand(fs, budget, &cb).unwrap_or_default();
             let la = opts.labels.first().map(|s| s.as_str()).unwrap_or(&da);
             let lb = opts.labels.get(1).map(|s| s.as_str()).unwrap_or(&db);
             let (d_out, differed, tr) =
@@ -6152,7 +6182,7 @@ fn diff_dirs_recursive(
     }
 }
 
-fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut opts = DiffOpts {
         width: 130,
         ..Default::default()
@@ -6683,14 +6713,14 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     }
 
     for exf in exclude_files {
-        let full = resolve_posix_path(cwd, &exf);
-        if fs.is_dir(&full) {
+        let full = absolute_operand(cwd, &exf);
+        if super::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out(
                 "diff: diff input requires identity-checked retained reads\n",
                 2,
             );
         }
-        if let Ok(bytes) = fs.read_file(&full) {
+        if let Ok(bytes) = super::collect_operand(fs, budget, &full) {
             let txt = String::from_utf8_lossy(&bytes);
             for line in txt.lines() {
                 if !line.is_empty() {
@@ -6724,7 +6754,7 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let ba = if fa == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                match fs.read_file(&resolve_posix_path(cwd, &fa)) {
+                match super::collect_operand(fs, budget, &absolute_operand(cwd, &fa)) {
                     Ok(b) => b,
                     Err(_) => {
                         total_err.push_str(&format!("diff: {fa}: No such file or directory\n"));
@@ -6736,7 +6766,7 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let bb = if fb == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                match fs.read_file(&resolve_posix_path(cwd, &fb)) {
+                match super::collect_operand(fs, budget, &absolute_operand(cwd, &fb)) {
                     Ok(b) => b,
                     Err(_) => {
                         total_err.push_str(&format!("diff: {fb}: No such file or directory\n"));
@@ -6770,10 +6800,10 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         };
     }
 
-    let mut full_a = resolve_posix_path(cwd, &files[0]);
-    let mut full_b = resolve_posix_path(cwd, &files[1]);
-    let is_dir_a = files[0] != "-" && fs.is_dir(&full_a);
-    let is_dir_b = files[1] != "-" && fs.is_dir(&full_b);
+    let mut full_a = absolute_operand(cwd, &files[0]);
+    let mut full_b = absolute_operand(cwd, &files[1]);
+    let is_dir_a = files[0] != "-" && super::operand_stat(fs, budget, &full_a, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
+    let is_dir_b = files[1] != "-" && super::operand_stat(fs, budget, &full_b, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
     if matches!(opts.format, Some(DiffFormat::Ifdef)) && (is_dir_a || is_dir_b) {
         return err_out("diff: -D option not supported with directories\n", 2);
     }
@@ -6792,7 +6822,7 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                 &full_a,
                 &full_b,
                 &opts,
-                fs,
+                fs, budget,
                 &mut out,
                 &mut stderr,
                 &mut any_diff,
@@ -6812,22 +6842,22 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         } else if !is_dir_a && is_dir_b {
             let base = files[0].rsplit('/').next().unwrap_or(&files[0]).to_string();
             files[1] = format!("{}/{base}", files[1].trim_end_matches('/'));
-            full_b = resolve_posix_path(cwd, &files[1]);
+            full_b = absolute_operand(cwd, &files[1]);
         } else if is_dir_a && !is_dir_b {
             let base = files[1].rsplit('/').next().unwrap_or(&files[1]).to_string();
             files[0] = format!("{}/{base}", files[0].trim_end_matches('/'));
-            full_a = resolve_posix_path(cwd, &files[0]);
+            full_a = absolute_operand(cwd, &files[0]);
         }
     }
     let raw_a = if files[0] == "-" {
         Some(crate::vfs::stream_string_to_bytes(stdin))
     } else {
-        fs.read_file(&full_a).ok()
+        super::collect_operand(fs, budget, &full_a).ok()
     };
     let raw_b = if files[1] == "-" {
         Some(crate::vfs::stream_string_to_bytes(stdin))
     } else {
-        fs.read_file(&full_b).ok()
+        super::collect_operand(fs, budget, &full_b).ok()
     };
     if raw_a.is_none() && raw_b.is_none() {
         return err_out(
@@ -9355,7 +9385,7 @@ fn cmd_cmp(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut silent = false;
     let mut verbose_list = false;
@@ -9621,12 +9651,14 @@ fn cmd_cmp(
         if f == "-" {
             return Ok(crate::vfs::stream_string_to_bytes(stdin));
         }
-        let full = resolve_posix_path(cwd, f);
-        if fs.is_dir(&full) {
-            return Err((format!("cmp: {f}: Is a directory\n"), false));
-        }
-        fs.read_file(&full)
-            .map_err(|_| (format!("cmp: {f}: No such file or directory\n"), true))
+        let full = absolute_operand(cwd, f);
+        super::collect_operand(fs, budget, &full).map_err(|error| {
+            if error.starts_with("EISDIR:") {
+                (format!("cmp: {f}: Is a directory\n"), false)
+            } else {
+                (format!("cmp: {f}: {}\n", super::coreutils::file_error_reason(&error)), true)
+            }
+        })
     };
     let raw1 = match read_b(&name1) {
         Ok(b) => b,
@@ -9946,7 +9978,7 @@ impl Diff3Line {
     }
 }
 
-fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut merge = false;
     let mut selector: Option<char> = None;
     let mut write_quit = false;
@@ -10140,11 +10172,8 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         if p == "-" {
             return Ok(crate::vfs::stream_string_to_bytes(stdin));
         }
-        let full = resolve_posix_path(cwd, p);
-        if fs.is_dir(&full) {
-            return Err("diff3: VFS read failed\n".to_string());
-        }
-        fs.read_file(&full)
+        let full = absolute_operand(cwd, p);
+        super::collect_operand(fs, budget, &full)
             .map_err(|_| "diff3: VFS read failed\n".to_string())
     };
     let raw0 = match read_raw(&files[0]) {
@@ -10430,7 +10459,7 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         exit_code: if merge && conflict { 1 } else { 0 },
     }
 }
-fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     if args.len() == 1 && args[0] == "--help" {
         return ok_out(
             "Usage: wdiff OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n",
@@ -10476,8 +10505,8 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         let bytes = if name == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, name);
-            match fs.read_file(&full) {
+            let full = absolute_operand(cwd, name);
+            match super::collect_operand(fs, budget, &full) {
                 Ok(b) => b,
                 Err(e) => return err_out(&format!("wdiff: {name}: {e}\n"), 2),
             }

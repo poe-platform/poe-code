@@ -158,7 +158,7 @@ pub(super) fn lines(
     // A required case-sensitive ASCII literal cannot be supplied by malformed
     // UTF-8. Look for it in the bytes before decoding or splitting records.
     let byte_needle = required
-        .or_else(|| match rx.required_literals.as_slice() {
+        .or(match rx.required_literals.as_slice() {
             [s] if !rx.fold_required_literals => Some(s.as_str()),
             _ => None,
         })

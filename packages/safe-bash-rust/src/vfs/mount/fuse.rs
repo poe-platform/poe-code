@@ -2273,7 +2273,7 @@ impl FuseFileSystem for MountFuse {
                     let parent = self.node(&state, binding.parent)?;
                     let child = self.node(&state, binding.ino)?;
                     if parent.mount != node.mount && parent.mount == child.mount
-                        && parent.backing.is_some() && child.backing.is_some()
+                        && let (Some(parent_backing), Some(child_backing)) = (parent.backing, child.backing)
                         && self.route_child(parent, &binding.name)
                             .is_none_or(|route| self.routes[route].mount.is_none())
                     {
@@ -2281,7 +2281,7 @@ impl FuseFileSystem for MountFuse {
                             foreign.extend(route.iter().cloned().map(|binding| (parent.mount, binding)));
                         } else {
                             foreign.push((parent.mount, FuseAncestorBinding {
-                                parent: parent.backing.unwrap(), name: binding.name.clone(), ino: child.backing.unwrap(),
+                                parent: parent_backing, name: binding.name.clone(), ino: child_backing,
                             }));
                         }
                     } else {

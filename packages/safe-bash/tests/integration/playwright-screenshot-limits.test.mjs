@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFuseFile } from '@poe-code/safe-fs/core';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_TEST_MODULE || 'playwright-core');
 const root = process.env.SAFE_BASH_TEST_ROOT || new URL('../../dist/', import.meta.url).href;
 const { createPlaywrightAdapter, createPlaywrightCli } = await import(new URL('commands/playwright/index.js', root));
 const { Shell } = await import(new URL('shell/index.js', root));
-const { MemoryFileSystem } = await import(new URL('fs/memory/index.js', root));
+const { createMemoryFuseFileSystem } = await import(new URL('fs/memory/index.js', root));
 
 for (const scenario of [
   { name: 'small image succeeds', size: 8, maxArtifactBytes: 1024, capture: true },
@@ -30,8 +31,8 @@ for (const scenario of [
       },
     }, release: async () => { releases++; await browser.close(); } };
   } } });
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(createPlaywrightCli({ adapter, limits: { maxArtifactBytes: scenario.maxArtifactBytes } }).plugin);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(createPlaywrightCli({ adapter, limits: { maxArtifactBytes: scenario.maxArtifactBytes, maxScreenshotPixels: Math.floor(scenario.maxArtifactBytes / 4) } }).plugin);
   const run = args => shell.exec(`playwright-cli ${args}`);
   try {
     assert.equal((await run('open https://example.test/')).exitCode, 0);
@@ -67,10 +68,10 @@ for (const scenario of [
     if (scenario.error) {
       assert.equal(result.exitCode, 1, result.stderr);
       assert.match(result.stderr, scenario.error);
-      await assert.rejects(fs.readFile(filename));
+      await assert.rejects(readFuseFile(fs, filename));
     } else {
       assert.equal(result.exitCode, 0, result.stderr);
-      const bytes = await fs.readFile(filename);
+      const bytes = await readFuseFile(fs, filename);
       assert.ok(bytes.byteLength <= scenario.maxArtifactBytes);
       assert.ok(4 * Math.ceil(bytes.byteLength / 3) + 4096 < 32 * 1024 * 1024);
       testContext.diagnostic(`${scenario.type || 'png'}: ${bytes.byteLength} encoded bytes at ${scenario.size}x${scenario.size} CSS pixels`);

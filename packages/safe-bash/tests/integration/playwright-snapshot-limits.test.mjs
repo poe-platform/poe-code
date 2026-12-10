@@ -5,9 +5,9 @@ const { chromium } = await import(process.env.PLAYWRIGHT_TEST_MODULE || 'playwri
 const root = process.env.SAFE_BASH_TEST_ROOT || new URL('../../dist/', import.meta.url).href;
 const { createPlaywrightAdapter, createPlaywrightCli } = await import(new URL('commands/playwright/index.js', root));
 const { Shell } = await import(new URL('shell/index.js', root));
-const { MemoryFileSystem } = await import(new URL('fs/memory/index.js', root));
+const { createMemoryFuseFileSystem } = await import(new URL('fs/memory/index.js', root));
 
-test('native snapshots reject oversized content before extraction and survive huge unrelated attributes', { timeout: 30000 }, async () => {
+test('native frame snapshots reject oversized content before extraction and survive huge unrelated attributes', { timeout: 30000 }, async () => {
   const browser = await chromium.launch();
   let context;
   let releases = 0;
@@ -21,11 +21,14 @@ test('native snapshots reject oversized content before extraction and survive hu
       },
     }, release: async () => { releases++; await browser.close(); } };
   } } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(createPlaywrightCli({ adapter, limits: { maxSnapshotBytes: 1024 } }).plugin);
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(createPlaywrightCli({ adapter, limits: { maxSnapshotBytes: 1024 } }).plugin);
   const run = args => shell.exec(`playwright-cli ${args}`);
   try {
     assert.equal((await run('open https://example.test/')).exitCode, 0);
     const page = context.pages()[0];
+    // Exercise the bounded frame evaluator; native accessibility snapshots may
+    // omit oversized attributes before the adapter receives their output.
+    Object.defineProperties(page, { ariaSnapshot: { value: undefined }, _snapshotForAI: { value: undefined } });
     for (const field of ['body', 'aria-label', 'value', 'id', 'class', 'data-large']) {
       await page.evaluate(field => {
         const { document } = globalThis;

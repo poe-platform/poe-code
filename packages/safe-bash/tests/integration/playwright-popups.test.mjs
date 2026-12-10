@@ -5,7 +5,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_TEST_MODULE || 'playwri
 const root = process.env.SAFE_BASH_TEST_ROOT || new URL('../../dist/', import.meta.url).href;
 const { createPlaywrightAdapter, createPlaywrightCli } = await import(new URL('commands/playwright/index.js', root));
 const { Shell } = await import(new URL('shell/index.js', root));
-const { MemoryFileSystem } = await import(new URL('fs/memory/index.js', root));
+const { createMemoryFuseFileSystem } = await import(new URL('fs/memory/index.js', root));
 
 for (const delayed of [false, true]) test(`native popup overflow ${delayed ? 'between commands' : 'during click'} retires only its session`, { timeout: 15000 }, async () => {
   const contexts = [];
@@ -26,7 +26,7 @@ for (const delayed of [false, true]) test(`native popup overflow ${delayed ? 'be
     }, release: async () => { releases[index]++; await browser.close(); } };
   } } });
   const cli = createPlaywrightCli({ adapter, limits: { maxTabs: 2 } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(cli.plugin);
   const run = (session, args) => shell.exec(`playwright-cli -s=${session} ${args}`);
   try {
     assert.equal((await run('victim', 'open https://example.test/')).exitCode, 0);
@@ -37,14 +37,19 @@ for (const delayed of [false, true]) test(`native popup overflow ${delayed ? 'be
       const popup = victim.waitForEvent('page');
       await page.evaluate(() => { globalThis.open('about:blank'); });
       const created = await popup;
-      assert.equal((await run('victim', 'tab-list')).stdout.trim().split('\n').length, 2);
+      const listed = await run('victim', 'tab-list');
+      assert.equal(listed.exitCode, 0, listed.stderr);
+      assert.equal(listed.stdout.split('\n').filter(line => line.startsWith('- ')).length, 2);
       assert.equal(releases[0], 0);
       if (attempt === 0) await created.close();
     }
-    await run('victim', 'snapshot');
+    const snapshot = await run('victim', 'snapshot');
+    assert.equal(snapshot.exitCode, 0, snapshot.stderr);
+    const trigger = snapshot.stdout.match(/button "Open popups" \[ref=(e\d+)\]/)?.[1];
+    assert.ok(trigger, snapshot.stdout);
     const closed = victim.waitForEvent('close', { timeout: 5000 });
     if (delayed) await page.evaluate(() => { setTimeout(() => globalThis.open('about:blank'), 50); });
-    else await run('victim', 'click e1');
+    else await run('victim', `click ${trigger}`);
     await closed;
     assert.equal((await run('victim', 'tab-list')).exitCode, 1);
     assert.equal((await run('spare', 'tab-list')).exitCode, 0);

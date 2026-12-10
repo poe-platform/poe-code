@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
+import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
+import { dirname } from 'node:path';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_TEST_MODULE || 'playwright-core');
 const root = process.env.SAFE_BASH_TEST_ROOT || new URL('../../dist/', import.meta.url).href;
 const { createPlaywrightAdapter, createPlaywrightController } = await import(new URL('playwright/index.js', root));
 const { createPlaywrightCli } = await import(new URL('commands/playwright/index.js', root));
 const { Shell } = await import(new URL('shell/index.js', root));
-const { MemoryFileSystem } = await import(new URL('fs/memory/index.js', root));
+const { createMemoryFuseFileSystem } = await import(new URL('fs/memory/index.js', root));
 
 for (const interfaceName of ['controller', 'cli']) {
   test(`${interfaceName}: form navigation retains its action handle and session`, { timeout: 15000 }, async () => {
@@ -49,7 +51,7 @@ for (const interfaceName of ['controller', 'cli']) {
     } } });
     const controller = createPlaywrightController({ adapter, limits: { actionTimeoutMs: 5000 } });
     const cli = createPlaywrightCli({ adapter, limits: { actionTimeoutMs: 5000 } });
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs }).use(cli.plugin);
     const run = async args => {
       if (interfaceName === 'cli') {
@@ -59,15 +61,23 @@ for (const interfaceName of ['controller', 'cli']) {
       }
       let output = '';
       await controller.run({ args: ['-s=research', ...args], env: {}, signal: AbortSignal.timeout(10000),
-        write: async text => { output += text; }, writeArtifact: async (bytes, filename) => fs.writeFile(filename, bytes) });
+        write: async text => { output += text; }, writeArtifact: async (bytes, filename) => {
+          const path = filename.startsWith('/') ? filename : '/' + filename;
+          await mkdirFusePath(fs, dirname(path), { recursive: true });
+          await writeFuseFile(fs, path, bytes);
+        } });
       return output;
     };
     try {
       await run(['open', 'https://example.test/']);
-      assert.ok((await run(['snapshot'])).includes('Save" [ref=e2]'));
-      await run(['fill', 'e1', 'Ada']);
+      const initial = await run(['snapshot']);
+      const save = initial.match(/button "Save" \[ref=(e\d+)\]/)?.[1];
+      const input = initial.match(/textbox[^\n]*\[ref=(e\d+)\]/)?.[1];
+      assert.ok(save, initial);
+      assert.ok(input, initial);
+      await run(['fill', input, 'Ada']);
       let settled = false;
-      const click = run(['click', 'e2']).then(() => { settled = true; }, error => { settled = true; throw error; });
+      const click = run(['click', save]).then(() => { settled = true; }, error => { settled = true; throw error; });
       void click.catch(() => {});
       await Promise.race([submitted.promise, click]);
       await Promise.race([childCommitted.promise, click]);
@@ -82,11 +92,12 @@ for (const interfaceName of ['controller', 'cli']) {
       assert.equal(releases, 0);
       const snapshot = await run(['snapshot']);
       assert.ok(snapshot.includes('Saved'));
-      assert.ok(snapshot.includes('Continue" [ref=e3]'));
+      const next = snapshot.match(/(?:button|link) "Continue" \[ref=(e\d+)\]/)?.[1];
+      assert.ok(next, snapshot);
       await run(['screenshot', '--filename=/saved.png']);
-      const png = await fs.readFile('/saved.png');
+      const png = await readFuseFile(fs, '/saved.png');
       assert.deepEqual([...png.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-      await run(['click', 'e3']);
+      await run(['click', next]);
     } finally {
       held.resolve();
       response.resolve();

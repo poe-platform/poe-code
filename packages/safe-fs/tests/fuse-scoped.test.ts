@@ -3,10 +3,43 @@ import { statFusePath, writeFuseFile } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
 import { onTestFinished, test } from "vitest";
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
-import { readFuseFile } from "../src/fs/fuse-runtime.js";
+import { readFuseFile, readFuseFileStream } from "../src/fs/fuse-runtime.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+for (const snapshot of [false, true])
+    test(`scoped streams charge only supported read operations: snapshot=${snapshot}`, async () => {
+        const backing = createMemoryFuseFileSystem();
+        await writeFuseFile(backing, "/file", Uint8Array.of(0, 255, 2, 3, 4, 5, 6));
+        let reads = 0, releases = 0, charges = 0;
+        const view = {
+            ...backing,
+            async read(...args: Parameters<FuseFileSystem["read"]>) {
+                reads++;
+                return backing.read(...args);
+            },
+            async release(...args: Parameters<FuseFileSystem["release"]>) {
+                releases++;
+                await backing.release(...args);
+            },
+        };
+        if (!snapshot) delete view.openSnapshot;
+        const scoped = scopeFuseFileSystem(view, () => {
+            if (++charges > 7) throw new Error("filesystem operation limit");
+        }, new AbortController().signal);
+        const stream = readFuseFileStream(scoped, "/file", { chunkSize: 2, start: 1, endExclusive: 6 });
+        try {
+            assert.deepEqual((await stream.next()).value, Uint8Array.of(255, 2));
+            assert.deepEqual((await stream.next()).value, Uint8Array.of(3, 4));
+            await stream.return(undefined);
+            assert.deepEqual([charges, reads, releases], [7, 2, 1]);
+        }
+        finally {
+            await stream.return(undefined);
+            await scoped.destroy();
+            await backing.destroy();
+        }
+    });
 for (const devices of [false, true])
     test(`cancellation during backend method lookup prevents dispatch: devices=${devices}`, async () => {
         const memory = createMemoryFuseFileSystem(), backing = memory;

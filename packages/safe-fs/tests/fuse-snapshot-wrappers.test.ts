@@ -60,8 +60,11 @@ for (const kind of wrappers) {
     const fs = wrap(kind, backing, other);
     try {
       const entry = await fs.lookup(fs.root, bytes("file"));
-      assert.ok(fs.openSnapshot);
-      await assert.rejects(fs.openSnapshot(entry.ino), { code: "ENOTSUP" });
+      if (kind === "scope" || kind === "readonly") assert.equal(fs.openSnapshot, undefined);
+      else {
+        assert.ok(fs.openSnapshot);
+        await assert.rejects(fs.openSnapshot(entry.ino), { code: "ENOTSUP" });
+      }
       assert.equal(opens, 0);
       await fs.forget(entry.ino, 1);
       assert.deepEqual(await readFuseFile(fs, "/file"), bytes("live"));
@@ -242,7 +245,8 @@ for (const kind of wrappers) {
     const fs = wrap(kind, backing, other);
     try {
       const entry = await fs.lookup(fs.root, bytes("file"));
-      await assert.rejects(fs.openReadRange!(entry.ino, 1n, 3n), { code: "ENOTSUP" });
+      if (kind === "scope" || kind === "readonly") assert.equal(fs.openReadRange, undefined);
+      else await assert.rejects(fs.openReadRange!(entry.ino, 1n, 3n), { code: "ENOTSUP" });
       assert.equal(opens, 0);
       await fs.forget(entry.ino, 1);
     } finally { await fs.destroy(); await backing.destroy(); await other.destroy(); }

@@ -267,7 +267,7 @@ mod graphviz_unit_tests {
 
 
         let vfs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let src = "digraph Pipeline { rankdir=LR; start [shape=box]; start -> end [label=\"ok\"]; }\n";
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/work/p.dot", src.as_bytes(), &Default::default())).unwrap();
 
@@ -311,7 +311,7 @@ mod graphviz_unit_tests {
         assert_eq!(bad_layout.exit_code, 1);
         assert!(bad_layout.stderr.contains("unsupported layout"));
 
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/dir", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/dir", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let missing = cmd_graphviz("dot", &gv_args(&["/dir/missing.dot"]), "", "/dir", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(missing.exit_code, 1);
         assert_eq!(

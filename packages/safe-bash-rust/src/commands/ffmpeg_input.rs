@@ -254,7 +254,7 @@ mod tests {
         let JVal::Object(inputs) = &fixture.iter().find(|(k,_)| k == "inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases) = &fixture.iter().find(|(k,_)| k == "cases").unwrap().1 else {panic!("cases")};
         let fs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/clips", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/clips", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else {panic!("hex")};
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/clips/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();
@@ -399,7 +399,7 @@ mod tests {
         let JVal::Object(inputs)=&fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases)=&fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else {panic!("cases")};
         let fs=MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/sub", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/sub", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();}
         let mut failures=Vec::new();
         for case in cases {

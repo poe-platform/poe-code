@@ -133,6 +133,7 @@ impl ZeroRegex {
                                 trailing_start,
                             }
                         },
+                        false,
                         true,
                         |cost| match work.checked_sub(cost) {
                             Some(left) => {
@@ -339,6 +340,7 @@ impl ZeroRegex {
                     start..=hay.len(),
                     false,
                     search,
+                    false,
                     false,
                     |cost| match work.checked_sub(cost) {
                         Some(left) => {

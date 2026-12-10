@@ -56699,11 +56699,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             let input = format!("<?xml version='1.0' encoding = '{encoding}'?><r/>");
             write_operand(&vfs, &budget, "/doc", input.as_bytes(), FuseCreateFlag::Write).unwrap();
             for chunk_size in [1, 4096] {
+                let mut remaining = usize::MAX;
                 let result = read_xml_operand(
-                    &vfs, &budget, Some(("/doc", chunk_size)), &mut None, &mut usize::MAX,
+                    &vfs, &budget, Some(("/doc", chunk_size)), &mut None, &mut remaining,
                     xml::Parser::new(None, None, true), Err,
                 );
-                assert_eq!(result.unwrap_err(), (1, format!("XML input must be valid {encoding}")));
+                assert_eq!(result.err().unwrap(), (1, format!("XML input must be valid {encoding}")));
             }
             for (command, arguments) in [
                 ("xq", args(&["-c", ".", "/doc"])),
@@ -56721,17 +56722,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let mut bytes = vec![0xff, 0xfe];
         for unit in input.encode_utf16() { bytes.extend_from_slice(&unit.to_le_bytes()); }
         write_operand(&vfs, &budget, "/doc", &bytes, FuseCreateFlag::Write).unwrap();
+        let mut remaining = usize::MAX;
         assert!(read_xml_operand(
-            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut usize::MAX,
+            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
             xml::Parser::new(None, None, true), Err,
         ).is_ok());
 
         write_operand(&vfs, &budget, "/doc", b"<?xml", FuseCreateFlag::Write).unwrap();
+        let mut remaining = usize::MAX;
         let result = read_xml_operand(
-            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut usize::MAX,
+            &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
             xml::Parser::new(None, None, true), Err,
         );
-        assert!(result.unwrap_err().1.starts_with("Invalid XML:"));
+        assert!(result.err().unwrap().1.starts_with("Invalid XML:"));
 
         let input = format!("<?xml {}", " ".repeat(8192));
         write_operand(&vfs, &budget, "/doc", input.as_bytes(), FuseCreateFlag::Write).unwrap();
@@ -56740,7 +56743,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
             xml::Parser::new(None, None, true), Err,
         );
-        assert!(result.unwrap_err().1.contains("maxInputBytes"));
+        assert!(result.err().unwrap().1.contains("maxInputBytes"));
         assert_eq!(remaining, 0);
     }
 

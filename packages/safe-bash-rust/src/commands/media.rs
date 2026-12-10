@@ -24627,7 +24627,7 @@ mod media_unit_tests {
             }
             assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/old", &Default::default())).unwrap(), b"keep");
             let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/dest", &Default::default())).unwrap();
-            assert!(pdf_reader::read(&output, "").is_some());
+            assert!(pdf_reader::read(&output, "").is_ok());
         }
     }
 

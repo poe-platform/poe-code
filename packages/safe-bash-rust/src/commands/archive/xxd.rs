@@ -47,7 +47,7 @@ fn read_input(
         let options = budget.fuse_path_options(&path)?;
         let mut file = run_fuse_future(open_fuse_file(
             fs, &crate::vfs::stream_string_to_bytes(&path),
-            &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() }, &options,
+            &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &options,
         )).map_err(|error| stream_file_error(error, "readStream", &path))?;
         let reading = (|| {
             let stat = &file.path.entry.stat.metadata;
@@ -873,7 +873,7 @@ mod tests {
             if observed.is_empty() {
                 assert_eq!(chunk.len(), 8192);
                 let mut file = run_fuse_future(open_fuse_file(&fs, b"/input",
-                    &FuseOpenOptions { access: FuseAccess::Write, ..Default::default() },
+                    &FuseOpenOptions { access: FuseAccess::Write, synchronization: None, write_operation: None, special: None },
                     &Default::default())).unwrap();
                 assert_eq!(fs.write(file.path.entry.ino, file.fh, 8192, b"new", &Default::default()).unwrap(), 3);
                 file.release(&Default::default()).unwrap();

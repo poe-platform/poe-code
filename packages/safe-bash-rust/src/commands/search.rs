@@ -12256,7 +12256,7 @@ mod tests {
 
     #[test]
     fn rg_unicode_case_and_word_matching_preserves_grep_profiles() {
-        let (mut shell, _) = crate::new_pure_rust_shell(BTreeMap::new());
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
         for (script, expected, code) in [
             (
                 "printf 'z\\na\\nb\\nA\\nB\\nÉ\\nb' | rg -Un '(?i:é)'",

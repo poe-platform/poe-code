@@ -67,6 +67,7 @@ fn initial_namespace_obeys_memory_limits() {
         f.byte(2);
         f.byte(0);
         f.byte(0);
+        f.flag(true);
         f.u32(0o600);
         f.flag(false);
         f.byte(0);

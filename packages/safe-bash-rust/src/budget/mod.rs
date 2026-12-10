@@ -351,8 +351,8 @@ impl ExecutionBudget {
         use crate::vfs::fuse_runtime::ResolveFusePathOptions;
 
         self.check_cancelled()?;
-        self.tick_fs_op()?;
         self.limits.check_path(path)?;
+        self.tick_fs_op()?;
         Ok(ResolveFusePathOptions {
             operation: FuseOptions { cancel: Some(&self.cancel_token), ..Default::default() },
             path_limits: Some(FusePathLimits {

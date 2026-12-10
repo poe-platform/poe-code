@@ -22,7 +22,13 @@ fn read(fs: &FreshFs, path: &[u8]) -> Vec<u8> {
 #[test]
 fn exiftool_uses_the_admitted_receipt_with_fresh_observations() {
     for change in ["none", "guard", "publication"] {
-        let original = safe_bash_rust::document::pdf::serialize_pdf(&Default::default(), &Default::default()).unwrap();
+        let document = safe_bash_rust::document::pdf::PdfDocument {
+            pages: vec![safe_bash_rust::document::pdf::Page {
+                width: 72., height: 72., paints: Vec::new(), links: Vec::new(),
+            }],
+            ..Default::default()
+        };
+        let original = safe_bash_rust::document::pdf::serialize_pdf(&document, &Default::default()).unwrap();
         let fs = fixture(&original);
         let mut changed = original.clone();
         changed[0] ^= 1;

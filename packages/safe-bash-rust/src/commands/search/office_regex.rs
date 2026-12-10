@@ -133,7 +133,7 @@ impl ZeroRegex {
                                 trailing_start,
                             }
                         },
-                        false,
+                        true,
                         true,
                         |cost| match work.checked_sub(cost) {
                             Some(left) => {
@@ -340,7 +340,7 @@ impl ZeroRegex {
                     start..=hay.len(),
                     false,
                     search,
-                    false,
+                    true,
                     false,
                     |cost| match work.checked_sub(cost) {
                         Some(left) => {
@@ -379,6 +379,21 @@ impl ZeroRegex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn office_word_boundaries_match_and_replace_at_character_boundaries() {
+        let mut work = 1_000_000;
+        for regex in [
+            ZeroRegex::office(r"\bcat\b", false, &mut work).unwrap().unwrap(),
+            ZeroRegex::excel(r"\bcat\b", false, &mut work).unwrap().unwrap(),
+            ZeroRegex::re2(r"\bcat\b", &mut work).unwrap().unwrap(),
+        ] {
+            assert_eq!(regex.office_match("cat", false, false, &mut work), Some(true));
+            assert_eq!(regex.office_match("scatter", false, false, &mut work), Some(false));
+            assert_eq!(regex.office_replacements("a cat scatter", "dog", &mut work),
+                Some(vec![(2..5, "dog".into())]));
+        }
+    }
 
     #[test]
     fn excel_newline_sequences_are_atomic_bounded_and_dialect_specific() {

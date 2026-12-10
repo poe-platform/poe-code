@@ -14,7 +14,8 @@ test("Wasm memory quotas admit initialization and seeds before publishing a sess
     assert.throws(() => new RustWasmBash({memoryFsOptions, files: {"/a": "x"}}), {code: "ENOSPC"});
   }
   assert.throws(() => new RustWasmBash({memoryFsOptions: {maxFileBytes: 0}, files: {"/a": "x"}}), {code: "EFBIG"});
-  const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 11, maxRetainedBytes: 43}, files: {"/a": "x"}});
+  // The seeded tree uses eleven units; reading requires an independent handle.
+  const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 12, maxRetainedBytes: 43}, files: {"/a": "x"}});
   try {
     assert.equal(bash.execSync("cat /a").stdout, "x");
     await assert.rejects(writeFuseFile(bash.fs, "/b", new Uint8Array()), {code: "ENOSPC"});

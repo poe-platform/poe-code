@@ -1116,3 +1116,16 @@ support from import-only smoke tests or substitute APIs.
   Actual local workerd verifies timer imports alongside the selected standalone
   document bundle, virtual filesystem/shell and TypeScript compiler workflow.
   Neither an npm publication nor deployed-worker activation is claimed.
+
+- Timer support is verified on remote main as 8693565b67; endurance results are
+  recorded in e6fafee43d. The standalone package PR remains green and ready for
+  review. Runtime CI is still building/queued, so no CI success is claimed.
+- Rendered the editable and flattened PDF forms and inspected both images:
+  text, checkbox and selected dropdown appearance agree. Poppler reports three
+  cross-reference warnings for both guest and native pdf-lib output; qpdf reports
+  no syntax or stream-encoding errors in either. This is not a guest-only defect.
+- Optional mathjs 15.3.0 numeric probes match native linear solves/inverses for
+  three deterministic matrices at each size 4, 8, 16, 32, 64 and 96, along with
+  60-digit square roots and exact fractions. Three 128x128 cases hit the default
+  five-second deadline, then all pass with a 15-second limit and the unchanged
+  64 MiB heap (about seven seconds each). No baseline dependency changes.

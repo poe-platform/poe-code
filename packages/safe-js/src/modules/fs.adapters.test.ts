@@ -623,8 +623,9 @@ describe("adapter cwd and host signal", () => {
       }
       const write = vi.spyOn(core, "write");
       let settled = false;
-      const outcome = makeFsModule({ adapter: core, root: "/project", signal: controller.signal })
-        .writeFile("new", "denied")
+      // Child lookups supply metadata; resolving the root itself exercises getattr.
+      const outcome = makeFsModule({ adapter: core, root: probe === "getattr" ? "/" : "/project", signal: controller.signal })
+        .writeFile(probe === "getattr" ? "/project/new" : "new", "denied")
         .catch((error) => error)
         .finally(() => {
           settled = true;

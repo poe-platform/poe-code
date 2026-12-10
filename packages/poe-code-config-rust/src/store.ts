@@ -3,7 +3,7 @@ import {native} from "./native.js";
 import {documentPolicy} from "./document-host.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { resolve, type FileSystem as ResolveFileSystem } from "./extends/index.js";
+import { resolveDocuments } from "./extends/index.js";
 import { createTimestamp, isNotFound, type FileSystem } from "./filesystem.js";
 import { hasOwnErrorCode } from "./errors.js";
 import type { ConfigDocument } from "./types.js";
@@ -68,7 +68,7 @@ async function readMergedStoredDocument(
 
   await assertConfigPathSafe(fs, projectPath);
   const projectDocument = await readStoredDocument(fs, projectPath, recoverInvalid);
-  const resolved = await resolve(
+  const resolved = await resolveDocuments(
     [
       {
         source: "project",
@@ -81,7 +81,8 @@ async function readMergedStoredDocument(
       }
     ],
     {
-      fs: createResolvedConfigFs(fs, globalPath, globalDocument.content),
+      readDocument: async (filePath) =>
+        filePath === globalPath ? globalDocument.content : fs.readFile(filePath, "utf8"),
       autoExtend: true
     }
   );
@@ -159,22 +160,6 @@ function defineDataProperty(object: Record<string, unknown>, key: string, value:
     value,
     writable: true
   });
-}
-
-function createResolvedConfigFs(
-  fs: FileSystem,
-  globalPath: string,
-  globalContent: string
-): ResolveFileSystem {
-  return {
-    readFile(filePath: string, _encoding: BufferEncoding) {
-      if (filePath === globalPath) {
-        return Promise.resolve(globalContent);
-      }
-
-      return fs.readFile(filePath, "utf8");
-    }
-  };
 }
 
 export async function writeDocument(

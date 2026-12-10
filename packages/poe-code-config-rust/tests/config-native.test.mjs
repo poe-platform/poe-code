@@ -61,3 +61,15 @@ test('stored JSON path preserves changed host parse and enumeration hooks',async
  try{assert.equal((await readDocumentReadonly(fs,'/config.json')).core.a,1);}finally{JSON.parse=parse;Object.entries=entries;}
  assert.ok(parses>0);assert.ok(enumerations>0);
 });
+
+
+test("merged config resolves global documents through the embedded native resolver", async () => {
+ const { readMergedDocumentReadonly } = await import("../dist/core.js");
+ for (const global of [undefined, '{"core":{"global":true,"override":"global"}}']) {
+  const files = {"/project/config.json": '{"core":{"project":true,"override":"project"}}'};
+  if (global !== undefined) files["/home/config.json"] = global;
+  const fs = createFsFromVolume(Volume.fromJSON(files, "/")).promises;
+  const result = await readMergedDocumentReadonly(fs, "/home/config.json", "/project/config.json");
+  assert.deepEqual(result, {core: {...(global === undefined ? {} : {global:true}), project:true, override:"project"}});
+ }
+});

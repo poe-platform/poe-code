@@ -530,7 +530,7 @@ fn generated_resolution_cases_match_current_sdk_including_reads_and_errors() {
     }
     let input =
         mcp_protocol_rust::json::stringify(&json(&obj(vec![("cases", Value::Array(cases))])));
-    let script = "import {resolve} from '../config-extends/dist/resolve.js';let input='';for await(const chunk of process.stdin)input+=chunk;const results=[];for(const {chain,files,options}of JSON.parse(input).cases){const reads=[];const fs={async readFile(path){reads.push(path);if(Object.hasOwn(files,path))return files[path];throw Object.assign(new Error('missing'),{code:'ENOENT'})}};if(options.view===null)delete options.view;let result;try{result=await resolve(chain,{...options,fs})}catch(error){result={error:error.message}}results.push({result,reads})}console.log(JSON.stringify({cases:results}));";
+    let script = "import {resolveDocuments as resolve} from '../config-extends/dist/resolve.js';let input='';for await(const chunk of process.stdin)input+=chunk;const results=[];for(const {chain,files,options}of JSON.parse(input).cases){const reads=[];const fs={async readFile(path){reads.push(path);if(Object.hasOwn(files,path))return files[path];throw Object.assign(new Error('missing'),{code:'ENOENT'})}};if(options.view===null)delete options.view;let result;try{result=await resolve(chain,{...options,readDocument:fs.readFile})}catch(error){result={error:error.message}}results.push({result,reads})}console.log(JSON.stringify({cases:results}));";
     let mut child = Command::new("node")
         .args(["--input-type=module", "-e", script])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -675,7 +675,28 @@ fn generated_rooted_overlay_optional_and_template_cases_match_sdk_results_and_re
             ),
         ]));
     }
-    let script = "import path from 'node:path';import {resolvePromptDocument} from '../config-extends/dist/prompt-document.js';let input='';for await(const chunk of process.stdin)input+=chunk;const results=[];for(const {input:options,files}of JSON.parse(input).cases){const reads=[];const fs={async realpath(file){return path.resolve(file)},async readFile(file){reads.push(file);if(Object.hasOwn(files,file))return files[file];throw Object.assign(new Error('missing'),{code:'ENOENT'})}};let result;try{result=await resolvePromptDocument({...options,fs})}catch(error){result={error:error.message}}results.push({result,reads})}console.log(JSON.stringify({cases:results}));";
+    let script = r#"import path from 'node:path';
+import {resolvePromptDocument} from '../config-extends/dist/prompt-document.js';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+let input='';for await(const chunk of process.stdin)input+=chunk;
+const results=[];
+for(const {input:options,files}of JSON.parse(input).cases){
+ const reads=[],fs=createMemoryFuseFileSystem();
+ try{
+  for(const directory of [options.cwd,...options.basePaths,...options.baseDocuments.map(document=>path.dirname(document.filePath))])await mkdirFusePath(fs,directory,{recursive:true});
+  for(const[file,text]of Object.entries(files)){await mkdirFusePath(fs,path.dirname(file),{recursive:true});await writeFuseFile(fs,file,new TextEncoder().encode(text));}
+  const lookup=fs.lookup.bind(fs);
+  fs.lookup=async(parent,bytes,opts)=>{
+   const name=new TextDecoder().decode(bytes);
+   if(['.md','.yaml','.yml','.json'].includes(path.extname(name)))reads.push(path.join(new TextDecoder().decode((await fs.getpath(parent)).bytes()),name));
+   return lookup(parent,bytes,opts);
+  };
+  let result;try{result=await resolvePromptDocument({...options,fs})}catch(error){result={error:error.message}}
+  results.push({result,reads});
+ }finally{await fs.destroy();}
+}
+console.log(JSON.stringify({cases:results}));"#;
     let mut child = Command::new("node")
         .args(["--input-type=module", "-e", script])
         .current_dir(env!("CARGO_MANIFEST_DIR"))

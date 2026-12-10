@@ -56771,6 +56771,21 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     }
 
     #[test]
+    fn unit_xml_publication_preserves_a_changed_target() {
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        write_operand(&vfs, &budget, "/out", b"original", FuseCreateFlag::Write).unwrap();
+        let target = xml::resolve_output(&vfs, &budget, "/out").unwrap();
+        write_operand(&vfs, &budget, "/out", b"competing", FuseCreateFlag::Write).unwrap();
+        let error = xml::write_output(&vfs, &budget, "/out", target, b"generated").unwrap_err();
+        assert!(error.starts_with("EAGAIN:"), "{error}");
+        assert_eq!(collect_operand(&vfs, &budget, "/out").unwrap(), b"competing");
+
+        let error = xml::resolve_output(&vfs, &budget, "/missing/../out").err().unwrap();
+        assert!(error.starts_with("ENOENT:"), "{error}");
+    }
+
+    #[test]
     fn unit_xmllint_multiple_inputs_replace_output_per_document() {
         let vfs = MemoryVfs::new().fuse();
         mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();

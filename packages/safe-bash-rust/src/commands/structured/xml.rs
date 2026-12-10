@@ -171,12 +171,9 @@ pub(super) fn resolve_output<'a>(
     path: &str,
 ) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
     if path == "/" { return Err("EISDIR: illegal operation on a directory '/'".into()); }
-    if crate::vfs::normalize_posix_path(path) != path {
-        return Err(format!("EINVAL: invalid argument '{path}'"));
-    }
     crate::vfs::fuse_runtime::resolve_fuse_publication_target(
         fs, &crate::vfs::stream_string_to_bytes(path), &budget.fuse_path_options(path)?,
-    ).map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))
+    ).map_err(|e| crate::commands::coreutils::stream_file_error(e, "lookup", path))
 }
 
 pub(super) fn write_output(
@@ -186,36 +183,40 @@ pub(super) fn write_output(
     mut target: crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
     bytes: &[u8],
 ) -> Result<(), String> {
+    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+    use crate::vfs::fuse_runtime::run_fuse_future;
+    use crate::vfs::VfsEntryKind;
+
+    let operation = budget.fuse_path_options(path)?.operation;
     if let Some(entry) = &target.entry {
-        if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
-            return Err(format!("EISDIR: illegal operation on a directory, writeStream '{path}'"));
+        if entry.stat.metadata.kind != VfsEntryKind::File {
+            return Err(if entry.stat.metadata.kind == VfsEntryKind::Directory {
+                format!("EISDIR: illegal operation on a directory '{path}'")
+            } else {
+                format!("EINVAL: invalid argument '{path}'")
+            });
         }
-        if entry.stat.metadata.mode & 0o200 == 0 {
-            let entry = crate::vfs::bytes_to_stream_string(&target.canonical_path);
-            return Err(format!("EACCES: permission denied, publishStagedFile '{entry}'"));
+        if !entry.stat.preserve_identity_publication {
+            return Err(format!("ENOTSUP: operation not supported, publish '{path}'"));
         }
+    } else if !fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions {
+        operation: operation.clone(), expected: None,
+    })?.atomic_publication {
+        return Err(format!("ENOTSUP: operation not supported, publish '{path}'"));
     }
-    let mut resolution = budget.fuse_path_options(path)?;
-    let parent = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })
-        .map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))?;
-    if parent.metadata.mode & 0o300 != 0o300 {
-        return Err(format!("EACCES: permission denied, writeStream '{path}'"));
-    }
-    // Stage bytes before touching the output. The retained parent authorizes this
-    // entry even after rename; a replacement final symlink cannot redirect the write.
-    resolution.root = Some(target.parent);
-    resolution.follow_final = false;
-    let flag = if target.entry.is_some() {
-        crate::vfs::fuse::FuseCreateFlag::Write
-    } else {
-        crate::vfs::fuse::FuseCreateFlag::WriteExclusive
-    };
-    let options = crate::vfs::fuse_runtime::OpenFuseOutputOptions {
-        resolution, flag, ..Default::default()
+    let options = FusePublicationOptions {
+        mutation: FuseMutationOptions { operation, ancestors: &target.ancestors, ..Default::default() },
+        expected: target.expected_revision()?,
+        mode: Some(target.entry.as_ref().map_or(0o666, |entry| entry.stat.metadata.mode & 0o7777)),
+        preserve_identity: target.entry.is_some(),
+        ..Default::default()
     };
     budget.add_output_bytes(bytes.len())?;
-    let result = crate::vfs::fuse_runtime::run_fuse_future(
-        crate::vfs::fuse_runtime::write_fuse_file(fs, &target.name, bytes, &options)
-    );
-    result.and(target.forget()).map_err(|e| crate::commands::coreutils::stream_file_error(e, "writeStream", path))
+    let result = run_fuse_future(fs.publish(
+        target.parent, &target.name, Box::new(crate::commands::FuseBytesSource::new(bytes)), &options,
+    )).and_then(|published| fs.forget(published.entry.ino, 1))
+        .map_err(|error| crate::commands::coreutils::stream_file_error(
+            error, "publish", &crate::vfs::bytes_to_stream_string(&target.name),
+        ));
+    result.and(target.forget())
 }

@@ -100,7 +100,14 @@ test("WebDAV rejects the next child before constructing or validating its stat",
   const fetch = vi.fn(async (_url: string, init: RequestInit) => xmlResponse(new Headers(init.headers).get("Depth") === "0" ? multistatus(resource("/dav/", true)) : xml));
   const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch, maxEntries: 2 });
   await assert.rejects(readFuseDirectory(fs, "/", bounded(1)), { code: "EFBIG" });
-  assert.equal(fetch.mock.calls.length, 2);
+  // Root getattr and directory access admission precede the single listing request.
+  assert.deepEqual(fetch.mock.calls.map(([url, init]) => ({
+    url, method: init.method, depth: new Headers(init.headers).get("Depth"),
+  })), [
+    { url: "https://example.invalid/dav/", method: "PROPFIND", depth: "0" },
+    { url: "https://example.invalid/dav/", method: "PROPFIND", depth: "0" },
+    { url: "https://example.invalid/dav/", method: "PROPFIND", depth: "1" },
+  ]);
 });
 
 test("WebDAV excludes the requested resource even when listed last", async () => {

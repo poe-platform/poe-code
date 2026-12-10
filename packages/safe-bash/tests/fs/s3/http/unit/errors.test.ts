@@ -1,10 +1,11 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { request as nodeRequest } from "node:http";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-import { S3FileSystem } from "../../../../../src/fs/s3/index.js";
+import { createS3FuseFileSystem } from "../../../../../src/fs/s3/index.js";
 import { bodyBytes, key, serverFor } from "./helpers.js";
 
 for (const [status, code, errno] of [[403, "AccessDenied", "EACCES"], [404, "NoSuchKey", "ENOENT"],
@@ -14,8 +15,8 @@ for (const [status, code, errno] of [[403, "AccessDenied", "EACCES"], [404, "NoS
     const client = fixture.transport();
     await assert.rejects(client.getObject(key), { code, $metadata: { httpStatusCode: status }, message: "failure & detail" });
     if (status !== 404) {
-      const filesystem = new S3FileSystem({ transport: client, bucket: key.Bucket });
-      await assert.rejects(filesystem.stat("/key"), { code: errno });
+      const filesystem = createS3FuseFileSystem({ transport: client, bucket: key.Bucket });
+      await assert.rejects(statFusePath(filesystem, "/key"), { code: errno });
     }
   });
 }

@@ -2,6 +2,7 @@ pub mod archive;
 pub mod codecs;
 mod col;
 pub mod coreutils;
+mod creation_fs;
 #[path = "../document/mod.rs"]
 pub mod document;
 pub mod fs;
@@ -1354,6 +1355,11 @@ where
         ChildIo,
     ) -> ChildRun,
 {
+    let command_fs = creation_fs::CommandFuse {
+        inner: fs,
+        mask: env.get("\0umask").and_then(|value| u32::from_str_radix(value, 8).ok()).unwrap_or(0o022),
+    };
+    let fs: &dyn FuseFileSystem = &command_fs;
     let CommandInput { text: stdin, file } = input;
     if cmd == "stdbuf" {
         return Ok(Some(match stdbuf::command(args) {

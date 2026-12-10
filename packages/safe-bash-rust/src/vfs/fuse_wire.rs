@@ -512,6 +512,14 @@ pub(crate) fn dispatch<'source>(
                 },
             ))?)?;
         }
+        "checkLink" => {
+            let source_parent = r.ino()?;
+            let source_name = r.bytes()?;
+            let target_parent = r.ino()?;
+            let target_name = r.bytes()?;
+            r.end()?;
+            fs.check_link(source_parent, source_name, target_parent, target_name, &controls)?;
+        }
         "link" => {
             let ino = r.ino()?;
             let parent = r.ino()?;

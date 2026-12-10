@@ -1456,6 +1456,27 @@ impl FuseFileSystem for MemoryFuse {
         })
     }
 
+    fn check_link(
+        &self,
+        source_parent: FuseInode,
+        source_name: &[u8],
+        target_parent: FuseInode,
+        target_name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let session = self.admit()?;
+        let storage = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
+        for (parent, name) in [(source_parent, source_name), (target_parent, target_name)] {
+            let (path, _) = self.location(&session, &storage, parent, name)?;
+            if storage.devices == Devices::Mounted || matches!(self.inode(&session, parent)?.pin, Pin::Device { .. }) {
+                return Err("ENOTSUP: device namespace hard links unavailable".into());
+            }
+            if storage.devices.entry(&path).is_some() { return Err("EBUSY: protected device entry".into()); }
+            storage.admit_namespace_path(&path)?;
+        }
+        Ok(())
+    }
     fn link<'a>(
         &'a self,
         ino: FuseInode,

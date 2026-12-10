@@ -876,6 +876,19 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move { Err("ENOTSUP: rename unavailable".into()) })
     }
+    /// Admit the routes for a prospective hard link without resolving either final name.
+    /// The actual link still validates its source and destination at commit.
+    fn check_link(
+        &self,
+        _source_parent: FuseInode,
+        _source_name: &[u8],
+        _target_parent: FuseInode,
+        _target_name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        Err("ENOTSUP: hard link admission unavailable".into())
+    }
     fn link<'a>(
         &'a self,
         _ino: FuseInode,

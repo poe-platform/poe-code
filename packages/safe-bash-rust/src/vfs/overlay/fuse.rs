@@ -1166,6 +1166,57 @@ impl FuseFileSystem for OverlayFuse {
     ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
         Box::pin(self.remove_entry(parent, name, options, true))
     }
+    fn check_link(
+        &self,
+        source_parent: FuseInode,
+        source_name: &[u8],
+        target_parent: FuseInode,
+        target_name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        for name in [source_name, target_name] {
+            validate_name(name)?;
+            std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+        }
+        let (source, target, source_lower, target_lower, _operation) = {
+            let mut state = self.live()?;
+            let source = self.node(&state, source_parent)?;
+            let target = self.node(&state, target_parent)?;
+            if source.boundary != target.boundary {
+                return Err("EXDEV: hard link crosses overlay boundary".into());
+            }
+            let parents = (
+                source.upper.ok_or("ENOTSUP: prospective source parent requires copy-up")?,
+                target.upper.ok_or("ENOTSUP: prospective target parent requires copy-up")?,
+                source.lower, target.lower,
+            );
+            let operation = self.operation(&mut state, vec![source_parent, target_parent], None)?;
+            (parents.0, parents.1, parents.2, parents.3, operation)
+        };
+        let upper = &self.shared.layers[0];
+        upper.check_link(source, source_name, target, target_name, options)?;
+        let kind = |layer, directory, name: &[u8]| -> Result<Option<VfsEntryKind>, String> {
+            let Some(entry) = self.maybe(layer, directory, name, options)? else { return Ok(None) };
+            self.shared.layers[layer].forget(entry.ino, 1)?;
+            Ok(Some(entry.stat.metadata.kind))
+        };
+        match kind(0, Some(source), source_name)? {
+            Some(VfsEntryKind::Directory) => return Err("EPERM: directory hardlinks are forbidden".into()),
+            Some(VfsEntryKind::File | VfsEntryKind::Symlink) => (),
+            Some(_) => return Err("ENOTSUP: special-file hardlinks unavailable".into()),
+            None if self.lower_visible(source_parent.id, source_name) && kind(1, source_lower, source_name)?.is_some() =>
+                return Err("ENOTSUP: prospective source requires copy-up".into()),
+            None => (),
+        }
+        if target_lower.is_some() && self.lower_visible(target_parent.id, target_name)
+            && kind(0, Some(target), target_name)?.is_none()
+            && !(upper.supports_atomic_observations() && self.shared.layers[1].supports_atomic_observations())
+        {
+            return Err("ENOTSUP: lower destination cannot be observed at link commit".into());
+        }
+        options.check()
+    }
     fn link<'a>(
         &'a self,
         ino: FuseInode,

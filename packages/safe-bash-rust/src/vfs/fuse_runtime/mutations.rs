@@ -248,39 +248,57 @@ pub async fn rename_fuse_path(
     no_replace: bool,
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<(), String> {
-    let mut from = resolve_fuse_parent(fs, source, options)?;
-    let result = (async {
-        let mut to = resolve_fuse_parent(fs, destination, options)?;
-        let result = (async {
-            if from.trailing_slash || to.trailing_slash {
-                let entry = fs.lookup(from.path.entry.ino, &from.name, &options.operation)?;
-                let result = if entry.stat.metadata.kind == VfsEntryKind::Directory {
-                    Ok(())
-                } else {
-                    Err("ENOTDIR: rename trailing slash requires a directory".into())
-                };
-                combine_cleanup(result, fs.forget(entry.ino, 1))?;
+    // Resolve the complete source first. A protected destination must not mask
+    // an absent source or traversal through a non-directory.
+    let nofollow = ResolveFusePathOptions {
+        operation: options.operation.clone(),
+        follow_final: false,
+        max_symlinks: options.max_symlinks,
+        path_limits: options.path_limits,
+        root: options.root,
+    };
+    let trim = |path: &[u8]| path.iter().rposition(|&b| b != b'/').map_or(path.len(), |last| last + 1);
+    let source_end = trim(source);
+    let destination_end = trim(destination);
+    for path in [source, destination] {
+        admit_path(&[fs.path_limits(), options.path_limits], path.len(), components(path).count())?;
+    }
+    let mut from = resolve_fuse_path(fs, &source[..source_end], &nofollow)?;
+    let result = async {
+        let directory = from.entry.stat.metadata.kind == VfsEntryKind::Directory;
+        if source_end < source.len() {
+            if !directory { return Err("ENOTDIR: rename source requires a directory".into()); }
+            fs.access(from.entry.ino, 1, &FuseAccessOptions { operation: options.operation.clone(), ..Default::default() })?;
+        }
+        let mut to = resolve_fuse_publication_target(fs, &destination[..destination_end], &nofollow)?;
+        let result = async {
+            if destination_end < destination.len() {
+                match &to.entry {
+                    Some(entry) if entry.stat.metadata.kind == VfsEntryKind::Directory => {
+                        fs.access(entry.ino, 1, &FuseAccessOptions { operation: options.operation.clone(), ..Default::default() })?;
+                    }
+                    Some(_) => return Err("ENOTDIR: rename destination requires a directory".into()),
+                    None if !directory => return Err("ENOENT: rename destination directory is missing".into()),
+                    None => (),
+                }
             }
-            fs.rename(
-                from.path.entry.ino,
-                &from.name,
-                to.path.entry.ino,
-                &to.name,
-                &FuseRenameOptions {
-                    mutation: FuseMutationOptions {
-                        operation: options.operation.clone(),
-                        ..Default::default()
-                    },
-                    no_replace,
+            let protected = [source, destination].iter().any(|operand| {
+                let name = operand.split(|&b| b == b'/').rfind(|name| !name.is_empty());
+                matches!(name, None | Some(b"." | b".."))
+            });
+            if protected { return Err("EBUSY: resource busy or locked".into()); }
+            let binding = from.ancestors.last().ok_or("EBUSY: rename source is the root")?;
+            fs.rename(binding.parent, &binding.name, to.parent, &to.name, &FuseRenameOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.operation.clone(),
+                    ..Default::default()
                 },
-            )
-            .await
-        })
-        .await;
-        combine_cleanup(result, to.path.forget())
-    })
-    .await;
-    combine_cleanup(result, from.path.forget())
+                no_replace,
+            }).await
+        }.await;
+        combine_cleanup(result, to.forget())
+    }.await;
+    combine_cleanup(result, from.forget())
 }
 
 pub async fn link_fuse_path(

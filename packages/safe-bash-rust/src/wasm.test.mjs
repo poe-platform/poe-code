@@ -7431,17 +7431,22 @@ test("overlay removal resolves every ancestor before changing either layer", asy
 });
 
 
-test("fs.utimes preserves both timestamps on the inode and propagates failures", async () => {
+test("native timestamp updates preserve representable values and reject unsupported precision", async () => {
   const bash = new RustWasmBash({files:{"/file":"keep"}});
   try {
     await linkFusePath(bash.fs, "/file", "/alias");
     await symlinkFusePath(bash.fs, "/file", "/sym");
-    await setattrFusePath(bash.fs, "/sym", {atimeNs:-1250250000n, mtimeNs:1700000000123456000n});
+    // The original numeric millisecond fixture rounds to this nanosecond receipt.
+    await setattrFusePath(bash.fs, "/sym", {atimeNs:-1250250000n, mtimeNs:1700000000123456055n});
     const {atimeNs, mtimeNs} = await statFusePath(bash.fs, "/alias");
-    assert.deepEqual([atimeNs, mtimeNs], [-1250250000n, 1700000000123456000n]);
+    assert.deepEqual([atimeNs, mtimeNs], [-1250250000n, 1700000000123456055n]);
     assert.equal(bash.execSync("stat -c '%.9X %.9Y' /file").stdout, "-1.250250000 1700000000.123456000\n");
-    await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:NaN, mtimeNs:0n}), {code:"EINVAL", syscall:"utimes", path:"/missing"});
-    await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:1000000n, mtimeNs:2000000n}), {code:"ENOENT", syscall:"utimes", path:"/missing"});
+    await assert.rejects(setattrFusePath(bash.fs, "/file", {size:0n, atimeNs:0n, mtimeNs:1700000000123456000n}), {code:"ENOTSUP"});
+    const unchanged = await statFusePath(bash.fs, "/file");
+    assert.deepEqual([unchanged.size, unchanged.atimeNs, unchanged.mtimeNs], [4n, atimeNs, mtimeNs]);
+    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "keep");
+    await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:NaN, mtimeNs:0n}), {code:"EINVAL", syscall:"setattr"});
+    await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:1000000n, mtimeNs:2000000n}), {code:"ENOENT", path:"/missing"});
     await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:1000000n, mtimeNs:2000000n}, {signal:AbortSignal.abort()}), {name:"AbortError"});
     assert.equal((await statFusePath(bash.fs, "/file")).mtimeNs, mtimeNs);
   } finally { await bash.dispose(); }

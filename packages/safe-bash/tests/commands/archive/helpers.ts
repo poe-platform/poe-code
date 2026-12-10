@@ -1,6 +1,8 @@
+
 import { mkdirFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { fileURLToPath } from "node:url";
-import { Shell, agentCommands, createMemoryFuseFileSystem, type ByteSource, type CommandContext } from "../../../src/index.js";
+import { Shell, agentCommands, type ByteSource, type CommandContext } from "../../../src/index.js";
 import { createTarCommand, type ArchiveCommandsOptions } from "../../../src/commands/archive/index.js";
 
 export const directory = fileURLToPath(new URL("./", import.meta.url));
@@ -9,7 +11,7 @@ export const binary = Uint8Array.from({ length: 2051 }, (_, index) => index % 25
 export async function fixture(options: Omit<ArchiveCommandsOptions, "replace"> = {}, fs: FuseFileSystem = createMemoryFuseFileSystem()) {
   await mkdirFusePath(fs, "/work", { recursive: true });
   await mkdirFusePath(fs, "/out", { recursive: true });
-  const shell = new Shell({ fs: fs, cwd: "/work", limits: { maxOutputBytes: 16 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(agentCommands({ archive: options }));
+  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 16 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(agentCommands({ archive: options }));
   return { fs, shell };
 }
 
@@ -23,7 +25,7 @@ export async function direct(args: readonly string[], fs: FuseFileSystem, overri
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "tar", args, fs: fs, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "tar", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: source(new Uint8Array()), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides,
   };
   const result = await createTarCommand(options).execute(context);

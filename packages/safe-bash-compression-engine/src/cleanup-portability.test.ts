@@ -1,7 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts";
 import { createCodec, loadRawCodecFactory } from "./codec-loader.js";

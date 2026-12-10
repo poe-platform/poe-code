@@ -395,9 +395,8 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           boundary = entry.boundary;
           boundaryIndex = chain.findIndex(ancestor => ancestor.ino === boundary);
         }
-        const start = Math.max(0, boundaryIndex), last = pending.at(-1);
-        const allowMissing = followFinal === false && !requireDirectory && last !== undefined
-          && !(last[0] === 46 && (last.length === 1 || last.length === 2 && last[1] === 46));
+        const start = Math.max(0, boundaryIndex);
+        const allowMissing = missing === "target" || typeof missing === "function";
         follows.push({ start, proof: { root: chain[start]!.ino, link: ancestors[ancestors.length - 1]!,
           operand: absoluteComponents([...names.slice(start), name, ...pending], requireDirectory),
           ...(absolutePrefix ? { absolutePrefix } : {}), confined: retainedRoot !== undefined || boundary !== undefined,

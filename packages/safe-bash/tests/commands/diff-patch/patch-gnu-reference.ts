@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,7 +36,7 @@ async function compare(name: string, input: string, initial: string | undefined,
     const virtual = await run("patch", ["--batch", ...args], { input, files: initial === undefined ? {} : { target: initial } });
     assert.equal(virtual.exitCode, native.status, `${name}: ${virtual.stderr}`);
     let virtualContent: string | undefined;
-    try { virtualContent = Buffer.from(await virtual.fs.readFile("/work/target")).toString("utf8"); }
+    try { virtualContent = Buffer.from(await readFuseFile(virtual.fs, "/work/target")).toString("utf8"); }
     catch (error) { if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error; }
     assert.equal(virtualContent, actual, `${name}: virtual bytes/existence`);
     results.push({ name, args: ["--batch", ...args], input, initial: initial ?? null, expected: expected ?? null, nativeStatus: native.status,

@@ -17,19 +17,19 @@ function own(fs: FuseFileSystem) {
 }
 
 const adapters = [
-  { name: "memory", create: () => createMemoryFuseFileSystem(), seekable: true, guardedOverlayCreate: true },
+  { name: "memory", create: () => createMemoryFuseFileSystem(), guardedOverlayCreate: true },
   { name: "S3", create: () => createS3FuseFileSystem({
     transport: new MockS3Client({ buckets: ["test"] }), bucket: "test", allowNonAtomicRename: true,
-  }), seekable: false, guardedOverlayCreate: false },
+  }), guardedOverlayCreate: false },
   { name: "mount", create: () => createMountFuseFileSystem([
     { path: "/", core: own(createMemoryFuseFileSystem()), readOnly: false },
-  ]), seekable: true, guardedOverlayCreate: true },
+  ]), guardedOverlayCreate: true },
   { name: "overlay", create: () => createOverlayFuseFileSystem({
     lower: own(createMemoryFuseFileSystem()), upper: own(createMemoryFuseFileSystem()),
-  }), seekable: true, guardedOverlayCreate: false },
+  }), guardedOverlayCreate: false },
 ];
 
-describe.each(adapters)("shared FUSE contract: $name", ({ create, seekable, guardedOverlayCreate }) => {
+describe.each(adapters)("shared FUSE contract: $name", ({ create, guardedOverlayCreate }) => {
   it("preserves binary bytes through exclusive creation, append, copy and rename", async () => {
     const fs = own(create());
     const bytes = Uint8Array.of(0, 255, 128, 10);
@@ -105,8 +105,7 @@ describe.each(adapters)("shared FUSE contract: $name", ({ create, seekable, guar
     const prefix = readFuseFileStream(fs, "/stream", { endExclusive: 3, chunkSize: 1 });
     expect(await collectBytes(prefix, { maxBytes: 3 })).toEqual(Uint8Array.of(1, 2, 3));
     const range = readFuseFileStream(fs, "/stream", { start: 1, endExclusive: 3 });
-    if (seekable) expect(await collectBytes(range, { maxBytes: 2 })).toEqual(Uint8Array.of(2, 3));
-    else await expect(range.next()).rejects.toMatchObject({ code: "ESPIPE" });
+    expect(await collectBytes(range, { maxBytes: 2 })).toEqual(Uint8Array.of(2, 3));
   });
 
   it("preserves descendants on empty-directory removal", async () => {

@@ -853,9 +853,19 @@ function tryExecuteLiteralSync(input: OwnedRequest, signal: AbortSignal, fold: b
     const snapBefore = ledger.usage;
     const compiled: LiteralProgram[] = [];
     for (const pattern of selected.patterns) {
+      if (ledger.workAllowanceUntilCheckpoint(signal) < pattern.length * 6 + 8) return undefined;
+      // UTF-8 validation yields for non-ASCII grep byte strings. Leave that
+      // preparation to the async path instead of starting an unowned promise.
+      if (selected.kind === "grep") {
+        for (let index = 0; index < pattern.length; index++) {
+          const byte = pattern.charCodeAt(index);
+          if (byte === 0 || byte >= 128) return undefined;
+        }
+      }
       const bytesOrPromise = literalBytes(pattern, selected, ledger, signal);
       if (!(bytesOrPromise instanceof Uint8Array)) return undefined;
       if (fold && selected.kind === "rg" && bytesOrPromise.some(byte => byte >= 128)) fail("unsupported", "rg case folding supports ASCII patterns only");
+      if (ledger.workAllowanceUntilCheckpoint(signal) < bytesOrPromise.length * 3 + 4) return undefined;
       const progOrPromise = compileLiteral(bytesOrPromise, ledger, signal, fold);
       if (!("bytes" in progOrPromise)) return undefined;
       compiled.push(progOrPromise);

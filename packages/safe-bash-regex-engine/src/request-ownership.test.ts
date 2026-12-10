@@ -97,3 +97,48 @@ test("speculative UTF-8 validation reports one worker error without an unhandled
   // Let abandoned speculative promises surface in the test runner.
   await new Promise<void>(resolve => setImmediate(resolve));
 });
+
+for (const pattern of ["\xe9", "\0", "\xc3\xa9"]) {
+  test(`grep literal preparation owns asynchronous UTF-8 validation for ${JSON.stringify(pattern)}`, async context => {
+    const executor = new RegexExecutor(createBoundedRegexProvider());
+    context.after(() => executor.dispose());
+    const session = executor.open(new AbortController().signal);
+    context.after(() => session.close());
+    const descriptor = { kind: "grep" as const, patterns: [pattern], fixed: true, extended: false, insensitive: false, whole: false, word: false };
+    const rows = [{ bytes: Uint8Array.of(195, 169), all: false, terminated: true }];
+    trustedInputRows.add(rows);
+    if (pattern === "\xc3\xa9") {
+      assert.deepEqual(await session.runSync(descriptor, rows), [[{ start: 0, end: 2 }]]);
+      const warm = session.runSync(descriptor, rows);
+      assert.ok(!(warm instanceof Promise));
+      assert.deepEqual(warm, [[{ start: 0, end: 2 }]]);
+    } else {
+      await assert.rejects(async () => session.runSync(descriptor, rows), /UTF-8/);
+    }
+    await new Promise<void>(resolve => setImmediate(resolve));
+  });
+}
+
+test("literal preparation owns asynchronous work-limit errors", async context => {
+  const executor = new RegexExecutor(createBoundedRegexProvider({ maxWork: 100 }));
+  context.after(() => executor.dispose());
+  const session = executor.open(new AbortController().signal);
+  context.after(() => session.close());
+  const descriptor = { kind: "grep" as const, patterns: ["a".repeat(100)], fixed: true, extended: false, insensitive: false, whole: false, word: false };
+  const rows = [{ bytes: Uint8Array.of(97), all: false, terminated: true }];
+  trustedInputRows.add(rows);
+  await assert.rejects(async () => session.runSync(descriptor, rows), /work/);
+  await new Promise<void>(resolve => setImmediate(resolve));
+});
+
+test("rg literal preparation owns async compilation after UTF-8 byte expansion", async context => {
+  const executor = new RegexExecutor(createBoundedRegexProvider({ maxWork: 20, maxStates: 1 }));
+  context.after(() => executor.dispose());
+  const session = executor.open(new AbortController().signal);
+  context.after(() => session.close());
+  const descriptor = { kind: "rg" as const, patterns: ["€€"], fixed: true, case: "sensitive" as const, whole: false, word: false, nullData: false };
+  const rows = [{ bytes: Uint8Array.of(97), all: false, terminated: true }];
+  trustedInputRows.add(rows);
+  await assert.rejects(async () => session.runSync(descriptor, rows), { message: "ERE profile limit exceeded: states (1)" });
+  await new Promise<void>(resolve => setImmediate(resolve));
+});

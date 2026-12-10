@@ -43,11 +43,14 @@ missing canonical fields are not fabricated. Metadata requests are capped at
 directory enumeration allocation.
 
 `jspi-assets.ts` supplies lexical loader bindings, not global monkey patches.
-It maps exact admitted helper bytes to precompiled Wasm modules, serves bundled
-stdlib bytes, and recognizes only its own main-module response. Equal-length
+It maps admitted helper bytes to precompiled Wasm modules, serves bundled
+stdlib bytes, and recognizes only its own main-module response. Registry entries
+accept `{ module, bytes }` or `{ module, sha256 }`. The latter compares the full
+input's SHA-256 with a lowercase build-time digest, avoiding duplicate binary
+assets in dependency bundles. The former retains exact byte comparison. Equal-length
 different bytes, foreign responses, unlisted assets and streaming compilation
 are rejected. This requires trusted build-time association of each module with
-its authenticated bytes; compiled modules are not byte-authenticated at runtime.
+its authenticated bytes or digest; compiled modules are not byte-authenticated at runtime.
 
 The maintained build recipe is `tests/integration/python-jspi.test.mjs`:
 

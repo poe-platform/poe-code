@@ -1,7 +1,12 @@
+import {sha256} from 'safe-bash-checksum-engine/sha256';
+import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
+
 export interface PythonJspiAssetsOptions {
   readonly main: object;
   readonly stdlib: Uint8Array;
-  readonly modules: readonly {readonly bytes: Uint8Array; readonly module: object}[];
+  /** Build-time hashes avoid publishing a second copy of each compiled module. */
+  readonly modules: readonly ({readonly bytes: Uint8Array; readonly module: object} |
+    {readonly sha256: string; readonly module: object})[];
 }
 
 export function createPythonJspiAssets(options: PythonJspiAssetsOptions): {
@@ -11,14 +16,22 @@ export function createPythonJspiAssets(options: PythonJspiAssetsOptions): {
 } {
   const engine = (globalThis as any).WebAssembly;
   const main = options.main;
-  const registry = options.modules.map(entry => ({module:entry.module, bytes:Uint8Array.from(entry.bytes)}));
+  const registry = options.modules.map(entry => {
+    if ('bytes' in entry) return {module:entry.module,bytes:Uint8Array.from(entry.bytes)};
+    if (typeof entry.sha256 !== 'string' || entry.sha256.length !== 64 || [...entry.sha256].some(char => !'0123456789abcdef'.includes(char))) throw new TypeError('Expected a lowercase Wasm SHA-256 digest');
+    return {module:entry.module,sha256:entry.sha256};
+  });
   if (![main, ...registry.map(entry => entry.module)].every(module => module instanceof engine.Module)) throw new TypeError('Expected precompiled Python Wasm modules');
   const stdlib = Uint8Array.from(options.stdlib);
   const responses = new WeakMap<Response, object>();
   const approved = new Set([main, ...registry.map(entry => entry.module)]);
   const select = (source: ArrayBuffer | ArrayBufferView): object => {
     const bytes = ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source);
-    const entry = registry.find(candidate => candidate.bytes.length === bytes.length && candidate.bytes.every((byte, index) => byte === bytes[index]));
+    let entry = registry.find(candidate => candidate.bytes?.length === bytes.length && candidate.bytes.every((byte, index) => byte === bytes[index]));
+    if (!entry && registry.some(candidate => candidate.sha256 !== undefined)) {
+      const digest = bytesToHex(sha256(bytes));
+      entry = registry.find(candidate => candidate.sha256 === digest);
+    }
     if (!entry) throw new engine.CompileError('Unapproved Python runtime Wasm bytes');
     return entry.module;
   };

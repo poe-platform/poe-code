@@ -56,7 +56,11 @@ assets as well as packages.
 
 For a same-isolate JSPI host, follow the [static runtime recipe](../src/contracts/python-jspi.md).
 Compiled dependencies need their Wasm modules supplied to `createPythonJspiAssets`
-in advance. A compatible wheel alone does not establish that a library's native
+in advance. Each entry accepts `{ module, bytes }` or `{ module, sha256 }`, where
+`sha256` is the lowercase digest of the original Wasm file. A package bundle can
+publish the compiled-module import and digest without another copy of its bytes.
+The worker still needs the wheel or installed library files for Python imports.
+A compatible wheel alone does not establish that a library's native
 loading, FFI or filesystem operations work on every executor.
 
 `provisioning` accepts these controls. The full types are exported from

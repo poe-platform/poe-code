@@ -14,7 +14,7 @@ export interface PythonNativeSyscallOptions {
 const errno: Record<string, number> = {
   EACCES: 2, EAGAIN: 6, EBADF: 8, EBUSY: 10, ECANCELED: 11, EEXIST: 20, EFBIG: 22,
   EINTR: 27, EINVAL: 28, EIO: 29, EISDIR: 31, ELOOP: 32, EMFILE: 33,
-  ENAMETOOLONG: 37, ENFILE: 41, ENOENT: 44, ENOMEM: 48, ENOSPC: 51,
+  ENAMETOOLONG: 37, ENFILE: 41, ENODEV: 43, ENOENT: 44, ENOMEM: 48, ENOSPC: 51,
   ENOSYS: 52, ENOTSUP: 138, EOPNOTSUPP: 138, ENOTDIR: 54, ENOTEMPTY: 55, ENOTTY: 59,
   EOVERFLOW: 61, EPERM: 63, EPIPE: 64, ERANGE: 68, EROFS: 69, ESPIPE: 70,
   ETIMEDOUT: 73, EXDEV: 75,
@@ -213,6 +213,59 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       return original(name, args);
     }
     switch (name) {
+      case '_mmap_js': {
+        const offset = integer(args[4]!);
+        const allocated = integer(args[5]!);
+        const address = integer(args[6]!);
+        if (first < 1 || offset < 0) fail('EINVAL');
+        if (!Number.isSafeInteger(offset + first)) fail('EOVERFLOW');
+        range(allocated, 4); range(address, 4);
+        if (privateDescriptor(fourth)) {
+          if (second & 2 && !(third & 2)) fail('EROFS');
+          return original(name, args);
+        }
+        if (standardDescriptors.has(fourth)) fail('ENODEV');
+        const entry = descriptor(fourth);
+        if ((entry.flags & 3) === 1 || second & 2 && !(third & 2) && (entry.flags & 3) !== 2) fail('EACCES');
+        if (!entry.seekable || (await request('fstat', entry.handle)).type !== 'file') fail('ENODEV');
+        const pointer = runtime.mmapAlloc(first);
+        if (!pointer) fail('ENOMEM');
+        try {
+          range(pointer, first);
+          let position = 0;
+          while (position < first) {
+            const length = Math.min(first - position, maxTransferBytes);
+            const bytes = await request('read', entry.handle, length, offset + position);
+            if (!(bytes instanceof Uint8Array) && !Array.isArray(bytes) || bytes.length > length) fail('EIO');
+            if (!bytes.length) break;
+            heap().set(bytes, pointer + position);
+            position += bytes.length;
+          }
+          view().setUint32(allocated, 1, true);
+          view().setUint32(address, pointer, true);
+          return 0;
+        } catch (error) { runtime._free(pointer); throw error; }
+      }
+      case '_msync_js': case '_munmap_js': {
+        const fd = integer(args[4]!);
+        const offset = integer(args[5]!);
+        range(first, second);
+        if (offset < 0) fail('EINVAL');
+        if (!Number.isSafeInteger(offset + second)) fail('EOVERFLOW');
+        if (!(third & 2) || fourth & 2) return 0;
+        if (privateDescriptor(fd)) fail('EROFS');
+        const entry = descriptor(fd);
+        if ((entry.flags & 3) !== 2) fail('EACCES');
+        let position = 0;
+        while (position < second) {
+          const length = Math.min(second - position, maxTransferBytes);
+          const bytes = Uint8Array.from(heap().subarray(first + position, first + position + length));
+          const written = await request('write', entry.handle, bytes, offset + position);
+          if (!Number.isSafeInteger(written) || written < 1 || written > length) fail('EIO');
+          position += written;
+        }
+        return 0;
+      }
       case '__syscall_openat': {
         const path = pathAt(first, second);
         if (privatePath(path)) {

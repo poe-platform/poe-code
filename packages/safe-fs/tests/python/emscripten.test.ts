@@ -19,6 +19,33 @@ test('Python file open reports EISDIR and releases the acquired directory handle
  assert.deepEqual(request.mock.calls,[['open','/work',0,0o666],['fileInfo',7],['fstat',7],['close',7]]);
 });
 
+test('Node Python mappings fill short reads and flush bounded shared writes', () => {
+ const bytes=new Uint8Array(65536);
+ const content=Uint8Array.of(1,2,3,4);
+ const writes:number[][]=[];
+ const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:(_parent:any,_name:string,mode:number)=>({mode}),mount:()=>{},isFile:()=>true,isDir:()=>false,createStream:(stream:any)=>stream};
+ for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ const request=(op:string,...args:any[])=>{
+  if(op==='realpath')return '/work';
+  if(op==='open')return 1;
+  if(op==='fileInfo')return {seekable:true};
+  if(op==='read')return content.slice(args[2],args[2]+Math.min(1,args[1]));
+  if(op==='write'){writes.push([...args[1]]);content.set(args[1].subarray(0,1),args[2]);return 1;}
+  return {type:'file',mode:0o644,size:4};
+ };
+ const runtimeModule={HEAPU8:bytes,SYSCALLS:{writeStat(){}},mmapAlloc(length:number){bytes.fill(0,4096,4096+length);return 4096;},_free(){assert.fail('successful mapping was freed early');}};
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:2,errno:{},synchronizationFlags:0,runtimeModule});
+ const stream=FS.open('/work/input',2);
+ assert.deepEqual(stream.stream_ops.mmap(stream,5,1,3,1),{ptr:4096,allocated:true});
+ assert.deepEqual([...bytes.slice(4096,4101)],[2,3,4,0,0]);
+ bytes.set([8,9],4096);
+ assert.equal(stream.stream_ops.msync(stream,bytes.subarray(4096,4098),1,2,2),0);
+ assert.deepEqual(writes,[]);
+ assert.equal(stream.stream_ops.msync(stream,bytes.subarray(4096,4098),1,2,1),0);
+ assert.deepEqual(writes,[[8,9],[9]]);
+ assert.deepEqual([...content],[1,8,9,4]);
+});
+
 test('Node Python filesystem preserves supplied character-device numbers', () => {
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount:()=>{}};
  for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};

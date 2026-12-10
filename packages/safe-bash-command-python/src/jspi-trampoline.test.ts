@@ -21,6 +21,7 @@ test('inactive trampoline calls the original native function without async dispa
     control: {active: new WebAssembly.Global({value:'i32', mutable:true},0), syncify: new WebAssembly.Table({element:'anyfunc',initial:1})}});
   assert.equal((instance.exports.fd_read as CallableFunction)(3, 4, 5, 6), 4);
   assert.equal((instance.exports.fd_seek as CallableFunction)(3, 42n, 0, 8), 4);
+  assert.equal((instance.exports._mmap_js as CallableFunction)(64, 1, 2, 3, 42n, 4, 8), 7);
 });
 
 test('shutdown trampoline enters the native JSPI boundary without a Pyodide task handback', () => {
@@ -32,7 +33,8 @@ test('shutdown trampoline enters the native JSPI boundary without a Pyodide task
     control: {active: new WebAssembly.Global({value:'i32', mutable:true},2), syncify: new WebAssembly.Table({element:'anyfunc',initial:1})}});
   assert.equal((instance.exports.fd_read as CallableFunction)(3, 4, 5, 6), 12);
   assert.equal((instance.exports.fd_seek as CallableFunction)(3, 42n, 0, 8), 12);
-  assert.deepEqual(calls, [[3, 4, 5, 6], [3, 42n, 0, 8]]);
+  assert.equal((instance.exports._msync_js as CallableFunction)(64, 32, 3, 1, 4, 42n), 12);
+  assert.deepEqual(calls, [[3, 4, 5, 6], [3, 42n, 0, 8], [64, 32, 3, 1, 4, 42n]]);
 });
 
 test('native Python bridge converts arguments and releases its response after constructing the Python result', () => {

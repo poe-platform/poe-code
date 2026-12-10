@@ -1,4 +1,5 @@
 export const pythonJspiSignatures: Readonly<Record<string, string>> = Object.freeze({
+  _mmap_js: 'ipiiijpp', _msync_js: 'ippiiij', _munmap_js: 'ippiiij',
   __syscall_chdir: 'ip', __syscall_chmod: 'ipi', __syscall_dup: 'ii',
   __syscall_faccessat: 'iipii', __syscall_fcntl64: 'iiip', __syscall_fdatasync: 'ii',
   __syscall_fstat64: 'iip', __syscall_ftruncate64: 'iij', __syscall_getcwd: 'ipp',

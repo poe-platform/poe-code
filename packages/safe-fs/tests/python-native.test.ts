@@ -9,9 +9,12 @@ import { PythonFileSystem, PythonStatTranslator } from '../src/python/index.js';
 
 function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise<unknown>, signal = new AbortController().signal, getUmask?: () => number, maxTransferBytes = 2) {
   const memory = new Uint8Array(65536);
+  const freed: number[] = [];
   const streams: any[] = [{fd:0}, {fd:1}, {fd:2}];
   const runtime = {
     HEAPU8: memory,
+    mmapAlloc(length: number) { memory.fill(0, 4096, 4096 + length); return 4096; },
+    _free(pointer: number) { freed.push(pointer); },
     FS: {
       streams,
       MAX_OPEN_FDS: 32,
@@ -28,7 +31,7 @@ function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise
     runtimeMount: '/.runtime', maxTransferBytes, signal });
   function text(value: string, pointer = 128) { memory.set(new TextEncoder().encode(value + '\0'), pointer); return pointer; }
   function vector(pointer = 1024, length = 3) { new DataView(memory.buffer).setUint32(512, pointer, true); new DataView(memory.buffer).setUint32(516, length, true); }
-  return { ...native, memory, text, vector, streams };
+  return { ...native, memory, text, vector, streams, freed };
 }
 
 test('native device descriptors support fstat without inventing unknown device numbers', async () => {
@@ -159,6 +162,82 @@ test('native open/read uses retained canonical bytes and bounded requests', asyn
     assert.equal(await native.invoke('fd_close', [fd]), 0);
     assert.deepEqual(requests, ['open', 'fileInfo', 'read', 'read', 'close']);
   } finally { await filesystem.close(); }
+});
+
+test('native file mappings read bounded positioned bytes and flush only shared writable mappings', async () => {
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/input', Uint8Array.of(1, 2, 3, 4));
+  const filesystem = new PythonFileSystem(backend, {cwd:'/work'});
+  const requests: {op:string;args:unknown[]}[] = [];
+  const metadata = new PythonStatTranslator();
+  const native = fixture(async request => {
+    requests.push(request);
+    const value = await filesystem.dispatch(request);
+    return request.op === 'fstat' ? metadata.translate(value as Parameters<typeof metadata.translate>[0]) : value;
+  });
+  const view = new DataView(native.memory.buffer);
+  try {
+    const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 2, 0]);
+    assert.equal(await native.invoke('_mmap_js', [5, 3, 1, fd, 1n, 700, 704]), 0);
+    assert.equal(view.getUint32(700, true), 1);
+    const mapped = view.getUint32(704, true);
+    assert.deepEqual([...native.memory.slice(mapped, mapped + 5)], [2, 3, 4, 0, 0]);
+    assert.deepEqual(requests.filter(request => request.op === 'read').map(request => request.args.slice(1)), [[2,1],[2,3],[2,4]]);
+    native.vector(1024, 1);
+    assert.equal(await native.invoke('fd_read', [fd, 512, 1, 600]), 0);
+    assert.equal(native.memory[1024], 1);
+    native.memory.set([8,9], mapped);
+    assert.equal(await native.invoke('_msync_js', [mapped, 2, 3, 2, fd, 1n]), 0);
+    assert.equal(requests.filter(request => request.op === 'write').length, 0);
+    assert.equal(await native.invoke('_msync_js', [mapped, 2, 1, 1, fd, 1n]), 0);
+    assert.equal(requests.filter(request => request.op === 'write').length, 0);
+    assert.equal(await native.invoke('_msync_js', [mapped, 2, 3, 1, fd, 1n]), 0);
+    native.memory[mapped + 2] = 7;
+    assert.equal(await native.invoke('_munmap_js', [mapped + 2, 1, 3, 1, fd, 3n]), 0);
+    const reader = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
+    native.vector(1024, 4);
+    assert.equal(await native.invoke('fd_read', [reader,512,1,600]), 0);
+    assert.deepEqual([...native.memory.slice(1024,1028)], [1,8,9,7]);
+  } finally { await native.close(); await filesystem.close(); await backend.destroy(); }
+});
+
+test('native mapping rejects invalid permissions, nonseekable files and buffer bounds', async () => {
+  let seekable = true;
+  const native = fixture(async request => {
+    if (request.op === 'open') return 7;
+    if (request.op === 'fileInfo') return {seekable};
+    if (request.op === 'fstat') return {type:'file'};
+    if (request.op === 'read') return new Uint8Array();
+  });
+  const fd = await native.invoke('__syscall_openat', [-100,native.text('input'),0,0]);
+  assert.equal(await native.invoke('_mmap_js',[4,1,2,0,0n,700,704]),-43);
+  assert.equal(await native.invoke('_mmap_js',[4,3,1,fd,0n,700,704]),-2);
+  assert.equal(await native.invoke('_mmap_js',[4,3,2,fd,0n,700,704]),0);
+  assert.equal(await native.invoke('_mmap_js',[0,1,2,fd,0n,700,704]),-28);
+  assert.equal(await native.invoke('_mmap_js',[4,1,2,fd,-1n,700,704]),-28);
+  assert.equal(await native.invoke('_mmap_js',[4,1,2,fd,BigInt(Number.MAX_SAFE_INTEGER),700,704]),-61);
+  assert.equal(await native.invoke('_mmap_js',[4,1,2,fd,0n,65535,704]),-28);
+  assert.equal(await native.invoke('_msync_js',[4096,4,3,1,fd,0n]),-2);
+  assert.equal(await native.invoke('_msync_js',[65535,4,3,2,fd,0n]),-28);
+  seekable = false;
+  const stream = await native.invoke('__syscall_openat', [-100,native.text('stream'),0,0]);
+  assert.equal(await native.invoke('_mmap_js',[4,1,2,stream,0n,700,704]),-43);
+  await native.close();
+});
+
+test('failed native mapping frees its allocation without publishing a pointer', async () => {
+  const native = fixture(async request => {
+    if (request.op === 'open') return 7;
+    if (request.op === 'fileInfo') return {seekable:true};
+    if (request.op === 'fstat') return {type:'file'};
+    if (request.op === 'read') throw {code:'ENOTSUP'};
+  });
+  const fd = await native.invoke('__syscall_openat', [-100,native.text('input'),0,0]);
+  assert.equal(await native.invoke('_mmap_js',[4,1,2,fd,0n,700,704]),-138);
+  assert.deepEqual(native.freed,[4096]);
+  assert.deepEqual([...native.memory.slice(700,708)],Array(8).fill(0));
+  await native.close();
 });
 
 test('native reads accept Infinity and keep request lengths finite', async () => {

@@ -79,6 +79,36 @@ const streamOps = {
   dup: (stream: any) => { if (stream.retained) stream.retained.references++; },
   close: (stream: any) => { if (stream.handle && --stream.retained.references === 0) rpc('close', stream.handle); },
   fsync: (stream: any) => { rpc('sync', stream.handle, false); return 0; },
+  mmap(stream: any, length: number, position: number, _prot: number, _flags: number) {
+    if (!stream.seekable || !FS.isFile(stream.node.mode)) throw new FS.ErrnoError(errno.ENODEV);
+    if (!Number.isSafeInteger(length) || length < 1 || !Number.isSafeInteger(position) || position < 0) throw new FS.ErrnoError(errno.EINVAL);
+    if (!Number.isSafeInteger(position + length)) throw new FS.ErrnoError(errno.EOVERFLOW);
+    const pointer = options.runtimeModule.mmapAlloc(length);
+    if (!pointer) throw new FS.ErrnoError(errno.ENOMEM);
+    try {
+      let received = 0;
+      while (received < length) {
+        const requested = Math.min(length - received, maxTransferBytes);
+        const bytes = rpc('read', stream.handle, requested, position + received);
+        if (bytes.length > requested) throw new FS.ErrnoError(errno.EIO);
+        if (!bytes.length) break;
+        options.runtimeModule.HEAPU8.set(bytes, pointer + received);
+        received += bytes.length;
+      }
+      return {ptr:pointer, allocated:true};
+    } catch (error) { options.runtimeModule._free(pointer); throw error; }
+  },
+  msync(stream: any, buffer: Uint8Array, offset: number, length: number, flags: number) {
+    if (flags & 2 || (stream.flags & 3) !== 2) return 0;
+    let written = 0;
+    while (written < length) {
+      const bytes = Uint8Array.from(buffer.subarray(written, written + Math.min(length - written, maxTransferBytes)));
+      const count = rpc('write', stream.handle, bytes, offset + written);
+      if (!Number.isSafeInteger(count) || count < 1 || count > bytes.length) throw new FS.ErrnoError(errno.EIO);
+      written += count;
+    }
+    return 0;
+  },
   read(stream: any, buffer: Uint8Array, offset: number, length: number, position: number) {
     let received = 0;
     while (received < length) {

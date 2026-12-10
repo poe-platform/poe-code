@@ -23,6 +23,9 @@ Python `os.scandir` consumes caller directory entries lazily through native `ope
 
 Native extensions still require matching, statically supplied runtime modules;
 installation does not enable arbitrary Worker WebAssembly compilation.
+File mappings copy bytes into WebAssembly memory; shared writable mappings flush
+back to caller files. Keep the original file object open until a writable mapping
+closes, as required by the pinned Pyodide runtime.
 
 - `python` and `python3`: inline code, stdin, modules, and VFS scripts.
 - Executor pooling, cancellation, cleanup, and bounded filesystem replies.

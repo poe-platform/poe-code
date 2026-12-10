@@ -1,0 +1,31 @@
+name: CI poe-acp-client
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/poe-acp-client/**
+      - .github/workflows/ci-github-poe-acp-client.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/poe-acp-client/**
+      - .github/workflows/ci-github-poe-acp-client.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-poe-acp-client-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: poe-acp-client

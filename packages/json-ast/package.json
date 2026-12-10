@@ -24,6 +24,6 @@
     "test:unit": "cd ../.. && vitest run packages/json-ast"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   }
 }

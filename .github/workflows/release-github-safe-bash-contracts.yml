@@ -1,0 +1,16 @@
+name: Publish safe-bash-contracts to GitHub Packages
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: publish-github-safe-bash-contracts
+  queue: single
+  cancel-in-progress: false
+jobs:
+  publish:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-contracts
+      publish: true

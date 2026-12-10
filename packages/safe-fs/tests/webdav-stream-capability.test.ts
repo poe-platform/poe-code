@@ -195,7 +195,8 @@ describe("WebDAV request stream capability", () => {
     });
     await filesystem.publish!(filesystem.root, new TextEncoder().encode("new"), source().input, {expected: null});
     await writeFuseFile(filesystem, "/bytes", bytes, { flag: "wx" });
-    expect(wire.written).toEqual([bytes, new Uint8Array(), bytes]);
+    // Stream publication and the staged byte write each publish their final bytes once.
+    expect(wire.written).toEqual([bytes, bytes]);
   });
 
   for (const declaration of [undefined, false, "native"] as const) {
@@ -211,7 +212,8 @@ describe("WebDAV request stream capability", () => {
         ...(declaration === undefined ? {} : { requestStreamSupport: declaration })
       });
       await writeFuseFile(filesystem, "/new", bytes, { flag: "wx" });
-      expect(wire.written).toEqual([new Uint8Array(), bytes]);
+      // Creation stays private until the completed byte write is published.
+      expect(wire.written).toEqual([bytes]);
       expect(probe).not.toHaveBeenCalled();
     });
   }

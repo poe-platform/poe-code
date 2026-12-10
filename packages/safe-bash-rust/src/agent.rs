@@ -214,16 +214,17 @@ fn combine_streams(stdout: &str, stderr: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{seed_directory, seed_file};
     use super::*;
     use crate::backend::BackendMode;
     use crate::fs::MemoryVfs;
 
     #[test]
     fn unit_poe_agent_shell_host_confinement_modes_and_background_jobs() {
-        let vfs = Arc::new(MemoryVfs::new());
-        vfs.mkdir_all("/workspace/sub").unwrap();
+        let vfs = MemoryVfs::new();
+        seed_directory(&vfs, "/workspace/sub").unwrap();
         let mut host = PoeAgentShellHost::new(
-            vfs,
+            Arc::new(vfs.fuse()),
             PoeAgentShellOptions {
                 cwd: Some("/workspace".into()),
                 allowed_paths: vec!["/workspace".into()],
@@ -281,12 +282,12 @@ mod tests {
 
     #[test]
     fn unit_poe_agent_shell_host_read_mode_and_multiple_background_handles() {
-        let vfs = Arc::new(MemoryVfs::new());
-        vfs.mkdir_all("/workspace/proj").unwrap();
-        vfs.write_file("/workspace/proj/readme.md", b"agent-doc\n")
+        let vfs = MemoryVfs::new();
+        seed_directory(&vfs, "/workspace/proj").unwrap();
+        seed_file(&vfs, "/workspace/proj/readme.md", b"agent-doc\n")
             .unwrap();
         let mut host = PoeAgentShellHost::new(
-            vfs,
+            Arc::new(vfs.fuse()),
             PoeAgentShellOptions {
                 cwd: Some("/workspace/proj".into()),
                 allowed_paths: vec!["/workspace".into()],
@@ -329,8 +330,8 @@ mod tests {
 
     #[test]
     fn unit_poe_agent_shell_host_rejects_unknown_background_handle() {
-        let vfs = Arc::new(MemoryVfs::new());
-        let mut host = PoeAgentShellHost::new(vfs, PoeAgentShellOptions::default());
+        let vfs = MemoryVfs::new();
+        let mut host = PoeAgentShellHost::new(Arc::new(vfs.fuse()), PoeAgentShellOptions::default());
         assert!(host.read_background("background-999").is_err());
         assert!(host.kill_background("background-999").is_err());
     }

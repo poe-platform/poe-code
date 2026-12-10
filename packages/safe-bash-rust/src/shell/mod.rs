@@ -278,24 +278,24 @@ impl Shell {
 }
 
 #[cfg(test)]
-mod fixtures {
+pub(crate) mod fixtures {
     use crate::vfs::MemoryVfs;
     use crate::vfs::fuse_runtime::{
         FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
     };
 
-    pub(super) fn seed_directory(storage: &MemoryVfs, path: &str) -> Result<(), String> {
+    pub(crate) fn seed_directory(storage: &MemoryVfs, path: &str) -> Result<(), String> {
         run_fuse_future(mkdir_fuse_path(&storage.fuse(), path.as_bytes(), &FuseMkdirPathOptions {
             recursive: true, ..Default::default()
         })).map(|_| ())
     }
 
-    pub(super) fn seed_file(storage: &MemoryVfs, path: &str, contents: &[u8]) -> Result<(), String> {
+    pub(crate) fn seed_file(storage: &MemoryVfs, path: &str, contents: &[u8]) -> Result<(), String> {
         seed_directory(storage, &crate::vfs::dirname_posix_path(path))?;
         run_fuse_future(write_fuse_file(&storage.fuse(), path.as_bytes(), contents, &Default::default()))
     }
 
-    pub(super) fn contents(storage: &MemoryVfs, path: &str) -> Result<Vec<u8>, String> {
+    pub(crate) fn contents(storage: &MemoryVfs, path: &str) -> Result<Vec<u8>, String> {
         run_fuse_future(read_fuse_file(&storage.fuse(), path.as_bytes(), &Default::default()))
     }
 }

@@ -404,7 +404,8 @@ impl HybridBackend {
 
 #[cfg(test)]
 mod tests {
-    use crate::{MemoryVfs, SafeBashFs, Shell, ShellOptions};
+    use crate::shell::fixtures::{seed_directory};
+    use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
 
     #[test]
@@ -421,15 +422,15 @@ mod tests {
 
     #[test]
     fn cold_session_restore_preserves_supported_shell_options() {
-        let fs = Arc::new(MemoryVfs::new());
-        fs.mkdir_all("/work").unwrap();
-        let mut original = Shell::new(fs.clone(), ShellOptions::default());
+        let fs = MemoryVfs::new();
+        seed_directory(&fs, "/work").unwrap();
+        let mut original = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
         let setup = original
             .exec("shopt -s cdable_vars checkhash shift_verbose; set +h; dest=/work")
             .unwrap();
         assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
         let snapshot = original.session_snapshot(setup.exit_code);
-        let mut restored = Shell::new(fs, ShellOptions::default());
+        let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
         restored.restore_session(snapshot.as_bytes()).unwrap();
         let result = restored.exec("cd dest; pwd; shopt -q checkhash shift_verbose; echo $?; shopt -qo hashall; echo $?").unwrap();
         assert_eq!(result.stdout, "/work\n/work\n0\n1\n", "{result:?}");
@@ -458,7 +459,7 @@ mod tests {
                 flags,
                 "{setup}"
             );
-            let mut restored = Shell::new(Arc::new(fs), ShellOptions::default());
+            let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
             restored.restore_session(state.as_bytes()).unwrap();
             for sh in [&mut original, &mut restored] {
                 let result = sh.exec("OPTIND=1+2; echo \"$OPTIND\"").unwrap();

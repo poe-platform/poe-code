@@ -5,9 +5,11 @@ user's timezone from the server. This applies to the virtual `date` command,
 not the host process or a separate browser context.
 
 ```ts
-import { Shell, MemoryFileSystem, agentCommands } from '@poe-platform/safe-bash';
+import { Shell, agentCommands } from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 
-const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands({
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(agentCommands({
   timeEnv: { defaultTimeZone: 'America/New_York' },
 }));
 try {
@@ -15,6 +17,7 @@ try {
   console.log(result.stdout);
 } finally {
   await shell.dispose();
+  await fs.destroy();
 }
 ```
 

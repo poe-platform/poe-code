@@ -84,14 +84,15 @@ and unresolved requirements.
 
 ```ts
 import { Shell, standardCommands } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { opCommands, createObjectBackend } from "@poe-platform/safe-bash/commands/op";
 
 const backend = createObjectBackend({
   defaultVault: "demo",
   vaults: [{ id: "demo", name: "Demo" }],
 });
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs });
 shell.use(standardCommands());
 shell.use(opCommands({ backend, authorize: () => "allow" }));
 try {
@@ -101,6 +102,7 @@ try {
   console.log(result.stdout);
 } finally {
   await shell.dispose();
+  await fs.destroy();
 }
 ```
 

@@ -287,5 +287,11 @@ def _safe_extract_native_wheel(read, serialized):
      if result != '':return _native_json.dumps({'dynlibError':result})
     return '[]'
   return _native_json.dumps(_native_dynlibs)
-_safe_extract_native_wheel(_safe_native_wheel_read, _safe_native_wheel_config)
+try:
+ _safe_native_wheel_result = _safe_extract_native_wheel(_safe_native_wheel_read, _safe_native_wheel_config)
+except __import__('zipfile').BadZipFile as error:
+ # Pyodide formats uncaught Python exceptions synchronously. Keep expected
+ # validation failures out of traceback I/O on the caller filesystem.
+ _safe_native_wheel_result = __import__('json').dumps({'wheelError':str(error)})
+_safe_native_wheel_result
 `;

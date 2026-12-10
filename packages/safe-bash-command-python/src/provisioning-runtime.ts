@@ -69,7 +69,7 @@ export async function installPythonPackages(
   finally{await request('package-close',start.session,opened.key);}
  });
  const wheel=async(size:number,read:(offset:number,length:number)=>any,configuration:Record<string,unknown>)=>{
-  const globals=['_safe_native_wheel_read','_safe_native_wheel_config','_safe_extract_native_wheel','_safe_native_wheel_index','_safe_native_wheel_dynlib'];
+  const globals=['_safe_native_wheel_read','_safe_native_wheel_config','_safe_extract_native_wheel','_safe_native_wheel_index','_safe_native_wheel_dynlib','_safe_native_wheel_result'];
   let indexed=false;
   try {
    runtime.globals.set(globals[0]!,read);

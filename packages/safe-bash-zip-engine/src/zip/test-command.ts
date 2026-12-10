@@ -4,6 +4,7 @@ import { byteLength } from "safe-bash-io-engine/byte-encoding";
 import { Budget,fail } from "safe-bash-io-engine/commands/archive/internal";
 import { ZipFailure,zipPublicText } from "./options.js";
 import type { ZipScope,ZipSpool } from "./safety.js";
+import type { FuseRevision } from "@poe-code/safe-fs/runtime-core";
 
 /** A literal argv grammar: spaces, quotes and backslash escapes, with no shell. */
 export function parseZipTestCommand(value: string): readonly string[] {
@@ -60,7 +61,7 @@ export async function testZipCommand(scope: ZipScope, command: readonly string[]
       leases.add(close);
       return { identity: file.stat.ino, get position() { return position; },
         ...(rights.includes("stat") ? {
-          async stat(signal: AbortSignal) { check(signal); return file.stat.attr; },
+          stat(signal: AbortSignal, expected?: FuseRevision) { return cursorOperation(signal, () => file.getattr(signal, expected)); },
           async fileInfo(signal: AbortSignal) { check(signal); return { seekable: true }; },
           async seekEnd(signal: AbortSignal) { check(signal); return BigInt(file.source.size); },
         } : {}),

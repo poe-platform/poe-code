@@ -37,7 +37,7 @@ import type { PreparedShellChild, ShellBindingReference, ShellBindingResult, She
 import { prepareBytesInput, prepareFileInput, ShellInput } from "./input.js";
 import { observeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
-import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
 import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange } from "./brace-expansion.js";
@@ -1578,7 +1578,7 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
                   } else await writeBytes(output, owned, combined);
                   return owned.byteLength;});
               } } : {}), ...(rights.includes("seek") ? { seek: (position: number, caller: AbortSignal) => work(caller, combined => input!.seek!(position, combined)) } : {}), ...(rights.includes("stat") ? {
-                stat: (caller: AbortSignal) => work(caller, combined => file!.getattr({ signal: combined })),
+                stat: (caller: AbortSignal, expected?: FuseRevision) => work(caller, combined => file!.getattr({ signal: combined, ...(expected === undefined ? {} : { expected }) })),
                 fileInfo: (caller: AbortSignal) => work(caller, combined => file!.fileInfo({ signal: combined })),
                 seekEnd: (caller: AbortSignal) => work(caller, combined => file!.seekEnd({ signal: combined })),
                 ...(file!.probeRead ? { probeRead: (caller: AbortSignal) => work(caller, combined => file!.probeRead!({ signal: combined })) } : {}),

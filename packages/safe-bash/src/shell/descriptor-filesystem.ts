@@ -22,7 +22,7 @@ function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: num
       try {
         signal.throwIfAborted();
         if (!lease.stat) throw new FsError("ENOTSUP");
-        stat = await lease.stat(signal);
+        stat = await lease.stat(signal, options?.expected);
         signal.throwIfAborted();
       } catch (error) { failed = true; primary = error; }
       try { await lease.close(); }
@@ -104,6 +104,10 @@ function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: num
         return operation;
       };
       return {
+        getattr(caller) { return run(undefined, caller, combined => {
+          if (!lease.stat) throw new FsError("ENOTSUP");
+          return lease.stat(combined, caller?.expected);
+        }); },
         fileInfo(caller) { return run(undefined, caller, async combined => {
           const info = await lease.fileInfo?.(combined);
           if (!info) throw new FsError("ENOTSUP");
@@ -211,7 +215,10 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
       identity: entry,
       async getattr(options) {
         check(options);
-        if (!entry.file) return { type: "character", size: 0n, mode: 0o020600 };
+        if (!entry.file) {
+          if (options?.expected !== undefined) throw new FsError("ENOTSUP");
+          return { type: "character", size: 0n, mode: 0o020600 };
+        }
         return entry.file.getattr(options);
       },
       async access(mask, options) {
@@ -234,6 +241,7 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
         let turn = Promise.resolve();
         let closing: Promise<void> | undefined;
         return {
+          getattr: source.getattr,
           async setattr(changes: FuseAttributes, options?: FsOptions) {
             check(options);
             signal.throwIfAborted();

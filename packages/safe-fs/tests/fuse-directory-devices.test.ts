@@ -14,7 +14,7 @@ it("cancelled descriptor-source acquisition discards its unpublished image", asy
         identity: {}, async getattr() { return { type: "file", size: 0n }; }, async access() {},
         async open() {
             controller.abort(reason);
-            return { async read() { return new Uint8Array(); }, async release(options) { discard = options?.discard; } };
+            return { getattr: descriptor.getattr, async read() { return new Uint8Array(); }, async release(options) { discard = options?.discard; } };
         },
     };
     const backing = createMemoryFuseFileSystem();
@@ -129,7 +129,7 @@ it("does not own the backing and rejects directory calls after destroy", async (
     await expect(core.readdir(entry.ino, dh, 0n, 1, { signal })).rejects.toMatchObject({ code: "EBADF" });
     await expect(core.releasedir(entry.ino, dh)).rejects.toMatchObject({ code: "EBADF" });
 });
-function source(type: "file" | "character" = "character"): FuseDescriptorSource { return { identity: {}, async getattr() { return { type, size: 0n }; }, async access() { }, async open() { return { async read() { return new Uint8Array(); }, async release() { } }; } }; }
+function source(type: "file" | "character" = "character"): FuseDescriptorSource { return { identity: {}, async getattr() { return { type, size: 0n }; }, async access() { }, async open() { return { async getattr() { return { type, size: 0n }; }, async read() { return new Uint8Array(); }, async release() { } }; } }; }
 it("lists live sparse descriptors, skips closed entries and invalidates replaced cursor identities", async () => {
     const table = new Map([[0, source()], [7, source("file")], [99, source()]]);
     const { core } = await fixture(table);

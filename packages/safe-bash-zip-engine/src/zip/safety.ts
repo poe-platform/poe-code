@@ -1,4 +1,4 @@
-import { isFsError, openFuseFile, resolveFusePath, realpathFusePath, type FuseEntry, type FuseCreatedEntry, type FuseAttributes, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, openFuseFile, resolveFusePath, realpathFusePath, type FuseEntry, type FuseCreatedEntry, type FuseAttributes, type ResolvedFusePath, type FuseStat, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { admitArchiveInput, archiveStorageContext, fail, type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
@@ -179,6 +179,7 @@ export interface ZipStaging {
 export interface ZipSpool {
   readonly source: ZipReadSource;
   readonly stat: FuseEntry;
+  getattr(signal: AbortSignal, expected?: FuseRevision): Promise<FuseStat>;
   stream(): ByteSource;
   close(): Promise<void>;
 }
@@ -403,6 +404,17 @@ export async function spoolZipSource(scope: Pick<ZipScope, "context" | "limits" 
       }).catch(error => { signal.throwIfAborted(); if (isFsError(error, "EAGAIN")) fail("ZIP spool changed after sealing"); throw error; });
     } };
     return { source: ranges, stat: { ino: file!.ino, attr }, close,
+      getattr(caller, expected = revision) {
+        if (closing) fail("ZIP spool is closed");
+        return run(async () => {
+          const combined = AbortSignal.any([signal, caller]);
+          combined.throwIfAborted();
+          const current = await fs.getattr(file!.ino, file!.fh, { signal: combined, expected });
+          combined.throwIfAborted();
+          if (!unchangedZipSource({ ino: file!.ino, attr }, { ino: file!.ino, attr: current })) fail("ZIP spool changed after sealing");
+          return current;
+        });
+      },
       stream: (): ByteSource => (async function* () {
         for (let offset = 0; offset < size;) {
           const bytes = await ranges.read(offset, Math.min(scope.limits.chunkSize, size - offset));

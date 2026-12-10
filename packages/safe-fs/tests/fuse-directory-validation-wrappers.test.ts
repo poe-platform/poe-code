@@ -112,7 +112,7 @@ it("validates saved descriptor anchors without advancing their live iterator", a
     await mkdirFusePath(memory, "/dev/fd", { recursive: true });
     const raw = memory, read = raw.readdir.bind(raw);
     vi.spyOn(raw, "readdir").mockImplementation((ino, dh, o, max, options) => max === 0 ? Promise.resolve({ entries: [], eof: false }) : read(ino, dh, o, max, options));
-    const source = (): FuseDescriptorSource => ({ identity: {}, async getattr() { return { type: "character", size: 0n }; }, async access() { }, async open() { return { async read() { return new Uint8Array(); }, async release() { } }; } });
+    const source = (): FuseDescriptorSource => ({ identity: {}, async getattr() { return { type: "character", size: 0n }; }, async access() { }, async open() { return { async getattr() { return { type: "character", size: 0n }; }, async read() { return new Uint8Array(); }, async release() { } }; } });
     const table = new Map([[0, source()], [2, source()], [4, source()]]), core = createDeviceFuseFileSystem(raw, table);
     try {
         const dir = await resolveFusePath(core, "/dev/fd"), dh = await core.opendir(dir.ino), first = await core.readdir(dir.ino, dh, 0n, 1);

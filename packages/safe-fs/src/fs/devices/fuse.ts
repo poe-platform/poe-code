@@ -4,7 +4,7 @@ import { fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import { budgetKey } from "../../platform/transport-budget.js";
-import type { FuseBatchFile, FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FusePublicationBackup, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FusePublicationBackup, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions, FuseGetattrOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat } from "../../contracts/object.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -16,10 +16,11 @@ const deviceMinors = { null: 3n, zero: 5n, random: 8n, urandom: 9n };
 
 export interface FuseDescriptorSource {
   readonly identity: object;
-  getattr(options?: FsOptions): Promise<FuseStat>;
+  getattr(options?: FuseGetattrOptions): Promise<FuseStat>;
   access(mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
   /** Honor synchronization admission before acquiring the descriptor. */
   open(options?: FuseOpenOptions): Promise<{
+    getattr(options?: FuseGetattrOptions): Promise<FuseStat>;
     fileInfo?(options?: FsOptions): Promise<FuseFileInfo>;
     seekEnd?(options?: FsOptions): Promise<bigint>;
     probeRead?(options?: FsOptions): Promise<FuseReadiness>;
@@ -707,8 +708,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       const held = fh === undefined ? undefined : handle(ino, fh);
       const node = held?.node ?? inode(ino);
-      if (node.backing === undefined && options.expected !== undefined) fail("ENOTSUP");
+      if (node.backing === undefined && !node.source && options.expected !== undefined) fail("ENOTSUP");
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
+        : held?.descriptor ? await held.descriptor.getattr(options)
         : node.source ? await node.source.getattr(options) : virtualStat(node, core);
       return node.kind === "backing" ? attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },

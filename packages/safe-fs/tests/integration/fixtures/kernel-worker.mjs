@@ -1,9 +1,10 @@
 import { register } from "tsx/esm/api";
 import { parentPort, workerData } from "node:worker_threads";
 register();
-const { MemoryFileSystem } = await import("../../../src/fs/memory/index.ts");
+const { writeFuseFile } = await import("../../../src/fs/fuse-runtime.ts");
+const { createMemoryFuseFileSystem } = await import("../../../src/fs/memory/index.ts");
 const { mountFuseFileSystem } = await import("../../../src/node/fuse.ts");
-const fs = new MemoryFileSystem();
-await fs.writeFile("/file", new TextEncoder().encode("worker"));
-await mountFuseFileSystem(fs.fuse, workerData.directory);
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/file", new TextEncoder().encode("worker"));
+await mountFuseFileSystem(fs, workerData.directory);
 parentPort.postMessage("ready");

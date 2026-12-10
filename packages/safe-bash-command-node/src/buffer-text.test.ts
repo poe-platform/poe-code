@@ -28,6 +28,21 @@ test('Buffer concatenation, encodings, and offset views match Node document work
   `), '0081ff2a 129 AIH/KuaXpeacrOiqng==\ntrue\n9 true true\n');
 });
 
+test('Buffer copies preserve overlapping views and constrain source and destination ranges', async () => {
+  assert.equal(await evaluate(`
+    const bytes = Buffer.from([1,2,3,4,5]);
+    console.log(bytes.copy(bytes, 1, 0, 4), bytes.toString('hex'));
+    const target = new Uint8Array(3);
+    console.log(bytes.copy(target, 1, 2, 99), target.join(','));
+    console.log(bytes.copy(target, 10), bytes.copy(target, 0, 2, 1));
+    for (const args of [[target,-1],[target,0,-1],[target,0,99],[target,0,0,-1],[[]]]) {
+      try { bytes.copy(...args); } catch(error) { console.log(error.name); }
+    }
+    const allocated = Buffer.allocUnsafe(3), slow = Buffer.allocUnsafeSlow(2);
+    console.log(Buffer.isBuffer(allocated), allocated.toString('hex'), slow.toString('hex'));
+  `), '4 0101020304\n2 0,2,3\n0 0\nRangeError\nRangeError\nRangeError\nRangeError\nTypeError\ntrue 000000 0000\n');
+});
+
 test('TextEncoder and TextDecoder preserve Unicode, byte offsets, and streaming state', async () => {
   assert.equal(await evaluate(`
     const encoder = new TextEncoder();

@@ -35,3 +35,30 @@ test('a DOCX generator writes and reopens its document through ordinary fs callb
     assert.match(new TextDecoder().decode(entries.get('word/document.xml')), /Callback document café/);
   } finally { await fs.destroy(); }
 });
+
+test('a DOCX generator pipes its output through a Node writable with backpressure', async () => {
+  const fs = createMemoryFuseFileSystem();
+  let stderr = '';
+  try {
+    const result = await createNodeCommand({ libraries: [docx] }).execute({
+      command: 'node', args: ['--input-type=module', '-e', `
+        import {Document, Packer, Paragraph} from 'docx';
+        import {Writable} from 'node:stream';
+        import {pipeline} from 'node:stream/promises';
+        import {writeFileSync} from 'node:fs';
+        const chunks = [];
+        const document = new Document({sections:[{children:[new Paragraph('Streamed document café 😀')]}]});
+        await pipeline(Packer.toStream(document), new Writable({
+          highWaterMark: 1,
+          write(chunk, encoding, callback) { chunks.push(chunk); setImmediate(callback); },
+        }));
+        writeFileSync('/streamed.docx', Buffer.concat(chunks));
+      `], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    const entries = readZipArchiveEntries(await readFuseFile(fs, '/streamed.docx'));
+    assert.match(new TextDecoder().decode(entries.get('word/document.xml')), /Streamed document café 😀/);
+  } finally { await fs.destroy(); }
+});

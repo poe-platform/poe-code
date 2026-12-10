@@ -57,6 +57,16 @@ class Buffer extends Uint8Array {
     const view = super.subarray(start, end);
     return new Buffer(view.buffer, view.byteOffset, view.byteLength);
   }
+  copy(target, targetStart = 0, sourceStart = 0, sourceEnd = this.length) {
+    if (!(target instanceof Uint8Array)) throw new TypeError("Buffer.copy target must be a byte array");
+    const index = value => { const number = +value; return Number.isFinite(number) ? Math.floor(number) : 0; };
+    targetStart = index(targetStart); sourceStart = index(sourceStart); sourceEnd = index(sourceEnd);
+    if (targetStart < 0 || sourceStart < 0 || sourceStart > this.length || sourceEnd < 0) throw new RangeError("Invalid Buffer copy range");
+    const count = Math.max(0, Math.min(sourceEnd, this.length) - sourceStart);
+    const length = Math.min(count, Math.max(0, target.length - targetStart));
+    if (length > 0) target.set(super.subarray(sourceStart, sourceStart + length), targetStart);
+    return length;
+  }
   equals(other) {
     if (!(other instanceof Uint8Array)) throw new TypeError("Buffer.equals requires a byte array");
     return this.length === other.length && this.every((value, index) => value === other[index]);
@@ -64,6 +74,8 @@ class Buffer extends Uint8Array {
   toJSON() { return { type: "Buffer", data: Array.from(this) }; }
 }
 Buffer.prototype.slice = Buffer.prototype.subarray;
+Buffer.allocUnsafe = Buffer.alloc;
+Buffer.allocUnsafeSlow = Buffer.alloc;
 `;
 
 export function bufferBindings<Budget>(options: NodeSafeJsCommandOptions<Budget>): SafeJsModule {

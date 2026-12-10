@@ -169,7 +169,10 @@
     "web-streams-polyfill": "4.5.1",
     "@poe-platform/safe-bash-node-libraries": "*",
     "esbuild": "0.28.1",
-    "exceljs": "4.4.0"
+    "exceljs": "4.4.0",
+    "events": "3.3.0",
+    "readable-stream": "4.8.0",
+    "string_decoder": "1.3.0"
   },
   "poeCode": {
     "packageLint": {

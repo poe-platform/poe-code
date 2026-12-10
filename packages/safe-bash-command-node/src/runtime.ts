@@ -144,7 +144,7 @@ const child = {
   execSync(command, options) { return childResult('sh', ['-c', command], options); },
   execFileSync(command, args = [], options) { if (!Array.isArray(args)) { options = args; args = []; } return childResult(command, args, options); },
 };
-function __setup(config) {
+function __setup(config, platformSource) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
     chdir(directory) { config.cwd = call('chdir', directory); },
     release: { name: 'node' },
@@ -169,6 +169,12 @@ function __setup(config) {
   ${builtinsSource}
   const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
     crypto, os, util, url, assert, 'assert/strict': strictAssert };
+  const platform = {exports:{}};
+  new Function('require', 'module', platformSource)(name => {
+    if (!Object.hasOwn(builtins, name)) throw new Error('Unsupported platform import: ' + name);
+    return builtins[name];
+  }, platform);
+  Object.assign(builtins, platform.exports);
   const cache = new Map();
   const load = base => name => {
     if (typeof name !== 'string') throw new TypeError('Module name must be a string');

@@ -313,3 +313,30 @@ support from import-only smoke tests or substitute APIs.
   Both artifacts reproduce; 85 unit tests, 26 library/shell integrations, 14 public
   boundary cases, lint/typecheck and scoped build pass. Actual workerd execution
   also rejects an unhandled Promise and runs the next invocation successfully.
+- Additional prepared browser-bundle workflows pass: Mammoth DOCX-to-HTML and
+  raw text, Cheerio parsing/selectors/editing, Handlebars templates/helpers,
+  Babel TypeScript transformation/source maps, and PDFMake with embedded fonts.
+  PDFMake output was independently reopened with pdf-lib. Node-entry probes
+  remain separate: Mammoth binds the missing fs.createWriteStream during import;
+  Cheerio initially failed on node:stream.
+- Node stream implementation uses guest-only readable-stream 4.8.0, events and
+  string_decoder, bundled with the existing platform primitives and license
+  notices. Failing-first tests cover binary chunks, backpressure, async transforms,
+  split Unicode, Buffer identity, errors, early iterator return and cancellation.
+  DOCX Packer.toStream output passes independent ZIP/XML inspection. SheetJS's
+  CommonJS entry now passes the same XLSX roundtrip as its ESM entry. Cheerio's
+  Node entry advances to a missing node:net dependency; it remains unsupported.
+  File streams and process.nextTick semantics remain explicit gaps.
+- Stream checkpoint verification: 92 Node unit cases, 27 library/shell
+  integrations, 57 SafeJS adapter/Buffer cases and 14 public boundary cases pass.
+  Scoped lint/typecheck/build, package assembly and actual local workerd execution
+  pass. Root ESLint completed all 35,160 configured subjects with zero errors
+  and seven ImageMagick warnings in a tracked-only checkout. Selected workerd
+  bundle: 2,873,906 compressed bytes including five WASM modules. The shared
+  Buffer regression fixture now uses the current memory filesystem factory.
+- Sharp 0.35.6's WASM loader explicitly constructs shared WebAssembly memory
+  and contains pthread and N-API initialization; its Node path imports
+  node:worker_threads. These capabilities are absent in the guest. Bundling the
+  package alone cannot support it. Existing shell image commands remain the
+  usable path; exact Sharp support still requires a separately qualified bridge
+  or a compatible non-threaded engine build, not a renamed partial facade.

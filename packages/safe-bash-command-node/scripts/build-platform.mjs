@@ -20,10 +20,13 @@ await writeFile(new URL('wasm.js', directory), `export default new WebAssembly.M
 await writeFile(new URL('wasm.workerd.js', directory), `export { default } from './node.wasm';\n`);
 const result = await build({
   stdin: {
-    contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); require('core-js/actual/atob'); require('core-js/actual/btoa'); Object.assign(globalThis, require('web-streams-polyfill'));`,
+    contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); require('core-js/actual/atob'); require('core-js/actual/btoa'); Object.assign(globalThis, require('web-streams-polyfill'));
+      const stream = require('readable-stream/lib/stream');
+      module.exports = { stream, 'stream/promises': stream.promises, events: require('events'), string_decoder: require('string_decoder') };`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
+  external: ['buffer'],
   minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',
 });
 await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);

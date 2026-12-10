@@ -41,7 +41,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   const libraries = new Map<string, NodeLibrary[string]>();
   for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
     if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
-      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
     if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
     libraries.set(name, loader);
@@ -335,12 +335,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       });
       vm.setProp(vm.global, '__host', host); host.dispose();
       const configuration = JSON.stringify({ cwd: context.cwd, env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename });
-      const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration});`, 'safe-bash-node');
+      const { default: platformSource } = await import('#node-platform');
+      const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration}, ${JSON.stringify(platformSource)});`, 'safe-bash-node');
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
       setupValue.dispose();
-      const { default: platformSource } = await import('#node-platform');
-      vm.unwrapResult(await vm.evalCodeAsync(`(() => { ${platformSource}\n })()`, 'node-platform')).dispose();
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
         if (name.startsWith('builtin:')) {

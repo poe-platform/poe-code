@@ -15,7 +15,7 @@ for (const codec of ["opus", "vorbis", "flac"]) {
 }
 
 it("numbers multiplexed Opus streams consecutively", () => {
-  const input = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/two-opus.ogg", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/two-opus.ogg", import.meta.url));
   const doc = oggAst().parse(input, { decodeAudio: false });
   const bytes = oggAst().serialize(doc, { audioCodec: "copy", serialOffset: 7 });
   assert.deepEqual([...new Set(readOgg(bytes).packets.map(packet => packet.serial))], [7, 8]);

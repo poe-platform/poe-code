@@ -50,6 +50,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
+      - name: Install FFmpeg for media interoperability tests
+        if: inputs.package == 'mp4-ast'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Identify compiler runtime
         run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
       - name: Restore package task cache

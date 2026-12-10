@@ -300,7 +300,8 @@
       "dependsOn": [
         "^build"
       ],
-      "outputs": []
+      "outputs": [],
+      "cache": false
     },
     "safe-bash-command-ffmpeg#test:unit": {
       "dependsOn": [

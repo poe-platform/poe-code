@@ -4,8 +4,8 @@ import { it } from "node:test";
 import { parseWav, serializeWav, wavAst, probeWavSource, probeWavStream } from "./containers/adapters.js";
 
 for (const channels of [1, 2]) {
-  const input = readFileSync(new URL(`../../safe-bash-command-ffmpeg/src/fixtures/wav-yamaha-${channels}.wav`, import.meta.url));
-  const expected = readFileSync(new URL(`../../safe-bash-command-ffmpeg/src/fixtures/wav-yamaha-${channels}.pcm`, import.meta.url));
+  const input = readFileSync(new URL(`./fixtures/wav-yamaha-${channels}.wav`, import.meta.url));
+  const expected = readFileSync(new URL(`./fixtures/wav-yamaha-${channels}.pcm`, import.meta.url));
   it(`decodes ${channels}-channel Yamaha ADPCM exactly like native FFmpeg`, () => {
     const doc = parseWav(input);
     assert.equal(doc.duration, expected.length / (channels * 2));
@@ -44,7 +44,7 @@ for (const channels of [1, 2]) {
 }
 
 it("rejects unsupported Yamaha ADPCM channel counts and sample widths", () => {
-  const input = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/wav-yamaha-1.wav", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/wav-yamaha-1.wav", import.meta.url));
   const format = input.indexOf("fmt ") + 8;
   for (const [offset, value, message] of [[2, 3, /mono or stereo/], [14, 8, /sample width/]] as const) {
     const invalid = Buffer.from(input);

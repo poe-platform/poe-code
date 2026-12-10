@@ -4,8 +4,8 @@ import { it } from "node:test";
 import { parseWav, serializeWav, wavAst, probeWavSource, probeWavStream } from "./containers/adapters.js";
 
 for (const channels of [1, 2]) {
-  const input = readFileSync(new URL(`../../safe-bash-command-ffmpeg/src/fixtures/wav-ms-${channels}.wav`, import.meta.url));
-  const expected = readFileSync(new URL(`../../safe-bash-command-ffmpeg/src/fixtures/wav-ms-${channels}.pcm`, import.meta.url));
+  const input = readFileSync(new URL(`./fixtures/wav-ms-${channels}.wav`, import.meta.url));
+  const expected = readFileSync(new URL(`./fixtures/wav-ms-${channels}.pcm`, import.meta.url));
   it(`decodes ${channels}-channel Microsoft ADPCM exactly like native FFmpeg`, () => {
     const doc = parseWav(input);
     assert.equal(doc.duration, expected.length / (channels * 2));
@@ -64,7 +64,7 @@ for (const channels of [1, 2]) {
 }
 
 it("rejects invalid MS ADPCM block headers and sample widths", () => {
-  const input = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/wav-ms-1.wav", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/wav-ms-1.wav", import.meta.url));
   const format = input.indexOf("fmt ") + 8;
   for (const [offset, value, message] of [
     [input.indexOf("data") + 8, 7, /predictor/],

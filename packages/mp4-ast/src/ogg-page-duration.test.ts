@@ -19,7 +19,7 @@ for (const codec of ["opus", "vorbis"]) {
 
 it("flushes at the lacing limit without joining or dropping whole packets", () => {
   const plugin = oggAst();
-  const input = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/tone-opus.ogg", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/tone-opus.ogg", import.meta.url));
   const doc = plugin.parse(input, { decodeAudio: false });
   const track = doc.tracks[0]!;
   const data = new Uint8Array(255);

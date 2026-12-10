@@ -23,7 +23,7 @@ for (const count of [1, 64, 960, 4800]) {
 }
 
 it("decodes multiplexed Opus streams independently", () => {
-  const bytes = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/two-opus.ogg", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/two-opus.ogg", import.meta.url));
   const tracks = oggAst().parse(bytes).tracks;
   assert.equal(tracks.length, 2);
   for (const track of tracks) assert.equal(track.decodedAudio!.channelData[0]!.length, 36000);

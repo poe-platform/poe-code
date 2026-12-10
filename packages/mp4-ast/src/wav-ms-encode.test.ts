@@ -15,7 +15,7 @@ it("bounds MS ADPCM output allocations and rejects incompatible channel data", (
 it("writes the requested Microsoft ADPCM encoder rate in the WAV format header", async () => {
   const { readFileSync } = await import("node:fs");
   const { parseWav, serializeWav } = await import("./containers/adapters.js");
-  const input = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/wav-ms-1.wav", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/wav-ms-1.wav", import.meta.url));
   const document = parseWav(input);
   for (const bitrate of [undefined, 32_000, 64_000]) {
     const output = Buffer.from(serializeWav(document, { audioCodec: "adpcm_ms", audioBitrate: bitrate }));

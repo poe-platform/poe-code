@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { parseMkv, serializeMkv } from "./containers/mkv.js";
 import { oggAst } from "./index.js";
 
-const input = new Uint8Array(readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/tone-opus.ogg", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/tone-opus.ogg", import.meta.url)));
 
 for (const webm of [false, true]) {
   it(`rounds negative Opus half-millisecond timestamps away from zero in ${webm ? "WebM" : "Matroska"}`, () => {

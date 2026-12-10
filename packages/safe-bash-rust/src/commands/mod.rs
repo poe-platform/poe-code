@@ -166,7 +166,7 @@ fn read_retained_file(
             })?;
             Some(revision)
         } else { None };
-        let check = || {
+        let check = || -> Result<(), String> {
             if let Some(expected) = &retained {
                 budget.tick_fs_op()?;
                 fs.getattr(entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions {

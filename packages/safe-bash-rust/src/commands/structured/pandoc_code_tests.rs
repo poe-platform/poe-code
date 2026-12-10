@@ -10,7 +10,7 @@ fn pandoc_code_spans_match_shared_fixtures() {
     let JVal::Array(fixtures) = fixtures else {
         panic!("expected fixtures")
     };
-    let fs = crate::MemoryVfs::new();
+    let fs = crate::MemoryVfs::new().fuse();
     for fixture in fixtures {
         let JVal::Object(fields) = fixture else {
             panic!("expected fixture")
@@ -28,7 +28,7 @@ fn pandoc_code_spans_match_shared_fixtures() {
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{name}: {}", result.stderr);

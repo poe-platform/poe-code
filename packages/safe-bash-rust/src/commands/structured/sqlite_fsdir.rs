@@ -3,28 +3,30 @@ use crate::VfsEntryKind;
 use std::cell::Cell;
 
 pub(super) struct Context<'fs> {
-    fs: &'fs dyn SafeBashFs,
+    fs: &'fs dyn FuseFileSystem,
+    budget: &'fs crate::ExecutionBudget,
     cwd: &'fs str,
     input: Cell<usize>,
 }
 
 impl<'fs> Context<'fs> {
-    pub(super) fn new(fs: &'fs dyn SafeBashFs, cwd: &'fs str) -> Self {
+    pub(super) fn new(fs: &'fs dyn FuseFileSystem, budget: &'fs crate::ExecutionBudget, cwd: &'fs str) -> Self {
         Self {
             fs,
+            budget,
             cwd,
             input: Cell::new(0),
         }
     }
 
     fn account(&self, bytes: usize) -> Result<(), String> {
-        let limit = self.fs.max_input_bytes();
+        let limit = self.budget.limits.max_input_bytes;
         let size = self
             .input
             .get()
             .checked_add(bytes)
             .filter(|&size| size <= limit)
-            .ok_or_else(|| self.fs.limit_error("maxInputBytes", limit))?;
+            .ok_or_else(|| self.budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
         self.input.set(size);
         Ok(())
     }
@@ -43,22 +45,29 @@ impl<'fs> Context<'fs> {
             let stat = if path.is_empty() {
                 None
             } else {
-                self.fs.lstat(&full).ok()
+                crate::commands::operand_stat(self.fs, self.budget, &full, false).map(|entry| entry.metadata).ok()
             }
             .ok_or_else(|| format!("Error: stepping, cannot stat file: {path}\n"))?;
             let data = match stat.kind {
                 VfsEntryKind::File => {
                     let admitted = usize::try_from(stat.size)
-                        .map_err(|_| self.fs.limit_error("maxInputBytes", self.fs.max_input_bytes()))?;
+                        .map_err(|_| self.budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", self.budget.limits.max_input_bytes)))?;
                     self.account(admitted)?;
-                    let bytes = self.fs.read_file(&full)?;
+                    let bytes = crate::commands::collect_operand(self.fs, self.budget, &full)?;
                     if bytes.len() > admitted {
                         self.account(bytes.len() - admitted)?;
                     }
                     sql_blob_value(&bytes)
                 }
                 VfsEntryKind::Symlink => {
-                    let target = self.fs.readlink(&full)?;
+                    let mut resolution = self.budget.fuse_path_options(&full)?;
+                    resolution.follow_final = false;
+                    let mut link = crate::vfs::fuse_runtime::resolve_fuse_path(
+                        self.fs, &crate::vfs::stream_string_to_bytes(&full), &resolution,
+                    )?;
+                    let target = self.fs.readlink(link.entry.ino, &resolution.operation);
+                    link.forget()?;
+                    let target = crate::vfs::bytes_to_stream_string(&target?);
                     self.account(target.len())?;
                     sql_text_value(&target)
                 }
@@ -73,9 +82,17 @@ impl<'fs> Context<'fs> {
                 level.to_string(),
             ]);
             if stat.kind == VfsEntryKind::Directory {
-                let remaining = self.fs.max_input_bytes().saturating_sub(self.input.get()) / 32;
-                let children = self.fs.directory_entries(&full, remaining)?;
-                for (name, _) in children.into_iter().rev() {
+                let remaining = self.budget.limits.max_input_bytes.saturating_sub(self.input.get()) / 32;
+                let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
+                    resolution: self.budget.fuse_path_options(&full)?,
+                    max_entries: Some(remaining),
+                    max_bytes: Some(self.budget.limits.max_input_bytes.saturating_sub(self.input.get())),
+                };
+                let children = crate::vfs::fuse_runtime::read_fuse_directory(
+                    self.fs, &crate::vfs::stream_string_to_bytes(&full), &options,
+                )?;
+                for child in children.into_iter().rev() {
+                    let name = crate::vfs::bytes_to_stream_string(&child.name);
                     if name != "." && name != ".." {
                         // Bound the traversal frontier before retaining its paths.
                         self.account(path.len().saturating_add(name.len()).saturating_add(33))?;

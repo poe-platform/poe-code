@@ -1,9 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createStructuredCommands, structuredCommands, type StructuredCommandsOptions } from "../../../../src/commands/structured/index.js";
 import { type ByteSource, type CommandContext } from "../../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/index.js";
 
 export interface BytesResult {
@@ -56,7 +57,7 @@ export async function executeBytes(
   const context: CommandContext = {
     command: "jq", args: argv, stdin: input instanceof Uint8Array ? bytesSource(input) : input,
     stdinIsDefault: false, stdout: sink("stdout"), stderr: sink("stderr"),
-    fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: AbortSignal.timeout(1500), ...overrides,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: AbortSignal.timeout(1500), ...overrides,
   };
   const result = await createStructuredCommands({ ...options, limits: {
     maxInputBytes: 65536, maxOutputBytes: 65536, maxValueBytes: 32768, maxResults: 4096, maxSteps: 100000, ...options.limits,
@@ -65,13 +66,13 @@ export async function executeBytes(
 }
 
 export async function executeVector(vector: Vector): Promise<BytesResult> {
-  const fs = new MemoryFileSystem();
-  for (const [name, hex] of Object.entries(vector.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, hex] of Object.entries(vector.files ?? {})) await writeFuseFile(fs, `/${name}`, Buffer.from(hex, "hex"));
   const input = Buffer.from(vector.inputHex, "hex");
-  if (!vector.stages) return executeBytes(vector.argv!, bytesSource(input, vector.transport === "bytewise" ? 1 : input.length || 1), {}, { fs: fs.fuse! });
+  if (!vector.stages) return executeBytes(vector.argv!, bytesSource(input, vector.transport === "bytewise" ? 1 : input.length || 1), {}, { fs: fs });
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const script = vector.stages.map(stage => ["jq", ...stage.argv.map(quote)].join(" ")).join(" | ");
-  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(structuredCommands({ limits: { maxOutputBytes: 65536, maxResults: 4096, maxSteps: 100000 } }));
+  const shell = new Shell({ fs, limits: { pipeHighWaterMark: 1 } }).use(structuredCommands({ limits: { maxOutputBytes: 65536, maxResults: 4096, maxSteps: 100000 } }));
   const result = await shell.exec(script, { stdin: input, signal: AbortSignal.timeout(1500) });
   return { status: result.exitCode, stdoutHex: Buffer.from(result.stdout).toString("hex"), stderrHex: Buffer.from(result.stderr).toString("hex") };
 }

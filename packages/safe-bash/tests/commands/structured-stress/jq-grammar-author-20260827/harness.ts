@@ -1,4 +1,5 @@
-import { createStructuredCommands, MemoryFileSystem, Shell, structuredCommands } from "../../../../src/index.js";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createStructuredCommands, createMemoryFuseFileSystem, Shell, structuredCommands } from "../../../../src/index.js";
 import { chunks, collector, quote, type Vector } from "../jq-42-independent-review/harness.js";
 async function* partition(bytes: Uint8Array, transport: string) {
   if (transport.startsWith("size:")) {
@@ -12,9 +13,9 @@ async function* partition(bytes: Uint8Array, transport: string) {
 }
 
 export async function execute(vector: Vector, route: "direct" | "shell", transport: string) {
-  const fs = new MemoryFileSystem();
-  for (const [name, hex] of Object.entries(vector.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
-  const native = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, hex] of Object.entries(vector.files ?? {})) await writeFuseFile(fs, `/${name}`, Buffer.from(hex, "hex"));
+  const native = fs;
   if (transport !== "whole") {
     const read = native.read.bind(native);
     native.read = async (ino, fh, offset, size, options) => {

@@ -1,3 +1,4 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/index.js";
@@ -17,13 +18,13 @@ for (const [name, path] of [
     for (const args of [[], ["-p1"], ["target"], ["--dry-run"]]) {
       const backing = await memory({ first: "old\n", target: "old\n", decoy: "old\n", sentinel: "untouched\n" });
       const before = await snapshot(backing);
-      const original = await backing.lstat(`${cwd}/target`);
+      const original = await statFusePath(backing, `${cwd}/target`, { followFinal: false });
       const observed = instrument(backing);
       const input = args.includes("target") ? replacement("first").replace("+++ first", `+++ ${path}`)
         : replacement("first") + replacement().replace("+++ target", `+++ ${path}`);
       const result = await invoke(observed.fs, "patch", { args, input });
       if (name === "absolute" && args.includes("target")) {
-        const published = await backing.lstat(`${cwd}/target`);
+        const published = await statFusePath(backing, `${cwd}/target`, { followFinal: false });
         assert.notEqual(published.ino, original.ino, "publication replaces the selected target with its staged file");
         const expected = before.map(entry => {
           assert(typeof entry === "object" && entry !== null && "path" in entry);
@@ -49,14 +50,14 @@ for (const name of ["café.txt", "cafe\u0301.txt", "file with spaces", "leading 
   test(`safe filename is literal, not decoded or evaluated: ${JSON.stringify(name)}`, async () => {
     const backing = await memory({ [name]: "old\n", sentinel: "untouched\n", target: "old\n" });
     const before = await snapshot(backing);
-    const original = await backing.lstat(`${cwd}/${name}`);
+    const original = await statFusePath(backing, `${cwd}/${name}`, { followFinal: false });
     const observed = instrument(backing);
     const result = await invoke(observed.fs, "patch", { input: replacement(name) });
     assert.equal(result.exitCode, 0, result.stderr);
     await assertBytes(backing, name, "new\n");
     await assertBytes(backing, "sentinel", "untouched\n");
     if (name !== "target") await assertBytes(backing, "target", "old\n");
-    const published = await backing.lstat(`${cwd}/${name}`);
+    const published = await statFusePath(backing, `${cwd}/${name}`, { followFinal: false });
     assert.notEqual(published.ino, original.ino, "publication replaces the literal target with its staged file");
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/${name}`]]);
     assert.deepEqual(await snapshot(backing), before.map(entry => {
@@ -77,14 +78,14 @@ for (const [first, second, args] of normalizedTargets) for (const reverse of [fa
     const initial = reverse ? "final\n" : "old\n";
     const backing = await memory({ [target]: initial, sentinel: "untouched\n" });
     const before = await snapshot(backing);
-    const identity = await backing.lstat(`${cwd}/${target}`);
+    const identity = await statFusePath(backing, `${cwd}/${target}`, { followFinal: false });
     const observed = instrument(backing);
     const input = replacement(first) + replacement(second).replace("-old\n+new\n", "-new\n+final\n");
     const result = await invoke(observed.fs, "patch", { args: ["--atomic", ...args, ...(reverse ? ["-R"] : []), ...(dryRun ? ["--dry-run"] : [])], input });
     assert.equal(result.exitCode, 0, result.stderr);
     await assertBytes(backing, target, dryRun ? initial : reverse ? "old\n" : "final\n");
     await assertBytes(backing, "sentinel", "untouched\n");
-    const published = await backing.lstat(`${cwd}/${target}`);
+    const published = await statFusePath(backing, `${cwd}/${target}`, { followFinal: false });
     if (dryRun) assert.equal(published.ino, identity.ino);
     else assert.notEqual(published.ino, identity.ino, "the final staged file replaces the target once");
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), dryRun ? [] : [["publish", `${cwd}/${target}`]]);
@@ -123,12 +124,12 @@ for (const kind of ["final", "ancestor", "dangling", "cwd", "input", "hardlink",
     let input = replacement("first");
     let args: string[] = [];
     let working = cwd;
-    if (kind === "final") { await backing.symlink("target", `${cwd}/alias`); input += replacement("alias"); }
-    if (kind === "ancestor") { await backing.symlink("dir", `${cwd}/alias`); input += replacement("alias/target"); args = ["-p0"]; }
-    if (kind === "dangling") { await backing.symlink("missing", `${cwd}/alias`); input += creation("alias"); }
-    if (kind === "cwd") { await backing.symlink("work", "/sandbox/alias"); working = "/sandbox/alias"; input = replacement(); }
-    if (kind === "input") { await backing.symlink("patch", `${cwd}/alias`); args = ["-i", "alias"]; }
-    if (kind === "hardlink") { await backing.link(`${cwd}/target`, `${cwd}/alias`); input += deletion("alias"); }
+    if (kind === "final") { await symlinkFusePath(backing, "target", `${cwd}/alias`); input += replacement("alias"); }
+    if (kind === "ancestor") { await symlinkFusePath(backing, "dir", `${cwd}/alias`); input += replacement("alias/target"); args = ["-p0"]; }
+    if (kind === "dangling") { await symlinkFusePath(backing, "missing", `${cwd}/alias`); input += creation("alias"); }
+    if (kind === "cwd") { await symlinkFusePath(backing, "work", "/sandbox/alias"); working = "/sandbox/alias"; input = replacement(); }
+    if (kind === "input") { await symlinkFusePath(backing, "patch", `${cwd}/alias`); args = ["-i", "alias"]; }
+    if (kind === "hardlink") { await linkFusePath(backing, `${cwd}/target`, `${cwd}/alias`); input += deletion("alias"); }
     if (kind === "directory") input += replacement("dir");
     if (kind === "file-parent") { input += creation("blocker/child"); args = ["-p0"]; }
     const before = await snapshot(backing);
@@ -146,14 +147,14 @@ for (const probe of missingParentProbes) test(`GNU default creation and complete
 
 for (const replaceParent of [false, true]) test(`explicit deletion prunes admitted ancestors outside cwd; parent replacement=${replaceParent}`, async () => {
   const backing = await memory({ sentinel: "untouched\n" });
-  await backing.mkdir("/authorized/nested", { recursive: true });
-  await backing.writeFile("/authorized/nested/target", bytes("old\n"));
-  const original = await backing.lstat("/authorized/nested");
+  await mkdirFusePath(backing, "/authorized/nested", { recursive: true });
+  await writeFuseFile(backing, "/authorized/nested/target", bytes("old\n"));
+  const original = await statFusePath(backing, "/authorized/nested", { followFinal: false });
   const observed = instrument(backing, {
     async before(call) {
       if (!replaceParent || call.method !== "rmdir" || call.path !== "/authorized/nested") return;
-      await backing.rename("/authorized/nested", "/authorized/retained");
-      await backing.mkdir("/authorized/nested");
+      await renameFusePath(backing, "/authorized/nested", "/authorized/retained");
+      await mkdirFusePath(backing, "/authorized/nested");
     },
   });
   const result = await invoke(observed.fs, "patch", { args: ["-E", "/authorized/nested/target"], input: deletion("label") });
@@ -161,16 +162,16 @@ for (const replaceParent of [false, true]) test(`explicit deletion prunes admitt
   if (replaceParent) {
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /EAGAIN/u);
-    assert.equal((await backing.lstat("/authorized/retained")).ino, original.ino);
-    assert.notEqual((await backing.lstat("/authorized/nested")).ino, original.ino);
-    assert.deepEqual(await backing.readdir("/authorized/nested"), []);
-    assert.deepEqual(await backing.readdir("/authorized/retained"), []);
+    assert.equal((await statFusePath(backing, "/authorized/retained", { followFinal: false })).ino, original.ino);
+    assert.notEqual((await statFusePath(backing, "/authorized/nested", { followFinal: false })).ino, original.ino);
+    assert.deepEqual(await readFuseDirectory(backing, "/authorized/nested"), []);
+    assert.deepEqual(await readFuseDirectory(backing, "/authorized/retained"), []);
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [
       ["unlink", "/authorized/nested/target"], ["rmdir", "/authorized/nested"],
     ]);
   } else {
     assert.equal(result.exitCode, 0, result.stderr);
-    await assert.rejects(backing.lstat("/authorized"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(backing, "/authorized", { followFinal: false }), { code: "ENOENT" });
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [
       ["unlink", "/authorized/nested/target"], ["rmdir", "/authorized/nested"], ["rmdir", "/authorized"],
     ]);
@@ -197,7 +198,7 @@ for (const atomic of [false, true]) {
     const observed = instrument(backing, { async before(call) {
       if (call.method !== "rmdir" || call.path !== `${cwd}/nested`) return;
       inserted = true;
-      await backing.writeFile(`${cwd}/nested/concurrent`, bytes("survives\n"));
+      await writeFuseFile(backing, `${cwd}/nested/concurrent`, bytes("survives\n"));
     } });
     const result = await invoke(observed.fs, "patch", { args: ["-p0", ...(atomic ? ["--atomic"] : [])], input: deletion("nested/target") });
     assert.equal(inserted, true);
@@ -205,7 +206,7 @@ for (const atomic of [false, true]) {
     assert.match(result.stderr, /EAGAIN/u);
     await assertBytes(backing, "nested/concurrent", "survives\n");
     await assertBytes(backing, "sentinel", "untouched\n");
-    await assert.rejects(backing.lstat(`${cwd}/nested/target`), { code: "ENOENT" });
+    await assert.rejects(statFusePath(backing, `${cwd}/nested/target`, { followFinal: false }), { code: "ENOENT" });
   });
 
   test(`native pruning does not swallow an ENOTEMPTY cancellation reason; atomic=${atomic}`, async () => {

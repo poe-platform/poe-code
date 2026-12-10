@@ -1,6 +1,7 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { creation, cwd, instrument, invoke, replacement, snapshot } from "../safety/helpers.js";
 
 export const fixtures = [
@@ -47,23 +48,23 @@ export interface Entry {
   readonly path: string;
   readonly type: string;
   readonly mode: number;
-  readonly ino: number | undefined;
-  readonly dev: number | undefined;
-  readonly nlink: number | undefined;
+  readonly ino: bigint | undefined;
+  readonly dev: bigint | undefined;
+  readonly nlink: bigint | undefined;
   readonly data?: string;
   readonly link?: string;
 }
 
 export async function capture(fixture: Fixture, args: readonly string[]) {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir(fixture.cwd, { recursive: true });
-  await backing.writeFile("/sentinel", Buffer.from("boundary unchanged\n"));
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, fixture.cwd, { recursive: true });
+  await writeFuseFile(backing, "/sentinel", Buffer.from("boundary unchanged\n"));
   for (const [path, data] of Object.entries(fixture.files)) {
-    await backing.mkdir(dirname(`${fixture.cwd}/${path}`), { recursive: true });
-    await backing.writeFile(`${fixture.cwd}/${path}`, Buffer.from(data));
+    await mkdirFusePath(backing, dirname(`${fixture.cwd}/${path}`), { recursive: true });
+    await writeFuseFile(backing, `${fixture.cwd}/${path}`, Buffer.from(data));
   }
   for (const [path, target] of Object.entries(fixture.links)) {
-    await backing.symlink(target, `${fixture.cwd}/${path}`);
+    await symlinkFusePath(backing, target, `${fixture.cwd}/${path}`);
   }
   const productBefore = await snapshot(backing) as Entry[];
   const observed = instrument(backing);

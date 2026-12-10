@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { createTextProgramCommands, type TextProgramOptions } from "../../../src/commands/text-programs/index.js";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import type { Execution } from "./model.js";
 
 export interface SafetyProbe {
@@ -46,10 +47,10 @@ export async function runSafety(probe: SafetyProbe): Promise<Execution> {
   const started = performance.now();
   const definition = createTextProgramCommands(probe.options).find(command => command.name === probe.tool);
   if (!definition) return { status: "pending", reason: `${probe.tool} is not delivered`, durationMs: 0 };
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", Buffer.from("a\n"));
-  await fs.writeFile("/work/input.bak", Buffer.from("preserve existing backup\n"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", Buffer.from("a\n"));
+  await writeFuseFile(fs, "/work/input.bak", Buffer.from("preserve existing backup\n"));
   const controller = new AbortController();
   const reason = new Error("independent text cancellation");
   const ready = deferred<void>();
@@ -71,7 +72,7 @@ export async function runSafety(probe: SafetyProbe): Promise<Execution> {
     },
     async return() { returned++; return { done: true, value: undefined }; },
   }; } };
-  const context: CommandContext = { command: probe.tool, args: probe.args, fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" }, signal: controller.signal,
+  const context: CommandContext = { command: probe.tool, args: probe.args, fs, cwd: "/work", env: { LC_ALL: "C" }, signal: controller.signal,
     stdin: probe.kind === "blocked-input" || probe.kind === "early-quit" ? customSource : toByteSource(probe.input ?? ""),
     stdout: { async write(bytes) {
       writeAttempts++;
@@ -98,9 +99,9 @@ export async function runSafety(probe: SafetyProbe): Promise<Execution> {
   }
   const settled = await outcome;
   await setImmediate();
-  const unchanged = Buffer.from(await fs.readFile("/work/input")).toString() === "a\n"
-    && Buffer.from(await fs.readFile("/work/input.bak")).toString() === "preserve existing backup\n"
-    && (await fs.readdir("/work")).length === 2;
+  const unchanged = Buffer.from(await readFuseFile(fs, "/work/input")).toString() === "a\n"
+    && Buffer.from(await readFuseFile(fs, "/work/input.bak")).toString() === "preserve existing backup\n"
+    && (await readFuseDirectory(fs, "/work")).length === 2;
   const assertions: Record<string, boolean> = { unchanged };
   if (probe.kind === "blocked-input" || probe.kind === "blocked-output") assertions.promptCancellation = (early as { kind: string }).kind === "cancelled";
   else if (probe.kind === "early-quit") { assertions.noUnneededRead = pulls === 1; assertions.earlyCompletion = (early as { kind: string }).kind === "resolved"; assertions.success = settled.kind === "resolved" && "exitCode" in settled && settled.exitCode === 0; }

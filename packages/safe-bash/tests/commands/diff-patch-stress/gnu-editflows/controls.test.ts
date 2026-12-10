@@ -1,3 +1,4 @@
+import { linkFusePath, mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ByteSource } from "../../../../src/contracts/index.js";
@@ -41,25 +42,25 @@ for (const atomic of [false, true]) {
     test(`product safety/${mode}: ${attack}`, async () => {
       const fs = await filesystem({ target: "old\nkeep-a\nkeep-b\nkeep-c\nwrong\n", protected: "PROTECTED\n" });
       let input = twoHunks("unified");
-      if (attack === "reject-symlink") await fs.symlink("protected", `${cwd}/target.rej`);
-      if (attack === "reject-hardlink") await fs.link(`${cwd}/protected`, `${cwd}/target.rej`);
+      if (attack === "reject-symlink") await symlinkFusePath(fs, "protected", `${cwd}/target.rej`);
+      if (attack === "reject-hardlink") await linkFusePath(fs, `${cwd}/protected`, `${cwd}/target.rej`);
       if (attack === "reject-ancestor-symlink") {
-        await fs.mkdir(`${root}/protected-dir`);
-        await fs.writeFile(`${root}/protected-dir/target`, Buffer.from("old\nkeep-a\nkeep-b\nkeep-c\nwrong\n"));
-        await fs.writeFile(`${root}/protected-dir/target.rej`, Buffer.from("PROTECTED REJECT\n"));
-        await fs.symlink(`${root}/protected-dir`, `${cwd}/alias`);
+        await mkdirFusePath(fs, `${root}/protected-dir`);
+        await writeFuseFile(fs, `${root}/protected-dir/target`, Buffer.from("old\nkeep-a\nkeep-b\nkeep-c\nwrong\n"));
+        await writeFuseFile(fs, `${root}/protected-dir/target.rej`, Buffer.from("PROTECTED REJECT\n"));
+        await symlinkFusePath(fs, `${root}/protected-dir`, `${cwd}/alias`);
         input = input.replaceAll("target", "alias/target");
       }
       if (attack === "target-hardlink-alias") {
-        await fs.link(`${cwd}/target`, `${cwd}/alias`);
+        await linkFusePath(fs, `${cwd}/target`, `${cwd}/alias`);
         input = change("unified") + change("unified", "alias", "new", "last");
       }
       if (attack === "target-ancestor-alias") {
-        await fs.symlink(cwd, `${cwd}/alias`);
+        await symlinkFusePath(fs, cwd, `${cwd}/alias`);
         input = change("unified") + change("unified", "alias/target", "new", "last");
       }
       if (attack === "reject-collides-later-target") {
-        await fs.writeFile(`${cwd}/target.rej`, Buffer.from("old\n"));
+        await writeFuseFile(fs, `${cwd}/target.rej`, Buffer.from("old\n"));
         input += change("unified", "target.rej");
       }
       const before = await snapshot(fs);

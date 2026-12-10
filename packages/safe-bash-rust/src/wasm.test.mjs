@@ -1,3 +1,4 @@
+import "./qpdf-json-trailers.wasm.test.mjs";
 import "./memory-limits.wasm.test.mjs";
 import "./special-metadata.test.mjs";
 import "./awk-fieldwidths.wasm.test.mjs";

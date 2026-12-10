@@ -330,7 +330,16 @@ impl<'a> PageSource<'a> {
             }
             objects.push((
                 "trailer".encode_utf16().collect(),
-                if version == 1 { cos(&self.trailer, version) } else { record([("value", J::Object(entries))]) },
+                if version == 1 {
+                    let bytes = self.objects.bytes;
+                    let original = self.objects.recovered_trailer.clone().or_else(|| {
+                        super::super::last_xref(bytes).and_then(|offset| {
+                            let header = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-")?;
+                            self.objects.xref_revision(offset.checked_add(header)?, &mut |_, _| {})
+                        })
+                    });
+                    cos(original.as_ref().unwrap_or(&self.trailer), version)
+                } else { record([("value", J::Object(entries))]) },
             ));
         }
         let version_text = super::super::header_version(self.objects.bytes).ok_or(INVALID)?;

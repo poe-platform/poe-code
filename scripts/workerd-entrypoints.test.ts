@@ -106,5 +106,5 @@ it.each(["poe-code/safe-js/core", "poe-code/safejs/core"])("%s exposes the porta
   const resolved = execFileSync(process.execPath, ["--conditions=browser", "--input-type=module", "-e",
     `console.log(import.meta.resolve(${JSON.stringify(specifier)}));`
   ], { cwd: root, encoding: "utf8" }).trim();
-  expect(resolved).toBe(new URL("packages/safe-js/dist/core.js", root).href);
+  expect(resolved).toBe(new URL("packages/safe-js/dist/core.browser.js", root).href);
 });

@@ -8,6 +8,15 @@ import { build, type BuildOptions } from "esbuild";
 import { resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
 import { packageSafeLibraries } from "./package-safe.mjs";
 
+vi.mock(
+  "../packages/package-lint/dist/bundle-policy.js",
+  () => import("../packages/package-lint/src/bundle-policy.js")
+);
+vi.mock(
+  "../packages/package-lint/dist/source-files.js",
+  () => import("../packages/package-lint/src/source-files.js")
+);
+
 function optionalLeftovers() {
   const data: Record<string, string> = {
     "/repo/package.json": JSON.stringify({ license: "MIT", exports: {
@@ -27,6 +36,31 @@ function optionalLeftovers() {
   const bundle = vi.fn(async (_settings: BuildOptions) => ({ outputFiles: [] as { path: string; contents: Uint8Array }[] }));
   return { volume, options: { rootDir: "/repo", version: "0.1.0", files: createFsFromVolume(volume).promises, bundle } };
 }
+
+it("keeps the public Node core when the explicit Workerd bundle is added", async () => {
+  const { volume, options } = optionalLeftovers();
+  const source = JSON.parse(volume.readFileSync("/repo/packages/safe-js/package.json", "utf8") as string);
+  source.exports["./core"] = { types: "./dist/core.d.ts", import: "./dist/core.js" };
+  source.exports["./workerd"] = { types: "./dist/workerd.d.ts", import: "./dist/workerd.js" };
+  volume.writeFileSync("/repo/packages/safe-js/package.json", JSON.stringify(source));
+  volume.writeFileSync("/repo/packages/safe-js/dist/workerd.d.ts", "export {};\n");
+  const root = JSON.parse(volume.readFileSync("/repo/package.json", "utf8") as string);
+  root.exports["./safe-js/core"] = { types: "./packages/safe-js/dist/core.d.ts", import: "./dist/shared/safe-js/core.js" };
+  volume.writeFileSync("/repo/package.json", JSON.stringify(root));
+  options.bundle.mockImplementation(async settings => ({
+    outputFiles: Object.keys(settings.entryPoints ?? {}).map(entry => ({
+      path: path.join(settings.outdir!, entry + ".js"),
+      contents: Buffer.from("export const platform = " + JSON.stringify(settings.conditions?.includes("workerd") ? "workerd" : "node") + ";\n"),
+    })),
+  }));
+  await packageSafeLibraries({ ...options, outDir: "/output" });
+  const published = JSON.parse(volume.readFileSync("/output/safe-js/package.json", "utf8") as string);
+  const core = published.exports["./core"].import;
+  const workerd = published.exports["./workerd"].import;
+  expect(volume.readFileSync(path.join("/output/safe-js", core), "utf8")).toContain('platform = "node"');
+  expect(volume.readFileSync(path.join("/output/safe-js", workerd), "utf8")).toContain('platform = "workerd"');
+  expect(published.dependencies["@poe-platform/safe-fs"]).toBe("0.1.0");
+});
 
 it("publishes portable SafeJS root and subpaths despite legacy SDK browser prohibitions", async () => {
   const { volume, options } = optionalLeftovers();

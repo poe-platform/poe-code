@@ -166,7 +166,7 @@ it.each(["./safe-js/core", "./safejs/core"] as const)("accepts the portable brow
   const { manifest, metafile, packed } = canonicalBundleFixture();
   const original = manifest.exports[route];
   const changed = { ...manifest, exports: { ...manifest.exports, [route]: {
-    ...original, browser: "./packages/safe-js/dist/core.js",
+    ...original, browser: "./packages/safe-js/dist/core.browser.js",
     types: { ...original.types, browser: "./dist/types/safe-js/core.d.ts" }
   } } };
   expect(findBundleIssues(changed, new Set(), metafile, packed)).toEqual([]);

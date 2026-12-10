@@ -22,7 +22,7 @@ export function resolveWorkerdRuntimeBuild(rootDir, graph) {
     loader: { ".wasm": "copy" },
     absWorkingDir: rootDir,
     entryPoints: {
-      core: path.join(rootDir, "packages/safe-js/src/core.ts"),
+      "core.browser": path.join(rootDir, "packages/safe-js/src/core.ts"),
       workerd: path.join(rootDir, "packages/safe-js/src/workerd.ts")
     },
     alias: {

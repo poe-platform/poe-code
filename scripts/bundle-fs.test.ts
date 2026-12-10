@@ -32,7 +32,7 @@ it("builds the explicit workerd runtime separately from Node filesystem publishe
   const { resolveWorkerdRuntimeBuild } = await import("./bundle-fs.mjs");
   const options = resolveWorkerdRuntimeBuild("/repo", { alias: { fs: "public-fs" }, external: ["public-fs"] });
   expect(options).toMatchObject({
-    entryPoints: { core: "/repo/packages/safe-js/src/core.ts", workerd: "/repo/packages/safe-js/src/workerd.ts" },
+    entryPoints: { "core.browser": "/repo/packages/safe-js/src/core.ts", workerd: "/repo/packages/safe-js/src/workerd.ts" },
     alias: { fs: "public-fs" }, external: ["public-fs"],
     conditions: ["workerd"], platform: "node", splitting: false,
     write: false, outdir: "/repo/packages/safe-js/dist",
@@ -161,7 +161,7 @@ it("publishes separately built runtimes without pruning live canonical filesyste
     [chunk]: {},
   });
   const workerdResult = makeResult({
-    "packages/safe-js/dist/core.js": { entryPoint: "packages/safe-js/src/core.ts" },
+    "packages/safe-js/dist/core.browser.js": { entryPoint: "packages/safe-js/src/core.ts" },
     "packages/safe-js/dist/workerd.js": { entryPoint: "packages/safe-js/src/workerd.ts" },
   });
   const volume = Volume.fromJSON({ "/repo/packages/safe-js/dist/chunks/stale.js": "old" });
@@ -171,7 +171,7 @@ it("publishes separately built runtimes without pruning live canonical filesyste
     workingDirectory: "/repo",
   }, createFsFromVolume(volume).promises);
   expect(volume.existsSync("/repo/" + chunk)).toBe(true);
-  expect(volume.existsSync("/repo/packages/safe-js/dist/core.js")).toBe(true);
+  expect(volume.existsSync("/repo/packages/safe-js/dist/core.browser.js")).toBe(true);
   expect(volume.existsSync("/repo/packages/safe-js/dist/workerd.js")).toBe(true);
   expect(volume.existsSync("/repo/packages/safe-js/dist/safe-fs.js")).toBe(true);
   expect(volume.existsSync("/repo/packages/safe-js/dist/chunks/stale.js")).toBe(false);

@@ -230,7 +230,7 @@
         "default": "./dist/types/safe-js/core.d.ts"
       },
       "workerd": "./packages/safe-js/dist/workerd.js",
-      "browser": "./packages/safe-js/dist/core.js",
+      "browser": "./packages/safe-js/dist/core.browser.js",
       "import": "./dist/shared/safe-js/core.js"
     },
     "./safe-js/cli": {
@@ -258,7 +258,7 @@
         "default": "./dist/types/safe-js/core.d.ts"
       },
       "workerd": "./packages/safe-js/dist/workerd.js",
-      "browser": "./packages/safe-js/dist/core.js",
+      "browser": "./packages/safe-js/dist/core.browser.js",
       "import": "./dist/shared/safe-js/core.js"
     },
     "./safejs/cli": {
@@ -949,7 +949,7 @@
     "!packages/*/dist/**/*.d.ts",
     "!packages/*/dist/**/*.d.mts",
     "!packages/*/dist/**/*.d.cts",
-    "packages/safe-js/dist/core.js",
+    "packages/safe-js/dist/core.browser.js",
     "packages/safe-js/dist/workerd.js",
     "packages/safe-bash-command-playwright-cli/dist",
     "packages/safe-bash-mime-engine/dist",

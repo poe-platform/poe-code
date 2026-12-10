@@ -41,7 +41,7 @@ it('ships bundled command entrypoints and runtime assets without duplicate works
     'packages/superintendent/dist/mcp.js',
     'packages/safe-bash/dist/core.browser.js',
     'packages/safe-bash/dist/commands/media/index.browser.js',
-    'packages/safe-js/dist/core.js',
+    'packages/safe-js/dist/core.browser.js',
     'packages/safe-js/dist/workerd.js',
     'packages/safe-playwright/dist/index.js',
     'packages/remote-execution/dist/providers/custom.js',

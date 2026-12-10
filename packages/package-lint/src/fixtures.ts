@@ -173,7 +173,7 @@ export function canonicalBundleFixture() {
           default: "./dist/types/safe-js/core.d.ts"
         },
         workerd: "./packages/safe-js/dist/workerd.js",
-        browser: "./packages/safe-js/dist/core.js",
+        browser: "./packages/safe-js/dist/core.browser.js",
         import: "./dist/shared/safe-js/core.js"
       },
       "./safe-js/cli": {
@@ -199,7 +199,7 @@ export function canonicalBundleFixture() {
           default: "./dist/types/safe-js/core.d.ts"
         },
         workerd: "./packages/safe-js/dist/workerd.js",
-        browser: "./packages/safe-js/dist/core.js",
+        browser: "./packages/safe-js/dist/core.browser.js",
         import: "./dist/shared/safe-js/core.js"
       },
       "./safejs/cli": {

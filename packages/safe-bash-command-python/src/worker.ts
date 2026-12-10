@@ -52,7 +52,10 @@ export function createPythonWorkerRequest(
     // Browser TextDecoder does not accept shared backing stores.
     const result = JSON.parse(new TextDecoder().decode(payload.slice(0, length)));
     if (status !== 1) {
-      if (op.startsWith('package-') && typeof result.message === 'string') throw new Error(result.message);
+      if (op.startsWith('package-') && typeof result.message === 'string') {
+        const cause = new Error(result.message);
+        throw result.code === 'EPACKAGE' ? new PythonFailure('runtime-assets', { cause }) : cause;
+      }
       throw error(result.code ?? 'EIO');
     }
     return result;

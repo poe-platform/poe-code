@@ -35,7 +35,10 @@ test('package RPC preserves installer diagnostics separately from filesystem err
     const bytes = new TextEncoder().encode(JSON.stringify({ code: 'EPACKAGE', message: 'Package transport denied https://example.test/pkg.whl' }));
     payload.set(bytes); Atomics.store(control, 1, bytes.length); Atomics.store(control, 0, 2);
   }, code => new Error(code));
-  assert.throws(() => request('package-open', 'pkg'), /Package transport denied/);
+  assert.throws(() => request('package-open', 'pkg'), {
+    category: 'runtime-assets',
+    cause: new Error('Package transport denied https://example.test/pkg.whl'),
+  });
 });
 
 

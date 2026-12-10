@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSession, SESSION_LIMITS } from "./session.js";
 import { executeInWorker } from "./execution.js";
+import { symlinkFusePath } from "@poe-code/safe-fs/core";
 
 // Keep the real in-memory filesystem and quota behavior without bundling the
 // browser command registry. Browser compatibility lives in session.integration.ts.
 vi.mock("./engine/index.js", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/fs/memory");
-  const { withFileSystemQuota } = await import("@poe-code/safe-fs/fs/quota");
+  const filesystem = await import("@poe-code/safe-fs/core");
   return {
-    createMemoryFileSystem,
-    withFileSystemQuota,
+    ...filesystem,
     supportedCommands: ["cat", "pwd"],
     browserLimits: { maxOutputBytes: 65536, maxSourceBytes: 16384, maxCommands: 1000, maxLoopIterations: 1000 }
   };
@@ -46,6 +45,18 @@ describe("PlaygroundSession", () => {
     const reset = await createSession();
     expect(await reset.readFile("examples/hello.py")).toBe(source);
     expect(reset.cwd).toBe("/home");
+  });
+
+  it("lists symlinks without following them into another directory", async () => {
+    const session = await createSession();
+    vi.mocked(executeInWorker).mockImplementation(async fs => {
+      await symlinkFusePath(fs, "/home/examples", "/home/shortcut");
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    expect((await session.run("create shortcut")).exitCode).toBe(0);
+    const entries = await session.entries();
+    expect(entries.find(entry => entry.path === "/home/shortcut")).toMatchObject({ kind: "file", size: 14 });
+    expect(entries.some(entry => entry.path.startsWith("/home/shortcut/"))).toBe(false);
   });
 
   it("preserves uploaded bytes, sanitizes names, and never overwrites collisions", async () => {

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem, FsError, createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "./engine/index.js";
+import { onTestFinished, describe, expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, FsError, createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "./engine/index.js";
 
 vi.mock("./engine/index.js", async () => {
   const { buildBrowserEngine } = await import("./engine/build-plugin.mjs");
@@ -10,9 +10,10 @@ vi.mock("./engine/index.js", async () => {
 });
 
 const bytes = (text: string) => new TextEncoder().encode(text);
-function fixture(memory = createMemoryFileSystem()) {
+function fixture(memory = createMemoryFuseFileSystem()) {
+  onTestFinished(() => memory.destroy());
   const controller = new AbortController();
-  const host = createFilesystemHost(memory.fuse!, controller.signal, { handles: 64, readBytes: 64 * 1024 });
+  const host = createFilesystemHost(memory, controller.signal, { handles: 64, readBytes: 64 * 1024 });
   const sources = new Map<number, AsyncIterable<Uint8Array>>();
   let nextSource = 0;
   const remote = createFilesystemClient(structuredClone(host.data), async (method, args, signal, receive) => {
@@ -39,7 +40,7 @@ function deferred<Value>() {
 describe("native execution filesystem bridge", () => {
   it("keeps opaque native handles, revisions and bigint metadata through replacement", async () => {
     const { memory, host, remote } = fixture();
-    await memory.writeFile("/file", Uint8Array.of(0, 128, 255));
+    await writeFuseFile(memory, "/file", Uint8Array.of(0, 128, 255));
     try {
       const file = await remote.lookup(remote.root, bytes("file"));
       const alias = await remote.lookup(remote.root, bytes("file"));
@@ -48,11 +49,11 @@ describe("native execution filesystem bridge", () => {
       const handle = await remote.open(file.ino, { access: "readwrite" });
       await remote.rename!(remote.root, bytes("file"), remote.root, bytes("moved"));
       await remote.unlink!(remote.root, bytes("moved"));
-      await memory.writeFile("/file", Uint8Array.of(9));
+      await writeFuseFile(memory, "/file", Uint8Array.of(9));
       await remote.setattr!(file.ino, { size: 5n }, handle);
       expect(await remote.read(file.ino, handle, 0n, 8)).toEqual(Uint8Array.of(0, 128, 255, 0, 0));
       expect((await remote.getattr(file.ino, handle)).size).toBe(5n);
-      expect(await memory.readFile("/file")).toEqual(Uint8Array.of(9));
+      expect(await readFuseFile(memory, "/file")).toEqual(Uint8Array.of(9));
       await remote.release(file.ino, handle);
       await remote.forget(file.ino, 2);
     } finally { await host.close(); }
@@ -60,27 +61,27 @@ describe("native execution filesystem bridge", () => {
 
   it("preserves guarded publication and rejects stale or forged authority", async () => {
     const { memory, host, remote } = fixture();
-    await memory.writeFile("/file", bytes("old"));
+    await writeFuseFile(memory, "/file", bytes("old"));
     try {
       const file = await remote.lookup(remote.root, bytes("file"));
       const source = { async *[Symbol.asyncIterator]() { yield bytes("new"); } };
       const replacement = await remote.publish!(remote.root, bytes("file"), source, { expected: file.attr.revision! });
       await expect(remote.publish!(remote.root, bytes("file"), source, { expected: file.attr.revision! })).rejects.toMatchObject({ code: "EAGAIN" });
       await expect(remote.getattr({ fuseToken: 1 } as never)).rejects.toMatchObject({ code: "EBADF" });
-      await expect(remote.getattr(createMemoryFileSystem().fuse!.root)).rejects.toMatchObject({ code: "EBADF" });
-      expect(await memory.readFile("/file")).toEqual(bytes("new"));
+      await expect(remote.getattr(createMemoryFuseFileSystem().root)).rejects.toMatchObject({ code: "EBADF" });
+      expect(await readFuseFile(memory, "/file")).toEqual(bytes("new"));
       await remote.forget(file.ino, 1); await remote.forget(replacement.ino, 1);
     } finally { await host.close(); }
   });
 
   it("bounds handles including pending release and bounds each native read", async () => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/file", new Uint8Array(128 * 1024));
-    const read = vi.spyOn(memory.fuse!, "read");
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/file", new Uint8Array(128 * 1024));
+    const read = vi.spyOn(memory, "read");
     const { host, remote } = fixture(memory);
     const gate = deferred<void>();
-    const release = memory.fuse!.release.bind(memory.fuse!);
-    vi.spyOn(memory.fuse!, "release").mockImplementationOnce(async (...args) => { await gate.promise; await release(...args); });
+    const release = memory.release.bind(memory);
+    vi.spyOn(memory, "release").mockImplementationOnce(async (...args) => { await gate.promise; await release(...args); });
     try {
       const file = await remote.lookup(remote.root, bytes("file"));
       const handles = await Promise.all(Array.from({ length: 64 }, () => remote.open(file.ino, { access: "read" })));
@@ -98,12 +99,12 @@ describe("native execution filesystem bridge", () => {
   });
 
   it("drains pending native operations before releasing on cancellation", async () => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/file", bytes("retained"));
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/file", bytes("retained"));
     const gate = deferred<void>(), entered = deferred<void>();
-    const read = memory.fuse!.read.bind(memory.fuse!);
-    vi.spyOn(memory.fuse!, "read").mockImplementation(async (...args) => { entered.resolve(); await gate.promise; return read(...args); });
-    const release = vi.spyOn(memory.fuse!, "release");
+    const read = memory.read.bind(memory);
+    vi.spyOn(memory, "read").mockImplementation(async (...args) => { entered.resolve(); await gate.promise; return read(...args); });
+    const release = vi.spyOn(memory, "release");
     const { controller, host, remote } = fixture(memory);
     const file = await remote.lookup(remote.root, bytes("file"));
     const handle = await remote.open(file.ino, { access: "read" });
@@ -114,13 +115,13 @@ describe("native execution filesystem bridge", () => {
     expect(release).not.toHaveBeenCalled();
     gate.resolve(); await reading; await host.close();
     expect(release).toHaveBeenCalledTimes(1);
-    expect(await memory.readFile("/file")).toEqual(bytes("retained"));
+    expect(await readFuseFile(memory, "/file")).toEqual(bytes("retained"));
   });
 
   it.each([false, 0, "", null, undefined, NaN])("retains falsey cleanup failure %s in the host drain", async reason => {
-    const memory = createMemoryFileSystem();
-    const original = memory.fuse!.release.bind(memory.fuse!);
-    vi.spyOn(memory.fuse!, "release").mockImplementation(async (...args) => { await original(...args); throw reason; });
+    const memory = createMemoryFuseFileSystem();
+    const original = memory.release.bind(memory);
+    vi.spyOn(memory, "release").mockImplementation(async (...args) => { await original(...args); throw reason; });
     const { host, remote } = fixture(memory);
     await remote.createAnonymous!(remote.root, 0o600);
     let caught = false;
@@ -129,8 +130,8 @@ describe("native execution filesystem bridge", () => {
   });
 
   it("does not advertise missing optional native operations", async () => {
-    const memory = createMemoryFileSystem();
-    delete memory.fuse!.append;
+    const memory = createMemoryFuseFileSystem();
+    delete memory.append;
     const { host, remote } = fixture(memory);
     expect(remote.append).toBeUndefined();
     await expect(host.invoke("not-a-method", [])).rejects.toMatchObject({ code: "ENOTSUP" });

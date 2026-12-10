@@ -1,13 +1,18 @@
 declare module "virtual:safe-bash-kernel" {
   export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "@poe-platform/safe-bash/worker-filesystem";
-  export { withFileSystemQuota } from "@poe-code/safe-fs/core";
   export {
-    createMemoryFileSystem,
-    resolvePath,
-    normalizePath,
+    createMemoryFuseFileSystem,
+    createQuotaFuseFileSystem,
+    mkdirFusePath,
+    writeFuseFile,
+    readFuseFile,
+    readFuseDirectory,
+    statFusePath,
+    realpathFusePath,
+    removeFusePath,
     readBytes,
     FsError
-  } from "@poe-platform/safe-bash";
+  } from "@poe-code/safe-fs/core";
   import { Shell as NativeShell } from "@poe-platform/safe-bash";
   import type {
     ShellExecOptions as NativeShellExecOptions,

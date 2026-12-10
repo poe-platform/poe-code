@@ -7,11 +7,16 @@ export {
   encodeWorkerFailure,
   decodeWorkerFailure,
   Shell,
-  createMemoryFileSystem,
-  resolvePath,
-  normalizePath,
+  createMemoryFuseFileSystem,
+  mkdirFusePath,
+  writeFuseFile,
+  readFuseFile,
+  readFuseDirectory,
+  statFusePath,
+  realpathFusePath,
+  removeFusePath,
   readBytes,
-  withFileSystemQuota,
+  createQuotaFuseFileSystem,
   FsError
 } from "virtual:safe-bash-kernel";
 export type {

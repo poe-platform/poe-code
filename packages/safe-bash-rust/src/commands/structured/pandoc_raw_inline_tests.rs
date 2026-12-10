@@ -34,7 +34,7 @@ fn pandoc_raw_inline_shared_fixtures() {
             text("source"),
             "/",
             &BTreeMap::new(),
-            &crate::MemoryVfs::new(),
+            &crate::MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
         )
         .unwrap();
         if jval_obj_get(&fields, "error").is_some() {
@@ -86,18 +86,18 @@ fn pandoc_raw_inline_shared_fixtures() {
 
 #[test]
 fn pandoc_raw_inline_rejection_preserves_saved_output() {
-    let fs = crate::MemoryVfs::new();
-    fs.write_file("/saved.txt", b"KEEP").unwrap();
+    let fs = crate::MemoryVfs::new().fuse();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/saved.txt", b"KEEP", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     let result = try_run_structured_command(
         "pandoc",
         &["-f", "markdown", "-t", "plain", "-o", "/saved.txt"].map(str::to_owned),
         "before\n\n- a<!-- hidden -->b",
         "/",
         &BTreeMap::new(),
-        &fs,
+        &fs, &crate::ExecutionBudget::default(),
     )
     .unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stdout.is_empty());
-    assert_eq!(fs.read_file("/saved.txt").unwrap(), b"KEEP");
+    assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/saved.txt").unwrap(), b"KEEP");
 }

@@ -1,4 +1,4 @@
-use super::{JVal, SafeBashFs, jq_json::Parser};
+use super::{JVal, FuseFileSystem, jq_json::Parser};
 use crate::vfs::ChunkReader;
 use std::{borrow::Cow, cell::Cell, collections::VecDeque, fmt::Write, ops::Range, rc::Rc};
 
@@ -140,12 +140,12 @@ pub(super) enum Source<'a> {
 struct Bytes<'a> {
     files: std::vec::IntoIter<String>,
     remaining: usize,
-    single_chunk: bool,
     raw: bool,
     file_input_failed: bool,
     stdin: Source<'a>,
     cwd: &'a str,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a crate::ExecutionBudget,
     chunk: Cow<'a, [u8]>,
     reader: Option<ChunkReader<'a>>,
     pending_line: Option<Rc<Cell<Option<usize>>>>,
@@ -160,14 +160,12 @@ struct Bytes<'a> {
 
 // A raw value may join file tails, but each file decodes its own bytes.
 fn input_file<'a>(
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem, budget: &'a crate::ExecutionBudget,
     path: String,
     shell_text: bool,
     raw: bool,
 ) -> Result<ChunkReader<'a>, String> {
-    let opened = fs
-        .access_path(&path, true)
-        .and_then(|entry| fs.open_chunks(&entry));
+    let opened = crate::commands::coreutils::open_record_input(&path, "/", fs, budget, false);
     let read_error = move |e| {
         let e = super::super::coreutils::stream_file_error(e, "readStream", &path);
         if shell_text {
@@ -178,15 +176,15 @@ fn input_file<'a>(
     };
     let mut next = opened.map_err(&read_error)?;
     let next: ChunkReader = Box::new(move |chunk| next(chunk).map_err(&read_error));
-    Ok(if raw { raw_lines(next, fs) } else { next })
+    Ok(if raw { raw_lines(next, budget) } else { next })
 }
 
 // Decode a raw line as one byte sequence even when UTF-8 straddles input chunks.
-fn raw_lines<'a>(mut next: ChunkReader<'a>, fs: &'a dyn SafeBashFs) -> ChunkReader<'a> {
+fn raw_lines<'a>(mut next: ChunkReader<'a>, budget: &'a crate::ExecutionBudget) -> ChunkReader<'a> {
     let mut chunk = Vec::new();
     let mut at = 0;
     let mut eof = false;
-    let limit = fs.shell_limits().max_memory_bytes;
+    let limit = budget.limits.max_memory_bytes;
     Box::new(move |line| {
         line.clear();
         while !eof {
@@ -202,7 +200,7 @@ fn raw_lines<'a>(mut next: ChunkReader<'a>, fs: &'a dyn SafeBashFs) -> ChunkRead
             let newline = rest.iter().position(|b| *b == b'\n');
             let count = newline.map_or(rest.len(), |n| n + 1);
             if count > limit.saturating_sub(line.len()) {
-                return Err(fs.limit_error("maxMemoryBytes", limit));
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", limit)));
             }
             line.extend_from_slice(&rest[..count]);
             at += count;
@@ -259,7 +257,7 @@ impl Bytes<'_> {
             // jq ignores an unterminated NUL suffix. Later operands may
             // terminate it, so only retain the prefix that might need replay.
             let mut prefix = Some(Vec::new());
-            let limit = self.fs.shell_limits().max_memory_bytes;
+            let limit = self.budget.limits.max_memory_bytes;
             loop {
                 let rest = &self.chunk[self.at..];
                 self.at = self.chunk.len();
@@ -270,7 +268,7 @@ impl Bytes<'_> {
                     if rest.len() <= limit.saturating_sub(saved.len()) {
                         saved.extend_from_slice(rest);
                     } else if self.reader.is_some() {
-                        return Err((5, self.fs.limit_error("maxMemoryBytes", limit)));
+                        return Err((5, self.budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", limit))));
                     } else {
                         prefix = None;
                     }
@@ -280,7 +278,7 @@ impl Bytes<'_> {
                 }
                 if self.has_newline() {
                     let mut saved = prefix
-                        .ok_or_else(|| (5, self.fs.limit_error("maxMemoryBytes", limit)))?
+                        .ok_or_else(|| (5, self.budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", limit))))?
                         .into_iter();
                     let first = saved.next();
                     self.nul_prefix = Some(saved);
@@ -343,7 +341,7 @@ impl Bytes<'_> {
                     let parser = super::xml::Parser::new(Some("UTF-8"), None, true);
                     let mut sink_failed = false;
                     let parsed = super::read_xml_operand(
-                        self.fs,
+                        self.fs, self.budget,
                         full.as_deref().map(|p| (p, usize::MAX)),
                         input,
                         &mut self.remaining,
@@ -379,10 +377,10 @@ impl Bytes<'_> {
                                 chars.as_str()
                             )
                             .map_err(|_| {
-                                self.fs.limit_error(
+                                self.budget.record_exceeded(crate::ShellLimits::limit_error(
                                     "maxOutputBytes",
-                                    self.fs.shell_limits().max_output_bytes,
-                                )
+                                    self.budget.limits.max_output_bytes,
+                                ))
                             })?;
                             if let Some(write) = publish {
                                 sink_failed = !write(2, warnings);
@@ -411,7 +409,7 @@ impl Bytes<'_> {
                 Source::Stream(input) if path == "-" => {
                     if let Some(next) = input.take() {
                         self.reader = Some(if self.raw {
-                            raw_lines(next, self.fs)
+                            raw_lines(next, self.budget)
                         } else {
                             next
                         });
@@ -431,30 +429,10 @@ impl Bytes<'_> {
                 }
                 Source::Json(_) | Source::ShellJson(_) | Source::Stream(_) => {
                     let full = crate::vfs::path::absolute_operand(self.cwd, &path);
-                    if self.single_chunk
-                        && self.fs.supplies_single_chunk_input()
-                        && full != "/dev"
-                        && !full.starts_with("/dev/")
-                    {
-                        let bytes = self.fs.read_single_chunk_input(&full, None).map_err(|e| {
-                            let e =
-                                super::super::coreutils::stream_file_error(e, "readStream", &full);
-                            (
-                                2,
-                                if shell_text {
-                                    crate::vfs::host_text(&e).into_owned()
-                                } else {
-                                    e
-                                },
-                            )
-                        })?;
-                        Cow::Owned(bytes)
-                    } else {
-                        self.reader = Some(
-                            input_file(self.fs, full, shell_text, self.raw).map_err(|e| (2, e))?,
-                        );
-                        continue;
-                    }
+                    self.reader = Some(
+                        input_file(self.fs, self.budget, full, shell_text, self.raw).map_err(|e| (2, e))?,
+                    );
+                    continue;
                 }
             };
             self.more_newlines = None;
@@ -487,7 +465,7 @@ impl Values<'_> {
     ) -> Result<Option<JVal>, (i32, String)> {
         if self.raw {
             let mut line = String::new();
-            let limit = self.bytes.fs.shell_limits().max_memory_bytes;
+            let limit = self.bytes.budget.limits.max_memory_bytes;
             while self.bytes.peek(warnings, remaining, publish)?.is_some() {
                 let b = &mut self.bytes;
                 let rest = &b.chunk[b.at..];
@@ -512,13 +490,13 @@ impl Values<'_> {
                     };
                     super::jq_json::push_utf8(&mut line, &text[..n]);
                     if line.len() > limit {
-                        return Err((5, b.fs.limit_error("maxMemoryBytes", limit)));
+                        return Err((5, b.budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", limit))));
                     }
                     text = &text[n..];
                 }
                 super::jq_json::push_utf8(&mut line, text);
                 if line.len() > limit {
-                    return Err((5, b.fs.limit_error("maxMemoryBytes", limit)));
+                    return Err((5, b.budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", limit))));
                 }
                 b.at += newline.map_or(rest.len(), |n| n + 1);
                 if newline.is_some() {
@@ -589,13 +567,13 @@ impl Values<'_> {
                         };
                         writeln!(sink, "jq: ignoring parse error: {message}{suffix}").map_err(
                             |_| {
-                                let fs = self.bytes.fs;
+                                let budget = self.bytes.budget;
                                 (
                                     5,
-                                    fs.limit_error(
+                                    budget.record_exceeded(crate::ShellLimits::limit_error(
                                         "maxOutputBytes",
-                                        fs.shell_limits().max_output_bytes,
-                                    ),
+                                        budget.limits.max_output_bytes,
+                                    )),
                                 )
                             },
                         )?;
@@ -656,7 +634,7 @@ pub(super) fn files<'a>(
     mut files: Vec<String>,
     stdin: Source<'a>,
     cwd: &'a str,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem, budget: &'a crate::ExecutionBudget,
     raw: bool,
     slurp: bool,
     sequence: bool,
@@ -671,22 +649,20 @@ pub(super) fn files<'a>(
     let remaining_output = if matches!(&stdin, Source::Json(_)) {
         usize::MAX
     } else {
-        fs.remaining_output_bytes()
+        budget.remaining_output_bytes()
     };
     let mut parser = Parser::new(stream, 1, 0);
     parser.yq = yq;
     let values = Values {
         bytes: Bytes {
-            single_chunk: !raw
-                && files.len() == 1
-                && matches!(stdin, Source::ShellJson(Some(_)) | Source::Stream(Some(_))),
             files: files.into_iter(),
-            remaining: fs.max_input_bytes(),
+            remaining: budget.limits.max_input_bytes,
             raw,
             file_input_failed: false,
             stdin,
             cwd,
             fs,
+            budget,
             chunk: Cow::Borrowed(&[]),
             reader: None,
             pending_line: None,

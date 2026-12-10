@@ -1,6 +1,6 @@
 //! Compile-time syntax and binding checks. jq compiles the entire program before
 //! opening its inputs, including definitions and branches that will never execute.
-use super::{JqScope, SafeBashFs, resolve_posix_path};
+use super::{JqScope, FuseFileSystem, resolve_posix_path};
 use std::{borrow::Cow, ops::Range};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1537,7 +1537,7 @@ impl<T: Into<String>> From<T> for ProgramError {
 }
 
 pub(super) fn read_program(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
     path: &str,
     remaining_source: usize,
 ) -> Result<String, ProgramError> {
@@ -1547,9 +1547,9 @@ pub(super) fn read_program(
             super::super::coreutils::stream_file_error(e, "readStream", path),
         )
     };
-    let entry = fs.access_path(path, true).map_err(read_error)?;
-    let mut next = fs.open_chunks(&entry).map_err(read_error)?;
-    let memory = fs.shell_limits().max_memory_bytes;
+    let mut next = crate::commands::coreutils::open_record_input(path, "/", fs, budget, false)
+        .map_err(read_error)?;
+    let memory = budget.limits.max_memory_bytes;
     let mut bytes = Vec::new();
     let mut chunk = Vec::new();
     loop {
@@ -1561,7 +1561,7 @@ pub(super) fn read_program(
             return Err(ProgramError(5, "maxSourceBytes limit exceeded".into()));
         }
         if chunk.len() > memory.saturating_sub(bytes.len()) {
-            return Err(ProgramError(5, fs.limit_error("maxMemoryBytes", memory)));
+            return Err(ProgramError(5, budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", memory))));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -1573,7 +1573,7 @@ pub(super) fn compile<'a>(
     scope: &mut JqScope<'_>,
     dirs: &[String],
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Result<Cow<'a, str>, ProgramError> {
     if dirs.is_empty() {
         return Ok(parse(source, scope, false)?);
@@ -1582,8 +1582,9 @@ pub(super) fn compile<'a>(
         dirs,
         cwd,
         fs,
+        budget,
         active: Vec::new(),
-        remaining: crate::budget::ShellLimits::default().max_source_bytes,
+        remaining: budget.limits.max_source_bytes,
     };
     modules.compile(source, scope)
 }
@@ -1591,7 +1592,8 @@ pub(super) fn compile<'a>(
 struct Modules<'a> {
     dirs: &'a [String],
     cwd: &'a str,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a crate::ExecutionBudget,
     active: Vec<String>,
     remaining: usize,
 }
@@ -1660,7 +1662,7 @@ impl Modules<'_> {
                 if self.active.contains(&full) {
                     return Err(format!("module dependency cycle: {path}").into());
                 }
-                let contents = match read_program(self.fs, &full, self.remaining) {
+                let contents = match read_program(self.fs, self.budget, &full, self.remaining) {
                     Ok(source) => source,
                     Err(ProgramError(2, e))
                         if e.starts_with("ENOENT") || e.starts_with("ENOTDIR") =>

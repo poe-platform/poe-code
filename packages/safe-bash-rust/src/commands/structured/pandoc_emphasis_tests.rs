@@ -25,7 +25,7 @@ fn pandoc_emphasis_matches_shared_fixtures() {
                 source,
                 "/",
                 &Default::default(),
-                &crate::MemoryVfs::new(),
+                &crate::MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{name:?}: {}", result.stderr);

@@ -164,35 +164,41 @@ impl std::fmt::Write for EncodedOutput<'_> {
     }
 }
 
-pub(super) fn resolve_output(fs: &dyn crate::vfs::SafeBashFs, path: &str) -> Result<String, String> {
-    if crate::vfs::normalize_posix_path(path) != path { return Err(format!("EINVAL: invalid argument '{path}'")); }
-    fs.access_path(path, true).map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))
+pub(super) fn resolve_output<'a>(
+    fs: &'a dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+    path: &str,
+) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
+    if crate::vfs::normalize_posix_path(path) != path {
+        return Err(format!("EINVAL: invalid argument '{path}'"));
+    }
+    crate::vfs::fuse_runtime::resolve_fuse_publication_target(
+        fs, &crate::vfs::stream_string_to_bytes(path), &budget.fuse_path_options(path)?,
+    ).map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))
 }
 
-pub(super) fn write_output(fs: &dyn crate::vfs::SafeBashFs, path: &str, entry: &str, bytes: &[u8]) -> Result<(), String> {
-    use crate::vfs::{VfsEntryKind, dirname_posix_path};
-    let missing = |e: &str| e.starts_with("ENOENT:") || e.ends_with("(os error 2)");
-    let resolution_error = |e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path);
-    let existing = match fs.lstat(entry) {
-        Ok(st) if st.kind == VfsEntryKind::Directory => {
-            let op = if entry == "/" { "" } else { ", writeStream" };
-            return Err(format!("EISDIR: illegal operation on a directory{op} '{path}'"));
+pub(super) fn write_output(
+    fs: &dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+    path: &str,
+    mut target: crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
+    bytes: &[u8],
+) -> Result<(), String> {
+    if let Some(entry) = &target.entry {
+        if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+            return Err(format!("EISDIR: illegal operation on a directory, writeStream '{path}'"));
         }
-        Ok(st) => Some(st),
-        Err(e) if missing(&e) => None,
-        Err(e) => return Err(e),
-    };
-    let parent = dirname_posix_path(entry);
-    let directory = fs.stat(&parent).map_err(resolution_error)?;
-    if directory.mode & 0o300 != 0o300 {
-        return Err(format!("EACCES: permission denied, writeStream '{path}'"));
-    }
-    if let Some(st) = existing {
-        if st.mode & 0o200 == 0 {
+        if entry.stat.metadata.mode & 0o200 == 0 {
+            let entry = crate::vfs::bytes_to_stream_string(&target.canonical_path);
             return Err(format!("EACCES: permission denied, publishStagedFile '{entry}'"));
         }
-        fs.write_file(entry, bytes)
-    } else {
-        fs.create_file(entry, bytes, 0o666)
-    }.map_err(|e| crate::commands::coreutils::stream_file_error(e, "writeStream", path))
+    }
+    let operation = budget.fuse_path_options(path)?.operation;
+    let parent = fs.getattr(target.parent, None, &operation)
+        .map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))?;
+    if parent.metadata.mode & 0o300 != 0o300 {
+        return Err(format!("EACCES: permission denied, writeStream '{path}'"));
+    }
+    let result = super::publish_structured_output(fs, budget, path, &target, None, bytes);
+    result.and(target.forget()).map_err(|e| crate::commands::coreutils::stream_file_error(e, "writeStream", path))
 }

@@ -7913,15 +7913,57 @@ fn write_patch_file(
         },
     ))?;
     budget.tick_fs_op()?;
-    run_fuse_future(write_fuse_file(
+    let mut target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(
         fs,
         &crate::vfs::stream_string_to_bytes(path),
-        bytes,
-        &OpenFuseOutputOptions {
-            resolution,
-            ..Default::default()
-        },
-    ))
+        &resolution,
+    )?;
+    let result = (|| {
+        let parent = fs.getattr(target.parent, None, &resolution.operation)?;
+        // Preserve whole-file memory admission and ordinary native output.
+        // Select the capability before writing; publication errors return directly.
+        let atomic = parent.atomic_publication
+            && target.entry.as_ref().is_none_or(|entry| {
+                entry.stat.metadata.kind == crate::vfs::VfsEntryKind::File
+                    && entry.stat.preserve_identity_publication
+            });
+        if atomic {
+            let published = run_fuse_future(fs.publish(
+                target.parent,
+                &target.name,
+                Box::new(super::FuseBytesSource::new(bytes)),
+                &crate::vfs::fuse::FusePublicationOptions {
+                    mutation: crate::vfs::fuse::FuseMutationOptions {
+                        operation: resolution.operation.clone(),
+                        ancestors: &target.ancestors,
+                        ..Default::default()
+                    },
+                    expected: target.expected_revision()?,
+                    preserve_identity: target.entry.is_some(),
+                    max_bytes: Some(bytes.len()),
+                    ..Default::default()
+                },
+            ))?;
+            fs.forget(published.entry.ino, 1)
+        } else {
+            run_fuse_future(write_fuse_file(
+                fs,
+                &crate::vfs::stream_string_to_bytes(path),
+                bytes,
+                &OpenFuseOutputOptions {
+                    resolution,
+                    ..Default::default()
+                },
+            ))
+        }
+    })();
+    match (result, target.forget()) {
+        (Err(error), Err(cleanup)) => {
+            Err(format!("{error}; lookup cleanup also failed: {cleanup}"))
+        }
+        (Err(error), _) | (_, Err(error)) => Err(error),
+        (Ok(()), Ok(())) => Ok(()),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

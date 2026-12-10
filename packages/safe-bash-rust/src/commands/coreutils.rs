@@ -24547,6 +24547,20 @@ mod tests {
     }
 
     #[test]
+    fn dd_parses_positioned_offsets_larger_than_four_gibibytes() {
+        let storage = MemoryVfs::new();
+        seed_file(&storage, "/in", b"abc").unwrap();
+        let result = try_run_coreutil(
+            "dd", &args(&["if=/in", "skip=4294967297B", "count=1"]),
+            "", "/", &BTreeMap::new(), &storage.fuse(), &ExecutionBudget::default(),
+        ).unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.contains("cannot skip to specified offset"));
+        assert_eq!(parse_dd_number("4G", &mut Vec::new()).unwrap(), 1u64 << 32);
+    }
+
+    #[test]
     fn install_empty_operands_never_redirect_a_copy_to_root() {
         let budget = crate::ExecutionBudget::new(Default::default(), None);
         let fs = MemoryVfs::new();

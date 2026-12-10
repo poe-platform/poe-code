@@ -102,3 +102,32 @@ test("tar cleanup drains the input-budget scope before its backing scope", async
   finally { released.resolve(); await settled; }
   assert.equal((await readFuseFile(fs, "/a")).byteLength, 4096);
 });
+
+test("tar mutation rejects malformed trailing records before publication", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Uint8Array.of(42));
+  assert.equal((await run(fs, ["-cf", "/archive.tar", "a"])).exitCode, 0);
+  const archive = await readFuseFile(fs, "/archive.tar");
+  const nonzero = new Uint8Array(512);
+  nonzero[0] = 1;
+  for (const [suffix, diagnostic] of [
+    [Uint8Array.of(0), "truncated archive trailing record"],
+    [nonzero, "nonzero trailing archive data or concatenated archive is unsupported"],
+    [archive, "nonzero trailing archive data or concatenated archive is unsupported"],
+  ] as const) {
+    const malformed = new Uint8Array(archive.length + suffix.length);
+    malformed.set(archive);
+    malformed.set(suffix, archive.length);
+    for (const args of [
+      ["-rf", "/archive.tar", "a"], ["-uf", "/archive.tar", "a"],
+      ["--delete", "-f", "/archive.tar", "a"], ["-Af", "/destination.tar", "/archive.tar"],
+    ]) {
+      await writeFuseFile(fs, "/archive.tar", malformed);
+      await writeFuseFile(fs, "/destination.tar", archive);
+      const result = await run(fs, args);
+      assert.deepEqual([result.exitCode, result.stderr], [2, "tar: " + diagnostic + "\n"], args.join(" "));
+      assert.deepEqual(await readFuseFile(fs, "/archive.tar"), malformed);
+      assert.deepEqual(await readFuseFile(fs, "/destination.tar"), archive);
+    }
+  }
+});

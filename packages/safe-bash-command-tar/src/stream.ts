@@ -154,12 +154,14 @@ export class Reader {
     for await (const ignoredChunk of this.body(size)) this.signal.throwIfAborted();
   }
   async padding(size: number): Promise<void> { await this.discard((512 - size % 512) % 512); }
-  async finish(): Promise<void> {
-    // Ignore bytes after the end marker, but drain for codec and source checks.
+  async finish(mutation = false): Promise<void> {
+    // Ordinary reads ignore trailing bytes; mutation validates record padding.
     while (true) {
       const bytes = await this.take(64 * 1024);
       if (!bytes) break;
+      if (mutation && bytes.some(byte => byte !== 0)) fail("nonzero trailing archive data or concatenated archive is unsupported");
     }
+    if (mutation && this.position % 512 !== 0) fail("truncated archive trailing record");
   }
   async close(): Promise<void> {
     if (this.iterator.return) await this.iterator.return();

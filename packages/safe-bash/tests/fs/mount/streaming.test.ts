@@ -1,316 +1,213 @@
-import { readFuseDirectory, readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { readFuseFile, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  createMountFuseFileSystem, readFuseDirectory, readFuseFile, readFuseFileStream, renameFusePath,
+  resolveFusePath, statFusePath, writeFuseFile, type FuseFileSystem,
+} from "@poe-code/safe-fs/runtime-core";
+import { copyCheckedSource } from "../../../src/commands/copy-source.js";
 import { collectBytes, FsError, toByteSource } from "../../../src/contracts/index.js";
-import type { ByteSource } from "../../../src/contracts/index.js";
-
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 
-function wrapped(backend: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
-  return new Proxy(backend, {
-    get(target, property) {
-      if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+function mounted(root: FuseFileSystem, disk: FuseFileSystem) {
+  return createMountFuseFileSystem([
+    { path: "/", core: root, readOnly: false },
+    { path: "/disk", core: disk, readOnly: false },
+  ]);
 }
 
-function deferred<Value>() {
-  let resolve!: (value: Value) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<Value>((complete, fail) => { resolve = complete; reject = fail; });
-  return { promise, resolve, reject };
+async function copy(fs: FuseFileSystem, source: string, target: string, exclusive = false, signal = new AbortController().signal) {
+  const expected = await resolveFusePath(fs, source, { signal });
+  try {
+    await copyCheckedSource({
+      fs, command: "cp", args: [source, target], cwd: "/", env: {}, signal,
+      stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    }, source, target, expected, exclusive);
+  } finally { await expected.forget(); }
 }
 
-for (const length of [0, 4099]) {
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
+for (const length of [0, 4099, 131073]) {
   for (const reverse of [false, true]) {
     test(`cross-mount streamed copy: ${length} bytes, reverse=${reverse}`, async () => {
-      const origin = createMemoryFuseFileSystem();
-      const target = createMemoryFuseFileSystem();
+      const origin = createMemoryFuseFileSystem(), target = createMemoryFuseFileSystem();
       const bytes = Uint8Array.from({ length }, (unused, index) => index % 256);
       await writeFuseFile(origin, "/source", bytes);
-      const reader = wrapped(origin, { async readFile() { assert.fail("no buffered read fallback"); } });
-      const writer = wrapped(target, { async writeFile() { assert.fail("no buffered write fallback"); } });
-      const mount = createMountFuseFileSystem([{path:'/',core:reverse ? writer : reader,readOnly:false},{path:"/disk",core:reverse ? reader : writer,readOnly:false}]);
+      const sizes: number[] = [];
+      const read = origin.read.bind(origin);
+      origin.read = async (...args) => { sizes.push(args[3]); return read(...args); };
+      const mount = reverse ? mounted(target, origin) : mounted(origin, target);
       const source = reverse ? "/disk/source" : "/source";
       const destination = reverse ? "/copy" : "/disk/copy";
-      await mount.copyFile(source, destination);
+      await copy(mount, source, destination, true);
+      assert.ok(sizes.length >= Math.ceil(length / 65536) + 1);
+      assert.ok(sizes.every(size => size <= 65536));
       assert.deepEqual(await readFuseFile(target, "/copy"), bytes);
       assert.deepEqual(await readFuseFile(origin, "/source"), bytes);
-      assert.equal(mount.capabilities.atomicRename, false);
-      await assert.rejects(mount.copyFile(source, destination, { exclusive: true }), { code: "EEXIST" });
-      await assert.rejects(mount.rename(source, destination), { code: "EXDEV" });
+      await assert.rejects(copy(mount, source, destination, true), { code: "EEXIST" });
+      await assert.rejects(renameFusePath(mount, source, destination), { code: "EXDEV" });
     });
   }
 }
 
-test("cross-mount buffered fallback omits implicit limits and unsupported mode and forwards cancellation", async () => {
-  const root = createMemoryFuseFileSystem();
-  const disk = createMemoryFuseFileSystem();
+test("mounted stream opens carry cancellation and preserve unspecified creation mode", async () => {
+  const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
   const controller = new AbortController();
-  await writeFuseFile(root, "/source", new Uint8Array([0, 255]));
-  const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, {
-      capabilities: { streamingRead: false },
-      async readFile(path, options) {
-        assert.equal(Object.hasOwn(options ?? {}, "maxBytes"), false);
-        assert.equal(options?.signal, controller.signal);
-        return readFuseFile(root, path, options);
-      },
-    }),readOnly:false},{path:"/disk",core:wrapped(disk, {
-      capabilities: { streamingWrite: false, permissions: false, atomicRename: false },
-      async writeFile(path, bytes, options) {
-        assert.equal(options?.mode, undefined);
-        assert.equal(options?.signal, controller.signal);
-        await disk.writeFile(path, bytes, options);
-      },
-    }),readOnly:false}]);
-  await mount.copyFile("/source", "/disk/copy", { signal: controller.signal });
-  assert.deepEqual(await readFuseFile(disk, "/copy"), new Uint8Array([0, 255]));
-  assert.equal(mount.capabilities.atomicRename, false);
-});
-
-test("cross-mount writer error keeps partial effects, global metadata, and original cause", async () => {
-  const root = createMemoryFuseFileSystem();
-  const disk = createMemoryFuseFileSystem();
-  await writeFuseFile(root, "/source", new Uint8Array([1, 2]));
-  const failure = new FsError("ENOSPC", { path: "/copy", syscall: "writeStream" });
-  let returned = 0;
-  const source: ByteSource = { [Symbol.asyncIterator]() { return {
-    async next() { return { done: false as const, value: new Uint8Array([1]) }; },
-    async return() { returned++; throw new Error("cleanup failed"); },
-  }; } };
-  const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, { readStream: () => source }),readOnly:false},{path:"/disk",core:wrapped(disk, { async writeStream(path, input) {
-      const first = await input[Symbol.asyncIterator]().next();
-      assert.equal(first.done, false);
-      await disk.writeFile(path, first.value);
-      throw failure;
-    } }),readOnly:false}]);
-  await assert.rejects(mount.copyFile("/source", "/disk/copy"), (error: unknown) => {
-    assert.ok(error instanceof FsError);
-    assert.equal(error.code, "ENOSPC");
-    assert.equal(error.path, "/source");
-    assert.equal(error.dest, "/disk/copy");
-    assert.equal(error.syscall, "copyFile");
-    assert.equal(error.cause, failure);
-    return true;
-  });
-  assert.equal(returned, 1);
-  assert.deepEqual(await readFuseFile(disk, "/copy"), new Uint8Array([1]));
-  assert.deepEqual(await readFuseFile(root, "/source"), new Uint8Array([1, 2]));
+  await writeFuseFile(root, "/source", Uint8Array.of(0, 255));
+  const open = root.open.bind(root), create = disk.create!.bind(disk);
+  let opened = 0, created = 0;
+  root.open = async (ino, options) => {
+    opened++; assert.ok(options?.signal); assert.equal(options.signal.aborted, false);
+    return open(ino, options);
+  };
+  disk.create = async (parent, name, options) => {
+    created++; assert.equal(options.mode, undefined); assert.ok(options.signal);
+    return create(parent, name, options);
+  };
+  await copy(mounted(root, disk), "/source", "/disk/copy", true, controller.signal);
+  assert.equal(opened, 1); assert.equal(created, 1);
+  assert.deepEqual(await readFuseFile(disk, "/copy"), Uint8Array.of(0, 255));
 });
 
 for (const existing of [false, true]) for (const cancel of [false, true]) {
   test(`cross-mount source admission preserves destination: existing=${existing}, cancel=${cancel}`, async () => {
     const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
-    const original = new Uint8Array([7, 0, 255]);
-    await writeFuseFile(root, "/source", new Uint8Array([1]));
+    const original = Uint8Array.of(7, 0, 255);
+    await writeFuseFile(root, "/source", Uint8Array.of(1));
     if (existing) await writeFuseFile(disk, "/copy", original);
-    const controller = new AbortController();
-    const reason = new FsError("ENOTSUP", { path: "/source", syscall: "readStream" });
-    let returned = 0, writes = 0;
-    const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, { readStream: () => ({ [Symbol.asyncIterator]() { return {
-        async next(): Promise<IteratorResult<Uint8Array>> {
-          if (cancel) controller.abort(reason);
-          throw reason;
-        },
-        async return() { returned++; return { done: true as const, value: undefined }; },
-      }; } }) }),readOnly:false},{path:"/disk",core:wrapped(disk, { async writeStream(path, input, options) {
-        writes++;
-        await disk.writeStream(path, input, options);
-      } }),readOnly:false}]);
-    await assert.rejects(mount.copyFile("/source", "/disk/copy", { signal: controller.signal }), error => {
-      if (cancel) return error === reason;
-      assert.ok(error instanceof FsError);
-      assert.equal(error.code, "ENOTSUP");
-      assert.equal(error.path, "/source");
-      assert.equal(error.dest, "/disk/copy");
-      assert.equal(error.syscall, "copyFile");
-      assert.equal(error.cause, reason);
-      return true;
-    });
-    assert.equal(returned, 1);
-    assert.equal(writes, 0);
+    const controller = new AbortController(), reason = new FsError("ENOTSUP");
+    let opens = 0, writes = 0;
+    root.open = async () => { opens++; if (cancel) controller.abort(reason); throw reason; };
+    disk.write = async () => { writes++; assert.fail("destination must remain untouched"); };
+    await assert.rejects(copy(mounted(root, disk), "/source", "/disk/copy", !existing, controller.signal), error => error === reason);
+    assert.equal(opens, 1); assert.equal(writes, 0);
     if (existing) assert.deepEqual(await readFuseFile(disk, "/copy"), original);
     else await assert.rejects(statFusePath(disk, "/copy"), { code: "ENOENT" });
-    assert.deepEqual((await readFuseDirectory(disk, "/")).map(entry => entry.name), existing ? ["copy"] : []);
+    assert.deepEqual((await readFuseDirectory(disk, "/")).map(entry => new TextDecoder().decode(entry.name)), existing ? ["copy"] : []);
   });
 }
 
-test("cross-mount empty source replaces existing content after source admission", async () => {
+test("cross-mount empty source replaces existing content after admission", async () => {
   const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
   await writeFuseFile(root, "/source", new Uint8Array());
-  await writeFuseFile(disk, "/copy", new Uint8Array([7, 0, 255]));
-  await createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:"/disk",core:disk,readOnly:false}]).copyFile("/source", "/disk/copy");
+  await writeFuseFile(disk, "/copy", Uint8Array.of(7, 0, 255));
+  await copy(mounted(root, disk), "/source", "/disk/copy");
   assert.deepEqual(await readFuseFile(disk, "/copy"), new Uint8Array());
-  assert.deepEqual((await readFuseDirectory(disk, "/")).map(entry => entry.name), ["copy"]);
 });
 
-test("cross-mount later source failure preserves the transferred prefix and closes once", async () => {
-  const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
-  const original = new Uint8Array([1, 2]), prefix = new Uint8Array([0, 255]);
-  await writeFuseFile(root, "/source", original);
-  await writeFuseFile(disk, "/copy", new Uint8Array([7]));
-  const reason = new FsError("EIO", { path: "/source", syscall: "readStream" });
-  let returned = 0;
-  const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, { readStream: () => (async function* () {
-      try { yield prefix; throw reason; }
-      finally { returned++; }
-    })() }),readOnly:false},{path:"/disk",core:disk,readOnly:false}]);
-  await assert.rejects(mount.copyFile("/source", "/disk/copy"), error => {
-    assert.ok(error instanceof FsError);
-    assert.equal(error.code, "EIO");
-    assert.equal(error.path, "/source");
-    assert.equal(error.dest, "/disk/copy");
-    assert.equal(error.syscall, "copyFile");
-    assert.equal(error.cause, reason);
-    return true;
+for (const failing of ["reader", "writer"] as const) {
+  test(`cross-mount ${failing} error preserves the transferred prefix and releases the reader once`, async () => {
+    const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
+    const original = Uint8Array.of(0, 255), reason = new FsError(failing === "reader" ? "EIO" : "ENOSPC");
+    await writeFuseFile(root, "/source", original);
+    await writeFuseFile(disk, "/copy", Uint8Array.of(7));
+    const read = root.read.bind(root), write = disk.write!.bind(disk), release = root.release.bind(root);
+    let releases = 0;
+    root.read = async (ino, fh, offset, length, options) => {
+      if (failing === "reader" && offset === 1n) throw reason;
+      return read(ino, fh, offset, Math.min(length, 1), options);
+    };
+    disk.write = async (...args) => {
+      if (failing === "writer" && args[2] === 1n) throw reason;
+      return write(...args);
+    };
+    root.release = async (...args) => { releases++; await release(...args); };
+    await assert.rejects(copy(mounted(root, disk), "/source", "/disk/copy"), err => err === reason);
+    assert.equal(releases, 1);
+    assert.deepEqual(await readFuseFile(disk, "/copy"), original.slice(0, 1));
+    root.read = read;
+    assert.deepEqual(await readFuseFile(root, "/source"), original);
   });
-  assert.equal(returned, 1);
-  assert.deepEqual(await readFuseFile(disk, "/copy"), prefix);
-  assert.deepEqual(await readFuseFile(root, "/source"), original);
-});
-
-test("heterogeneous streams remain conditional and selected unsupported paths fail before input", async () => {
-  const root = createMemoryFuseFileSystem();
-  const limited = createMemoryFuseFileSystem();
-  await writeFuseFile(limited, "/file", new Uint8Array([1]));
-  let called = false;
-  const mount = createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:"/limited",core:wrapped(limited, {
-    capabilities: { streamingRead: false, streamingWrite: false, atomicRename: false },
-    readStream() { called = true; throw new FsError("EIO"); },
-    async writeStream() { called = true; throw new FsError("EIO"); },
-  }),readOnly:false}]);
-  assert.equal(Object.hasOwn(mount.capabilities, "streamingRead"), false);
-  assert.equal(Object.hasOwn(mount.capabilities, "streamingWrite"), false);
-  await writeFuseFile(mount, "/valid", toByteSource(new Uint8Array([0, 255])));
-  assert.deepEqual(await collectBytes(readFuseFileStream(mount, "/valid"), { maxBytes: 2 }), new Uint8Array([0, 255]));
-  await assert.rejects(collectBytes(readFuseFileStream(mount, "/limited/file"), { maxBytes: 2 }), { code: "ENOTSUP" });
-  const source = (async function* () { assert.fail("unsupported writer consumed input"); yield new Uint8Array(); })();
-  await assert.rejects(writeFuseFile(mount, "/limited/file", source), { code: "ENOTSUP" });
-  assert.equal(called, false);
-});
-
-test("mount aborts a blocked read and observes late reader rejection", { timeout: 2000 }, async () => {
-  const root = createMemoryFuseFileSystem();
-  await writeFuseFile(root, "/file", new Uint8Array([1]));
-  const started = deferred<void>();
-  const pending = deferred<IteratorResult<Uint8Array>>();
-  let returned = 0;
-  const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, { readStream: () => ({ [Symbol.asyncIterator]() { return {
-    next() { started.resolve(); return pending.promise; },
-    async return() { returned++; return { done: true as const, value: undefined }; },
-  }; } }) }),readOnly:false}]);
-  const controller = new AbortController();
-  const reading = readFuseFileStream(mount, "/file", { signal: controller.signal })[Symbol.asyncIterator]().next();
-  await started.promise;
-  const reason = new Error("cancel mounted reader");
-  controller.abort(reason);
-  await assert.rejects(reading, (error: unknown) => error === reason);
-  await Promise.resolve();
-  assert.equal(returned, 1);
-  pending.reject(new Error("late provider error"));
-  await new Promise<void>((resolve) => setImmediate(resolve));
-});
-
-const copyReasons: readonly { label: string; reason: unknown }[] = [
-  { label: "undefined", reason: undefined }, { label: "null", reason: null },
-  { label: "false", reason: false }, { label: "zero", reason: 0 },
-  { label: "empty", reason: "" }, { label: "NaN", reason: NaN },
-  { label: "FsError", reason: new FsError("ENOSPC", { path: "/provider/source" }) },
-  { label: "object", reason: { writer: true } },
-];
-
-for (const primary of [false, true]) {
-  for (const [index, { label, reason }] of copyReasons.entries()) {
-    test(`mount copy cleanup characterization: primary=${primary}, ${label}`, { timeout: 2000 }, async () => {
-      const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
-      await writeFuseFile(root, "/source", new Uint8Array([1, 2]));
-      const entered = deferred<void>(), release = deferred<void>();
-      const secondary = primary ? copyReasons[(index + 1) % copyReasons.length]!.reason : reason;
-      let returns = 0, settled = false;
-      const source: ByteSource = { [Symbol.asyncIterator]() { return {
-        async next() { return { done: false, value: new Uint8Array([1]) }; },
-        async return() { returns++; entered.resolve(); await release.promise; throw secondary; },
-      }; } };
-      const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, { readStream: () => source }),readOnly:false},{path:"/disk",core:wrapped(disk, { async writeStream(path, input) {
-          const first = await input[Symbol.asyncIterator]().next();
-          assert.equal(first.done, false);
-          await disk.writeFile(path, first.value);
-          if (primary) throw reason;
-        } }),readOnly:false}]);
-      const operation = mount.copyFile("/source", "/disk/copy");
-      void operation.then(() => { settled = true; }, () => { settled = true; });
-      try {
-        await entered.promise;
-        await new Promise<void>(resolve => setImmediate(resolve));
-        assert.equal(settled, false);
-        assert.equal(returns, 1);
-        release.resolve();
-        await assert.rejects(operation, error => {
-          assert.ok(error instanceof FsError);
-          assert.equal(error.code, reason instanceof FsError ? reason.code : "EIO");
-          assert.equal(error.path, "/source");
-          assert.equal(error.dest, "/disk/copy");
-          assert.equal(error.syscall, "copyFile");
-          assert.equal(Object.is(error.cause, reason), true);
-          return true;
-        });
-        assert.equal(returns, 1);
-        assert.deepEqual(await readFuseFile(disk, "/copy"), new Uint8Array([1]));
-        assert.deepEqual(await readFuseFile(root, "/source"), new Uint8Array([1, 2]));
-      } finally { release.resolve(); await operation.catch(() => {}); }
-    });
-  }
 }
 
-for (const primary of [false, true]) {
-  for (const rejectCleanup of [false, true]) {
-    test(`mount copy cleanup characterization: late abort, primary=${primary}, reject=${rejectCleanup}`, { timeout: 2000 }, async () => {
-      const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
-      await writeFuseFile(root, "/source", new Uint8Array([1, 2]));
-      const entered = deferred<void>(), release = deferred<void>();
-      const controller = new AbortController();
-      let returns = 0, cleaned = false;
-      let cleanup: Promise<IteratorResult<Uint8Array>> | undefined;
-      const source: ByteSource = { [Symbol.asyncIterator]() { return {
-        async next() { return { done: false, value: new Uint8Array([1]) }; },
-        return() {
-          returns++;
-          cleanup = (async () => {
-            entered.resolve(); await release.promise; cleaned = true;
-            if (rejectCleanup) throw new Error("late reader cleanup");
-            return { done: true as const, value: undefined };
-          })();
-          return cleanup;
-        },
-      }; } };
-      const mount = createMountFuseFileSystem([{path:'/',core:wrapped(root, { readStream: () => source }),readOnly:false},{path:"/disk",core:wrapped(disk, { async writeStream(path, input) {
-          const first = await input[Symbol.asyncIterator]().next();
-          await disk.writeFile(path, first.value);
-          if (primary) throw 0;
-        } }),readOnly:false}]);
-      const operation = mount.copyFile("/source", "/disk/copy", { signal: controller.signal });
-      void operation.catch(() => {});
-      try {
-        await entered.promise;
-        controller.abort(false);
-        await assert.rejects(operation, error => {
-          if (!primary) return Object.is(error, controller.signal.reason);
-          assert.ok(error instanceof FsError);
-          assert.equal(error.path, "/source");
-          assert.equal(error.dest, "/disk/copy");
-          assert.equal(error.syscall, "copyFile");
-          assert.equal(Object.is(error.cause, 0), true);
-          return true;
-        });
-        assert.equal(cleaned, false);
-        assert.equal(returns, 1);
-      } finally { release.resolve(); await operation.catch(() => {}); await cleanup?.catch(() => {}); }
-      assert.equal(cleaned, true);
-      assert.deepEqual(await readFuseFile(disk, "/copy"), new Uint8Array([1]));
-    });
-  }
+test("selected unsupported streams fail before consuming input", async () => {
+  const root = createMemoryFuseFileSystem(), limited = createMemoryFuseFileSystem();
+  await writeFuseFile(limited, "/file", Uint8Array.of(1));
+  const open = limited.open.bind(limited);
+  limited.open = async () => { throw new FsError("ENOTSUP"); };
+  delete limited.write;
+  const mount = mounted(root, limited);
+  await writeFuseFile(mount, "/valid", Uint8Array.of(0, 255));
+  assert.deepEqual(await collectBytes(readFuseFileStream(mount, "/valid"), { maxBytes: 2 }), Uint8Array.of(0, 255));
+  await assert.rejects(collectBytes(readFuseFileStream(mount, "/disk/file"), { maxBytes: 2 }), { code: "ENOTSUP" });
+  let acquired = false;
+  const input = (async function* () { acquired = true; yield Uint8Array.of(9); })();
+  await assert.rejects(writeFuseFile(mount, "/disk/file", input), { code: "ENOTSUP" });
+  assert.equal(acquired, false);
+  limited.open = open;
+  assert.deepEqual(await readFuseFile(limited, "/file"), Uint8Array.of(1));
+});
+
+test("cancelling a blocked read propagates to the provider and releases the handle", { timeout: 2000 }, async () => {
+  const root = createMemoryFuseFileSystem();
+  await writeFuseFile(root, "/file", Uint8Array.of(1));
+  const started = deferred(), controller = new AbortController(), reason = new Error("cancel reader");
+  let releases = 0;
+  root.read = async (_ino, _fh, _offset, _size, options) => {
+    const signal = options!.signal!;
+    started.resolve();
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  };
+  const release = root.release.bind(root);
+  root.release = async (...args) => { releases++; await release(...args); };
+  const iterator = readFuseFileStream(mounted(root, createMemoryFuseFileSystem()), "/file", { signal: controller.signal })[Symbol.asyncIterator]();
+  const reading = iterator.next();
+  await started.promise;
+  controller.abort(reason);
+  await assert.rejects(reading, error => error === reason);
+  assert.equal(releases, 1);
+});
+
+const copyReasons: readonly unknown[] = [undefined, null, false, 0, "", NaN, new FsError("ENOSPC"), { writer: true }];
+for (const primary of [false, true]) for (const [index, reason] of copyReasons.entries()) {
+  test(`mount waits for retained-reader cleanup and preserves rejection ${index}, primary=${primary}`, { timeout: 2000 }, async () => {
+    const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
+    const bytes = Uint8Array.of(1);
+    await writeFuseFile(root, "/source", bytes);
+    const entered = deferred(), finish = deferred();
+    const release = root.release.bind(root), write = disk.write!.bind(disk);
+    let releases = 0, settled = false;
+    root.release = async (...args) => {
+      await release(...args);
+      releases++; entered.resolve(); await finish.promise;
+      throw primary ? copyReasons[(index + 1) % copyReasons.length] : reason;
+    };
+    disk.write = async (...args) => { const count = await write(...args); if (primary) throw reason; return count; };
+    const operation = copy(mounted(root, disk), "/source", "/disk/copy", true);
+    const checked = operation.then(() => assert.fail("copy must reject"), error => assert.ok(Object.is(error, reason))).finally(() => { settled = true; });
+    try {
+      await entered.promise; assert.equal(releases, 1); assert.equal(settled, false);
+    } finally { finish.resolve(); }
+    await checked;
+    assert.equal(releases, 1);
+    assert.deepEqual(await readFuseFile(disk, "/copy"), bytes);
+  });
+}
+
+for (const primary of [false, true]) for (const rejectCleanup of [false, true]) {
+  test(`late cancellation during reader release, primary=${primary}, cleanup failure=${rejectCleanup}`, { timeout: 2000 }, async () => {
+    const root = createMemoryFuseFileSystem(), disk = createMemoryFuseFileSystem();
+    await writeFuseFile(root, "/source", Uint8Array.of(1));
+    const entered = deferred(), finish = deferred(), controller = new AbortController();
+    const release = root.release.bind(root), write = disk.write!.bind(disk);
+    const cleanupError = new Error("reader cleanup");
+    let releases = 0;
+    root.release = async (...args) => {
+      await release(...args); releases++; entered.resolve(); await finish.promise;
+      if (rejectCleanup) throw cleanupError;
+    };
+    disk.write = async (...args) => { const count = await write(...args); if (primary) throw 0; return count; };
+    const operation = copy(mounted(root, disk), "/source", "/disk/copy", true, controller.signal);
+    await entered.promise;
+    controller.abort(false);
+    finish.resolve();
+    if (primary || rejectCleanup) await operation.then(() => assert.fail("copy must reject"), error => assert.ok(Object.is(error, primary ? 0 : cleanupError)));
+    else await operation;
+    assert.equal(releases, 1);
+    assert.deepEqual(await readFuseFile(disk, "/copy"), Uint8Array.of(1));
+  });
 }

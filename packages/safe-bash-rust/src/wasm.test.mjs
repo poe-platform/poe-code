@@ -5762,10 +5762,10 @@ test("WASM Bash forceNative supports SQLite multi-page B-trees, recursive CTEs, 
   const res = await bash.exec(`
     set -e
     sqlite3 /work/multi.db "
-      CREATE TABLE events (id INTEGER PRIMARY KEY, grp TEXT, val INT);
+      CREATE TABLE events (id INTEGER PRIMARY KEY, grp TEXT, val INT, payload TEXT);
       WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 130)
-      INSERT INTO events(id, grp, val)
-      SELECT n, CASE WHEN n % 2 = 0 THEN 'even' ELSE 'odd' END, n FROM seq;
+      INSERT INTO events(id, grp, val, payload)
+      SELECT n, CASE WHEN n % 2 = 0 THEN 'even' ELSE 'odd' END, n, 'payload-entry-padding-for-multiple-pages' FROM seq;
     "
     sqlite3 /work/multi.db "
       SELECT grp, COUNT(*), SUM(val), DENSE_RANK() OVER (ORDER BY SUM(val) DESC)

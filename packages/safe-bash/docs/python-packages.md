@@ -305,5 +305,16 @@ See [host services](python-host-services.md) for this separate opt-in.
 
 User scripts, local modules, requirements, package extraction and documents use
 the caller filesystem. Runtime bootstrap assets remain separately owned.
+ZIP-based readers such as `python-docx`, `python-pptx` and `openpyxl` need seekable
+files when given a path. Raw S3 object reads are forward-only; stage existing
+objects in memory or a real filesystem before opening them. The separate
+`createS3NamespaceFileSystem` provider supports seekable files in its own stored
+manifest.
+
+For Node workloads using `tempfile.TemporaryDirectory`, mount temporary storage
+in memory and point `TMPDIR` at it. Recursive cleanup works on memory FUSE;
+`shutil.rmtree` currently cannot clean a real-filesystem tree through the Python
+adapter.
+
 Qualify actual library operations, resources, temporary-file cleanup and offline
 reuse on the chosen executor; an import-only pass is insufficient.

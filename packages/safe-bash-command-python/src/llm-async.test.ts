@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createLlmService} from 'safe-bash-command-llm';
 import {createPythonLlmCapability} from './llm-capability.js';
 import {pythonLlmProvider} from './llm-provider.js';
@@ -9,8 +10,8 @@ import type {PythonHostValue} from './host-capabilities.js';
 
 const signal = new AbortController().signal;
 for (const source of [false, true]) test(`Python selects paired async metadata and transport: source=${source}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/prompt', new TextEncoder().encode('hello'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/prompt', new TextEncoder().encode('hello'));
   let calls = 0;
   const complete = async function* (request: {async?: boolean | undefined; stream?: boolean | undefined; options: unknown}) {
     calls++; assert.equal(request.async, true); assert.equal(request.stream, false);
@@ -18,7 +19,7 @@ for (const source of [false, true]) test(`Python selects paired async metadata a
   };
   const service = createLlmService({providers: [{name: 'fixture', models: [{id: 'paired', aliases: ['alias'],
     inputSources: false, asyncModel: {inputSources: true, canStream: false, capabilities: ['tools'], options: {count: {type: 'integer'}}}}, {id: 'sync'}], complete, completeSources: complete}]});
-  const capability = createPythonLlmCapability({fs:fs.fuse!, cwd: '/'}, service);
+  const capability = createPythonLlmCapability({fs:fs, cwd: '/'}, service);
   const result = await capability.call!({operation: 'complete', payload: {model: 'alias', async: true, stream: true,
     options: {count: 2}, tools: [{name: 'lookup', inputSchema: {}}], prompt: source ? {path: '/prompt'} : 'hello'}}, {signal});
   assert.deepEqual(result, {model: 'paired', text: 'done', data: []});
@@ -29,7 +30,7 @@ for (const source of [false, true]) test(`Python selects paired async metadata a
   assert.deepEqual(catalog[0]!.asyncModel, {id: 'paired', aliases: ['alias'], capabilities: ['tools'], metadata: {
     canStream: false, options: {count: {type: 'integer'}}, provider: 'fixture', attachmentTypes: [], outputType: 'text/plain'}});
   assert.equal(catalog[1]!.asyncModel, undefined);
-  assert.deepEqual(await fs.readdir('/'), [{name: 'prompt', type: 'file'}]);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(({name,type})=>({name:new TextDecoder().decode(name),type})), [{name: 'prompt', type: 'file'}]);
 });
 
 const python = process.env.LLM_TEST_PYTHON ?? 'python3';

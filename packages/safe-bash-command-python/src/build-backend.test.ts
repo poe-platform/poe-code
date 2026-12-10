@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonBuildBackend, type PythonBuildHookRequest} from './build-backend.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
 import type {PythonExecutorStart} from './executor.js';
 
-const context=()=>({fs:new MemoryFileSystem().fuse!,cwd:'/work',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+const context=()=>({fs:createMemoryFuseFileSystem(),cwd:'/work',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
 const request:PythonBuildHookRequest={hook:'get_requires_for_build_wheel',source:'/project',backend:'backend:factory',backendPath:['.'],configSettings:{feature:['one','two']}};
 const send=(start:PythonExecutorStart,value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
 

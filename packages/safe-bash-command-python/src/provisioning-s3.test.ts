@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem,createMountFuseFileSystem,readFuseDirectory,resolveFusePath,writeFuseFile} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem,createMountFuseFileSystem,resolveFusePath,writeFuseFile} from '@poe-code/safe-fs/core';
 import type {FuseFileHandle} from '@poe-code/safe-fs/core';
-import {MockS3Client,S3FileSystem} from '@poe-code/safe-fs/fs/s3';
+import {MockS3Client,createS3FuseFileSystem} from '@poe-code/safe-fs/fs/s3';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 for(const weakCache of [false,true])test('canonical S3 wheel streams into caller storage and retains durable installation bytes; weakCache='+weakCache,async()=>{
@@ -15,9 +16,9 @@ for(const weakCache of [false,true])test('canonical S3 wheel streams into caller
   if(key==='getObjectStream')return (...args:Parameters<typeof target.getObjectStream>)=>{streams++;return target.getObjectStream(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
- const remote=new S3FileSystem({bucket:'packages',transport});
- const root=new MemoryFileSystem();
- const fs=createMountFuseFileSystem([{path:'/',core:root.fuse!,readOnly:false},{path:'/packages',core:remote.fuse!,readOnly:false},...weakCache?[{path:'/cache',core:new S3FileSystem({bucket:'cache',transport:new MockS3Client({buckets:['cache']})}).fuse!,readOnly:false}]:[]]);
+ const remote=createS3FuseFileSystem({bucket:'packages',transport});
+ const root=createMemoryFuseFileSystem();
+ const fs=createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:'/packages',core:remote,readOnly:false},...weakCache?[{path:'/cache',core:createS3FuseFileSystem({bucket:'cache',transport:new MockS3Client({buckets:['cache']})}),readOnly:false}]:[]]);
  const environment=createPythonPackageEnvironment({noCache:true,...weakCache?{cacheDirectory:'/cache'}:{}});
  const context={fs,cwd:'/',signal:new AbortController().signal},start=await environment.prepare(context);
  try{
@@ -38,7 +39,7 @@ for(const weakCache of [false,true])test('canonical S3 wheel streams into caller
   }finally{await environment.finish(restored);}
   assert.ok(retained.url.startsWith('file:///.python-packages/installed/'));
  }finally{await environment.finish(start);await environment.dispose();}
- assert.deepEqual((await root.readdir('/')).map(entry=>entry.name),['.python-packages']);
+ assert.deepEqual((await readFuseDirectory(root, '/')).map(entry=>new TextDecoder().decode(entry.name)),['.python-packages']);
 });
 
 for(const cached of [false,true])for(const corrupt of [false,true])test(`S3 package sources use invocation staging when the configured cache cannot retain files; cached=${cached}; corrupt=${corrupt}`,async()=>{
@@ -54,9 +55,9 @@ for(const cached of [false,true])for(const corrupt of [false,true])test(`S3 pack
   if(key==='getObjectStream')return (...args:Parameters<typeof target.getObjectStream>)=>{if(args[0].Key==='fixture.whl'||args[0].Key.includes('-sha256-'))streams++;return target.getObjectStream(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
- const root=new MemoryFileSystem();
- const remote=new S3FileSystem({bucket:'packages',transport});
- const fs=createMountFuseFileSystem([{path:'/',core:root.fuse!,readOnly:false},{path:'/packages',core:remote.fuse!,readOnly:false}]);
+ const root=createMemoryFuseFileSystem();
+ const remote=createS3FuseFileSystem({bucket:'packages',transport});
+ const fs=createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:'/packages',core:remote,readOnly:false}]);
  const environment=createPythonPackageEnvironment({cacheDirectory:'/packages/cache',authorize:()=>true,transport:async()=>{
   requests++;return {status:200,statusText:'OK',headers:[],body:(async function*(){yield bytes;})(),async dispose(){}};
  }});
@@ -87,14 +88,14 @@ for(const cached of [false,true])for(const corrupt of [false,true])test(`S3 pack
    assert.equal(requests,cached?1:0);
   }finally{await environment.finish(start);}
  }finally{await environment.dispose();}
- assert.deepEqual(await root.readdir('/'),[],'invocation staging must retire');
+ assert.deepEqual(await readFuseDirectory(root, '/'),[],'invocation staging must retire');
 });
 
 for(const noCache of [false,true])for(const outcome of ['success','integrity','upload','cancel'] as const){
  if(noCache&&outcome==='upload')continue;
  test(`network wheels stage in caller storage before weak-cache publication; noCache=${noCache}; outcome=${outcome}`,async testContext=>{
-  const client=new MockS3Client({buckets:['packages']}),root=new MemoryFileSystem();
-  const core=root.fuse!,activeScratch=new Set<FuseFileHandle>();
+  const client=new MockS3Client({buckets:['packages']}),root=createMemoryFuseFileSystem();
+  const core=root,activeScratch=new Set<FuseFileHandle>();
   const createAnonymous=core.createAnonymous!,release=core.release;
   core.createAnonymous=testContext.mock.fn(async(...args:Parameters<typeof createAnonymous>)=>{
    assert.equal(args[0],core.root);
@@ -120,8 +121,8 @@ for(const noCache of [false,true])for(const outcome of ['success','integrity','u
    };
    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
-  const remote=new S3FileSystem({bucket:'packages',transport});
-  const fs=createMountFuseFileSystem([{path:'/',core:root.fuse!,readOnly:false},{path:'/packages',core:remote.fuse!,readOnly:false}]),context={fs,cwd:'/',signal:controller.signal};
+  const remote=createS3FuseFileSystem({bucket:'packages',transport});
+  const fs=createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:'/packages',core:remote,readOnly:false}]),context={fs,cwd:'/',signal:controller.signal};
   const environment=createPythonPackageEnvironment({cacheDirectory:'/packages/cache',noCache,authorize:()=>true,transport:async()=>{
    requests++;
    return {status:200,statusText:'OK',headers:[],body:(async function*(){
@@ -145,7 +146,7 @@ for(const noCache of [false,true])for(const outcome of ['success','integrity','u
   assert.equal(activeScratch.size,0,'download staging handles retire');
   assert.equal(disposed,1);assert.equal(uploads,noCache||outcome==='integrity'?0:1);
   assert.ok(maximum<=65536);
-  assert.deepEqual(await root.readdir('/'),[],'download staging retires');
+  assert.deepEqual(await readFuseDirectory(root, '/'),[],'download staging retires');
   if(!noCache){
    const offlineContext={...context,signal:new AbortController().signal};
    const offline=await environment.prepare({...offlineContext,offline:true});
@@ -157,15 +158,15 @@ for(const noCache of [false,true])for(const outcome of ['success','integrity','u
     }else await assert.rejects(opened,/Offline package cache miss/);
    }finally{await environment.finish(offline);}
   }
-  await environment.dispose();assert.equal(requests,1);assert.deepEqual(await root.readdir('/'),[]);
+  await environment.dispose();assert.equal(requests,1);assert.deepEqual(await readFuseDirectory(root, '/'),[]);
  });
 }
 
 for(const strongCache of [false,true])test(`extraction and ZIP index storage admit capable cache parents or caller cwd; strongCache=${strongCache}`,async testContext=>{
- const root=new MemoryFileSystem();await root.mkdir('/work');
- const cache=strongCache?new MemoryFileSystem():new S3FileSystem({bucket:'packages',transport:new MockS3Client({buckets:['packages']})});
- const fs=createMountFuseFileSystem([{path:'/',core:root.fuse!,readOnly:false},{path:'/cache',core:cache.fuse!,readOnly:false}]);
- const scratchCore=strongCache?cache.fuse!:root.fuse!;
+ const root=createMemoryFuseFileSystem();await mkdirFusePath(root, '/work');
+ const cache=strongCache?createMemoryFuseFileSystem():createS3FuseFileSystem({bucket:'packages',transport:new MockS3Client({buckets:['packages']})});
+ const fs=createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:'/cache',core:cache,readOnly:false}]);
+ const scratchCore=strongCache?cache:root;
  const scratchParent=await resolveFusePath(scratchCore,strongCache?'/':'/work');
  testContext.after(()=>scratchParent.forget());
  const activeScratch=new Set<FuseFileHandle>();let scratchFiles=0;
@@ -191,5 +192,5 @@ for(const strongCache of [false,true])test(`extraction and ZIP index storage adm
   assert.ok((await readFuseDirectory(fs,strongCache?'/cache':'/work')).every(entry=>!new TextDecoder().decode(entry.name).startsWith('.zip-metadata-')));
  }finally{await environment.finish(start);await environment.dispose();}
  assert.equal(activeScratch.size,0,'session cleanup releases every anonymous scratch handle');
- assert.deepEqual(await root.readdir('/work'),[]);assert.deepEqual(await cache.readdir('/'),[]);
+ assert.deepEqual(await readFuseDirectory(root, '/work'),[]);assert.deepEqual(await readFuseDirectory(cache, '/'),[]);
 });

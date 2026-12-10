@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonBuildBackend} from './build-backend.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
 const python=process.env.LLM_TEST_PYTHON??'python3';
@@ -14,7 +14,7 @@ test('legacy setup requirements use genuine setuptools discovery and retain nati
    const send=(value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
    await send({op:'text',text:'[]'});await send({op:'done'});return 0;
   }})});
-  await hook({hook:'get_requires_for_legacy_wheel',source:'/source'} as any,{fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+  await hook({hook:'get_requires_for_legacy_wheel',source:'/source'} as any,{fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
  }finally{await environment.dispose();}
  const result=spawnSync(python,['-B','-c',String.raw`
 import contextlib,io,json,sys,types

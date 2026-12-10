@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {createPythonBuildBackend} from './build-backend.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 
 const python=process.env.LLM_TEST_PYTHON??'python3';
 const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ == "21.2.4"'],{timeout:5000}).status===0;
@@ -15,7 +15,7 @@ test('download filenames match pinned pip header parsing, MIME preference and re
    pythonBuildBackendProgram=start.invocation.args[1]!;
    const send=(value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
    await send({op:'text',text:'"download"'});await send({op:'done'});return 0;
-  }})})({hook:'read_download_filename',source:'https://example.test/download',responseUrl:'https://example.test/download',headers:[]},{fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+  }})})({hook:'read_download_filename',source:'https://example.test/download',responseUrl:'https://example.test/download',headers:[]},{fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
  }finally{await environment.dispose();}
  const result=spawnSync(python,['-B','-c',String.raw`
 import json,sys,types,mimetypes

@@ -1,15 +1,16 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {registerYieldCheckpoint} from 'safe-bash-contracts/yield';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 async function fixture() {
- const backing=new MemoryFileSystem();
+ const backing=createMemoryFuseFileSystem();
  const bytes=new Uint8Array(1024*1024+7).map((_,index)=>index%251);
- await backing.writeFile('/wheel.whl',bytes);
+ await writeFuseFile(backing, '/wheel.whl', bytes);
  let closes=0,reads=0,opens=0;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='open')return async(...args:Parameters<typeof target.open>)=>{opens++;return target.open(...args);};
   if(key==='read')return async(...args:Parameters<typeof target.read>)=>{assert.ok(args[3]<=65536);reads++;return target.read(...args);};
   if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closes++;await target.release(...args);};
@@ -45,7 +46,7 @@ test('canonical replay refuses changed content after authentication',async()=>{
  const f=await fixture();
  try {
   const opened=await f.environment.dispatch('package-open',[f.start.session,'file:///wheel.whl'],f.context) as {key:string};
-  await f.backing.writeFile('/wheel.whl',new Uint8Array(f.bytes.length));
+  await writeFuseFile(f.backing, '/wheel.whl', new Uint8Array(f.bytes.length));
   await assert.rejects(f.environment.dispatch('package-read',[f.start.session,opened.key,0,32],f.context),/changed/);
  }finally{await f.environment.finish(f.start);await f.environment.dispose();}
  assert.equal(f.count().closes,1);
@@ -167,7 +168,7 @@ test('retained wheel reads reject changed content and close every source after o
  const receipt=await f.environment.dispatch('package-retain',[start.session,opened.key],context) as {token:string;url:string};
  failedIndex=sequence;
  await f.environment.dispatch('package-open',[start.session,'file:///wheel.whl'],context);
- await f.backing.writeFile(decodeURIComponent(new URL(receipt.url).pathname),new Uint8Array(f.bytes.length));
+ await writeFuseFile(f.backing, decodeURIComponent(new URL(receipt.url).pathname), new Uint8Array(f.bytes.length));
  await assert.rejects(f.environment.dispatch('package-read-retained',[start.session,receipt.token,0,1],context),/changed/);
  await assert.rejects(Promise.resolve(f.environment.finish(start)),error=>error===failure);
  await assert.rejects(f.environment.dispose(),error=>error===failure);
@@ -175,13 +176,13 @@ test('retained wheel reads reject changed content and close every source after o
 });
 
 for(const configured of [false,true])for(const outcome of ['success','integrity','limit','body','abort'] as const)test(`canonical FUSE reads retire on ${outcome}; configured=${configured}`,async()=>{
- const backing=new MemoryFileSystem(),controller=new AbortController();
+ const backing=createMemoryFuseFileSystem(),controller=new AbortController();
  const source='/remote/wheel.whl',reason=new Error('source aborted');
- await backing.mkdir('/remote');
- if(configured)await backing.mkdir('/scratch');
- const bytes=new Uint8Array(3*65536);for(let index=0;index<3;index++)bytes.fill(index+1,index*65536,(index+1)*65536);await backing.writeFile(source,bytes);
+ await mkdirFusePath(backing, '/remote');
+ if(configured)await mkdirFusePath(backing, '/scratch');
+ const bytes=new Uint8Array(3*65536);for(let index=0;index<3;index++)bytes.fill(index+1,index*65536,(index+1)*65536);await writeFuseFile(backing, source, bytes);
  let pulled=0,retired=0;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='read')return async(...args:Parameters<typeof target.read>)=>{
    assert.ok(args[3]<=65536);if(++pulled===2){if(outcome==='body')throw new Error('source failed');if(outcome==='abort')controller.abort(reason);}
    return target.read(...args);
@@ -200,5 +201,5 @@ for(const configured of [false,true])for(const outcome of ['success','integrity'
   else await assert.rejects(opening,outcome==='integrity'?/integrity/:outcome==='limit'?/maxDownloadBytes/:/source failed/);
  }finally{await environment.finish(start);await environment.dispose();}
  assert.equal(retired,1);
- assert.deepEqual((await backing.readdir('/')).map(entry=>entry.name),configured?['remote','scratch']:['remote']);
+ assert.deepEqual((await readFuseDirectory(backing, '/')).map(entry=>new TextDecoder().decode(entry.name)),configured?['remote','scratch']:['remote']);
 });

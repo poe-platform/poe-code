@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('requirement file continuations and comments match native pip preprocessing',async()=>{
@@ -22,10 +23,10 @@ test('requirement file continuations and comments match native pip preprocessing
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
  const expected=JSON.parse(native.stdout) as string[][];
  for(const [index,source] of sources.entries()){
-  const fs=new MemoryFileSystem();await fs.writeFile('/requirements.txt',new TextEncoder().encode(source));
+  const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/requirements.txt', new TextEncoder().encode(source));
   const environment=createPythonPackageEnvironment();
   try {
-   const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+   const prepared=await environment.prepare({fs:fs,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
    assert.deepEqual(prepared.requested,expected[index],JSON.stringify(source));
    await environment.finish(prepared);
   }finally{await environment.dispose();}
@@ -41,12 +42,12 @@ test('requirements expand only caller environment values using native pip substi
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
  const expected=JSON.parse(native.stdout) as string[][];
  for(const [index,source] of sources.entries()){
-  const fs=new MemoryFileSystem();await fs.writeFile('/requirements.txt',new TextEncoder().encode(source));
+  const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/requirements.txt', new TextEncoder().encode(source));
   const environment=createPythonPackageEnvironment();
   try{
-   const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/',env,requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+   const prepared=await environment.prepare({fs:fs,cwd:'/',env,requirementFiles:['requirements.txt'],signal:new AbortController().signal});
    assert.deepEqual(prepared.requested,expected[index],source);await environment.finish(prepared);
-   const isolated=await environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+   const isolated=await environment.prepare({fs:fs,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
    if(source==='alpha==${VERSION}')assert.deepEqual(isolated.requested,[source]);
    await environment.finish(isolated);
   }finally{await environment.dispose();}

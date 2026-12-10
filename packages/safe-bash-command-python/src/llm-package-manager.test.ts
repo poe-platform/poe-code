@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {toByteSource, type CommandContext} from 'safe-bash-contracts';
 import {createPythonPackageEnvironment} from './provisioning.js';
 import {createPythonLlmPackageManager} from './llm-package-manager.js';
 
 function context(): CommandContext {
-  return {command:'llm',args:[],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,
+  return {command:'llm',args:[],fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,
     stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}} as CommandContext;
 }
 

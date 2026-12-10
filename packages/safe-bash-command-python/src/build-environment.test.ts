@@ -1,13 +1,14 @@
-import {writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment, type PythonPackageEnvironment} from './provisioning.js';
 import {createPythonPackageManifestStore} from './manifest.js';
 import {createPythonPackageCache} from './cache.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
 
-const context=()=>({fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal});
+const context=()=>({fs:createMemoryFuseFileSystem(),cwd:'/',signal:new AbortController().signal});
 
 test('build dependencies have private snapshots even with a shared target manifest and cache directory',async()=>{
  const ctx=context(),manifestStore=createPythonPackageManifestStore();
@@ -86,9 +87,9 @@ test('build disposal aborts downloads and waits for observable transport retirem
 });
 
 test('failed retained-handle retirement remains observable on repeated build disposal',async()=>{
- const backing=new MemoryFileSystem(),failure=new Error('build artifact close failed');let closed=0;
- await backing.writeFile('/backend.whl',new Uint8Array([1]));
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem(),failure=new Error('build artifact close failed');let closed=0;
+ await writeFuseFile(backing, '/backend.whl', new Uint8Array([1]));
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);throw failure;};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});

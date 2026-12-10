@@ -1,7 +1,8 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 const python=process.env.LLM_TEST_PYTHON??'python3';
@@ -24,43 +25,43 @@ with patch('pip._internal.req.req_file.get_file_content',side_effect=lambda path
  print(json.dumps([line.requirement for line in RequirementsFileParser(None,get_line_parser(None)).parse('/project/requirements.txt',False)]))
 `],{input:JSON.stringify(files),encoding:'utf8',timeout:5000});
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
- const fs=new MemoryFileSystem();await fs.mkdir('/project/nested',{recursive:true});
- for(const [path,source] of Object.entries(files))await fs.writeFile(path,new TextEncoder().encode(source));
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/project/nested', {recursive:true});
+ for(const [path,source] of Object.entries(files))await writeFuseFile(fs, path, new TextEncoder().encode(source));
  const environment=createPythonPackageEnvironment();
  try{
-  const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/project',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+  const prepared=await environment.prepare({fs:fs,cwd:'/project',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
   assert.deepEqual(prepared.requested,[...new Set(JSON.parse(native.stdout) as string[])]);
   await environment.finish(prepared);
  }finally{await environment.dispose();}
 });
 
 test('requirements reject active cycles including directory symlinks and permit later reuse',async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/project',{recursive:true});
- await fs.symlink('/project','/project/link');
- await fs.writeFile('/project/requirements.txt',new TextEncoder().encode('-r link/requirements.txt'));
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/project', {recursive:true});
+ await symlinkFusePath(fs, '/project', '/project/link');
+ await writeFuseFile(fs, '/project/requirements.txt', new TextEncoder().encode('-r link/requirements.txt'));
  const environment=createPythonPackageEnvironment();
  try{
-  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/project',requirementFiles:['requirements.txt'],signal:new AbortController().signal}),/Recursive Python requirements/);
-  await fs.writeFile('/project/requirements.txt',new TextEncoder().encode('alpha==1'));
-  const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/project',requirementFiles:['requirements.txt','requirements.txt'],signal:new AbortController().signal});
+  await assert.rejects(environment.prepare({fs:fs,cwd:'/project',requirementFiles:['requirements.txt'],signal:new AbortController().signal}),/Recursive Python requirements/);
+  await writeFuseFile(fs, '/project/requirements.txt', new TextEncoder().encode('alpha==1'));
+  const prepared=await environment.prepare({fs:fs,cwd:'/project',requirementFiles:['requirements.txt','requirements.txt'],signal:new AbortController().signal});
   assert.deepEqual(prepared.requested,['alpha==1']);await environment.finish(prepared);
  }finally{await environment.dispose();}
 });
 
 test('nested requirements share the caller byte allowance and retain cancellation',async()=>{
- const fs=new MemoryFileSystem();
- await fs.writeFile('/one',new TextEncoder().encode('-r two'));
- await fs.writeFile('/two',new TextEncoder().encode('alpha'));
+ const fs=createMemoryFuseFileSystem();
+ await writeFuseFile(fs, '/one', new TextEncoder().encode('-r two'));
+ await writeFuseFile(fs, '/two', new TextEncoder().encode('alpha'));
  for(const maxRequirementBytes of [1,6,10,11]){
   const environment=createPythonPackageEnvironment({maxRequirementBytes});
   try{
-   const prepare=()=>environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['one'],signal:new AbortController().signal});
+   const prepare=()=>environment.prepare({fs:fs,cwd:'/',requirementFiles:['one'],signal:new AbortController().signal});
    if(maxRequirementBytes<11)await assert.rejects(prepare);
    else{const prepared=await prepare();assert.deepEqual(prepared.requested,['alpha']);await environment.finish(prepared);}
   }finally{await environment.dispose();}
  }
  const controller=new AbortController(),reason=new Error('stop includes');
- const observed=new Proxy(fs.fuse!,{get(target,key){if(key==='read')return async(...args:Parameters<typeof target.read>)=>{const bytes=await target.read(...args);controller.abort(reason);return bytes;};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+ const observed=new Proxy(fs,{get(target,key){if(key==='read')return async(...args:Parameters<typeof target.read>)=>{const bytes=await target.read(...args);controller.abort(reason);return bytes;};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
  const environment=createPythonPackageEnvironment();
  try{await assert.rejects(environment.prepare({fs:observed,cwd:'/',requirementFiles:['one'],signal:controller.signal}),error=>error===reason);}
  finally{await environment.dispose();}
@@ -78,10 +79,10 @@ with patch('pip._internal.req.req_file.get_file_content',side_effect=lambda path
 `],{input:JSON.stringify(files),encoding:'utf8',timeout:5000});
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
  const expected=JSON.parse(native.stdout) as [string,boolean][];
- const fs=new MemoryFileSystem();for(const [path,value]of Object.entries(files))await fs.writeFile(path,new TextEncoder().encode(value));
+ const fs=createMemoryFuseFileSystem();for(const [path,value]of Object.entries(files))await writeFuseFile(fs, path, new TextEncoder().encode(value));
  const environment=createPythonPackageEnvironment();
  try{
-  const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['req'],signal:new AbortController().signal});
+  const prepared=await environment.prepare({fs:fs,cwd:'/',requirementFiles:['req'],signal:new AbortController().signal});
   assert.deepEqual(prepared.requested,expected.filter(([,constraint])=>!constraint).map(([requirement])=>requirement));
   assert.deepEqual(prepared.constraints,expected.filter(([,constraint])=>constraint).map(([requirement])=>requirement));
   await environment.finish(prepared);
@@ -119,11 +120,11 @@ session.close()
 `],{input:JSON.stringify(files),encoding:'utf8',timeout:5000});
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
  const expected=JSON.parse(native.stdout) as {indexes:string[];pre:boolean;roots:string[]};
- const fs=new MemoryFileSystem();for(const [path,value]of Object.entries(files))await fs.writeFile(path,new TextEncoder().encode(value));
+ const fs=createMemoryFuseFileSystem();for(const [path,value]of Object.entries(files))await writeFuseFile(fs, path, new TextEncoder().encode(value));
  let sourceControls:unknown;
  const environment=createPythonPackageEnvironment({prepareRequirements:async(requirements,context)=>{sourceControls={indexes:context.noIndex?[]:[context.indexUrl,...context.extraIndexUrls??[]],pre:!!context.pre};return requirements;}});
  try{
-  const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['/req'],constraintFiles:['/pins'],env:{INDEX:'https://expanded/simple'},signal:new AbortController().signal});
+  const prepared=await environment.prepare({fs:fs,cwd:'/',requirementFiles:['/req'],constraintFiles:['/pins'],env:{INDEX:'https://expanded/simple'},signal:new AbortController().signal});
   assert.deepEqual(prepared.indexUrls,expected.indexes);assert.equal(!!prepared.pre,expected.pre);assert.deepEqual(prepared.requested,expected.roots);
   assert.deepEqual(sourceControls,{indexes:expected.indexes,pre:expected.pre});await environment.finish(prepared);
  }finally{await environment.dispose();}

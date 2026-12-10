@@ -1,11 +1,12 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 import {installPythonPackages} from './provisioning-runtime.js';
 
  test('saved record ordinals spill independently of preloaded names and retire at publication',async()=>{
- const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
+ const fs=createMemoryFuseFileSystem(),context={fs:fs,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('records-start');await call('names-start');await call('names-add','protected');await call('names-seal');
@@ -15,13 +16,13 @@ import {installPythonPackages} from './provisioning-runtime.js';
    assert.equal(await call('records-has','package-'+i),true);
   }
   await call('records-seal');
-  assert.deepEqual(await fs.readdir('/'),[],'scratch remains anonymous during use');
+  assert.deepEqual(await readFuseDirectory(fs, '/'),[],'scratch remains anonymous during use');
   assert.equal(await call('records-get','package-0'),0);assert.equal(await call('records-get','package-129'),129);
   assert.equal(await call('records-get','missing'),null);assert.equal(await call('names-has','package-0'),false);
   await environment.dispatch('package-commit',[start.session,[]],context);
-  const retained=await fs.readdir('/');assert.equal(retained.length,1,'only the environment manifest survives publication');assert.ok(retained[0]);assert.ok(retained[0].name.startsWith('.python-install-'));assert.equal((await fs.readdir('/'+retained[0].name)).length,1);
+  const retained=await readFuseDirectory(fs, '/');assert.equal(retained.length,1,'only the environment manifest survives publication');assert.ok(retained[0]);assert.ok(new TextDecoder().decode(retained[0].name).startsWith('.python-install-'));assert.equal((await readFuseDirectory(fs, '/'+new TextDecoder().decode(retained[0].name))).length,1);
  }finally{await environment.finish(start);await environment.dispose();}
- assert.deepEqual(await fs.readdir('/'),[]);
+ assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });
 
 test('installer transfers individual saved records without serializing the complete input or guest output',async()=>{

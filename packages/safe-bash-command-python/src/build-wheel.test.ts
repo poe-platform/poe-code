@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, rmdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {publishPythonBuildWheel} from './build-wheel.js';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
@@ -9,15 +10,15 @@ for(const capability of ['mkdir','publish'] as const)test(`wheel publication rej
  const {backing,context,handles}=await fixture();
  const fs={...context.fs};delete fs[capability];
  await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',200000,{...context,fs}),{code:'ENOTSUP'});
- assert.deepEqual(await backing.readdir('/wheels'),[]);
+ assert.deepEqual(await readFuseDirectory(backing, '/wheels'),[]);
  assert.deepEqual(handles(),[0,0]);
 });
 async function fixture(){
- const backing=new MemoryFileSystem();
- await backing.mkdir('/build');await backing.mkdir('/wheels');
- await backing.writeFile('/build/'+filename,new Uint8Array(131079).fill(42));
+ const backing=createMemoryFuseFileSystem();
+ await mkdirFusePath(backing, '/build');await mkdirFusePath(backing, '/wheels');
+ await writeFuseFile(backing, '/build/'+filename, new Uint8Array(131079).fill(42));
  let reads=0,closes=0;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='open')return async(...args:Parameters<typeof target.open>)=>{reads++;return target.open(...args);};
   if(key==='read')return async(...args:Parameters<typeof target.read>)=>{assert.ok(args[3]<=65536);return target.read(...args);};
   if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closes++;await target.release(...args);};
@@ -29,7 +30,7 @@ test('published wheel survives build deletion and opens offline with integrity',
  const {backing,context,handles}=await fixture();
  const wheel=await publishPythonBuildWheel('/build/'+filename,'/wheels',200000,context);
  assert.ok(wheel.url.endsWith('/'+filename));assert.equal(wheel.size,131079);
- await backing.unlink('/build/'+filename);
+ await removeFusePath(backing, '/build/'+filename);
  const environment=createPythonPackageEnvironment({offline:true});
  const start=await environment.prepare(context);
  try{
@@ -42,16 +43,16 @@ test('published wheel survives build deletion and opens offline with integrity',
 test('different bytes with the same wheel filename retain both published artifacts',async()=>{
  const {backing,context}=await fixture();
  const first=await publishPythonBuildWheel('/build/'+filename,'/wheels',200000,context);
- await backing.writeFile('/build/'+filename,Uint8Array.of(9));
+ await writeFuseFile(backing, '/build/'+filename, Uint8Array.of(9));
  const second=await publishPythonBuildWheel('/build/'+filename,'/wheels',200000,context);
  assert.notEqual(first.url,second.url);
- assert.equal((await backing.readFile(decodeURIComponent(new URL(first.url).pathname))).length,first.size);
- assert.deepEqual(await backing.readFile(decodeURIComponent(new URL(second.url).pathname)),Uint8Array.of(9));
+ assert.equal((await readFuseFile(backing, decodeURIComponent(new URL(first.url).pathname))).length,first.size);
+ assert.deepEqual(await readFuseFile(backing, decodeURIComponent(new URL(second.url).pathname)),Uint8Array.of(9));
 });
 test('publication rejects oversized input before creating destination entries',async()=>{
  const {backing,context,handles}=await fixture();
  await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',3,context),/maxDownloadBytes/);
- assert.deepEqual(await backing.readdir('/wheels'),[]);assert.equal(handles()[0],handles()[1]);
+ assert.deepEqual(await readFuseDirectory(backing, '/wheels'),[]);assert.equal(handles()[0],handles()[1]);
 });
 
 test('publishing identical bytes twice returns the same durable URL',async()=>{
@@ -66,17 +67,17 @@ test('cancellation during staging closes retained readers and removes staging',a
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',200000,{...context,fs,signal:controller.signal}),/stop publication/);
- for(const entry of await backing.readdir('/wheels'))assert.deepEqual(await backing.readdir('/wheels/'+entry.name),[]);
+ for(const entry of await readFuseDirectory(backing, '/wheels'))assert.deepEqual(await readFuseDirectory(backing, '/wheels/'+new TextDecoder().decode(entry.name)),[]);
  assert.equal(handles()[0],handles()[1]);
 });
 test('publication rejects a substituted digest directory symlink',async()=>{
  const {backing,context}=await fixture();
  const first=await publishPythonBuildWheel('/build/'+filename,'/wheels',200000,context);
  const path='/wheels/'+first.digest;
- await backing.unlink(path+'/'+filename);await backing.rmdir(path);
- await backing.mkdir('/outside');await backing.symlink('/outside',path);
+ await removeFusePath(backing, path+'/'+filename);await rmdirFusePath(backing, path);
+ await mkdirFusePath(backing, '/outside');await symlinkFusePath(backing, '/outside', path);
  await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',200000,context));
- assert.deepEqual(await backing.readdir('/outside'),[]);
+ assert.deepEqual(await readFuseDirectory(backing, '/outside'),[]);
 });
 
 test('cancellation drains an admitted source read before closing its handle',async()=>{
@@ -94,5 +95,5 @@ test('cancellation drains an admitted source read before closing its handle',asy
  await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(settled,false);assert.equal(handles()[1],0);
  release();await rejection;assert.equal(handles()[0],handles()[1]);
- for(const entry of await backing.readdir('/wheels'))assert.deepEqual(await backing.readdir('/wheels/'+entry.name),[]);
+ for(const entry of await readFuseDirectory(backing, '/wheels'))assert.deepEqual(await readFuseDirectory(backing, '/wheels/'+new TextDecoder().decode(entry.name)),[]);
 });

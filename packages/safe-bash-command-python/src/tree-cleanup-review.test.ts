@@ -1,9 +1,10 @@
+import { openFuseFile, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from 'node:assert';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { test } from 'node:test';
 import {
-  createDeviceFuseFileSystem, createMountFuseFileSystem, FsError, MemoryFileSystem, MountFileSystem, PythonFileSystem,
-  scopeFuseFileSystem, withFileSystemQuota,
+  createDeviceFuseFileSystem, createMountFuseFileSystem, FsError, createMemoryFuseFileSystem, PythonFileSystem,
+  scopeFuseFileSystem, createQuotaFuseFileSystem,
 } from '@poe-code/safe-fs/core';
 import type { FuseFileSystem } from '@poe-code/safe-fs/core';
 
@@ -21,114 +22,115 @@ async function assertPending(work: Promise<unknown>) {
 }
 
 test('tree cleanup preserves symlink targets and external hardlinks', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
-  await fs.mkdir('/temporary/nested', { recursive: true });
-  await fs.mkdir('/outside');
-  await fs.writeFile('/outside/keep', new Uint8Array([1, 2, 3]));
-  await fs.link('/outside/keep', '/temporary/nested/first');
-  await fs.link('/outside/keep', '/temporary/second');
-  await fs.symlink('/outside', '/temporary/nested/link');
-  await fs.symlink('/temporary', '/temporary/cycle');
-  await fs.symlink('/missing', '/temporary/dangling');
+  await mkdirFusePath(fs, '/temporary/nested', { recursive: true });
+  await mkdirFusePath(fs, '/outside');
+  await writeFuseFile(fs, '/outside/keep', new Uint8Array([1, 2, 3]));
+  await linkFusePath(fs, '/outside/keep', '/temporary/nested/first');
+  await linkFusePath(fs, '/outside/keep', '/temporary/second');
+  await symlinkFusePath(fs, '/outside', '/temporary/nested/link');
+  await symlinkFusePath(fs, '/temporary', '/temporary/cycle');
+  await symlinkFusePath(fs, '/missing', '/temporary/dangling');
   await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
-  await assert.rejects(fs.lstat('/temporary'), { code: 'ENOENT' });
-  assert.deepEqual(await fs.readFile('/outside/keep'), new Uint8Array([1, 2, 3]));
-  assert.equal((await fs.stat('/outside/keep')).nlink, 1);
+  await assert.rejects(statFusePath(fs, '/temporary', { followFinal: false }), { code: 'ENOENT' });
+  assert.deepEqual(await readFuseFile(fs, '/outside/keep'), new Uint8Array([1, 2, 3]));
+  assert.equal((await statFusePath(fs, '/outside/keep')).nlink, 1n);
 });
 
 for (const replacement of ['directory', 'symlink', 'missing'] as const) {
   test(`tree identity race refuses a ${replacement} substituted after lstat`, async context => {
-    const fs = new MemoryFileSystem();
-    const core = fs.fuse!;
-    await fs.mkdir('/temporary');
-    await fs.writeFile('/temporary/owned', new Uint8Array([1]));
-    await fs.mkdir('/outside');
-    await fs.writeFile('/outside/keep', new Uint8Array([2]));
-    const lstat = fs.lstat.bind(fs);
+    const fs = createMemoryFuseFileSystem();
+    const core = fs;
+    await mkdirFusePath(fs, '/temporary');
+    await writeFuseFile(fs, '/temporary/owned', new Uint8Array([1]));
+    await mkdirFusePath(fs, '/outside');
+    await writeFuseFile(fs, '/outside/keep', new Uint8Array([2]));
+    let replaced = false;
     const lookup = core.lookup;
     context.mock.method(core, 'lookup', async (...args: Parameters<typeof lookup>) => {
       const observed = await lookup(...args);
-      if (args[0] === core.root && new TextDecoder().decode(args[1]) === 'temporary') {
-        await fs.rename('/temporary', '/retained');
+      if (!replaced && args[0] === core.root && new TextDecoder().decode(args[1]) === 'temporary') {
+        replaced = true;
+        await renameFusePath(fs, '/temporary', '/retained');
         if (replacement === 'directory') {
-          await fs.mkdir('/temporary');
-          await fs.writeFile('/temporary/new', new Uint8Array([3]));
-        } else if (replacement === 'symlink') await fs.symlink('/outside', '/temporary');
+          await mkdirFusePath(fs, '/temporary');
+          await writeFuseFile(fs, '/temporary/new', new Uint8Array([3]));
+        } else if (replacement === 'symlink') await symlinkFusePath(fs, '/outside', '/temporary');
       }
       return observed;
     });
     const service = new PythonFileSystem(core, { cwd: '/' });
     context.after(() => service.close());
     await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'EAGAIN' });
-    assert.deepEqual(await fs.readFile('/retained/owned'), new Uint8Array([1]));
-    assert.deepEqual(await fs.readFile('/outside/keep'), new Uint8Array([2]));
-    if (replacement === 'directory') assert.deepEqual(await fs.readFile('/temporary/new'), new Uint8Array([3]));
-    if (replacement === 'symlink') assert.equal(await fs.readlink('/temporary'), '/outside');
-    if (replacement === 'missing') await assert.rejects(lstat('/temporary'), { code: 'ENOENT' });
+    assert.deepEqual(await readFuseFile(fs, '/retained/owned'), new Uint8Array([1]));
+    assert.deepEqual(await readFuseFile(fs, '/outside/keep'), new Uint8Array([2]));
+    if (replacement === 'directory') assert.deepEqual(await readFuseFile(fs, '/temporary/new'), new Uint8Array([3]));
+    if (replacement === 'symlink') assert.equal(await readlinkFusePath(fs, '/temporary'), '/outside');
+    if (replacement === 'missing') await assert.rejects(statFusePath(fs, '/temporary', {followFinal:false}), { code: 'ENOENT' });
   });
 }
 
 test('parent replacement refuses deletion even when the selected tree inode is moved back', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir('/parent/tree', { recursive: true });
-  await fs.writeFile('/parent/tree/keep', new Uint8Array([4]));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, '/parent/tree', { recursive: true });
+  await writeFuseFile(fs, '/parent/tree/keep', new Uint8Array([4]));
   const removeTree = core.removeTree!;
   core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
-    await fs.rename('/parent', '/old-parent');
-    await fs.mkdir('/parent');
-    await fs.rename('/old-parent/tree', '/parent/tree');
+    await renameFusePath(fs, '/parent', '/old-parent');
+    await mkdirFusePath(fs, '/parent');
+    await renameFusePath(fs, '/old-parent/tree', '/parent/tree');
     return removeTree(...args);
   });
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/parent/tree'] }), { code: 'EAGAIN' });
-  assert.deepEqual(await fs.readFile('/parent/tree/keep'), new Uint8Array([4]));
+  assert.deepEqual(await readFuseFile(fs, '/parent/tree/keep'), new Uint8Array([4]));
 });
 
 test('an ancestor symlink retargeted at the mutation boundary cannot redirect cleanup', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir('/owned/tree', { recursive: true });
-  await fs.mkdir('/outside/tree', { recursive: true });
-  await fs.writeFile('/owned/tree/file', new Uint8Array([1]));
-  await fs.writeFile('/outside/tree/file', new Uint8Array([2]));
-  await fs.symlink('/owned', '/alias');
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, '/owned/tree', { recursive: true });
+  await mkdirFusePath(fs, '/outside/tree', { recursive: true });
+  await writeFuseFile(fs, '/owned/tree/file', new Uint8Array([1]));
+  await writeFuseFile(fs, '/outside/tree/file', new Uint8Array([2]));
+  await symlinkFusePath(fs, '/owned', '/alias');
   const removeTree = core.removeTree!;
   core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
-    await fs.unlink('/alias');
-    await fs.symlink('/outside', '/alias');
+    await removeFusePath(fs, '/alias');
+    await symlinkFusePath(fs, '/outside', '/alias');
     return removeTree(...args);
   });
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/alias/tree'] }), { code: 'EAGAIN' });
-  assert.deepEqual(await fs.readFile('/owned/tree/file'), new Uint8Array([1]));
-  assert.deepEqual(await fs.readFile('/outside/tree/file'), new Uint8Array([2]));
+  assert.deepEqual(await readFuseFile(fs, '/owned/tree/file'), new Uint8Array([1]));
+  assert.deepEqual(await readFuseFile(fs, '/outside/tree/file'), new Uint8Array([2]));
 });
 
 test('a child replaced by an outside symlink before atomic deletion is not traversed', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir('/temporary/child', { recursive: true });
-  await fs.mkdir('/outside');
-  await fs.writeFile('/temporary/child/keep', new Uint8Array([1]));
-  await fs.writeFile('/outside/keep', new Uint8Array([2]));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, '/temporary/child', { recursive: true });
+  await mkdirFusePath(fs, '/outside');
+  await writeFuseFile(fs, '/temporary/child/keep', new Uint8Array([1]));
+  await writeFuseFile(fs, '/outside/keep', new Uint8Array([2]));
   const removeTree = core.removeTree!;
   core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
-    await fs.rename('/temporary/child', '/retained');
-    await fs.symlink('/outside', '/temporary/child');
+    await renameFusePath(fs, '/temporary/child', '/retained');
+    await symlinkFusePath(fs, '/outside', '/temporary/child');
     return removeTree(...args);
   });
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'EAGAIN' });
-  assert.equal(await fs.readlink('/temporary/child'), '/outside');
-  assert.deepEqual(await fs.readFile('/retained/keep'), new Uint8Array([1]));
-  assert.deepEqual(await fs.readFile('/outside/keep'), new Uint8Array([2]));
+  assert.equal(await readlinkFusePath(fs, '/temporary/child'), '/outside');
+  assert.deepEqual(await readFuseFile(fs, '/retained/keep'), new Uint8Array([1]));
+  assert.deepEqual(await readFuseFile(fs, '/outside/keep'), new Uint8Array([2]));
 });
 
 for (const [path, code] of [
@@ -136,26 +138,26 @@ for (const [path, code] of [
   ['/temporary/..', 'EINVAL'], ['/', 'EBUSY'],
 ] as const) {
   test(`cleanup rejects dangerous final spelling ${path} without deleting data`, async context => {
-    const fs = new MemoryFileSystem();
-    const core = fs.fuse!;
-    await fs.mkdir('/temporary');
-    await fs.writeFile('/temporary/keep', new Uint8Array([5]));
-    await fs.symlink('/temporary', '/alias');
+    const fs = createMemoryFuseFileSystem();
+    const core = fs;
+    await mkdirFusePath(fs, '/temporary');
+    await writeFuseFile(fs, '/temporary/keep', new Uint8Array([5]));
+    await symlinkFusePath(fs, '/temporary', '/alias');
     const service = new PythonFileSystem(core, { cwd: '/' });
     context.after(() => service.close());
     await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code });
-    assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([5]));
-    assert.equal(await fs.readlink('/alias'), '/temporary');
+    assert.deepEqual(await readFuseFile(fs, '/temporary/keep'), new Uint8Array([5]));
+    assert.equal(await readlinkFusePath(fs, '/alias'), '/temporary');
   });
 }
 
 for (const phase of ['lookup', 'getattr', 'removeTree'] as const) {
   for (const reason of [new FsError('ENOENT'), null, false] as const) {
     test(`cancellation at ${phase} preserves reason ${String(reason)} and the entire tree`, async context => {
-      const fs = new MemoryFileSystem();
-      const core = fs.fuse!;
-      await fs.mkdir('/temporary');
-      await fs.writeFile('/temporary/keep', new Uint8Array([6]));
+      const fs = createMemoryFuseFileSystem();
+      const core = fs;
+      await mkdirFusePath(fs, '/temporary');
+      await writeFuseFile(fs, '/temporary/keep', new Uint8Array([6]));
       const controller = new AbortController();
       const entered = deferred<AbortSignal>();
       const release = deferred();
@@ -190,7 +192,7 @@ for (const phase of ['lookup', 'getattr', 'removeTree'] as const) {
         assert.equal(signal.reason, reason);
         release.resolve();
         await operation;
-        assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([6]));
+        assert.deepEqual(await readFuseFile(fs, '/temporary/keep'), new Uint8Array([6]));
       } finally {
         release.resolve();
         await Promise.allSettled([operation, service.close()]);
@@ -200,10 +202,10 @@ for (const phase of ['lookup', 'getattr', 'removeTree'] as const) {
 }
 
 test('close drains admitted tree removal, rejects new work, and retires descriptors once', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir('/temporary');
-  await fs.writeFile('/temporary/keep', new Uint8Array([7]));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, '/temporary');
+  await writeFuseFile(fs, '/temporary/keep', new Uint8Array([7]));
   const closed = context.mock.method(core, 'release', core.release);
   const entered = deferred<AbortSignal>();
   const release = deferred();
@@ -230,7 +232,7 @@ test('close drains admitted tree removal, rejects new work, and retires descript
     await Promise.all([operation, closing]);
     assert.equal(closed.mock.callCount(), 1);
     await assert.rejects(service.dispatch({ op: 'fstat', args: [descriptor] }), { code: 'EBADF' });
-    assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([7]));
+    assert.deepEqual(await readFuseFile(fs, '/temporary/keep'), new Uint8Array([7]));
   } finally {
     release.resolve();
     await Promise.allSettled([operation, service.close()]);
@@ -238,11 +240,11 @@ test('close drains admitted tree removal, rejects new work, and retires descript
 });
 
 test('cancellation after deletion commits does not resurrect the tree or bypass close draining', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir('/temporary');
-  await fs.writeFile('/temporary/file', new Uint8Array([1]));
-  await fs.writeFile('/outside', new Uint8Array([2]));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, '/temporary');
+  await writeFuseFile(fs, '/temporary/file', new Uint8Array([1]));
+  await writeFuseFile(fs, '/outside', new Uint8Array([2]));
   const committed = deferred();
   const release = deferred();
   const removeTree = core.removeTree!;
@@ -259,11 +261,11 @@ test('cancellation after deletion commits does not resurrect the tree or bypass 
     await committed.promise;
     const closing = service.close();
     await assertPending(closing);
-    await assert.rejects(fs.lstat('/temporary'), { code: 'ENOENT' });
+    await assert.rejects(statFusePath(fs, '/temporary', { followFinal: false }), { code: 'ENOENT' });
     release.resolve();
     await Promise.all([operation, closing]);
-    await assert.rejects(fs.lstat('/temporary'), { code: 'ENOENT' });
-    assert.deepEqual(await fs.readFile('/outside'), new Uint8Array([2]));
+    await assert.rejects(statFusePath(fs, '/temporary', { followFinal: false }), { code: 'ENOENT' });
+    assert.deepEqual(await readFuseFile(fs, '/outside'), new Uint8Array([2]));
   } finally {
     release.resolve();
     await Promise.allSettled([operation, service.close()]);
@@ -271,10 +273,10 @@ test('cancellation after deletion commits does not resurrect the tree or bypass 
 });
 
 test('rmtree observes cancellation after an uncooperative retained lookup resolves', async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/temporary');
-  await fs.writeFile('/temporary/keep', new Uint8Array([3]));
-  const core = fs.fuse!, entered = deferred(), release = deferred();
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/temporary');
+  await writeFuseFile(fs, '/temporary/keep', new Uint8Array([3]));
+  const core = fs, entered = deferred(), release = deferred();
   const lookup = core.lookup;
   context.mock.method(core, 'lookup', async (...args: Parameters<typeof lookup>) => {
     const entry = await lookup(...args); entered.resolve(); await release.promise; return entry;
@@ -286,75 +288,75 @@ test('rmtree observes cancellation after an uncooperative retained lookup resolv
   try {
     await entered.promise; controller.abort(reason); release.resolve(); await operation;
     assert.equal(removed.mock.callCount(), 0);
-    assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([3]));
+    assert.deepEqual(await readFuseFile(fs, '/temporary/keep'), new Uint8Array([3]));
   } finally { release.resolve(); await Promise.allSettled([operation, service.close()]); }
 });
 
 test('successful deletion retains open file bytes until service retirement releases quota', async context => {
-  const fs = new MemoryFileSystem({ maxBytes: 4 });
-  const core = fs.fuse!;
-  await fs.mkdir('/temporary');
-  await fs.writeFile('/temporary/file', new Uint8Array([1, 2, 3, 4]));
+  const fs = createMemoryFuseFileSystem({ maxBytes: 4 });
+  const core = fs;
+  await mkdirFusePath(fs, '/temporary');
+  await writeFuseFile(fs, '/temporary/file', new Uint8Array([1, 2, 3, 4]));
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   const descriptor = await service.dispatch({ op: 'open', args: ['/temporary/file', 2] });
   assert.equal(typeof descriptor, 'number');
   await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
-  await assert.rejects(fs.lstat('/temporary'), { code: 'ENOENT' });
+  await assert.rejects(statFusePath(fs, '/temporary', { followFinal: false }), { code: 'ENOENT' });
   assert.deepEqual(await service.dispatch({ op: 'read', args: [descriptor, 4, 0] }), new Uint8Array([1, 2, 3, 4]));
   assert.equal(await service.dispatch({ op: 'write', args: [descriptor, new Uint8Array([9]), 0] }), 1);
   assert.deepEqual(await service.dispatch({ op: 'read', args: [descriptor, 4, 0] }), new Uint8Array([9, 2, 3, 4]));
-  await assert.rejects(fs.writeFile('/next', new Uint8Array([5])), { code: 'ENOSPC' });
+  await assert.rejects(writeFuseFile(fs, '/next', new Uint8Array([5])), { code: 'ENOSPC' });
   await service.close();
-  await fs.writeFile('/next', new Uint8Array([5, 6, 7, 8]));
-  assert.deepEqual(await fs.readFile('/next'), new Uint8Array([5, 6, 7, 8]));
+  await writeFuseFile(fs, '/next', new Uint8Array([5, 6, 7, 8]));
+  assert.deepEqual(await readFuseFile(fs, '/next'), new Uint8Array([5, 6, 7, 8]));
 });
 
 test('repeated wide and deep tree retirement reclaims metadata and retained allocations', async context => {
-  const fs = new MemoryFileSystem({ maxRetainedBytes: 2048, maxMetadataUnits: 100, maxBytes: 128 });
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem({ maxRetainedBytes: 2048, maxMetadataUnits: 100, maxBytes: 128 });
+  const core = fs;
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   for (let iteration = 0; iteration < 40; iteration++) {
     const deepest = `/tree/${Array<string>(12).fill('child').join('/')}`;
-    await fs.mkdir(deepest, { recursive: true });
-    for (let index = 0; index < 8; index++) await fs.writeFile(`${deepest}/${index}`, new Uint8Array(16).fill(index));
-    const retained = await fs.openReadFile(`${deepest}/0`);
+    await mkdirFusePath(fs, deepest, { recursive: true });
+    for (let index = 0; index < 8; index++) await writeFuseFile(fs, `${deepest}/${index}`, new Uint8Array(16).fill(index));
+    const retained = await openFuseFile(fs, `${deepest}/0`, {flag:"r"});
     try {
       await service.dispatch({ op: 'rmtree', args: ['/tree'] });
-      assert.deepEqual(await retained.read(0, 16), new Uint8Array(16));
-      assert.deepEqual(await fs.readdir('/'), []);
-    } finally { await retained.close(); }
+      assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 16), new Uint8Array(16));
+      assert.deepEqual(await readFuseDirectory(fs, '/'), []);
+    } finally { await retained.release(); }
   }
 });
 
 test('readonly path capability selection survives device forwarding over a writable mount root', async context => {
-  const root = new MemoryFileSystem();
-  const backing = new MemoryFileSystem();
-  await backing.mkdir('/tree');
-  await backing.writeFile('/tree/keep', new Uint8Array([8]));
-  await root.symlink('/readonly/tree', '/alias');
-  const mount = createMountFuseFileSystem([{ path: '/', core: root.fuse!, readOnly: false }, { path: '/readonly', core: backing.fuse!, readOnly: true }]);
+  const root = createMemoryFuseFileSystem();
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, '/tree');
+  await writeFuseFile(backing, '/tree/keep', new Uint8Array([8]));
+  await symlinkFusePath(root, '/readonly/tree', '/alias');
+  const mount = createMountFuseFileSystem([{ path: '/', core: root, readOnly: false }, { path: '/readonly', core: backing, readOnly: true }]);
   const service = new PythonFileSystem(createDeviceFuseFileSystem(mount), { cwd: '/' });
   context.after(() => service.close());
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/readonly/tree'] }), false);
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/readonly/tree'] }), { code: 'EROFS' });
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/alias/'] }), { code: 'ENOTDIR' });
-  assert.deepEqual(await backing.readFile('/tree/keep'), new Uint8Array([8]));
+  assert.deepEqual(await readFuseFile(backing, '/tree/keep'), new Uint8Array([8]));
 });
 
 test('device forwarding permits owned tree cleanup without admitting reserved device deletion', async context => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir('/temporary/nested', { recursive: true });
-  await backing.writeFile('/temporary/nested/file', new Uint8Array([1]));
-  await backing.mkdir('/dev');
-  await backing.writeFile('/dev/keep', new Uint8Array([2]));
-  const core = createDeviceFuseFileSystem(backing.fuse!);
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, '/temporary/nested', { recursive: true });
+  await writeFuseFile(backing, '/temporary/nested/file', new Uint8Array([1]));
+  await mkdirFusePath(backing, '/dev');
+  await writeFuseFile(backing, '/dev/keep', new Uint8Array([2]));
+  const core = createDeviceFuseFileSystem(backing);
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), true);
   await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
-  await assert.rejects(backing.lstat('/temporary'), { code: 'ENOENT' });
+  await assert.rejects(statFusePath(backing, '/temporary', { followFinal: false }), { code: 'ENOENT' });
   for (const [path, code] of [['/dev', 'ENOTSUP'], ['/dev/null', 'ENOTDIR']]) {
     assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: [path] }), false);
     await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code });
@@ -363,53 +365,53 @@ test('device forwarding permits owned tree cleanup without admitting reserved de
   const empty = await core.lookup(device.ino, new TextEncoder().encode('null'));
   assert.equal(empty.attr.type, 'character');
   await core.forget(empty.ino, 1); await core.forget(device.ino, 1);
-  assert.deepEqual(await backing.readFile('/dev/keep'), new Uint8Array([2]));
+  assert.deepEqual(await readFuseFile(backing, '/dev/keep'), new Uint8Array([2]));
 });
 
 for (const path of ['/temporary', '/temporary/nested', '/alias/temporary'] as const) {
   test(`nested mount boundary refuses cleanup of ${path} without partial deletion`, async context => {
-    const root = new MemoryFileSystem();
-    const mounted = new MemoryFileSystem();
-    await root.mkdir('/temporary/nested', { recursive: true });
-    await root.writeFile('/temporary/keep', new Uint8Array([1]));
-    await root.symlink('/', '/alias');
-    await mounted.writeFile('/keep', new Uint8Array([2]));
-    const service = new PythonFileSystem(createMountFuseFileSystem([{ path: '/', core: root.fuse!, readOnly: false }, { path: '/temporary/nested', core: mounted.fuse!, readOnly: false }]), { cwd: '/' });
+    const root = createMemoryFuseFileSystem();
+    const mounted = createMemoryFuseFileSystem();
+    await mkdirFusePath(root, '/temporary/nested', { recursive: true });
+    await writeFuseFile(root, '/temporary/keep', new Uint8Array([1]));
+    await symlinkFusePath(root, '/', '/alias');
+    await writeFuseFile(mounted, '/keep', new Uint8Array([2]));
+    const service = new PythonFileSystem(createMountFuseFileSystem([{ path: '/', core: root, readOnly: false }, { path: '/temporary/nested', core: mounted, readOnly: false }]), { cwd: '/' });
     context.after(() => service.close());
     await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code: 'EBUSY' });
-    assert.deepEqual(await root.readFile('/temporary/keep'), new Uint8Array([1]));
-    assert.deepEqual(await mounted.readFile('/keep'), new Uint8Array([2]));
+    assert.deepEqual(await readFuseFile(root, '/temporary/keep'), new Uint8Array([1]));
+    assert.deepEqual(await readFuseFile(mounted, '/keep'), new Uint8Array([2]));
   });
 }
 
 test('scoped quota mount cleanup releases quota and leaves sibling prefixes untouched', async context => {
-  const root = new MemoryFileSystem();
-  const mounted = new MemoryFileSystem();
-  await mounted.mkdir('/tree');
-  await mounted.writeFile('/tree/file', new Uint8Array([1]));
-  await root.mkdir('/mount-extra');
-  await root.writeFile('/mount-extra/keep', new Uint8Array([2]));
-  const quota = withFileSystemQuota(new MountFileSystem({ root, mounts: { '/mount': mounted } }), { maxBytes: 2 });
+  const root = createMemoryFuseFileSystem();
+  const mounted = createMemoryFuseFileSystem();
+  await mkdirFusePath(mounted, '/tree');
+  await writeFuseFile(mounted, '/tree/file', new Uint8Array([1]));
+  await mkdirFusePath(root, '/mount-extra');
+  await writeFuseFile(root, '/mount-extra/keep', new Uint8Array([2]));
+  const quota = createQuotaFuseFileSystem((createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:'/mount',core:mounted,readOnly:false}])), { maxBytes: 2 });
   const controller = new AbortController();
   let charged = 0;
-  const scoped = scopeFuseFileSystem(quota.fuse!, () => { charged++; }, controller.signal);
+  const scoped = scopeFuseFileSystem(quota, () => { charged++; }, controller.signal);
   const service = new PythonFileSystem(scoped, { cwd: '/mount' });
   context.after(() => service.close());
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['tree'] }), true);
   await service.dispatch({ op: 'rmtree', args: ['tree'] });
   assert.ok(charged >= 4);
-  await assert.rejects(mounted.lstat('/tree'), { code: 'ENOENT' });
-  await quota.writeFile('/mount/next', new Uint8Array([3]));
-  await assert.rejects(quota.writeFile('/mount/overflow', new Uint8Array([4])), { code: 'ENOSPC' });
-  assert.deepEqual(await root.readFile('/mount-extra/keep'), new Uint8Array([2]));
+  await assert.rejects(statFusePath(mounted, '/tree', {followFinal:false}), { code: 'ENOENT' });
+  await writeFuseFile(quota, '/mount/next', new Uint8Array([3]));
+  await assert.rejects(writeFuseFile(quota, '/mount/overflow', new Uint8Array([4])), { code: 'ENOSPC' });
+  assert.deepEqual(await readFuseFile(root, '/mount-extra/keep'), new Uint8Array([2]));
   assert.equal(controller.signal.aborted, false);
 });
 
 test('cleanup refuses a missing atomic method without a recursive unlink fallback', async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/temporary');
-  await fs.writeFile('/temporary/keep', new Uint8Array([9]));
-  const core: FuseFileSystem = { ...fs.fuse! };
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/temporary');
+  await writeFuseFile(fs, '/temporary/keep', new Uint8Array([9]));
+  const core: FuseFileSystem = { ...fs };
   delete core.removeTree;
   const removed = core.unlink = context.mock.fn(async () => { assert.fail('unchecked unlink must not be called'); });
   const service = new PythonFileSystem(core, { cwd: '/' });
@@ -417,20 +419,20 @@ test('cleanup refuses a missing atomic method without a recursive unlink fallbac
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), false);
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'ENOTSUP' });
   assert.equal(removed.mock.callCount(), 0);
-  assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([9]));
+  assert.deepEqual(await readFuseFile(fs, '/temporary/keep'), new Uint8Array([9]));
 });
 
 test('permission failure below the selected tree is atomic rather than partially deleting siblings', async context => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir('/temporary/allowed', { recursive: true });
-  await fs.mkdir('/temporary/denied');
-  await fs.writeFile('/temporary/allowed/file', new Uint8Array([1]));
-  await fs.writeFile('/temporary/denied/file', new Uint8Array([2]));
-  await fs.chmod('/temporary/denied', 0o555);
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, '/temporary/allowed', { recursive: true });
+  await mkdirFusePath(fs, '/temporary/denied');
+  await writeFuseFile(fs, '/temporary/allowed/file', new Uint8Array([1]));
+  await writeFuseFile(fs, '/temporary/denied/file', new Uint8Array([2]));
+  await setattrFusePath(fs, '/temporary/denied', { mode: 0o555 });
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'EACCES' });
-  assert.deepEqual(await fs.readFile('/temporary/allowed/file'), new Uint8Array([1]));
-  assert.deepEqual(await fs.readFile('/temporary/denied/file'), new Uint8Array([2]));
+  assert.deepEqual(await readFuseFile(fs, '/temporary/allowed/file'), new Uint8Array([1]));
+  assert.deepEqual(await readFuseFile(fs, '/temporary/denied/file'), new Uint8Array([2]));
 });

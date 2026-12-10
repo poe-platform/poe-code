@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readlinkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {toByteSource} from 'safe-bash-contracts';
 import {createPythonSourceSnapshot} from './source-snapshot.js';
 
@@ -10,10 +11,10 @@ const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ 
 test('source-copy exclusions and symlink policy match pinned pip',{
  skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false
 },async()=>{
- const fs=new MemoryFileSystem();
- for(const path of ['/source/.tox','/source/.nox','/source/nested/.tox','/source/builds'])await fs.mkdir(path,{recursive:true});
- await fs.symlink('missing','/source/link');
- const snapshot=await createPythonSourceSnapshot('/source','/source/builds',{fs:fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
+ const fs=createMemoryFuseFileSystem();
+ for(const path of ['/source/.tox','/source/.nox','/source/nested/.tox','/source/builds'])await mkdirFusePath(fs, path, {recursive:true});
+ await symlinkFusePath(fs, 'missing', '/source/link');
+ const snapshot=await createPythonSourceSnapshot('/source','/source/builds',{fs:fs,cwd:'/',env:{},signal:new AbortController().signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
  try{
   const result=spawnSync(python,['-B','-c',String.raw`
 import json, sys
@@ -32,8 +33,8 @@ with patch('shutil.copytree') as copy:
 `],{input:JSON.stringify(snapshot.path),encoding:'utf8',timeout:5000});
   assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
   const actual:Record<string,string[]>={};
-  for(const path of ['.','nested','builds'])actual[path]=(await fs.readdir(snapshot.path+'/'+path)).map(entry=>entry.name).sort();
+  for(const path of ['.','nested','builds'])actual[path]=(await readFuseDirectory(fs, snapshot.path+'/'+path)).map(entry=>new TextDecoder().decode(entry.name)).sort();
   assert.deepEqual(actual,JSON.parse(result.stdout));
-  assert.equal(await fs.readlink(snapshot.path+'/link'),'missing');
+  assert.equal(await readlinkFusePath(fs, snapshot.path+'/link'),'missing');
  }finally{await snapshot.dispose();}
 });

@@ -1,12 +1,13 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageFileManifestStore} from './manifest-file.js';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('file manifests publish bounded writes and restore through retained caller storage',async()=>{
- const backing=new MemoryFileSystem();let maximum=0,writes=0;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem();let maximum=0,writes=0;
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>target.publish!(args[0],args[1],(async function*(){for await(const bytes of args[2]){maximum=Math.max(maximum,bytes.length);writes++;yield bytes;}})(),args[3]);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
@@ -19,13 +20,13 @@ test('file manifests publish bounded writes and restore through retained caller 
   try{assert.deepEqual(next.restore,['fixture==1']);assert.deepEqual(next.records,records);}
   finally{await env.finish(next);}
   assert.ok(writes>1);assert.ok(maximum<=65536);
-  assert.equal((await backing.readdir('/manifests')).length,1);
+  assert.equal((await readFuseDirectory(backing, '/manifests')).length,1);
  }finally{await env.finish(start);await env.dispose();}
 });
 
 test('independent file manifest stores reject stale revisions without replacing the winner',async()=>{
- const fs=new MemoryFileSystem(),options={signal:new AbortController().signal};
- const one=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'}),two=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
+ const fs=createMemoryFuseFileSystem(),options={signal:new AbortController().signal};
+ const one=createPythonPackageFileManifestStore({fs:fs,directory:'/manifests'}),two=createPythonPackageFileManifestStore({fs:fs,directory:'/manifests'});
  assert.equal(await one.compareAndSet('shared',undefined,new Uint8Array([1]),options),true);
  const first=await one.get('shared',options),stale=await two.get('shared',options);
  assert.notEqual(first?.revision,stale?.revision,'opaque observation tokens must not collide between store instances');
@@ -34,25 +35,25 @@ test('independent file manifest stores reject stale revisions without replacing 
  assert.equal(await one.compareAndSet('shared',first!.revision,new Uint8Array([2]),options),true);
  assert.equal(await two.compareAndSet('shared',stale!.revision,new Uint8Array([3]),options),false);
  assert.deepEqual((await two.get('shared',options))?.bytes,new Uint8Array([2]));
- assert.equal((await fs.readdir('/manifests')).length,1);
+ assert.equal((await readFuseDirectory(fs, '/manifests')).length,1);
 });
 
 test('serialization budget failure retires file staging and preserves the prior manifest',async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'}),options={signal};
+ const fs=createMemoryFuseFileSystem(),signal=new AbortController().signal;
+ const store=createPythonPackageFileManifestStore({fs:fs,directory:'/manifests'}),options={signal};
  await store.compareAndSet('shared',undefined,new TextEncoder().encode('[]'),options);
  const before=await store.get('shared',options);
  await assert.rejects(store.compareAndSetSnapshot!('shared',before!.revision,{version:1,installed:['x'.repeat(131072)]},{signal,maxBytes:70000}),/maxManifestBytes/);
  const after=await store.get('shared',options);
  assert.deepEqual(after,before);
- assert.equal((await fs.readdir('/manifests')).length,1);
+ assert.equal((await readFuseDirectory(fs, '/manifests')).length,1);
 });
 
 test('native manifest publication catches destination changes after staging',async()=>{
- const backing=new MemoryFileSystem(),options={signal:new AbortController().signal};let race=false;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem(),options={signal:new AbortController().signal};let race=false;
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>{
-   if(race)await backing.writeFile('/manifests/'+new TextDecoder().decode(args[1]),new Uint8Array([9]));
+   if(race)await writeFuseFile(backing, '/manifests/'+new TextDecoder().decode(args[1]), new Uint8Array([9]));
    return target.publish!(...args);
   };
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -62,12 +63,12 @@ test('native manifest publication catches destination changes after staging',asy
  const before=await store.get('shared',options);race=true;
  assert.equal(await store.compareAndSet('shared',before!.revision,new Uint8Array([2]),options),false);
  assert.deepEqual((await store.get('shared',options))?.bytes,new Uint8Array([9]));
- assert.equal((await backing.readdir('/manifests')).length,1);
+ assert.equal((await readFuseDirectory(backing, '/manifests')).length,1);
 });
 
 test('cancelling a staged manifest preserves prior bytes and retires staging',async()=>{
- const backing=new MemoryFileSystem(),controller=new AbortController(),reason=new Error('cancel manifest');let cancel=false;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error('cancel manifest');let cancel=false;
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>target.publish!(args[0],args[1],(async function*(){for await(const bytes of args[2]){if(cancel)controller.abort(reason);yield bytes;}})(),args[3]);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
@@ -76,16 +77,16 @@ test('cancelling a staged manifest preserves prior bytes and retires staging',as
  const before=await store.get('shared',options);cancel=true;
  await assert.rejects(store.compareAndSet('shared',before!.revision,new Uint8Array(131072),options),error=>error===reason);
  assert.deepEqual(await store.get('shared',{signal:new AbortController().signal}),before);
- assert.equal((await backing.readdir('/manifests')).length,1);
+ assert.equal((await readFuseDirectory(backing, '/manifests')).length,1);
 });
 
 
 test('file manifest structured restore bypasses buffered reads and preserves JSON semantics',async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
+ const fs=createMemoryFuseFileSystem(),signal=new AbortController().signal;
+ const store=createPythonPackageFileManifestStore({fs:fs,directory:'/manifests'});
  let reads=0;
  const shared={...store,get(){assert.fail('buffered manifest read');},async getSnapshot(...args:Parameters<NonNullable<typeof store.getSnapshot>>){reads++;return store.getSnapshot(...args);}};
- const env=createPythonPackageEnvironment({manifestStore:shared,scope:'shared'}),context={fs:fs.fuse!,cwd:'/',signal};
+ const env=createPythonPackageEnvironment({manifestStore:shared,scope:'shared'}),context={fs:fs,cwd:'/',signal};
  const first=await env.prepare(context);
  const snapshot={version:3 as const,installed:['fixture==1'],records:[['fixture','x'.repeat(131072)+'\ud800😀','',[],[],null] as const]};
  try{
@@ -98,8 +99,8 @@ test('file manifest structured restore bypasses buffered reads and preserves JSO
 });
 
 test('structured file reads enforce byte budgets and close retained files on invalid JSON',async()=>{
- const backing=new MemoryFileSystem(),signal=new AbortController().signal;let opened=0,closed=0;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem(),signal=new AbortController().signal;let opened=0,closed=0;
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='open')return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
   if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -114,8 +115,8 @@ test('structured file reads enforce byte budgets and close retained files on inv
 
 
 test('structured file reads close retained handles when cancelled during decoding',async()=>{
- const backing=new MemoryFileSystem(),controller=new AbortController(),reason=new Error('cancel read');let armed=false,reads=0,closed=0;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error('cancel read');let armed=false,reads=0,closed=0;
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='read')return async(...args:Parameters<typeof target.read>)=>{const bytes=await target.read(...args);if(armed&&++reads===2)controller.abort(reason);return bytes;};
   if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -127,18 +128,18 @@ test('structured file reads close retained handles when cancelled during decodin
 });
 
 test('environment rejects malformed structured snapshots instead of restoring an empty environment',async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
+ const fs=createMemoryFuseFileSystem(),signal=new AbortController().signal;
+ const store=createPythonPackageFileManifestStore({fs:fs,directory:'/manifests'});
  for(const value of [undefined,null,{},true]){
   const env=createPythonPackageEnvironment({scope:'shared',manifestStore:{...store,async getSnapshot(){return {revision:'version',value};},get(){assert.fail('buffered read fallback');}}});
-  try{await assert.rejects(env.prepare({fs:fs.fuse!,cwd:'/',signal}),/Invalid Python package environment manifest/);}
+  try{await assert.rejects(env.prepare({fs:fs,cwd:'/',signal}),/Invalid Python package environment manifest/);}
   finally{await env.dispose();}
  }
 });
 
 
 test('structured restore captures its revision before asynchronous requirement preparation',async()=>{
- const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal};
+ const context={fs:createMemoryFuseFileSystem(),cwd:'/',signal:new AbortController().signal};
  const snapshot={revision:'original',value:{version:1,installed:[]}};
  const env=createPythonPackageEnvironment({scope:'shared',manifestStore:{
   get(){assert.fail('buffered read');},async getSnapshot(){return snapshot;},

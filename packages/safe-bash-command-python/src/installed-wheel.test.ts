@@ -1,14 +1,15 @@
+import { mkdirFusePath, readFuseDirectory, removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem,MountFileSystem,ReadOnlyFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem,createMountFuseFileSystem,createReadOnlyFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('installed local wheels retain independent caller-backed bytes without the artifact cache',async()=>{
- const fs=new MemoryFileSystem();
- await fs.mkdir('/work');
+ const fs=createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/work');
  const original='/work/fixture-1.0-py3-none-any.whl',bytes=new Uint8Array(131079).fill(42);
- await fs.writeFile(original,bytes);
- const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal};
+ await writeFuseFile(fs, original, bytes);
+ const context={fs:fs,cwd:'/work',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment({noCache:true,cacheDirectory:'/work/cache'});
  const start=await environment.prepare(context);
  try{
@@ -19,7 +20,7 @@ test('installed local wheels retain independent caller-backed bytes without the 
   assert.ok(receipt.url.includes('/installed/'));
   assert.equal(new URL(receipt.url).hash,'#sha256='+opened.key);
   assert.notEqual(receipt.url,'file://'+original);
-  await fs.unlink(original);
+  await removeFusePath(fs, original);
   assert.deepEqual(await environment.dispatch('package-read-retained',[start.session,receipt.token,131072,7],context),Array(7).fill(42));
   await environment.finish(start);
   const restored=await environment.prepare(context);
@@ -32,12 +33,12 @@ test('installed local wheels retain independent caller-backed bytes without the 
 });
 
 test('finishing an installation drains an admitted snapshot read before retiring its source',async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/work');
- await fs.writeFile('/work/fixture-1.0-py3-none-any.whl',new Uint8Array(100).fill(1));
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/work');
+ await writeFuseFile(fs, '/work/fixture-1.0-py3-none-any.whl', new Uint8Array(100).fill(1));
  const environment=createPythonPackageEnvironment({noCache:true});
  let entered!:()=>void,release!:()=>void,blocked=false,closed=false;
  const active=new Promise<void>(resolve=>{entered=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
- const observed=new Proxy(fs.fuse!,{get(target,key){
+ const observed=new Proxy(fs,{get(target,key){
  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{if(blocked){entered();await gate;}return target.read(...args);};
  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed=true;await target.release(...args);};
  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -59,15 +60,15 @@ test('finishing an installation drains an admitted snapshot read before retiring
 });
 
 for(const mounted of [false,true])test('readonly canonical wheels refuse durable installation without changing caller storage; mounted='+mounted,async()=>{
- const backing=new MemoryFileSystem();await backing.mkdir('/work');
- await backing.writeFile('/work/fixture-1.0-py3-none-any.whl',Uint8Array.of(7));
- const readonly=new ReadOnlyFileSystem(backing),fs=mounted?new MountFileSystem({root:readonly}).fuse!:readonly.fuse!;
+ const backing=createMemoryFuseFileSystem();await mkdirFusePath(backing, '/work');
+ await writeFuseFile(backing, '/work/fixture-1.0-py3-none-any.whl', Uint8Array.of(7));
+ const readonly=createReadOnlyFuseFileSystem(backing),fs=mounted?createMountFuseFileSystem([{path:'/',core:readonly,readOnly:false}]):readonly;
  const context={fs,cwd:'/work',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment({noCache:true}),start=await environment.prepare(context);
  try{
   const url='file:///work/fixture-1.0-py3-none-any.whl';
   const opened=await environment.dispatch('package-open',[start.session,url],context) as {key:string};
   await assert.rejects(environment.dispatch('package-retain',[start.session,opened.key],context),{code:'EROFS'});
-  assert.deepEqual((await backing.readdir('/work')).map(entry=>entry.name),['fixture-1.0-py3-none-any.whl']);
+  assert.deepEqual((await readFuseDirectory(backing, '/work')).map(entry=>new TextDecoder().decode(entry.name)),['fixture-1.0-py3-none-any.whl']);
  }finally{await environment.finish(start);await environment.dispose();}
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createLlmService } from 'safe-bash-command-llm/service';
 import { createPythonHostBridge, pythonHostFailureCode } from './host-capabilities.js';
 import { pythonLibraryAdapter } from './library-adapter.js';
@@ -22,7 +22,7 @@ test('public Python client preserves host error contracts across buffered and st
       yield 'ok';
     },
   }] });
-  const capability = createPythonLlmCapability({ fs: new MemoryFileSystem().fuse!, cwd: '/' }, service);
+  const capability = createPythonLlmCapability({ fs: createMemoryFuseFileSystem(), cwd: '/' }, service);
   const host = createPythonHostBridge({ llm: capability }, { signal: new AbortController().signal });
   const globals = new Map<string, unknown>();
   let source: unknown;

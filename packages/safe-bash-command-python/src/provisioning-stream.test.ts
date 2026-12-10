@@ -1,10 +1,11 @@
+import { readFuseDirectory, removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 for(const retained of [false,true])test('package acquisition preserves the final response URL through offline replay; retained='+retained,async()=>{
- const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};let requests=0;
+ const fs=createMemoryFuseFileSystem(),context={fs:fs,cwd:'/',signal:new AbortController().signal};let requests=0;
  const initial='https://packages.example/download',final='https://packages.example/fixture.tar.gz';
  const headers:readonly(readonly[string,string])[]=[['content-disposition','attachment; filename="fixture.tar.gz"']];
  const environment=createPythonPackageEnvironment({...retained?{cacheDirectory:'/cache'}:{},authorize:()=>true,transport:async({url})=>{
@@ -27,7 +28,7 @@ test('old cache records remain replayable and malformed response URLs fail befor
    if(key.includes('-url-'))return new TextEncoder().encode(JSON.stringify({digest:'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',headers:[],url}));
    contentReads++;return new Uint8Array();
   },async set(){throw new Error('offline replay must not write');}}});
-  const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal},start=await environment.prepare(context);
+  const context={fs:createMemoryFuseFileSystem(),cwd:'/',signal:new AbortController().signal},start=await environment.prepare(context);
   try{
    const request=environment.dispatch('package-open',[start.session,'https://packages.example/original'],context);
    if(url===undefined){assert.equal((await request as {url:string}).url,'https://packages.example/original');assert.equal(contentReads,1);}
@@ -37,8 +38,8 @@ test('old cache records remain replayable and malformed response URLs fail befor
 });
 
 for(const configured of [false,true])for(const noCache of [false,true])test(`network wheel uses bounded caller staging; configured=${configured}; noCache=${noCache}`,async()=>{
- const backing=new MemoryFileSystem();let written=0,requests=0,disposed=0;const anonymous=new Set<unknown>();
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem();let written=0,requests=0,disposed=0;const anonymous=new Set<unknown>();
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);anonymous.add(entry.fh);return entry;};
   if(key==='write')return async(...args:Parameters<NonNullable<typeof target.write>>)=>{assert.ok(args[3].length<=65536);const count=await target.write!(...args);if(anonymous.has(args[1]))written+=count;return count;};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -64,21 +65,21 @@ for(const configured of [false,true])for(const noCache of [false,true])test(`net
 });
 
 for(const failure of ['body','integrity','limit','progress'] as const)test(`failed streamed download cleans caller staging: ${failure}`,async()=>{
- const fs=new MemoryFileSystem();let disposed=0;
+ const fs=createMemoryFuseFileSystem();let disposed=0;
  const environment=createPythonPackageEnvironment({noCache:true,authorize:()=>true,...failure==='limit'?{maxDownloadBytes:3}:{},onProgress(){if(failure==='progress')throw new Error('progress failed');},transport:async()=>({status:200,statusText:'OK',headers:[],body:(async function*(){yield Uint8Array.of(1,2,3,4);if(failure==='body')throw new Error('body failed');})(),async dispose(){disposed++;}})});
- const context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};
+ const context={fs:fs,cwd:'/',signal:new AbortController().signal};
  const start=await environment.prepare(context);
  try{
   await assert.rejects(environment.dispatch('package-open',[start.session,'https://packages.example/wheel',failure==='integrity'?'0'.repeat(64):undefined],context));
-  assert.deepEqual(await fs.readdir('/'),[]);assert.equal(disposed,1);
+  assert.deepEqual(await readFuseDirectory(fs, '/'),[]);assert.equal(disposed,1);
  }finally{await environment.finish(start);await environment.dispose();}
 });
 
 test('cancellation interrupts a stalled network body and cleans its staging',async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController();let release!:()=>void,entered!:()=>void,retired=0,disposed=0;
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController();let release!:()=>void,entered!:()=>void,retired=0,disposed=0;
  const gate=new Promise<void>(resolve=>{release=resolve;}),reading=new Promise<void>(resolve=>{entered=resolve;});
  const environment=createPythonPackageEnvironment({noCache:true,authorize:()=>true,transport:async()=>({status:200,statusText:'OK',headers:[],body:{[Symbol.asyncIterator](){return {async next(){entered();await gate;return {done:true as const,value:undefined};},async return(){retired++;return {done:true as const,value:undefined};}};}},async dispose(){disposed++;}})});
- const context={fs:fs.fuse!,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
+ const context={fs:fs,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
  let settled=false;
  const opening=environment.dispatch('package-open',[start.session,'https://packages.example/wheel'],context).finally(()=>{settled=true;});
  const rejected=assert.rejects(opening,/stop download/);
@@ -86,21 +87,21 @@ test('cancellation interrupts a stalled network body and cleans its staging',asy
   await reading;controller.abort(new Error('stop download'));
   await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(settled,true,'stalled source must not retain the package session');
-  await rejected;assert.equal(retired,1);assert.equal(disposed,1);assert.deepEqual(await fs.readdir('/'),[]);
+  await rejected;assert.equal(retired,1);assert.equal(disposed,1);assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
  }finally{release();await rejected;await environment.dispose();}
 });
 
 for(const change of ['corrupt','remove'] as const)test(`streamed offline cache detects ${change} artifact`,async()=>{
- const fs=new MemoryFileSystem();let requests=0;
+ const fs=createMemoryFuseFileSystem();let requests=0;
  const environment=createPythonPackageEnvironment({cacheDirectory:'/cache',authorize:()=>true,transport:async()=>{requests++;return {status:200,statusText:'OK',headers:[],body:(async function*(){yield Uint8Array.of(4,5,6);})(),async dispose(){}};}});
- const context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};
+ const context={fs:fs,cwd:'/',signal:new AbortController().signal};
  try{
   const start=await environment.prepare(context);
   const opened=await environment.dispatch('package-open',[start.session,'https://packages.example/wheel'],context) as {key:string};
   await environment.finish(start);
   const {pythonPackageRuntimeKey:key}=await import('./cache.js');
   const path='/cache/'+key+'/'+key+'-sha256-'+opened.key;
-  if(change==='corrupt')await fs.writeFile(path,Uint8Array.of(9));else await fs.unlink(path);
+  if(change==='corrupt')await writeFuseFile(fs, path, Uint8Array.of(9));else await removeFusePath(fs, path);
   const offline=await environment.prepare({...context,offline:true});
   await assert.rejects(environment.dispatch('package-open',[offline.session,'https://packages.example/wheel'],context),change==='corrupt'?/cache integrity mismatch/:/Offline package cache miss/);
   assert.equal(requests,1);await environment.finish(offline);
@@ -108,19 +109,19 @@ for(const change of ['corrupt','remove'] as const)test(`streamed offline cache d
 });
 
 test('oversized cache metadata never publishes a staged wheel',async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const environment=createPythonPackageEnvironment({cacheDirectory:'/cache',maxMetadataBytes:1,authorize:()=>true,transport:async()=>({status:200,statusText:'OK',headers:[],body:(async function*(){yield Uint8Array.of(1);})(),async dispose(){}})});
- const context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},start=await environment.prepare(context);
+ const context={fs:fs,cwd:'/',signal:new AbortController().signal},start=await environment.prepare(context);
  try{
   await assert.rejects(environment.dispatch('package-open',[start.session,'https://packages.example/wheel'],context),/maxMetadataBytes/);
   const {pythonPackageRuntimeKey:key}=await import('./cache.js');
-  assert.deepEqual(await fs.readdir('/cache/'+key),[]);
+  assert.deepEqual(await readFuseDirectory(fs, '/cache/'+key),[]);
  }finally{await environment.finish(start);await environment.dispose();}
 });
 
 test('download refuses anonymous staging changed during authentication',async()=>{
- const backing=new MemoryFileSystem();let changed=false;
- const fs=new Proxy(backing.fuse!,{get(target,key){
+ const backing=createMemoryFuseFileSystem();let changed=false;
+ const fs=new Proxy(backing,{get(target,key){
   if(key==='read')return async(...args:Parameters<typeof target.read>)=>{
    const bytes=await target.read(...args);
    if(!changed){changed=true;await target.write!(args[0],args[1],0n,Uint8Array.of(9));}
@@ -135,7 +136,7 @@ test('download refuses anonymous staging changed during authentication',async()=
 });
 
 test('default caller cache survives environment retirement without persisting implicit manifests',async()=>{
- const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};let requests=0;
+ const fs=createMemoryFuseFileSystem(),context={fs:fs,cwd:'/',signal:new AbortController().signal};let requests=0;
  const first=createPythonPackageEnvironment({authorize:()=>true,transport:async()=>{requests++;return {status:200,statusText:'OK',headers:[],body:(async function*(){yield Uint8Array.of(7,8,9);})(),async dispose(){}};}});
  const start=await first.prepare(context);
  const opened=await first.dispatch('package-open',[start.session,'https://packages.example/wheel'],context) as {key:string};

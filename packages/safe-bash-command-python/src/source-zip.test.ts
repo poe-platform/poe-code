@@ -1,7 +1,8 @@
+import { iterateFuseDirectory, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {toByteSource} from 'safe-bash-contracts';
 import {makeZipEntry,writeZipArchive} from 'safe-bash-zip-engine';
 import {DEFAULT_ARCHIVE_LIMITS} from 'safe-bash-io-engine/commands/archive/internal';
@@ -11,12 +12,12 @@ import {extractPythonSourceArchive} from './source-archive.js';
 const python=process.env.LLM_TEST_PYTHON??'python3';
 const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ == "21.2.4"'],{timeout:5000}).status===0;
 async function fixture(names:string[],size?:number){
- const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- await fs.mkdir('/build/source',{recursive:true});
+ const fs=createMemoryFuseFileSystem(),signal=new AbortController().signal;
+ await mkdirFusePath(fs, '/build/source', {recursive:true});
  const entries=await Promise.all(names.map((name,i)=>makeZipEntry(name,size===undefined?new TextEncoder().encode(name.endsWith('/')?'':'payload-'+i):new Uint8Array(size),{modified:new Date(0),mode:i%2?0o755:0o644,directory:name.endsWith('/'),symlink:false},DEFAULT_ARCHIVE_LIMITS,signal)));
  const bytes=await writeZipArchive({entries,comment:new Uint8Array()},DEFAULT_ARCHIVE_LIMITS,signal);
- await fs.writeFile('/input.zip',bytes);
- const context={fs:fs.fuse!,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
+ await writeFuseFile(fs, '/input.zip', bytes);
+ const context={fs:fs,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
  return {fs,bytes,context};
 }
 for(const name of ['/download','/misleading.tar.gz'])for(const trailing of [0,65536,65537])test(`source archive detection matches pinned pip; name=${name}; trailing=${trailing}`,{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},async()=>{
@@ -34,7 +35,7 @@ print(json.dumps(selected))
 `,name,String(trailing)],{input:Buffer.from(bytes).toString('base64'),encoding:'utf8',timeout:5000});
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
  const zip=JSON.parse(native.stdout)[0]==='zip';assert.equal(zip,trailing<=65536);
- await fs.writeFile(name,archive);
+ await writeFuseFile(fs, name, archive);
  let opened=0,closed=0;
  const retained=new Proxy(context.fs,{get(target,key){
   if(key==='open')return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
@@ -43,7 +44,7 @@ print(json.dumps(selected))
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const extraction=extractPythonSourceArchive(name,'/build/source',Infinity,{...context,fs:retained});
- if(zip){await extraction;assert.equal(new TextDecoder().decode(await fs.readFile('/build/source/setup.py')),'payload-1');}
+ if(zip){await extraction;assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/build/source/setup.py')),'payload-1');}
  else await assert.rejects(extraction);
  assert.equal(opened,1);assert.equal(closed,1);
 });
@@ -68,21 +69,21 @@ print(json.dumps(files))
  assert.ifError(reference.error);assert.equal(reference.status,0,reference.stderr);
  await extractPythonSourceZip('/input.zip','/build/source',Infinity,context);
  const actual:Record<string,unknown>={};
- async function walk(path:string):Promise<void>{for await(const entry of fs.iterateDirectory(path)){const child=path+'/'+entry.name,stat=await fs.stat(child);if(stat.type==='directory')await walk(child);else actual[child]=[new TextDecoder().decode(await fs.readFile(child)),stat.mode&0o777];}}
+ async function walk(path:string):Promise<void>{for await(const entry of iterateFuseDirectory(fs, path)){const child=path+'/'+new TextDecoder().decode(entry.name),stat=await statFusePath(fs, child);if(stat.type==='directory')await walk(child);else actual[child]=[new TextDecoder().decode(await readFuseFile(fs, child)),stat.mode!&0o777];}}
  await walk('/build/source');
  assert.deepEqual(actual,JSON.parse(reference.stdout));
- assert.deepEqual((await fs.readdir('/build')).map(entry=>entry.name),['source']);
+ assert.deepEqual((await readFuseDirectory(fs, '/build')).map(entry=>new TextDecoder().decode(entry.name)),['source']);
 });
 
 test('source ZIP rejects traversal and retires metadata without writing outside its build root',async()=>{
  const {fs,context}=await fixture(['project/setup.py','project/aa/bb/escape']);
- const bytes=await fs.readFile('/input.zip');
+ const bytes=await readFuseFile(fs, '/input.zip');
  const from=new TextEncoder().encode('project/aa/bb/escape'),to=new TextEncoder().encode('project/../../escape');
  for(let i=0;i<=bytes.length-from.length;i++)if(from.every((value,j)=>bytes[i+j]===value))bytes.set(to,i);
- await fs.writeFile('/input.zip',bytes);
+ await writeFuseFile(fs, '/input.zip', bytes);
  await assert.rejects(extractPythonSourceZip('/input.zip','/build/source',Infinity,context),/escapes|unsafe/);
- await assert.rejects(fs.stat('/escape'));
- assert.deepEqual((await fs.readdir('/build')).map(entry=>entry.name),['source']);
+ await assert.rejects(statFusePath(fs, '/escape'));
+ assert.deepEqual((await readFuseDirectory(fs, '/build')).map(entry=>new TextDecoder().decode(entry.name)),['source']);
 });
 
 
@@ -94,12 +95,12 @@ test('large ZIP source members stream into caller storage without buffered reads
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  await extractPythonSourceZip('/input.zip','/build/source',Infinity,{...context,fs:observed});
- assert.equal((await fs.stat('/build/source/module.py')).size,200000);
+ assert.equal((await statFusePath(fs, '/build/source/module.py')).size,200000n);
  assert.ok(chunks>1);assert.ok(largest<=65536);
 });
 
 test('invalid ZIP input retains its original failure when closing the retained input also fails',async()=>{
- const {fs,context}=await fixture(['project/module.py']);await fs.writeFile('/input.zip',Uint8Array.of(1,2,3));
+ const {fs,context}=await fixture(['project/module.py']);await writeFuseFile(fs, '/input.zip', Uint8Array.of(1,2,3));
  const retirement=new Error('retained close failed');
  const observed=new Proxy(context.fs,{get(target,key){
   if(key==='release')return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);throw retirement;};
@@ -111,5 +112,5 @@ test('invalid ZIP input retains its original failure when closing the retained i
 for(const filename of ['payload.whl','payload.WHL','payload.zip'])test('download filename controls native ZIP flattening: '+filename,async()=>{
  const {fs,context}=await fixture(['project/','project/setup.py']);
  await extractPythonSourceArchive('/input.zip','/build/source',Infinity,context,{filename});
- assert.equal(new TextDecoder().decode(await fs.readFile('/build/source/'+(filename.endsWith('.whl')?'project/':'')+'setup.py')),'payload-1');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/build/source/'+(filename.endsWith('.whl')?'project/':'')+'setup.py')),'payload-1');
 });

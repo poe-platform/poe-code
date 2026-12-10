@@ -1,12 +1,12 @@
-import {mkdirFusePath,writeFuseFile,readFuseFile} from '@poe-code/safe-fs/runtime-core';
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createPythonPackageEnvironment } from './provisioning.js';
 import { createPythonPackageManifestStore } from './manifest.js';
 import {pythonPackageRuntimeKey} from './cache.js';
 
-const context = () => ({fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal});
+const context = () => ({fs:createMemoryFuseFileSystem(),cwd:'/',signal:new AbortController().signal});
 
 for(const mutation of ['bom','invalid-utf8'] as const)test(`cache manifest publication detects ${mutation} byte changes with identical decoded text`,async()=>{
  const encoder=new TextEncoder();

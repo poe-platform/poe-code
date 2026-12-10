@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createLlmService } from 'safe-bash-command-llm';
 import { createPythonLlmCapability } from './llm-capability.js';
 import type { PythonHostValue } from './host-capabilities.js';
@@ -10,8 +11,8 @@ const toolCalls = [{id: 'call-1', name: 'lookup', arguments: {query: 'Zürich'}}
 const signal = new AbortController().signal;
 
 for (const source of [false, true]) test(`Python bridge preserves tool definitions, calls and results: source=${source}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/result', new TextEncoder().encode('found'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/result', new TextEncoder().encode('found'));
   let received = 0;
   const service = createLlmService({defaultModel: 'fixture', providers: [{
     name: 'fixture', models: [{id: 'fixture', capabilities: ['messages', 'tools']}],
@@ -34,7 +35,7 @@ for (const source of [false, true]) test(`Python bridge preserves tool definitio
       return {toolCalls};
     }
   }]});
-  const capability = createPythonLlmCapability({fs:fs.fuse!, cwd: '/'}, service);
+  const capability = createPythonLlmCapability({fs:fs, cwd: '/'}, service);
   const result = await capability.call!({operation: 'complete', payload: {
     prompt: '', tools, messages: [{role: 'assistant', content: '', toolCalls}, {role: 'tool', content: source ? {path: '/result'} : 'found', toolCallId: 'call-1'}]
   }}, {signal});
@@ -47,7 +48,7 @@ test('Python tools retain shared model admission and host control-byte quotas', 
   const service = createLlmService({defaultModel: 'plain', providers: [{
     name: 'fixture', models: [{id: 'plain'}], async *complete() { received++; yield ""; }
   }]});
-  const context = {fs: new MemoryFileSystem().fuse!, cwd: '/'};
+  const context = {fs: createMemoryFuseFileSystem(), cwd: '/'};
   const capability = createPythonLlmCapability(context, service);
   await assert.rejects(capability.call!({operation: 'complete', payload: {tools}}, {signal}), /does not support tools/);
   const bounded = createPythonLlmCapability(context, service, {maxBufferedInputBytes: 128});
@@ -61,7 +62,7 @@ for (const streamed of [false, true]) test(`Python tool response metadata remain
     name: 'fixture', models: [{id: 'fixture', capabilities: ['tools']}],
     async *complete() { try { yield ""; return {toolCalls}; } finally { retired++; } }
   }]});
-  const capability = createPythonLlmCapability({fs: new MemoryFileSystem().fuse!, cwd: '/'}, service, {maxMetadataBytes: 32});
+  const capability = createPythonLlmCapability({fs: createMemoryFuseFileSystem(), cwd: '/'}, service, {maxMetadataBytes: 32});
   await assert.rejects(async () => {
     if (streamed) for await (const ignoredEvent of capability.stream!({tools}, {signal})) { /* consume */ }
     else await capability.call!({operation: 'complete', payload: {tools}}, {signal});
@@ -74,7 +75,7 @@ test('malformed tool controls and result identities fail before provider dispatc
   const service = createLlmService({defaultModel: 'fixture', providers: [{
     name: 'fixture', models: [{id: 'fixture', capabilities: ['tools', 'messages']}], async *complete() { received++; yield ""; }
   }]});
-  const capability = createPythonLlmCapability({fs: new MemoryFileSystem().fuse!, cwd: '/'}, service);
+  const capability = createPythonLlmCapability({fs: createMemoryFuseFileSystem(), cwd: '/'}, service);
   for (const payload of [
     {tools: {}}, {tools: [{name: '', inputSchema: {}}]},
     {messages: [{role: 'tool', content: 'result'}]},
@@ -88,7 +89,7 @@ test('empty tool declarations preserve plain message model admission', async () 
   const service = createLlmService({defaultModel: 'plain', providers: [{
     name: 'fixture', models: [{id: 'plain', capabilities: ['messages']}], async *complete() { yield 'ok'; }
   }]});
-  const capability = createPythonLlmCapability({fs: new MemoryFileSystem().fuse!, cwd: '/'}, service);
+  const capability = createPythonLlmCapability({fs: createMemoryFuseFileSystem(), cwd: '/'}, service);
   const result = await capability.call!({operation: 'complete', payload: {tools: [], messages: [{role: 'assistant', content: '', toolCalls: []}]}}, {signal});
   assert.equal((result as {text: string}).text, 'ok');
 });

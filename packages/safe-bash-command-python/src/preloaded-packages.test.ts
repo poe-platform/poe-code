@@ -1,32 +1,33 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 import {pythonPackageProgramGzip} from './package-program.generated.js';
 
 for(const retirement of ['commit','finish','abort','dispose'])test('preloaded package snapshot spills independently of wheel indexes and retires on '+retirement,async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController();
- const environment=createPythonPackageEnvironment(),context={fs:fs.fuse!,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController();
+ const environment=createPythonPackageEnvironment(),context={fs:fs,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('names-start');
   for(let i=0;i<130;i++)await call('names-add','host-'+i);
   await call('names-add','host-0');await call('names-seal');
-  assert.deepEqual(await fs.readdir('/'),[],'scratch remains anonymous during use');
+  assert.deepEqual(await readFuseDirectory(fs, '/'),[],'scratch remains anonymous during use');
   await call('start');await call('append','new-package','0','payload');await call('seal','1');await call('close');
   assert.equal(await call('names-has','host-0'),true);
   assert.equal(await call('names-has','host-129'),true);
   assert.equal(await call('names-has','new-package'),false);
-  if(retirement==='commit'){await environment.dispatch('package-commit',[start.session,[]],context);const retained=await fs.readdir('/');assert.equal(retained.length,1,'only the environment manifest survives publication');assert.ok(retained[0]);assert.ok(retained[0].name.startsWith('.python-install-'));assert.equal((await fs.readdir('/'+retained[0].name)).length,1);}
-  if(retirement==='finish'){await environment.finish(start);assert.deepEqual(await fs.readdir('/'),[]);}
+  if(retirement==='commit'){await environment.dispatch('package-commit',[start.session,[]],context);const retained=await readFuseDirectory(fs, '/');assert.equal(retained.length,1,'only the environment manifest survives publication');assert.ok(retained[0]);assert.ok(new TextDecoder().decode(retained[0].name).startsWith('.python-install-'));assert.equal((await readFuseDirectory(fs, '/'+new TextDecoder().decode(retained[0].name))).length,1);}
+  if(retirement==='finish'){await environment.finish(start);assert.deepEqual(await readFuseDirectory(fs, '/'),[]);}
   if(retirement==='abort')controller.abort(new Error('cancelled'));
  }finally{await environment.dispose();}
- assert.deepEqual(await fs.readdir('/'),[]);
+ assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });
 
 test('preloaded package snapshot rejects mutation after sealing',async()=>{
- const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
+ const fs=createMemoryFuseFileSystem(),context={fs:fs,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
  try{
   await environment.dispatch('package-index',[start.session,'names-start'],context);
   await environment.dispatch('package-index',[start.session,'names-seal'],context);

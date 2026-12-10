@@ -1024,6 +1024,38 @@ impl FuseFileSystem for MountFuse {
         options.check()?;
         Ok(self.qualify(&node, stat))
     }
+    fn open_snapshot<'a>(
+        &'a self,
+        ino: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            let (node, backing, id, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.node(&state, ino)?.clone();
+                let backing = node.backing
+                    .ok_or_else(|| error("ENOTSUP", "synthetic directory has no snapshot"))?;
+                let id = state.allocate()?;
+                let operation = self.operation(&mut state, vec![ino], None)?;
+                (node, backing, id, operation)
+            };
+            let cancel = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+            let core = &self.mounts[node.mount].core;
+            let handle = operation.await_backing(core.open_snapshot(backing, &controls)).await?;
+            if let Err(reason) = options.check() {
+                self.record_cleanup(core.release(backing, handle, &FuseReleaseOptions { discard: true }));
+                return Err(reason);
+            }
+            let mut state = self.state.lock().unwrap();
+            state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+            state.files.insert(id, File { node: ino.id, backing: handle });
+            Ok(FuseFileHandle { scope: self.scope, id })
+        })
+    }
     fn open<'a>(
         &'a self,
         ino: FuseInode,

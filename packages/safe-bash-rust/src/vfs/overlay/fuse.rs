@@ -1024,6 +1024,59 @@ impl FuseFileSystem for OverlayFuse {
         }
     }
 
+    fn open_snapshot<'a>(
+        &'a self,
+        ino: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            let result = async {
+                options.check()?;
+                let _operation = {
+                    let mut state = self.live()?;
+                    self.operation(&mut state, vec![ino], None)?
+                };
+                let cancel = CancellationToken::linked(
+                    [Some(&self.shared.abort), options.cancel].into_iter().flatten(),
+                );
+                let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+                let _mutation = self.mutation(&controls).await?;
+                let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
+                self.check_access(ino.id, &node, 4, &FuseAccessOptions {
+                    operation: controls.clone(),
+                    ..Default::default()
+                })?;
+                let (layer, backing) = node.selected();
+                let fh = self.shared.layers[layer].open_snapshot(backing, &controls).await?;
+                if let Err(reason) = controls.check() {
+                    self.record(self.shared.layers[layer].release(backing, fh, &FuseReleaseOptions { discard: true }));
+                    return Err(reason);
+                }
+                let id = {
+                    let mut state = self.shared.state.lock().unwrap();
+                    match state.allocate() {
+                        Ok(id) => {
+                            state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+                            state.files.insert(id, File { node: ino.id, layer, ino: backing, fh });
+                            id
+                        }
+                        Err(reason) => {
+                            drop(state);
+                            self.record(self.shared.layers[layer].release(backing, fh, &FuseReleaseOptions { discard: true }));
+                            return Err(reason);
+                        }
+                    }
+                };
+                Ok(FuseFileHandle { scope: self.shared.scope, id })
+            }.await;
+            result.map_err(|reason: String| {
+                if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                    "EBADF: overlay destroyed".into()
+                } else { reason }
+            })
+        })
+    }
+
     fn open<'a>(
         &'a self,
         ino: FuseInode,

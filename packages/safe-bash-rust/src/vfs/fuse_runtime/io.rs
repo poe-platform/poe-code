@@ -108,6 +108,15 @@ pub(crate) async fn open_resolved<'a>(
             return combine_cleanup(Err(error), path.forget());
         }
     };
+    finish_open(fs, path, fh, controls)
+}
+
+fn finish_open<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: ResolvedFusePath<'a>,
+    fh: FuseFileHandle,
+    controls: &FuseOptions<'_>,
+) -> Result<OpenedFuseFile<'a>, String> {
     let mut file = OpenedFuseFile {
         path,
         fh,
@@ -281,24 +290,40 @@ pub(crate) async fn read_resolved_fuse_file_stream<'a>(
 
 async fn read_resolved<'a>(
     fs: &'a dyn FuseFileSystem,
-    resolved: ResolvedFusePath<'a>,
+    mut resolved: ResolvedFusePath<'a>,
     options: &FuseReadOptions<'_>,
     whole_file: bool,
     end: u64,
 ) -> Result<FuseReadStream<'a>, String> {
     let controls = &options.resolution.operation;
-    let mut file = open_resolved(
-        fs,
-        resolved,
-        &FuseOpenOptions {
-            synchronization: None,
-            access: FuseAccess::Read,
-            write_operation: None,
-            special: None,
-        },
-        controls,
-    )
-    .await?;
+    if let Err(error) = controls.check() {
+        return combine_cleanup(Err(error), resolved.forget());
+    }
+    if resolved.entry.stat.metadata.kind == VfsEntryKind::Symlink {
+        return combine_cleanup(Err("ELOOP: cannot open an unfollowed symlink".into()), resolved.forget());
+    }
+    let regular = resolved.entry.stat.metadata.kind == VfsEntryKind::File
+        && resolved.entry.stat.metadata.mode & 0o170000 == 0o100000;
+    let snapshot = if regular {
+        Some(fs.open_snapshot(resolved.entry.ino, controls).await)
+    } else { None };
+    let mut file = match snapshot {
+        Some(Ok(fh)) => finish_open(fs, resolved, fh, controls)?,
+        Some(Err(error)) if !error.starts_with("ENOTSUP:") => {
+            return combine_cleanup(Err(error), resolved.forget());
+        }
+        _ => open_resolved(
+            fs,
+            resolved,
+            &FuseOpenOptions {
+                synchronization: None,
+                access: FuseAccess::Read,
+                write_operation: None,
+                special: None,
+            },
+            controls,
+        ).await?,
+    };
     let admission = (|| {
         controls.check()?;
         let info = match fs.file_info(file.path.entry.ino, file.fh, controls) {

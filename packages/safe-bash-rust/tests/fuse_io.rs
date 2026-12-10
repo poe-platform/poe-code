@@ -887,3 +887,236 @@ fn qpdf_argument_files_reject_special_modes_before_reading() {
         assert_eq!(fs.releases.load(Ordering::Relaxed), 1, "mode {mode:o}");
     }
 }
+
+#[test]
+fn snapshot_handles_pin_contents_and_metadata_while_ordinary_handles_stay_live() {
+    let fs = MemoryVfs::new().fuse();
+    run_fuse_future(write_fuse_file(
+        &fs,
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut writer = run_fuse_future(open_fuse_file(
+        &fs,
+        b"/file",
+        &FuseOpenOptions {
+            access: FuseAccess::ReadWrite,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let ino = writer.path.entry.ino;
+    let snapshot = run_fuse_future(fs.open_snapshot(ino, &Default::default())).unwrap();
+    let captured = fs
+        .getattr(ino, Some(snapshot), &Default::default())
+        .unwrap();
+    fs.write(ino, writer.fh, 0, b"XY", &Default::default())
+        .unwrap();
+    fs.append(ino, writer.fh, b"gh", &Default::default())
+        .unwrap();
+    assert_eq!(
+        fs.read(ino, writer.fh, 0, 32, &Default::default()).unwrap(),
+        b"XYcdefgh"
+    );
+    run_fuse_future(fs.setattr(
+        ino,
+        &FuseAttributes {
+            size: Some(3),
+            ..Default::default()
+        },
+        Some(writer.fh),
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(
+        fs.read(ino, writer.fh, 0, 32, &Default::default()).unwrap(),
+        b"XYc"
+    );
+    assert_eq!(
+        fs.read(ino, snapshot, 0, 32, &Default::default()).unwrap(),
+        b"abcdef"
+    );
+    assert_eq!(fs.seek_end(ino, snapshot, &Default::default()).unwrap(), 6);
+    assert_eq!(
+        fs.getattr(ino, Some(snapshot), &Default::default())
+            .unwrap(),
+        captured
+    );
+    assert_eq!(
+        fs.getattr(ino, Some(writer.fh), &Default::default())
+            .unwrap()
+            .metadata
+            .size,
+        3
+    );
+    assert!(
+        fs.write(ino, snapshot, 0, b"bad", &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    assert!(
+        run_fuse_future(fs.setattr(
+            ino,
+            &FuseAttributes {
+                size: Some(0),
+                ..Default::default()
+            },
+            Some(snapshot),
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EBADF:")
+    );
+    run_fuse_future(remove_fuse_path(&fs, b"/file", &Default::default())).unwrap();
+    assert_eq!(
+        fs.read(ino, snapshot, 0, 32, &Default::default()).unwrap(),
+        b"abcdef"
+    );
+    assert_eq!(
+        fs.read(ino, writer.fh, 0, 32, &Default::default()).unwrap(),
+        b"XYc"
+    );
+    fs.release(ino, snapshot, &Default::default()).unwrap();
+    writer.release(&Default::default()).unwrap();
+    assert!(
+        fs.getattr(ino, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}
+
+#[test]
+fn snapshot_streams_keep_overwritten_bytes_and_eof_through_mount_and_overlay() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use std::sync::Arc;
+    for wrapper in ["memory", "mount", "overlay"] {
+        let backing = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            backing.as_ref(),
+            b"/file",
+            b"abcdef",
+            &Default::default(),
+        ))
+        .unwrap();
+        let fs: Arc<dyn FuseFileSystem> = match wrapper {
+            "mount" => Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: backing.clone(),
+                    read_only: false,
+                }])
+                .unwrap(),
+            ),
+            "overlay" => Arc::new(
+                OverlayFuse::new(backing.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap(),
+            ),
+            _ => backing.clone(),
+        };
+        let mut stream = run_fuse_future(read_fuse_file_stream(
+            fs.as_ref(),
+            b"/file",
+            &FuseReadOptions {
+                chunk_size: 2,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(stream.next().unwrap().unwrap(), b"ab", "{wrapper}");
+        run_fuse_future(write_fuse_file(
+            backing.as_ref(),
+            b"/file",
+            b"replacement",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            backing.as_ref(),
+            b"/file",
+            b" appended",
+            &OpenFuseOutputOptions {
+                flag: FuseCreateFlag::Append,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(stream.stat().metadata.size, 6, "{wrapper}");
+        assert_eq!(stream.next().unwrap().unwrap(), b"cd", "{wrapper}");
+        assert_eq!(stream.next().unwrap().unwrap(), b"ef", "{wrapper}");
+        assert!(stream.next().is_none(), "{wrapper}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(fs.as_ref(), b"/file", &Default::default())).unwrap(),
+            b"replacement appended",
+            "{wrapper}"
+        );
+        run_fuse_future(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn snapshot_open_reuses_allocations_and_releases_retained_quota() {
+    let storage = MemoryVfs::with_limits(safe_bash_rust::MemoryVfsLimits {
+        max_retained_bytes: 80,
+        ..Default::default()
+    })
+    .unwrap();
+    let fs = storage.fuse();
+    run_fuse_future(write_fuse_file(
+        &fs,
+        b"/file",
+        &[b'a'; 64],
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut writer = run_fuse_future(open_fuse_file(
+        &fs,
+        b"/file",
+        &FuseOpenOptions {
+            access: FuseAccess::ReadWrite,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let ino = writer.path.entry.ino;
+    let snapshot = run_fuse_future(fs.open_snapshot(ino, &Default::default())).unwrap();
+    assert!(
+        fs.write(ino, writer.fh, 0, b"b", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    assert_eq!(
+        fs.read(ino, snapshot, 0, 64, &Default::default()).unwrap(),
+        [b'a'; 64]
+    );
+    fs.release(ino, snapshot, &Default::default()).unwrap();
+    assert_eq!(
+        fs.write(ino, writer.fh, 0, b"b", &Default::default())
+            .unwrap(),
+        1
+    );
+    writer.release(&Default::default()).unwrap();
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let mut path = resolve_fuse_path(&fs, b"/file", &Default::default()).unwrap();
+    assert!(
+        run_fuse_future(fs.open_snapshot(
+            path.entry.ino,
+            &FuseOptions {
+                cancel: Some(&cancelled),
+                ..Default::default()
+            }
+        ))
+        .unwrap_err()
+        .starts_with("ECANCELED:")
+    );
+    path.forget().unwrap();
+    run_fuse_future(fs.destroy()).unwrap();
+}

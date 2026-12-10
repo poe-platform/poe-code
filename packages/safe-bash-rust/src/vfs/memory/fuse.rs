@@ -75,6 +75,7 @@ struct FileHandle {
     ino: u64,
     access: FuseAccess,
     ownership: Option<Arc<OutputOwnership>>,
+    snapshot: Option<(Arc<Allocation>, FileStat)>,
 }
 struct DirectoryHandle {
     _charge: Reservation,
@@ -791,7 +792,42 @@ impl FuseFileSystem for MemoryFuse {
             self.inode(&session, ino)?
         };
         options.check()?;
+        if let Some((_, stat)) = fh.and_then(|fh| session.files[&fh.id].snapshot.as_ref()) {
+            return Ok(self.fuse_stat(stat.clone(), false));
+        }
         self.stat(inode).map(|stat| self.fuse_stat(stat, matches!(inode.pin, Pin::Device { .. })))
+    }
+
+    fn open_snapshot<'a>(
+        &'a self,
+        ino: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            options.check()?;
+            let mut session = self.admit()?;
+            let inode = self.inode(&session, ino)?;
+            let Pin::File(pin) = &inode.pin else {
+                return Err("ENOTSUP: snapshot opening requires a regular file".into());
+            };
+            let storage = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
+            let stat = pin.stat_locked(&storage);
+            if stat.mode & 0o400 == 0 {
+                return Err("EACCES: open access denied".into());
+            }
+            let charge = storage.ledger.reserve(0, 0, 1)?;
+            let data = storage.files[&pin.ino].data.clone();
+            let id = session.allocate();
+            session.inodes.get_mut(&ino.id).unwrap().handles += 1;
+            session.files.insert(id, FileHandle {
+                _charge: charge,
+                ino: ino.id,
+                access: FuseAccess::Read,
+                ownership: None,
+                snapshot: Some((data, stat)),
+            });
+            Ok(FuseFileHandle { scope: self.scope, id })
+        })
     }
 
     fn open<'a>(
@@ -848,6 +884,7 @@ impl FuseFileSystem for MemoryFuse {
                     ino: ino.id,
                     access,
                     ownership: None,
+                    snapshot: None,
                 },
             );
             Ok(FuseFileHandle {
@@ -884,6 +921,9 @@ impl FuseFileSystem for MemoryFuse {
         let session = self.admit()?;
         let (inode, _) = self.file(&session, ino, fh)?;
         options.check()?;
+        if let Some((data, _)) = &session.files[&fh.id].snapshot {
+            return Ok(data.len() as u64);
+        }
         match &inode.pin {
             Pin::File(file) => Ok(file.stat().size as u64),
             Pin::Directory(_) => Ok(i64::MAX as u64),
@@ -919,6 +959,14 @@ impl FuseFileSystem for MemoryFuse {
         }
         options.check()?;
         validate_offset(offset)?;
+        if let Some((data, _)) = &session.files[&fh.id].snapshot {
+            if let Pin::File(file) = &inode.pin {
+                self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?
+                    .files.get_mut(&file.ino).unwrap().atime_ms = crate::vfs::now_ms();
+            }
+            let start = offset.min(data.len() as u64) as usize;
+            return Ok(data[start..start.saturating_add(size).min(data.len())].to_vec());
+        }
         match &inode.pin {
             Pin::File(file) => Ok(file.read(offset, size)),
             Pin::Device { name, .. } => {
@@ -1098,6 +1146,7 @@ impl FuseFileSystem for MemoryFuse {
                     ino: entry.ino.id,
                     access: options.access,
                     ownership,
+                    snapshot: None,
                 },
             );
             Ok(FuseCreatedEntry {
@@ -1632,6 +1681,7 @@ impl FuseFileSystem for MemoryFuse {
                     ino: id,
                     access: FuseAccess::ReadWrite,
                     ownership: None,
+                    snapshot: None,
                 },
             );
             Ok(FuseCreatedEntry {

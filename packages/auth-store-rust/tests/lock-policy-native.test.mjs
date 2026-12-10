@@ -1,8 +1,8 @@
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { memory as createMemory } from "./native-memory.mjs";
 import { withSecretStoreFileLock as own } from "./lock-entry.mjs";
 import { hasLockPredecessor } from "../dist/credential-transaction-lock.js";
 process.env.TSX_DISABLE_CACHE = "1";
@@ -74,13 +74,13 @@ test("native claim admission preserves canonical JavaScript PID validation and i
   for (const name of names) assert.deepEqual(native.lockOwner(name, ownName), expected(name), name);
 });
 
-test("native raw locks preserve timeout errors, abort precedence and callback outcomes", async (t) => {
+test("native raw locks preserve timeout errors, abort precedence and callback outcomes", async () => {
   const invalid = new Error("aborted lock");
   for (const timeoutMs of [undefined, null, Infinity, 0, -0, 0.25, 2_147_483_647, -1, NaN, -Infinity, 2_147_483_648, "1", 1n, false, {}, Symbol("timeout")]) {
     for (const aborted of [false, true]) {
       const outcomes = [];
       for (const lock of [reference, own]) {
-        const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+        const fs = createMemory();
         let calls = 0;
         try {
           outcomes.push({ result: await lock(fs, "/vault/locks", async () => { calls++; return "callback result"; }, { timeoutMs, signal: aborted ? AbortSignal.abort(invalid) : undefined }), calls });
@@ -93,22 +93,24 @@ test("native raw locks preserve timeout errors, abort precedence and callback ou
   }
 });
 
-test("native lock path admission preserves root handling, symlink diagnostics and callback order", async (t) => {
+test("native lock path admission preserves root handling, symlink diagnostics and callback order", async () => {
   for (const directory of ["/", "/locks", "/var/locks", "/var/tmp/locks", "/vault/雪/../lock", "/vault/\ud800/lock"]) {
     for (const symlink of [false, true]) {
       const outcomes = [];
       for (const lock of [reference, own]) {
         const calls = [], stop = new Error("stop after path admission");
-        const memory = createMemoryFuseFileSystem(); t.after(() => memory.destroy());
+        const memory = createMemory();
         await mkdirFusePath(memory, "/var/tmp", { recursive: true });
         await mkdirFusePath(memory, "/vault", { recursive: true });
+        if (symlink) {
+          await symlinkFusePath(memory, "/elsewhere", "/locks");
+          await symlinkFusePath(memory, "/elsewhere", "/var/locks");
+          await symlinkFusePath(memory, "/elsewhere", "/var/tmp/locks");
+          await symlinkFusePath(memory, "/elsewhere", "/vault/lock");
+        }
         const fs = { ...memory,
-          lookup: async (parent, name, options) => {
-            calls.push(["lookup", new TextDecoder().decode(name).endsWith(".claim") ? "claim" : Array.from(name)]);
-            const entry = await memory.lookup(parent, name, options);
-            return symlink ? { ...entry, attr: { ...entry.attr, type: "symlink" } } : entry;
-          },
-          mkdir: async (...args) => { calls.push(["mkdir", args[0], Array.from(args[1])]); throw stop; },
+          lookup: async (...args) => { const name = new TextDecoder().decode(args[1]); calls.push(["lookup", name.endsWith(".claim") ? "claim" : name]); return memory.lookup(...args); },
+          mkdir: async (...args) => { calls.push(["mkdir", new TextDecoder().decode(args[1])]); throw stop; },
           create: async () => { calls.push(["create"]); throw stop; }
         };
         let outcome;

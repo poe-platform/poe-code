@@ -1,8 +1,8 @@
-import { writeFuseFile, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { memory as createMemory } from "./native-memory.mjs";
 import { withSecretStoreFileLock as nativeLock } from "./lock-entry.mjs";
 process.env.TSX_DISABLE_CACHE = "1";
 const { tsImport } = await import("tsx/esm/api");
@@ -74,40 +74,45 @@ test("native claim admission does not stringify failures or read past a rejected
   assert.equal(stringifications, 0);
 });
 
-test("public lock acquisition preserves claim JSON handling and selected publication tickets", async (t) => {
+test("public lock acquisition preserves claim JSON handling and selected publication tickets", async () => {
   for (const raw of ["", "{", "null", "[]", "{}", '{"ticket":null}', '{"ticket":"2"}', '{"ticket":0}', '{"ticket":0.5}', '{"ticket":2}', '{"ticket":9007199254740991}', '{"ticket":2,"ticket":4}', '{"ticket":1e400}']) {
     const outcomes = [];
     for (const lock of [referenceLock, nativeLock]) {
-      const memory = createMemoryFuseFileSystem(); t.after(() => memory.destroy());
+      const memory = createMemory();
       const peer = `${process.pid}-peer.claim`;
       await mkdirFusePath(memory, "/vault/lock", { recursive: true });
       await writeFuseFile(memory, `/vault/lock/${peer}`, new TextEncoder().encode(raw));
       let scans = 0, operationCalls = 0;
-      const publications = [], temporaryInodes = new Set();
+      const publications = [];
+      const handles = new Map();
       const fs = { ...memory,
-        create: async (parent, name, options) => {
-          const entry = await memory.create(parent, name, options);
-          if (new TextDecoder().decode(name).endsWith(".tmp")) temporaryInodes.add(entry.ino);
-          return entry;
-        },
         opendir: async (...args) => { scans++; return memory.opendir(...args); },
         readdir: async (...args) => {
           const page = await memory.readdir(...args);
           return scans > 1 ? { ...page, entries: page.entries.filter(entry => new TextDecoder().decode(entry.name) !== peer) } : page;
         },
-        write: async (ino, handle, offset, bytes, options) => {
-          if (temporaryInodes.has(ino)) publications.push(new TextDecoder().decode(bytes));
-          return memory.write(ino, handle, offset, bytes, options);
+        create: async (...args) => {
+          const file = await memory.create(...args);
+          handles.set(file.fh, new TextDecoder().decode(args[1]));
+          return file;
+        },
+        write: async (...args) => {
+          if (handles.get(args[1])?.endsWith(".tmp")) publications.push(new TextDecoder().decode(args[3]));
+          return memory.write(...args);
         }
       };
       let outcome;
       try { outcome = { result: await lock(fs, "/vault/lock", async () => { operationCalls++; return 42; }, { timeoutMs: 0 }) }; }
       catch (error) { outcome = { error: error.message, code: error.code }; }
-      if (raw !== '{"ticket":9007199254740991}') {
+      if (raw.includes("9007199254740991")) {
+        assert.match(outcome.error, /overflow/);
+        assert.equal(operationCalls, 0);
+      } else {
         assert.deepEqual(outcome, { result: 42 });
+        assert.equal(operationCalls, 1);
         assert.equal(publications.length, 1);
       }
-      outcomes.push({ outcome, publications, operationCalls, remaining: (await readFuseDirectory(memory,"/vault/lock")).map(entry => new TextDecoder().decode(entry.name)) });
+      outcomes.push({ outcome, publications, operationCalls, remaining: await readFuseDirectory(memory, "/vault/lock").then(entries => entries.map(entry => new TextDecoder().decode(entry.name))) });
     }
     assert.deepEqual(outcomes[1], outcomes[0], raw);
   }

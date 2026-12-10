@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { memory as createMemory } from "./native-memory.mjs";
 import { EncryptedFileStore, KeychainStore } from "../dist/index.js";
 import { withSecretStoreFileLock } from "./lock-entry.mjs";
 
 for (const backend of ["file", "keychain", "raw"]) {
   for (const cancelOriginal of [true, false]) {
-    test(`${backend} locks capture cancellation before waiting for path checks (${cancelOriginal})`, async (t) => {
-      const memory = createMemoryFuseFileSystem(); t.after(() => memory.destroy());
+    test(`${backend} locks capture cancellation before waiting for path checks (${cancelOriginal})`, async () => {
+      const memory = createMemory();
       const entered = Promise.withResolvers(), resume = Promise.withResolvers();
       let waiting = true, calls = 0;
       const fs = { ...memory, lookup: async (...args) => {
@@ -36,15 +36,15 @@ for (const backend of ["file", "keychain", "raw"]) {
 }
 
 for (const backend of ["file", "keychain"]) {
-  test(`${backend} transactions accept unlimited lock waits`, async (t) => {
-    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  test(`${backend} transactions accept unlimited lock waits`, async () => {
+    const fs = createMemory();
     const store = backend === "file"
       ? new EncryptedFileStore({ fs, salt: "lock-fixture", filePath: "/vault/session.enc" })
       : new KeychainStore({ service: "fixture", account: "fixture", lock: { fs, directory: "/locks" }, runCommand: async () => { throw new Error("must not access credentials"); } });
     assert.equal(await store.withLock(async () => "unlimited", { timeoutMs: Infinity }), "unlimited");
   });
-  test(`${backend} transactions exclude independent owners and preserve waiter cancellation`, async (t) => {
-    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  test(`${backend} transactions exclude independent owners and preserve waiter cancellation`, async () => {
+    const fs = createMemory();
     const make = backend === "file"
       ? () => new EncryptedFileStore({ fs, salt: "lock-fixture", filePath: "/vault/session.enc" })
       : () => new KeychainStore({ service: "fixture", account: "fixture", lock: { fs, directory: "/locks" }, runCommand: async () => { throw new Error("must not access credentials"); } });

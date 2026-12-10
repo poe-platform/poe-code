@@ -213,7 +213,7 @@ export async function verifyPublication({ version, source, sourceRef = "refs/hea
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
         identities.set(name, identity);
         const hash = createHash("sha512");
-        const bytes = await readRegistry(identity.tarball, { maxBytes: 67_108_864, signal, onChunk: chunk => hash.update(chunk) }, fetch);
+        const bytes = await readRegistry(identity.tarball, { maxBytes: 268_435_456, signal, onChunk: chunk => hash.update(chunk) }, fetch);
         if (`sha512-${hash.digest("base64")}` !== identity.integrity) throw new Error(`${name}: downloaded archive integrity mismatch`);
         const attestations = JSON.parse((await readRegistry(identity.attestations, { maxBytes: 4_194_304, signal }, fetch)).toString("utf8"));
         verifySource(attestations, identity, source, sourceRef);

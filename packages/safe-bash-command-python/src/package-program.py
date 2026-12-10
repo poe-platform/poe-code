@@ -814,8 +814,13 @@ def _safe_removal_listing(_safe_dist):
       covered = path.rstrip('*').rstrip('/') + '/'
       prefixes.add(covered)
    return result
-  files = names(str(path) for path in _safe_distribution_files(_safe_dist) if not str(path).endswith('.pyc'))
-  folders = compact(names(os.path.dirname(path) for path in files if path.endswith('__init__.py') or '.dist-info' in path))
+  files, folders = names(), names()
+  for path in _safe_distribution_files(_safe_dist):
+   path = str(path)
+   if path.endswith('.pyc'):continue
+   files.add(path)
+   if path.endswith('__init__.py') or '.dist-info' in path:folders.add(os.path.dirname(path))
+  folders = compact(folders)
   skipped = names()
   for folder in folders:
    with closing(_safe_walk_files(folder)) as discovered:

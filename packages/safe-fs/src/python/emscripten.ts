@@ -41,6 +41,9 @@ function attr(stat: any) {
 }
 function node(parent: any, name: string, stat: any) {
   const value = FS.createNode(parent, name, attr(stat).mode, 0);
+  // The host owns the live namespace. Keep nodes only in their streams and
+  // parent chains, so Emscripten neither caches stale entries nor retains them.
+  FS.destroyNode(value);
   value.node_ops = nodeOps; value.stream_ops = streamOps;
   return value;
 }
@@ -130,11 +133,6 @@ const streamOps = {
   },
   write: (stream: any, buffer: Uint8Array, offset: number, length: number, position: number) => rpc('write', stream.handle, Uint8Array.from(buffer.subarray(offset, offset + Math.min(length, maxTransferBytes))), stream.pythonExplicitPosition ?? (stream.flags & 1024 || !stream.seekable ? null : position)),
   llseek(stream: any, offset: number, whence: number) { if (![0,1,2].includes(whence) || !Number.isSafeInteger(offset)) throw new FS.ErrnoError(errno.EINVAL); const position = whence === 0 ? offset : whence === 1 ? stream.position + offset : rpc('fstat', stream.handle).size + offset; if (!Number.isSafeInteger(position) || position < 0) throw new FS.ErrnoError(28); return position; },
-};
-const originalLookupNode = FS.lookupNode.bind(FS);
-FS.lookupNode = (parent: any, name: string) => {
-  const cached = originalLookupNode(parent, name);
-  return parent.node_ops === nodeOps && !cached.mounted ? nodeOps.lookup(parent, name) : cached;
 };
 const bootstrapRoot = FS.root;
 FS.root = null;

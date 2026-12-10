@@ -2,10 +2,57 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Python mount looks up live nodes once without retaining them in the runtime name cache', () => {
+ const names=new Set<any>();
+ const FS:Record<string,any>={root:{},cwd:()=>'/work',
+  createNode(parent:any,name:string,mode:number){const value:any={parent,name,mode};value.parent??=value;names.add(value);return value;},
+  destroyNode(value:any){names.delete(value);},
+  lookupNode(parent:any,name:string){return [...names].find(value=>value.parent===parent&&value.name===name)??parent.node_ops.lookup(parent,name);},
+  mount(type:any,_options:any,path:string){const root=type.mount();if(path==='/')FS.root=root;else FS.lookupNode(FS.root,path.slice(1)).mounted={root};},
+  createStream:(stream:any)=>stream};
+ for(const method of ['chdir','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ let mode=0o644,missing=false;
+ const request=vi.fn((operation:string,path:string)=>{
+  if(operation==='realpath')return path;
+  if(operation==='open')return 1;
+  if(operation==='fileInfo')return {seekable:true};
+  if(operation==='read')return Uint8Array.of(7);
+  if((operation==='lstat'||operation==='stat')&&missing)throw new Error('removed');
+  return {type:path==='/'?'directory':'file',mode};
+ });
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ request.mockClear();
+ for(let index=0;index<8;index++){
+  mode=0o600+index;
+  assert.equal(FS.lookupNode(FS.root,'live').mode&0o777,mode);
+ }
+ assert.deepEqual([request.mock.calls.length,names.size],[8,0]);
+ missing=true;
+ assert.throws(()=>FS.lookupNode(FS.root,'live'),/removed/);
+ missing=false;
+ // Retained streams own their nodes; the global path cache must not own them.
+ for(let index=0;index<8;index++){
+  const stream=FS.open('/live',0);
+  missing=true;
+  assert.equal(stream.stream_ops.getattr(stream).mode&0o777,mode);
+  const bytes=new Uint8Array(1);
+  assert.equal(stream.stream_ops.read(stream,bytes,0,1,0),1);
+  assert.equal(bytes[0],7);
+  stream.stream_ops.close(stream);
+  missing=false;
+ }
+ assert.equal(names.size,0);
+ request.mockClear();
+ const runtime=FS.lookupNode(FS.root,'.runtime');
+ assert.ok(runtime.mounted);
+ assert.equal(FS.lookupNode(FS.root,'.runtime'),runtime);
+ assert.equal(request.mock.calls.length,0);
+});
+
 test('Python mount reconstructs deep node paths with bounded parent traversal', () => {
  const FS: Record<string, any> = {root:{},cwd:()=>'/work',
   createNode:(parent:any,name:string,mode:number)=>({parent,name,mode}),mount(){}};
- for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ for (const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
  const request=vi.fn((operation:string,path:string)=>operation==='realpath'?path:{type:'directory',mode:0o755});
  mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
  const root:any={name:'/'};
@@ -30,7 +77,7 @@ test('Python mount reconstructs deep node paths with bounded parent traversal', 
 test('Node Python open forwards O_NOFOLLOW to the authoritative filesystem', () => {
  const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream,
   ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
- for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ for (const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
  const request=vi.fn((operation:string,path?:string|number) => {
   if (operation==='realpath') return '/work';
   if (operation==='open') {
@@ -53,7 +100,7 @@ test('Node Python open forwards O_NOFOLLOW to the authoritative filesystem', () 
 test('Python file open reports EISDIR and releases the acquired directory handle', () => {
  const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},
   ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
- for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ for (const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
  const request=vi.fn((operation:string) => {
   if (operation==='realpath') return '/work';
   if (operation==='open') return 7;
@@ -72,7 +119,7 @@ test('Node Python mappings fill short reads and flush bounded shared writes', ()
  const content=Uint8Array.of(1,2,3,4);
  const writes:number[][]=[];
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:(_parent:any,_name:string,mode:number)=>({mode}),mount:()=>{},isFile:()=>true,isDir:()=>false,createStream:(stream:any)=>stream};
- for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ for(const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
  const request=(op:string,...args:any[])=>{
   if(op==='realpath')return '/work';
   if(op==='open')return 1;
@@ -96,7 +143,7 @@ test('Node Python mappings fill short reads and flush bounded shared writes', ()
 
 test('Node Python filesystem preserves supplied character-device numbers', () => {
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount:()=>{}};
- for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ for(const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
  const request=(op:string,path:string)=>op==='realpath'?path:{type:'character',dev:1,ino:3,mode:0o666,nlink:1,uid:0,gid:0,rdev:265,size:0,atimeMs:0,mtimeMs:0,ctimeMs:0};
  mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
  const bytes=new Uint8Array(128);
@@ -109,7 +156,7 @@ test('Node Python filesystem preserves supplied character-device numbers', () =>
 test('initial Python cwd uses authoritative symlink resolution before runtime normalization', () => {
  const chdir = vi.fn();
  const FS: Record<string, any> = {root:{}, chdir, createNode: () => ({}), mount: () => {}};
- for (const method of ['lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method] = () => {};
+ for (const method of ['destroyNode','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method] = () => {};
  const request = vi.fn((operation: string, path: string) => {
   if (operation === 'realpath') {
    assert.equal(path, '/work/link/..');
@@ -126,7 +173,7 @@ test('installed metadata can read parent-relative runtime files without leaving 
  const open = vi.fn(() => ({fd:3}));
  const FS: Record<string, any> = {root:{},cwd:()=>'/work',chdir(){},createNode:()=>({}),mount(){},
   ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
- for (const method of ['lookupNode','stat','lstat','fstat','open','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ for (const method of ['destroyNode','lookupNode','stat','lstat','fstat','open','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
  FS.stat=stat;FS.open=open;
  const request=vi.fn((operation:string,path:string)=>operation==='realpath'?path:{type:'directory',mode:0o755});
  mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{ENOTSUP:138,EROFS:69},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
@@ -184,7 +231,7 @@ test('runtime devices stay disjoint from application identities and retain devic
  test('Python creations apply the current guest mask without masking chmod', () => {
   let mask = 0o22;
   const FS: Record<string, any> = {root:{}, cwd:()=>'/work', createNode:()=>({}), mount:()=>{}, isFile:()=>true, isDir:()=>false, createStream:(stream:any)=>stream};
-  for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method] = () => {};
+  for (const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method] = () => {};
   const request = vi.fn((op:string) => op === 'open' ? 1 : op === 'realpath' ? '/work' : op === 'fileInfo' ? {seekable:true} : {type:'file',mode:0o600});
   mountPythonFileSystem(FS, {request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat:()=>{}}}, getUmask:()=>mask});
   FS.open('file', 577);
@@ -236,7 +283,7 @@ test('native stat uses an unknown sentinel for absent optional storage geometry'
 for (const scenario of ['fragmented','short','nonseekable'] as const) test(`Python JS filesystem reads ${scenario} host transfers without truncating guest buffers`,()=>{
  const seekable=scenario!=='nonseekable';
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount:()=>{},isFile:()=>true,isDir:()=>false,createStream:(stream:any)=>stream};
- for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ for(const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
  const reads:unknown[][]=[];
  const request=(op:string,...args:any[])=>{
   if(op==='open')return 1;

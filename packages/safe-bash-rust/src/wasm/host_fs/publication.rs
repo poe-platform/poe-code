@@ -138,7 +138,7 @@ impl HostFs {
                         }
                         Ok(())
                     },
-                    &status,
+                    status,
                 )?;
             }
             if let Some(reason) = failure {

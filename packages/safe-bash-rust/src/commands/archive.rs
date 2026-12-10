@@ -5407,7 +5407,6 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     return Err("truncated archive body".into());
                 }
                 let identity = (|| -> Result<_, String> {
-                            let times = times;
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,
@@ -7251,7 +7250,7 @@ enum ZipInput<'a> {
         budget: &'a ExecutionBudget,
         path: &'a str,
         expected: &'a crate::vfs::FileStat,
-        handle: OpenedFuseFile<'a>,
+        handle: Box<OpenedFuseFile<'a>>,
     },
 }
 
@@ -7271,7 +7270,7 @@ impl<'a> ZipInput<'a> {
         let handle = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(path),
             &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None },
             &budget.fuse_path_options(path)?))?;
-        let mut input = Self::Retained { fs, budget, path, expected, handle };
+        let mut input = Self::Retained { fs, budget, path, expected, handle: Box::new(handle) };
         input.validate()?;
         let Self::Retained { handle, .. } = &input else { unreachable!() };
         let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };

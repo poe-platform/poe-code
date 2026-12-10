@@ -24,7 +24,7 @@ const { pythonCommands } = await load('safe-bash', './commands/python');
 const { createDockerPythonExecutorPool } = await load('safe-bash', './commands/python/docker');
 const { createS3NamespaceFileSystem } = await load('safe-fs', './fs/s3');
 const { createS3HttpTransport } = await load('safe-fs', './fs/s3/http');
-const { MemoryFileSystem, ReadOnlyFileSystem, MountFileSystem, withFileSystemQuota } = await load('safe-fs', '.');
+const { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem, readFuseFile, writeFuseFile, mkdirFusePath, readFuseDirectory, renameFusePath } = await load('safe-fs', '.');
 assert.equal(typeof createS3NamespaceFileSystem, 'function', 'The standalone artifact must export the S3 namespace adapter');
 const url = new URL(endpoint);
 const client = createS3HttpTransport({ endpoint, region: 'us-east-1', credentials: { accessKeyId, secretAccessKey },
@@ -69,8 +69,8 @@ print("remote cleanup complete", flush=True)`));
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, 'remote cleanup complete\n');
     const independent = await createS3NamespaceFileSystem({ client, bucket, key });
-    assert.deepEqual(await independent.readdir('/'), [{ name: 'result', type: 'file' }]);
-    assert.deepEqual(await independent.readFile('/result'), new Uint8Array([0, 255, 42]));
+    assert.deepEqual(await (await readFuseDirectory(independent, '/')).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: 'result', type: 'file' }]);
+    assert.deepEqual(await readFuseFile(independent, '/result'), new Uint8Array([0, 255, 42]));
     assert.equal(pool.inspect().active, 0);
     context.diagnostic('Real HTTP S3 service, native Python binary I/O, normal/exceptional cleanup and independent-client persistence passed');
   } finally {
@@ -83,21 +83,22 @@ test('real Python refuses raced cleanup without removing a replacement S3 direct
   const key = 'poe-python-raced-namespace-' + randomUUID();
   const fs = await createS3NamespaceFileSystem({ client, bucket, key });
   const peer = await createS3NamespaceFileSystem({ client, bucket, key });
-  const original = fs.removeTreeConditional.bind(fs);
+  const original = fs.removeTree.bind(fs);
   let raced = false;
   let replacement;
-  const removeTree = async (path, options) => {
+  const removeTree = async (parent, name, options) => {
+    const path = new TextDecoder().decode((await fs.getpath(parent)).bytes()).replace(/\/$/, '') + '/' + new TextDecoder().decode(name);
     if (!raced) {
       raced = true;
       replacement = path;
-      await peer.rename(path, '/moved-owned');
-      await peer.mkdir(path);
-      await peer.writeFile(path + '/unrelated', new Uint8Array([99]));
+      await renameFusePath(peer, path, '/moved-owned');
+      await mkdirFusePath(peer, path);
+      await writeFuseFile(peer, path + '/unrelated', new Uint8Array([99]));
     }
-    return original(path, options);
+    return original(parent, name, options);
   };
   const racedFs = new Proxy(fs, { get(target, property, receiver) {
-    return property === 'removeTreeConditional' ? removeTree : Reflect.get(target, property, receiver);
+    return property === 'removeTree' ? removeTree : Reflect.get(target, property, receiver);
   } });
   const pool = await createDockerPythonExecutorPool({ socketPath, image, memoryBytes: 268435456, cpus: 1, deadlineMs: 20000, maxConcurrentExecutors: 1 });
   const shell = new Shell({ fs: racedFs }).use(pythonCommands({ createExecutor: pool.createExecutor }));
@@ -107,8 +108,8 @@ with tempfile.TemporaryDirectory(dir="/") as directory:
     pathlib.Path(directory, "owned").write_bytes(bytes([42]))`));
     assert.equal(result.exitCode, 1, result.stdout);
     assert.equal(raced, true);
-    assert.deepEqual(await peer.readFile(replacement + '/unrelated'), new Uint8Array([99]));
-    assert.deepEqual(await peer.readFile('/moved-owned/owned'), new Uint8Array([42]));
+    assert.deepEqual(await readFuseFile(peer, replacement + '/unrelated'), new Uint8Array([99]));
+    assert.deepEqual(await readFuseFile(peer, '/moved-owned/owned'), new Uint8Array([42]));
     assert.equal(pool.inspect().active, 0);
   } finally {
     await shell.dispose(); await pool.dispose();
@@ -119,29 +120,29 @@ with tempfile.TemporaryDirectory(dir="/") as directory:
 test('real Python S3 cleanup respects readonly, quota and nested-mount boundaries', { timeout: 90000 }, async () => {
   const key = 'poe-python-policy-namespace-' + randomUUID();
   const fs = await createS3NamespaceFileSystem({ client, bucket, key });
-  await fs.mkdir('/guarded/nested', { recursive: true });
-  await fs.writeFile('/guarded/keep', new Uint8Array([99]));
-  const protectedFs = new MemoryFileSystem();
-  await protectedFs.writeFile('/mounted-keep', new Uint8Array([42]));
+  await mkdirFusePath(fs, '/guarded/nested', { recursive: true });
+  await writeFuseFile(fs, '/guarded/keep', new Uint8Array([99]));
+  const protectedFs = createMemoryFuseFileSystem();
+  await writeFuseFile(protectedFs, '/mounted-keep', new Uint8Array([42]));
   const pool = await createDockerPythonExecutorPool({ socketPath, image, memoryBytes: 268435456, cpus: 1, deadlineMs: 20000, maxConcurrentExecutors: 1 });
   try {
-    for (const filesystem of [new ReadOnlyFileSystem(fs), new MountFileSystem({ root: fs, mounts: { '/guarded/nested': protectedFs } })]) {
+    for (const filesystem of [createReadOnlyFuseFileSystem(fs), createMountFuseFileSystem([{ path: '/', core: fs, readOnly: false }, { path: '/guarded/nested', core: protectedFs, readOnly: false }])]) {
       const shell = new Shell({ fs: filesystem }).use(pythonCommands({ createExecutor: pool.createExecutor }));
       try {
         const result = await shell.exec(command('import shutil\nshutil.rmtree("/guarded")'));
         assert.equal(result.exitCode, 1, result.stdout);
-        assert.deepEqual(await fs.readFile('/guarded/keep'), new Uint8Array([99]));
-        assert.deepEqual(await protectedFs.readFile('/mounted-keep'), new Uint8Array([42]));
+        assert.deepEqual(await readFuseFile(fs, '/guarded/keep'), new Uint8Array([99]));
+        assert.deepEqual(await readFuseFile(protectedFs, '/mounted-keep'), new Uint8Array([42]));
       } finally { await shell.dispose(); }
     }
-    const shell = new Shell({ fs: withFileSystemQuota(fs, { maxBytes: 4 }) }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+    const shell = new Shell({ fs: createQuotaFuseFileSystem(fs, { maxBytes: 4 }) }).use(pythonCommands({ createExecutor: pool.createExecutor }));
     try {
       const result = await shell.exec(command(`import tempfile, pathlib
 with tempfile.TemporaryDirectory(dir="/") as directory:
     pathlib.Path(directory, "too-large").write_bytes(bytes([1, 2, 3, 4, 5]))`));
       assert.equal(result.exitCode, 1, result.stdout);
-      assert.deepEqual(await fs.readdir('/'), [{ name: 'guarded', type: 'directory' }]);
-      assert.deepEqual(await fs.readFile('/guarded/keep'), new Uint8Array([99]));
+      assert.deepEqual(await (await readFuseDirectory(fs, '/')).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: 'guarded', type: 'directory' }]);
+      assert.deepEqual(await readFuseFile(fs, '/guarded/keep'), new Uint8Array([99]));
     } finally { await shell.dispose(); }
     assert.equal(pool.inspect().active, 0);
   } finally { await pool.dispose(); await client.deleteObject({ Bucket: bucket, Key: key }); }
@@ -165,8 +166,8 @@ test('real Python cancellation before S3 cleanup publication preserves acknowled
     },
   };
   const fs = await createS3NamespaceFileSystem({ client: gated, bucket, key });
-  await fs.mkdir('/owned');
-  await fs.writeFile('/owned/keep', new Uint8Array([99]));
+  await mkdirFusePath(fs, '/owned');
+  await writeFuseFile(fs, '/owned/keep', new Uint8Array([99]));
   arm = true;
   const controller = new AbortController();
   const reason = new Error('cancel unpublished cleanup');
@@ -177,7 +178,7 @@ test('real Python cancellation before S3 cleanup publication preserves acknowled
     await blocked;
     controller.abort(reason);
     await running;
-    assert.deepEqual(await fs.readFile('/owned/keep'), new Uint8Array([99]));
+    assert.deepEqual(await readFuseFile(fs, '/owned/keep'), new Uint8Array([99]));
     assert.equal(pool.inspect().active, 0);
   } finally { controller.abort(reason); await running; await shell.dispose(); await pool.dispose(); await client.deleteObject({ Bucket: bucket, Key: key }); }
 });

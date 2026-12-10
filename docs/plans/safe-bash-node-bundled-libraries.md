@@ -207,6 +207,12 @@ to a script labeled QA.
 - ExcelJS import still reproduces memory corruption with 128 MiB heap, a small
   host bridge, synchronous host callbacks, and multiple stack limits. No ExcelJS
   compatibility claim. Temporary reducers remain under out/node-npm-baseline.
+- Default NG checkpoint `1f08be7223` is verified on remote main. Rebuilding the
+  assembled dependency closure exposed and fixed retired memory factory imports
+  in compression and soffice. The full Node export-boundary suite now passes all
+  14 cases, including root registration and portable execution. Soffice's focused
+  conversion suite passes all 8 cases; its broader test declarations still need
+  the ongoing repository filesystem migration. CI is pending; no release claimed.
 
 Use failing behavior tests first. Commit each verified atomic improvement,
 push to main, and monitor CI. Record local commits, remote verification, and

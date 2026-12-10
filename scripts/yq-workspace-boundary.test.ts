@@ -4,7 +4,7 @@ import { resolvePrivateCommandBuild } from "./bundle-safe-bash.mjs";
 import { build as bundle } from "esbuild";
 import { runInNewContext } from "node:vm";
 import path from "node:path";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 
 it("owns both yq profiles in an admitted private workspace without a Safe Bash return edge", () => {
   const command = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-yq/package.json", import.meta.url), "utf8"));
@@ -51,7 +51,7 @@ it("executes the default private runtime without a host Buffer global", async ()
   const chunks: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const outcome = await realm.module.exports.createYqCommand().execute({
-    command: "yq", args: ["-o", "json", "-c", ".value + 0.1", "-"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    command: "yq", args: ["-o", "json", "-c", ".value + 0.1", "-"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("value: 2\n"); } },
     stdout: { async write(chunk: Uint8Array) { chunks.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk: Uint8Array) { errors.push(new Uint8Array(chunk)); } },

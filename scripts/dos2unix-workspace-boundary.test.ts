@@ -14,7 +14,7 @@ import { filesystemOutputBudgets as compatibleBudgets } from "../packages/safe-b
 import { yieldTurn as compatibleYield } from "../packages/safe-bash/src/contracts/yield.js";
 import { createManagedControlController as compatibleController } from "../packages/safe-bash/src/fs/creation-mask.js";
 import { Shell } from "../packages/safe-bash/src/shell/index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { builtInDirectContextExecutors } from "../packages/safe-bash/src/commands/internal.js";
 
 it("retains factory exports when public browser entries share an external command runtime", async () => {
@@ -70,21 +70,21 @@ it("shares the private implementation, diagnostics and file output accounting wi
 });
 
 it("runs both directions through saved scripts and pipes while preserving BOM paths and metadata", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/\ufeffinput", Uint8Array.of(239, 187, 191, 65, 13, 10, 66, 10), { mode: 0o640 });
-  await fs.writeFile("/script.sh", new TextEncoder().encode('dos2unix -q -b -k "$1"; unix2dos -q -b -n "$1" /out; dos2unix -q -b -O /out | unix2dos -b\n'));
-  const before = await fs.stat("/\ufeffinput");
-  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/\ufeffinput", Uint8Array.of(239, 187, 191, 65, 13, 10, 66, 10), { mode: 0o640 });
+  await writeFuseFile(fs, "/script.sh", new TextEncoder().encode('dos2unix -q -b -k "$1"; unix2dos -q -b -n "$1" /out; dos2unix -q -b -O /out | unix2dos -b\n'));
+  const before = await statFusePath(fs, "/\ufeffinput");
+  const shell = new Shell({ fs: fs }).use(lineEndingCommands());
   try {
     const result = await shell.exec("sh /script.sh $'\\ufeffinput'");
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect([...result.stdoutBytes]).toEqual([239, 187, 191, 65, 13, 10, 66, 13, 10]);
-    expect([...await fs.readFile("/\ufeffinput")]).toEqual([239, 187, 191, 65, 10, 66, 10]);
-    const after = await fs.stat("/\ufeffinput");
+    expect([...await readFuseFile(fs, "/\ufeffinput")]).toEqual([239, 187, 191, 65, 10, 66, 10]);
+    const after = await statFusePath(fs, "/\ufeffinput");
     expect(after.mode).toBe(before.mode);
-    expect(after.mtimeMs).toBe(Math.floor(before.mtimeMs / 1000) * 1000);
-    expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["out", "script.sh", "\ufeffinput"]);
+    expect(after.mtimeNs).toBe(before.mtimeNs / 1000000000n * 1000000000n);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.name)).sort()).toEqual(["out", "script.sh", "\ufeffinput"]);
     expect(() => shell.commands.register(createDos2unixCommand())).toThrow("already registered");
     shell.use(lineEndingCommands({ replace: true, limits: { maxInputBytes: 1 } }));
     expect(await shell.exec("dos2unix", { stdin: "AB" })).toMatchObject({ exitCode: 1, stderr: "dos2unix: input bytes limit exceeded\n" });
@@ -92,18 +92,18 @@ it("runs both directions through saved scripts and pipes while preserving BOM pa
 });
 
 it("rejects invalid byte paths and preserves the canonical argument identity error", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/\ufffd", Uint8Array.of(65, 13, 10));
-  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/\ufffd", Uint8Array.of(65, 13, 10));
+  const shell = new Shell({ fs: fs }).use(lineEndingCommands());
   try {
     for (const byte of ["ff", "fe"]) {
       expect(await shell.exec(`dos2unix $'\\x${byte}'`)).toMatchObject({ exitCode: 1, stderr: "dos2unix: arguments must be valid UTF-8 paths\n" });
     }
-    expect([...await fs.readFile("/\ufffd")]).toEqual([65, 13, 10]);
+    expect([...await readFuseFile(fs, "/\ufffd")]).toEqual([65, 13, 10]);
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([]);
   await expect(createDos2unixCommand().execute({
-    command: "dos2unix", args: [], argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
+    command: "dos2unix", args: [], argumentValues: carrier, fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} },
   })).rejects.toBeInstanceOf(CommandArgumentIdentityError);

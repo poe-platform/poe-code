@@ -1,12 +1,13 @@
-import { it, expect } from "vitest";
+import { it, expect, onTestFinished } from "vitest";
 import { Shell } from "../packages/safe-bash/src/shell-entry.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { astGrepCommands } from "../packages/safe-bash/src/ast-grep.js";
 import { parseCode, findMatches } from "../packages/safe-bash/src/ts-ast.js";
 it("runs sg and ast-grep through the shell with literal patterns and VFS writes", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/sample.ts", new TextEncoder().encode("console.log(value);"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(astGrepCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/sample.ts", new TextEncoder().encode("console.log(value);"));
+  const shell = new Shell({ fs, cwd: "/" }).use(astGrepCommands());
+  onTestFinished(async () => { await shell.dispose(); await fs.destroy(); });
   const result = await shell.exec(
     "sg run -p 'console.log($X)' -r 'logger.info($X)' -U --json=compact sample.ts"
   );
@@ -18,7 +19,9 @@ it("runs sg and ast-grep through the shell with literal patterns and VFS writes"
   expect(findMatches(parseCode("f(a)", "ts"), "f($X)")).toHaveLength(1);
 });
 it("preflights duplicate registrations before installing the plugin", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, cwd: "/" }).use(astGrepCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(astGrepCommands());
+  onTestFinished(async () => { await shell.dispose(); await fs.destroy(); });
   await shell.exec("sg --help");
   expect(() => astGrepCommands().setup(shell)).toThrow("already registered");
   expect(() => astGrepCommands({ replace: true }).setup(shell)).not.toThrow();

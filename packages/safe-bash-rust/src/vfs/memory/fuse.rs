@@ -966,6 +966,9 @@ impl FuseFileSystem for MemoryFuse {
         options.check()?;
         validate_offset(offset)?;
         if let Some((data, _)) = &session.files[&fh.id].snapshot {
+            if size == 0 {
+                return Ok(Vec::new());
+            }
             if let Pin::File(file) = &inode.pin {
                 self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?
                     .files.get_mut(&file.ino).unwrap().atime_ms = crate::vfs::now_ms();

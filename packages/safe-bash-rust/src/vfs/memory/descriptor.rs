@@ -57,6 +57,9 @@ impl RetainedFile {
     }
 
     pub(crate) fn read(&self, offset: u64, size: usize) -> Vec<u8> {
+        if size == 0 {
+            return Vec::new();
+        }
         let mut state = self.fs.state.write().unwrap();
         let file = state.files.get_mut(&self.ino).unwrap();
         file.atime_ms = crate::vfs::now_ms();

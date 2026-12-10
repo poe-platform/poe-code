@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
@@ -57,6 +58,44 @@ for (const wrapper of ["memory", "mount", "quota", "overlay"] as const) {
                 await backing.destroy();
                 await lower.destroy();
             }
+        });
+    }
+}
+
+for (const snapshot of [false, true]) {
+    for (const unlinked of [false, true]) {
+        test(`shared read atime fixtures: snapshot=${snapshot}, unlinked=${unlinked}`, async () => {
+            const fs = createMemoryFuseFileSystem();
+            try {
+                const file = await fs.create!(fs.root, bytes("file"), { flag: "wx", access: "readwrite" });
+                await fs.write!(file.ino, file.fh, 0n, bytes("abc"));
+                const fh = snapshot ? await fs.openSnapshot!(file.ino) : await fs.open(file.ino);
+                await fs.release(file.ino, file.fh);
+                if (unlinked) await fs.unlink!(fs.root, bytes("file"));
+                const rows = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/fuse-read-atime.tsv", import.meta.url), "utf8").trimEnd().split("\n");
+                for (const row of rows) {
+                    const [offset, size, expected, atime] = row.split("\t");
+                    await fs.setattr!(file.ino, { atimeNs: 1_000_000_000n });
+                    // Snapshot getattr returns frozen metadata; inspect the backing inode instead.
+                    const before = await fs.getattr(file.ino);
+                    assert.equal(before.nlink, unlinked ? 0n : 1n);
+                    assert.deepEqual(await fs.read(file.ino, fh, BigInt(offset!), Number(size)), bytes(expected!), row);
+                    const after = await fs.getattr(file.ino);
+                    if (atime === "updated") {
+                        assert.ok(after.atimeNs! > before.atimeNs!, row);
+                        assert.deepEqual(after, { ...before, atimeNs: after.atimeNs }, row);
+                    } else assert.deepEqual(after, before, row);
+                }
+                const before = await fs.getattr(file.ino);
+                await assert.rejects(fs.read(fs.root, fh, 0n, 0), { code: "EBADF" });
+                await assert.rejects(fs.read(file.ino, fh, 1n << 63n, 0), { code: "EINVAL" });
+                const reason = new Error("cancelled");
+                await assert.rejects(fs.read(file.ino, fh, 0n, 0, { signal: AbortSignal.abort(reason) }), error => error === reason);
+                await fs.release(file.ino, fh);
+                await assert.rejects(fs.read(file.ino, fh, 0n, 0), { code: "EBADF" });
+                assert.deepEqual(await fs.getattr(file.ino), before);
+                await fs.forget(file.ino, 1);
+            } finally { await fs.destroy(); }
         });
     }
 }

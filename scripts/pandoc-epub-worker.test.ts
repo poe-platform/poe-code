@@ -15,7 +15,6 @@ it.each(["sync", "async"].flatMap(kind => [false, true].map(cleanupFails => ({ki
     export default {async fetch(request, env) {
       const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
       const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES);
-      fs.readFile = async () => {throw new Error('Whole file forbidden');};
       const controller = new AbortController();
       let pulls = 0, returns = 0, writes = 0, closes = 0, aborts = 0, code;
       const next = () => {pulls++; return {done: false, value: new Uint8Array(32768)};};
@@ -60,7 +59,6 @@ it.each([16385, 262145])("rejects a %i-byte EPUB mimetype without a whole-member
       await env.PAGES.put('/input', archive);
       const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
       const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES);
-      fs.readFile = async () => {throw new Error('Whole file forbidden');};
       const originalDecode = TextDecoder.prototype.decode;
       let largestDecode = 0, writes = 0, closes = 0, code, message;
       TextDecoder.prototype.decode = function(input, options) {

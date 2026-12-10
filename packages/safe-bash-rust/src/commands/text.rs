@@ -7741,7 +7741,7 @@ impl<'a> PatchPublications<'a> {
                     let created = run_fuse_future(self.fs.mkdir(
                         parent,
                         &name,
-                        0o777,
+                        Some(0o777),
                         &FuseMkdirOptions {
                             mutation,
                             expected: FuseExpected::Absent,
@@ -7776,6 +7776,8 @@ impl<'a> PatchPublications<'a> {
                 let expected = value.target.expected_revision()?;
                 budget.tick_fs_op()?;
                 let published = if let Some(bytes) = bytes {
+                    let max_bytes = u64::try_from(bytes.len())
+                        .map_err(|_| "EFBIG: patch output size exceeds u64")?;
                     let published = run_fuse_future(self.fs.publish(
                         parent,
                         &name,
@@ -7784,7 +7786,7 @@ impl<'a> PatchPublications<'a> {
                             mutation,
                             expected,
                             preserve_identity: value.target.entry.is_some(),
-                            max_bytes: Some(bytes.len()),
+                            max_bytes: Some(max_bytes),
                             ..Default::default()
                         },
                     ))?;
@@ -7928,6 +7930,8 @@ fn write_patch_file(
                     && entry.stat.preserve_identity_publication
             });
         if atomic {
+            let max_bytes = u64::try_from(bytes.len())
+                .map_err(|_| "EFBIG: patch output size exceeds u64")?;
             let published = run_fuse_future(fs.publish(
                 target.parent,
                 &target.name,
@@ -7940,7 +7944,7 @@ fn write_patch_file(
                     },
                     expected: target.expected_revision()?,
                     preserve_identity: target.entry.is_some(),
-                    max_bytes: Some(bytes.len()),
+                    max_bytes: Some(max_bytes),
                     ..Default::default()
                 },
             ))?;

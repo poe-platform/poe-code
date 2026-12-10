@@ -17,10 +17,10 @@ export async function createSqliteWalSnapshot(database: SqliteReadHandle, wal: S
   if (!Number.isSafeInteger(maxIndexBytes) || maxIndexBytes < 0) throw new RangeError('Invalid SQLite WAL index budget');
   const dbStat = await database.stat({ signal }), walStat = await wal.stat({ signal }), scratchStat = await index.fs.getattr(index.ino, index.fh, { signal });
   for (const stat of [dbStat, walStat, scratchStat]) {
-    verifySqliteSnapshot(stat, stat);
+    await verifySqliteSnapshot(() => stat, stat, signal);
     if (stat.size > BigInt(Number.MAX_SAFE_INTEGER) || stat.size < 0n) throw new FsError('EIO', { message: 'Invalid SQLite file size' });
   }
-  if (scratchStat.size !== 0n || scratchStat.revision === dbStat.revision || scratchStat.revision === walStat.revision) {
+  if (scratchStat.size !== 0n) {
     throw new FsError('EINVAL', { message: 'SQLite WAL index requires a distinct empty scratch file' });
   }
   const dbSize = Number(dbStat.size), walSize = Number(walStat.size);
@@ -29,9 +29,12 @@ export async function createSqliteWalSnapshot(database: SqliteReadHandle, wal: S
   const check = async (operationSignal = signal): Promise<void> => {
     if (closed) throw new FsError('EBADF', { message: 'SQLite WAL snapshot is closed' });
     signal.throwIfAborted(); operationSignal.throwIfAborted();
-    verifySqliteSnapshot(await database.stat({ signal: operationSignal }), dbStat);
-    verifySqliteSnapshot(await wal.stat({ signal: operationSignal }), walStat);
-    if (indexStat) verifySqliteSnapshot(await index.fs.getattr(index.ino, index.fh, { signal: operationSignal }), indexStat);
+    await verifySqliteSnapshot(() => database.stat({ signal: operationSignal, expected: dbStat.revision! }), dbStat, operationSignal);
+    await verifySqliteSnapshot(() => wal.stat({ signal: operationSignal, expected: walStat.revision! }), walStat, operationSignal);
+    if (indexStat) {
+      const expected = indexStat;
+      await verifySqliteSnapshot(() => index.fs.getattr(index.ino, index.fh, { signal: operationSignal, expected: expected.revision! }), expected, operationSignal);
+    }
     signal.throwIfAborted(); operationSignal.throwIfAborted();
   };
   const read = async (file: SqliteReadHandle, position: number, length: number, operationSignal = signal): Promise<Uint8Array> => {
@@ -82,8 +85,8 @@ export async function createSqliteWalSnapshot(database: SqliteReadHandle, wal: S
   const indexBytes = commitFrame ? (committedPages + 1) * 8 : 0;
   if (indexBytes > maxIndexBytes) throw new FsError('EFBIG', { message: 'SQLite WAL page index exceeds scratch budget' });
   await check();
-  verifySqliteSnapshot(await index.fs.getattr(index.ino, index.fh, { signal }), scratchStat);
-  await index.fs.setattr!(index.ino, { size: BigInt(indexBytes) }, index.fh, { signal });
+  await verifySqliteSnapshot(() => index.fs.getattr(index.ino, index.fh, { signal, expected: scratchStat.revision! }), scratchStat, signal);
+  await index.fs.setattr!(index.ino, { size: BigInt(indexBytes) }, index.fh, { signal, expected: scratchStat.revision! });
   for (let number = 1; number <= commitFrame; number++) {
     const offset = 32 + (number - 1) * frameBytes, page = u32(await read(wal, offset, 8), 0);
     if (page > committedPages) continue;
@@ -98,6 +101,7 @@ export async function createSqliteWalSnapshot(database: SqliteReadHandle, wal: S
     async stat(operation) {
       const operationSignal = operation?.signal ? AbortSignal.any([signal, operation.signal]) : signal;
       await check(operationSignal);
+      if (operation?.expected !== undefined && operation.expected !== revision) throw new FsError('EAGAIN');
       return { ...dbStat, size: BigInt(committedPages * pageSize), revision };
     },
     async read(position, length, operation) {

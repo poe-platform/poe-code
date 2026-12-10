@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readFuseFile, readFuseDirectory, openFuseFile, statFusePath } from "@poe-code/safe-fs/core";
+import { type FuseRevision, type FuseFileHandle, readFuseFile, readFuseDirectory, openFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createMcpFileSystem } from "./index.js";
 
 import { fixture } from "./fixture.js";
@@ -75,4 +75,20 @@ it("reports every file alias in stable link counts before and after global disco
       expect((await statFusePath(fs, paths[0])).nlink).toBe(first.nlink);
     }
   } finally { await fs.destroy(); }
+});
+
+
+it("refuses exact revision guards while preserving selected snapshot and cancellation checks", async () => {
+  const f = fixture(), fs = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
+  const file = await openFuseFile(fs, "/a/resources/memo/one/~value", { flag: "r" });
+  const expected = {} as FuseRevision;
+  try {
+    expect((await fs.getattr(file.ino, file.fh)).revision).toBeUndefined();
+    await expect(fs.getattr(file.ino, file.fh, { expected })).rejects.toMatchObject({ code: "ENOTSUP" });
+    await expect(fs.getattr(fs.root, undefined, { expected })).rejects.toMatchObject({ code: "ENOTSUP" });
+    await expect(fs.getattr(file.ino, {} as FuseFileHandle, { expected })).rejects.toMatchObject({ code: "EBADF" });
+    const signal = AbortSignal.abort(new Error("stopped"));
+    await expect(fs.getattr(file.ino, file.fh, { expected, signal })).rejects.toBe(signal.reason);
+    expect(text(await fs.read(file.ino, file.fh, 0n, 20))).toBe("first");
+  } finally { await file.release(); await fs.destroy(); }
 });

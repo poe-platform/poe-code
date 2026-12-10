@@ -29,16 +29,16 @@ export async function withSqliteEditSnapshot<T>(options:{fs:SqliteFileSystem;dir
  try{
   signal.throwIfAborted();
   source={...await openFuseFile(fs,path,{access:'read',flag:'r',signal}),fs};
-  const expected=await fs.getattr(source.ino,source.fh,{signal});verifySqliteSnapshot(expected,expected);
+  const retained=source,expected=await fs.getattr(retained.ino,retained.fh,{signal});await verifySqliteSnapshot(() => expected,expected, signal);
   copy={...await openFuseFile(fs,temporary,{access:'readwrite',flag:'wx',signal}),fs};created=true;
   for(let position=0n;position<expected.size;){
-   signal.throwIfAborted();verifySqliteSnapshot(await fs.getattr(source.ino,source.fh,{signal}),expected);
+   signal.throwIfAborted();await verifySqliteSnapshot(() => fs.getattr(retained.ino,retained.fh,{signal,expected:expected.revision!}),expected, signal);
    const count=Number(expected.size-position<16384n?expected.size-position:16384n);
    const bytes=await fs.read(source.ino,source.fh,position,count,{signal});
    if(!bytes.length||bytes.length>count)throw new FsError('EIO',{path});
    await writeSqliteFile(copy,bytes,position,signal);position+=BigInt(bytes.length);
   }
-  verifySqliteSnapshot(await fs.getattr(source.ino,source.fh,{signal}),expected);
+  await verifySqliteSnapshot(() => fs.getattr(retained.ino,retained.fh,{signal,expected:expected.revision!}),expected, signal);
   await source.release();source=undefined;
   const file=copy;
   const snapshot:SqliteReadHandle={stat:controls=>fs.getattr(file.ino,file.fh,controls),

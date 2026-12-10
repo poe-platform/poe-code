@@ -48,11 +48,11 @@ export async function withSqliteQueryRecords<T>(options:SqliteInputSnapshotsOpti
     }catch(error){if(progressFailure!==undefined)throw progressFailure;throw error;}
     finally{session.module.progress_handler(session.database,0,null,0);}
    });
-   const snapshot=await storage.fs.getattr(file.ino,file.fh,{signal});verifySqliteSnapshot(snapshot,snapshot);
+   const snapshot=await storage.fs.getattr(file.ino,file.fh,{signal});await verifySqliteSnapshot(() => snapshot,snapshot, signal);
    const read=async(bytes:Uint8Array,position:number)=>{
-    check();verifySqliteSnapshot(await storage.fs.getattr(file.ino,file.fh,{signal}),snapshot);
+    check();await verifySqliteSnapshot(() => storage.fs.getattr(file.ino,file.fh,{signal,expected:snapshot.revision!}),snapshot, signal);
     const complete=await readSqliteFile(file,bytes,BigInt(position),signal);
-    check();verifySqliteSnapshot(await storage.fs.getattr(file.ino,file.fh,{signal}),snapshot);
+    check();await verifySqliteSnapshot(() => storage.fs.getattr(file.ino,file.fh,{signal,expected:snapshot.revision!}),snapshot, signal);
     if(!complete)throw new FsError('EIO',{message:'Truncated SQLite query record'});
    };
    const rows=async function*():AsyncGenerator<SqliteRecordValue[]>{

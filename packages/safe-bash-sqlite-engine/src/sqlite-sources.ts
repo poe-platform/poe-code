@@ -79,22 +79,23 @@ export async function acquireSqliteSources(fs: FuseFileSystem, path: string, sig
       const fh = await fs.open(ino, {access:'read', signal});
       cleanups.push(() => fs.release(ino, fh));
       if (!fs.fileInfo || !(await fs.fileInfo(ino, fh, {signal})).seekable) throw new FsError('ENOTSUP', {path:canonical, message:'SQLite source requires positioned reads'});
-      verifySqliteSnapshot(await fs.getattr(ino, fh, {signal}), expected);
+      await verifySqliteSnapshot(() => fs.getattr(ino, fh, {signal, expected:expected.revision!}), expected, signal);
       const controls = (operationSignal?:AbortSignal) => ({signal: operationSignal ? AbortSignal.any([signal, operationSignal]) : signal});
       const file: SqliteReadHandle = {
         async stat(options) {
           await validate(); const operation = controls(options?.signal); operation.signal.throwIfAborted();
-          const current = await fs.getattr(ino, fh, operation);
-          verifySqliteSnapshot(current, expected); await validate(); return current;
+          if (options?.expected !== undefined) await fs.getattr(ino, fh, {...operation, expected:options.expected});
+          const current = await verifySqliteSnapshot(() => fs.getattr(ino, fh, {...operation, expected:expected.revision!}), expected, operation.signal);
+          await validate(); return current;
         },
         async read(position, maxBytes, options) {
           await validate();
           if (position < 0n || !Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid SQLite source read');
           const operation = controls(options?.signal), count = Math.min(maxBytes, 16384); operation.signal.throwIfAborted();
-          verifySqliteSnapshot(await fs.getattr(ino, fh, operation), expected);
+          await verifySqliteSnapshot(() => fs.getattr(ino, fh, {...operation, expected:expected.revision!}), expected, operation.signal);
           const bytes = await fs.read(ino, fh, position, count, operation); operation.signal.throwIfAborted();
           if (!(bytes instanceof Uint8Array) || bytes.length > count) throw new FsError('EIO', {path:canonical, message:'Invalid SQLite source read'});
-          const owned = bytes.slice(); verifySqliteSnapshot(await fs.getattr(ino, fh, operation), expected);
+          const owned = bytes.slice(); await verifySqliteSnapshot(() => fs.getattr(ino, fh, {...operation, expected:expected.revision!}), expected, operation.signal);
           await validate(); return owned;
         }, close,
       };

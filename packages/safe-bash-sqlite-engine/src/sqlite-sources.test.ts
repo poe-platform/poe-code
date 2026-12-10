@@ -1,4 +1,4 @@
-import { symlinkFusePath, renameFusePath } from '@poe-code/safe-fs/core';
+import { type FuseRevision, symlinkFusePath, renameFusePath } from '@poe-code/safe-fs/core';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -36,4 +36,27 @@ test('native SQLite source guards cover aliases and final inode changes', async 
 test('SQLite source acquisition refuses cores without atomic entry-set guards', async () => {
   const fs = {...createMemoryFuseFileSystem()}; delete fs.checkEntries;
   await assert.rejects(acquireSqliteSources(fs, '/db', signal), {code:'ENOTSUP'});
+});
+
+
+test('retained SQLite sources delegate every original and caller receipt to the selected handle backend', async () => {
+ const fs=createMemoryFuseFileSystem();
+ await writeFuseFile(fs,'/db',new Uint8Array([1,2,3]));
+ const getattr=fs.getattr.bind(fs),receipts=new WeakMap<FuseRevision,FuseRevision>();
+ let guarded=0;
+ fs.getattr=async(ino,fh,options)=>{
+  if(options?.expected!==undefined)guarded++;
+  const attr=await getattr(ino,fh,{...options,...(options?.expected!==undefined?{expected:receipts.get(options.expected)??options.expected}:{})});
+  if(!attr.revision)return attr;
+  const revision={} as FuseRevision;receipts.set(revision,attr.revision);return {...attr,revision};
+ };
+ const sources=await acquireSqliteSources(fs,'/db',signal);
+ try {
+  const file=sources.database!.file,first=await file.stat();
+  const second=await file.stat({expected:first.revision!});
+  assert.notEqual(first.revision,second.revision);
+  assert.deepEqual(await file.read(0n,3),new Uint8Array([1,2,3]));
+  assert.ok(guarded>=5);
+  await assert.rejects(file.stat({expected:{} as FuseRevision}),{code:'EAGAIN'});
+ } finally {await sources.close();await fs.destroy();}
 });

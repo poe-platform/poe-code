@@ -31,16 +31,16 @@ export async function rewriteSqliteRecords(options: {
  let created=false;
  try{
   file={...await openFuseFile(fs,path,{access:'readwrite',flag:'r',signal}),fs};
-  const original=await fs.getattr(file.ino,file.fh,{signal});verifySqliteSnapshot(original,original);
+  const retained=file,original=await fs.getattr(retained.ino,retained.fh,{signal});await verifySqliteSnapshot(() => original,original, signal);
   copy={...await openFuseFile(fs,temporary,{access:'readwrite',flag:'wx',signal}),fs};created=true;
   for(let position=0n;position<original.size;){
-   signal.throwIfAborted();verifySqliteSnapshot(await fs.getattr(file.ino,file.fh,{signal}),original);
+   signal.throwIfAborted();await verifySqliteSnapshot(() => fs.getattr(retained.ino,retained.fh,{signal,expected:original.revision!}),original, signal);
    const count=Number(original.size-position<16384n?original.size-position:16384n);
    const bytes=await fs.read(file.ino,file.fh,position,count,{signal});
    if(!bytes.length||bytes.length>count)throw new FsError('EIO',{path});
    await writeSqliteFile(copy,bytes,position,signal);position+=BigInt(bytes.length);
   }
-  verifySqliteSnapshot(await fs.getattr(file.ino,file.fh,{signal}),original);
+  await verifySqliteSnapshot(() => fs.getattr(retained.ino,retained.fh,{signal,expected:original.revision!}),original, signal);
   const source=copy;
   const snapshot:SqliteReadHandle={stat:controls=>fs.getattr(source.ino,source.fh,controls),
    read:(position,count,controls)=>fs.read(source.ino,source.fh,position,Math.min(count,16384),controls),

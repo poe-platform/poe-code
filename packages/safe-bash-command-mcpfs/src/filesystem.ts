@@ -342,7 +342,11 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       return { ino: child.ino, attr: stat(child) };
     }),
     forget: (ino, count) => run(undefined, () => { const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.refs) fail("EINVAL"); node.refs -= count; }),
-    getattr: (ino, fh, controls) => run(controls, () => fh === undefined ? stat(inode(ino)) : stat(handle(ino, fh).node, handle(ino, fh).bytes)),
+    getattr: (ino, fh, controls) => run(controls, () => {
+      const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
+      if (controls?.expected !== undefined) fail("ENOTSUP");
+      return stat(node, held?.bytes);
+    }),
     getpath: (ino, controls) => run(controls, () => { const node = inode(ino); if (!node.children) fail("ENOTDIR"); return new BytePath(encoder.encode(node.path)); }),
     access: (ino, mask, controls) => run(controls, () => { const node = inode(ino); if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL"); if (mask & 2) fail("EROFS"); if (mask & 1 && !node.children && !node.script) fail("EACCES"); }),
     open: (ino, controls) => run(controls, async signal => {

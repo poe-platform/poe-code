@@ -28,6 +28,7 @@ export async function copySqliteSnapshot(options:{sources:SqliteSources;storage:
     };
     let snapshot = sources.database?.file;
     if (snapshot && sources.wal?.stat.size) {
+      // Exclusive creation in private anonymous storage supplies distinct scratch.
       const index = { ...await openFuseFile(storage.fs, `${privatePath}-index`, { access: 'readwrite', flag: 'wx', signal }), fs: storage.fs };
       cleanups.push(() => index.release());
       snapshot = await createSqliteWalSnapshot(snapshot, sources.wal.file, index, { signal, maxIndexBytes });

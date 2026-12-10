@@ -513,7 +513,7 @@ pub(crate) fn cmd_xxd(
             }
             let path = crate::vfs::path::absolute_operand(cwd, infile);
             let size = match crate::commands::operand_stat(fs, budget, &path, true) {
-                Ok(st) => st.metadata.size as u64,
+                Ok(st) => st.metadata.size,
                 Err(e) => return input_error(&stream_file_error(e, "stat", &path)),
             };
             let Some(start) = size.checked_sub(seek.unsigned_abs()) else {

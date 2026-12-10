@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { exprCommands } from "../../../src/commands/expr/index.js";
 import { RegexSession } from "../../../src/commands/regex-execution/client.js";
 import { diagnosticCases, validControls } from "./diagnostics/cases.js";
@@ -23,7 +23,7 @@ for (const [id, args, stdout, exitCode] of validControls) test(`diagnostic gramm
 });
 
 test("empty invocation guidance uses the registered virtual name and help remains virtual", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(exprCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { LC_ALL: "C" } }).use(exprCommands());
   try {
     const result = await shell.exec("expr");
     assert.equal(result.exitCode, 2);

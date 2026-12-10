@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MockS3Client, S3FileSystem, type S3ObjectInput, type S3RequestOptions, type S3Transport } from "../../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { MockS3Client, createS3FuseFileSystem, type S3ObjectInput, type S3RequestOptions, type S3Transport } from "../../../src/fs/s3/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "../../fs/webdav/mock.js";
 import { run } from "./helpers.js";
 
@@ -20,7 +20,7 @@ for (const backend of ["s3", "webdav"] as const) for (const command of ["stat", 
       else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
   };
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   if (backend === "s3") {
     const backing = new MockS3Client({ buckets: ["metadata"] });
     const transport: S3Transport = new Proxy(backing, { get(target, property) {
@@ -28,10 +28,10 @@ for (const backend of ["s3", "webdav"] as const) for (const command of ["stat", 
       const member: unknown = Reflect.get(target, property, target);
       return typeof member === "function" ? member.bind(target) : member;
     } });
-    fs = new S3FileSystem({ bucket: "metadata", transport });
+    fs = createS3FuseFileSystem({ bucket: "metadata", transport });
   } else {
     const mock = new MockDav();
-    fs = new WebDavFileSystem({ baseUrl: "https://metadata.test/dav/", fetch: async (url, init) => init.method === "PROPFIND" ? blocked(init.signal) : mock.fetch(url, init) });
+    fs = createWebDavFuseFileSystem({ baseUrl: "https://metadata.test/dav/", fetch: async (url, init) => init.method === "PROPFIND" ? blocked(init.signal) : mock.fetch(url, init) });
   }
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { message: "caller cancellation is not missing-path success" });

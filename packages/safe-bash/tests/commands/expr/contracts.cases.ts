@@ -1,8 +1,9 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CommandRegistry, FsError, createBytePipe, collectBytes } from "../../../src/contracts/index.js";
 import { createExprCommand, createExprCommands, exprCommands, type ExprLimits } from "../../../src/commands/expr/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { run, deferred } from "./helpers.js";
@@ -144,19 +145,19 @@ test("sink failure preserves its reason without a diagnostic and diagnostic fail
 });
 
 test("actual Shell registry, piping and VFS redirection preserve byte output", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(exprCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(exprCommands());
   try {
     assert.equal((await shell.exec("expr 9007199254740993 + 2 | cat")).stdout, "9007199254740995\n");
     assert.equal((await shell.exec("expr substr é 1 1 > /partial")).exitCode, 0);
-    assert.equal(Buffer.from(await fs.readFile("/partial")).toString("hex"), "c30a");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/partial")).toString("hex"), "c30a");
     assert.equal((await shell.exec("expr 0")).exitCode, 1);
     assert.equal((await shell.exec("expr 1 / 0")).exitCode, 2);
   } finally { await shell.dispose(); }
 });
 
 test("Shell input ownership is compared to its baseline, not direct-command ownership", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands()).use(exprCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands()).use(exprCommands());
   async function observed(source: string) {
     const calls = { iterator: 0, next: 0, returned: 0 };
     const stdin = { [Symbol.asyncIterator]() {
@@ -172,7 +173,7 @@ test("Shell input ownership is compared to its baseline, not direct-command owne
 });
 
 test("literal argv dispatch uses the actual Shell invoker and middleware", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(exprCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(exprCommands());
   let nested = 0;
   shell.use(async (context, next) => {
     if (context.command === "expr" && context.args[0] === "dispatch") {

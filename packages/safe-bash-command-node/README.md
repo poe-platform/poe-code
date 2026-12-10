@@ -28,7 +28,20 @@ console.log(result.stdout); // 42
 | I/O | `process.stdin` Readable and `process.stdout`/`stderr` Writable streams; `console.log`/`error`; `fs.readFileSync(0)` consumes stdin, `fs.writeFileSync(1/2, bytes)` writes stdout/stderr |
 | Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.chdir()`, read-only `process.umask()`, `process.exitCode` |
 
-Select packages once when constructing the command. The companion package provides prepared bundles; core Node includes no document libraries:
+The companion package bundles these eight npm packages. Select the ones your application needs; core Node includes no document libraries.
+
+| Bundled package | What it does |
+| --- | --- |
+| `pdf-lib` | Create and edit PDFs, forms and attachments |
+| `pdfjs-dist` (PDF.js) | Read PDFs and extract text; no canvas rendering |
+| `docx` | Create and patch Word documents |
+| `pptxgenjs` | Generate PowerPoint slides and editable charts |
+| `jszip` | Read, edit and create ZIP archives |
+| `react` | Build component trees and share context |
+| `react-dom` (`react-dom/server`) | Render React to static markup or Web Streams |
+| `react-icons` | Supply SVG icon catalogs for React |
+
+Select packages once when constructing the command:
 
 ```ts
 import { pdfLib, docx } from '@poe-platform/safe-bash-node-libraries';
@@ -39,6 +52,48 @@ shell.use(nodeCommands({ libraries: [pdfLib, docx], replace: true }));
 ```
 
 The companion exports `baseline` for the complete curated set and individual PDF, DOCX, PowerPoint, React/icon and ZIP selections. Only registered names resolve; duplicate shared dependencies are reused and conflicting registrations fail at setup. Each library exports a map from package names to async loaders returning `{ source, names }`, where `source` is guest CommonJS code (also for registered `.json` package subpaths) and `names` lists its named exports for ESM, including string keys such as `"hyphen-name"`. Host loaders never receive guest state or execute the supplied source. Source bytes count against the command budget. Pending consumer loaders stop blocking the invocation on cancellation, cleanup or deadline; late loader results are ignored.
+
+We have also tested workflows with the packages below using consumer-prepared bundles. **These are not included in the baseline.** Some need browser entrypoints, extra assets or higher execution limits; successful workflows do not imply support for every package API.
+
+| Additional package | Tested use |
+| --- | --- |
+| `exceljs` | Create, read and stream Excel workbooks |
+| `@e965/xlsx` (SheetJS) | Read and write spreadsheet data |
+| `pdfkit` | Generate streamed PDFs, including encrypted documents |
+| `pdfmake` | Generate PDFs from document definitions |
+| `mammoth` | Convert Word documents to HTML or text |
+| `echarts` | Render charts as SVG |
+| `pngjs` (browser build) | Encode and decode PNG images |
+| `jpeg-js` | Encode and decode JPEG images |
+| `jimp` (browser build) | Resize, crop and transform image bytes |
+| `archiver` | Create ZIP archives from virtual files |
+| `unzipper` | Stream and extract ZIP entries |
+| `yazl` | Write ZIP and ZIP64 archives |
+| `yauzl` | Read ZIP and ZIP64 archives lazily |
+| `fast-glob` | Find virtual files using glob patterns |
+| `@fast-csv/parse` | Parse CSV files and streams |
+| `@fast-csv/format` | Format CSV rows and streams |
+| `ajv` | Compile JSON schemas and validate data |
+| `mathjs` | Matrix algebra, symbolic math and precise arithmetic |
+| `typescript` (5.9.3) | Type-check and compile virtual TypeScript projects |
+| `@babel/standalone` | Transform JavaScript, TypeScript and JSX |
+| `cheerio` (browser build) | Query and edit HTML |
+| `handlebars` | Render templates with helpers |
+| `@xmldom/xmldom` | Parse, edit and serialize XML |
+| `sass` | Compile Sass with virtual-file imports |
+| `less` | Compile Less with imports and source maps |
+| `postcss` | Transform CSS and produce source maps |
+| `protobufjs` | Encode and decode Protocol Buffers |
+| `avsc` | Read and write Avro records and containers |
+| `apache-arrow` | Read and write columnar Arrow data |
+| `bson` | Encode and decode BSON documents |
+| `cbor` | Encode and decode CBOR values |
+| `cbor-x` | Serialize CBOR records and cyclic objects |
+| `msgpackr` | Serialize MessagePack records and cyclic objects |
+| `uuid` (8.x) | Generate UUIDs using cryptographic randomness |
+| `nanoid` | Generate compact random identifiers |
+
+Sharp and `@react-pdf/renderer` are not supported: their native/WASM requirements remain unavailable in the guest. TypeScript 7's native compiler is also unsupported; the TypeScript workflow above uses the JavaScript compiler.
 
 The docx selection supports streamed template patching, including placeholders split across text runs and image replacement in the document body, headers and footers. SVG replacements include explicit PNG fallbacks and preserve template dimensions and links. The 31-byte read-chunk stress workflow uses `limits.operations: 10000`; larger chunks reduce scheduling overhead.
 

@@ -497,3 +497,11 @@ support from import-only smoke tests or substitute APIs.
   its data.trie URL is constructed. This is a bundle/asset-preparation gap;
   the prepared browser workflow remains separately qualified. Latest Package CI
   was in progress on a newer main commit; no release/publication claimed.
+- Filesystem constants are verified on remote main as fb31e4276f. Added
+  util.inherits with prototype preservation and the standard super_ property;
+  tests exercise an actual function-style Transform subclass. Verification
+  passes 186 unit tests, 36 integrations, scoped lint/typecheck/build and local
+  workerd (3,908,951 compressed bytes). ExcelJS reaches missing zlib.DeflateRaw
+  in crc32-stream after this fix; streaming compression is the next gap.
+  The standalone package PR remains open/ready with passing checks, not merged
+  or published. Six new streaming-codec regressions fail before implementation.

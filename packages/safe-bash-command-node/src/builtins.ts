@@ -41,6 +41,11 @@ const inspect = value => {
 };
 const util = {
   TextEncoder, TextDecoder, inspect,
+  inherits(ctor, superCtor) {
+    if (ctor == null || superCtor == null || superCtor.prototype === undefined) throw Object.assign(new TypeError('Expected constructors with prototypes'), {code:'ERR_INVALID_ARG_TYPE'});
+    Object.defineProperty(ctor, 'super_', {value:superCtor,writable:true,configurable:true});
+    Object.setPrototypeOf(ctor.prototype, superCtor.prototype);
+  },
   format(format, ...args) {
     if (typeof format !== 'string') return [format, ...args].map(inspect).join(' ');
     let index=0;

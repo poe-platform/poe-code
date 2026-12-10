@@ -205,7 +205,7 @@ fn real_exiftool_output_is_exclusive_and_guarded_edits_never_fall_back() {
     assert!(result.stderr.contains("ENOTSUP:"), "{}", result.stderr);
     assert_eq!(std::fs::read(tree.0.join("input.pdf")).unwrap(), original);
     assert!(!tree.0.join("input.pdf_original").exists());
-    assert!(publish_media_output(&fs, &budget, "/input.pdf", b"refused").is_err());
+    assert!(publish_media_output(&fs, &budget, "/input.pdf", b"refused", false).is_err());
     assert_eq!(std::fs::read(tree.0.join("input.pdf")).unwrap(), original);
 }
 

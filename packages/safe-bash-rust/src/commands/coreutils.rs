@@ -627,7 +627,8 @@ pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
     } else if location.starts_with("capabilitiesFor '")
         || location.starts_with("overlay '")
         || location.starts_with("realpath '")
-        || reason.starts_with("EACCES:") && location.starts_with("lstat '")
+        || reason.starts_with("EACCES:")
+            && (location.starts_with("lstat '") || location.starts_with("stat '"))
     {
         error
     } else if reason.starts_with("ELOOP:") {

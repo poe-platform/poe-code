@@ -10,7 +10,7 @@ import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { resolveFusePath } from "../fuse-runtime.js";
 import { createDeviceYield } from "./stream.js";
-const deviceOverlays = new WeakSet<FuseFileSystem>();
+const deviceOverlays = new WeakMap<FuseFileSystem, "all" | "null">();
 const deviceNames = ["null", "zero", "random", "urandom"] as const;
 
 export interface FuseDescriptorSource {
@@ -38,6 +38,7 @@ interface Node {
   kind: "root" | "backing" | "directory" | "descriptors" | "descriptor" | DeviceName;
   source?: FuseDescriptorSource;
   backing?: FuseInode;
+  nullDirectory?: boolean;
   references: number;
   backingReferences: number;
   borrowedBoundaries: number;
@@ -83,8 +84,10 @@ function fail(code: "EBADF" | "EINVAL" | "ENOTDIR" | "EISDIR" | "EACCES" | "ENOT
 
 /** Overlay virtual devices on native inode operations, never on backing paths. */
 export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
-  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> }): FuseFileSystem {
-  if (backing && !descriptors && deviceOverlays.has(backing)) return backing;
+  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> },
+  selection: "all" | "null" = "all"): FuseFileSystem {
+  if (backing && !descriptors && deviceOverlays.get(backing) === selection) return backing;
+  const visibleDevices: readonly DeviceName[] = selection === "null" ? ["null"] : deviceNames;
   const dispatch = <Args extends unknown[], Value>(method: (...args: Args) => Promise<Value>, options: FsOptions, ...args: Args): Promise<Value> => {
     options.signal?.throwIfAborted();
     return Reflect.apply(method, backing, args) as Promise<Value>;
@@ -205,7 +208,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     if (held.checkpoints.size > 32) held.checkpoints.delete(held.checkpoints.keys().next().value!);
   };
   const syntheticNames = (node: Node): readonly string[] => node === root && backing ? ["dev"]
-    : node.kind === "directory" ? descriptors ? ["fd", "stdin", "stdout", "stderr"] : deviceNames : [];
+     : node.nullDirectory ? visibleDevices
+    : node.kind === "directory" ? descriptors ? ["fd", "stdin", "stdout", "stderr"] : visibleDevices : [];
   const shadowed = (node: Node, name: Uint8Array): boolean => syntheticNames(node).some(value => named(name, value))
     || node.kind === "descriptors" && name.length > 0 && name.every(byte => byte >= 48 && byte <= 57);
   const readBackingPage = async (held: DirectoryHandle, offset: bigint, maximum: number, options: FsOptions): Promise<FuseDirectoryPage> => {
@@ -337,7 +341,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)
       || named(input, ".") || named(input, "..")) fail("EINVAL");
     const name = new Uint8Array(input);
-    if (node.backing === undefined) throw new FsError("EBUSY");
+    if (node.backing === undefined || node.nullDirectory && named(name, "null")) throw new FsError("EBUSY");
     if (backing && node === root && named(name, "dev")) throw new FsError("EBUSY");
     return { node, name };
   };
@@ -347,7 +351,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options = {...options, entries: options.entries.map(binding => {
         const parent = inode(binding.parent);
         if (parent.backing === undefined) fail("ENOTSUP");
-        if (parent === root && named(binding.name, "dev")) fail("ENOTSUP");
+        if (parent === root && named(binding.name, "dev") || parent.nullDirectory && named(binding.name, "null")) fail("ENOTSUP");
         return {...binding, parent: parent.backing!, name: new Uint8Array(binding.name)};
       })};
     }
@@ -373,8 +377,26 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (backing && node === root && named(name, "dev")) {
         await dispatch(backing!.access!, options, backing!.root, 1, options);
         options.signal?.throwIfAborted();
+        if (selection === "null" && !descriptors) {
+          let entry: FuseEntry | undefined;
+          try { entry = await dispatch(backing.lookup, options, backing.root, name, options); }
+          catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+          if (entry) {
+            if (options.signal?.aborted) {
+              await retireAcquired(() => backing.forget(entry!.ino, 1), options.signal.reason);
+              options.signal.throwIfAborted();
+            }
+            if (entry.attr.type === "directory") {
+              const retained = publish(entry);
+              inode(retained.ino).nullDirectory = true;
+              return retained;
+            }
+            await backing.forget(entry.ino, 1);
+          }
+        }
         return virtualEntry(virtual.get("directory") ?? allocate("directory"), options);
       }
+      if (node.nullDirectory && named(name, "null")) return virtualEntry(virtual.get("null") ?? allocate("null"), options);
       if (node.kind === "directory" || node.kind === "descriptors") {
         if (descriptors) {
           if (node.kind === "directory") {
@@ -388,7 +410,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
             return descriptorEntry(fd, options);
           }
         } else {
-          const device = deviceNames.find(candidate => named(name, candidate));
+          const device = visibleDevices.find(candidate => named(name, candidate));
           if (device) return virtualEntry(virtual.get(device) ?? allocate(device), options);
         }
         // Synthetic directories route ordinary children through retained lower
@@ -532,7 +554,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     },
     async rmdir(parent, input, options = {}) {
       options.signal?.throwIfAborted();
-      if (inode(parent).kind === "directory" && input instanceof Uint8Array && deviceNames.some(name => named(input, name))) fail("ENOTDIR");
+      if (inode(parent).kind === "directory" && input instanceof Uint8Array && visibleDevices.some(name => named(input, name))) fail("ENOTDIR");
       const { node, name } = mutationParent(parent, input);
       if (!backing!.rmdir) fail("ENOTSUP");
       return dispatch(backing!.rmdir!, options, node.backing!, name, mutationOptions(options));
@@ -1071,7 +1093,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   }, other), ino);
   if (backing) {
     inheritFuseRuntimeIdentity(core, backing);
-    if (!descriptors) deviceOverlays.add(core);
+    if (!descriptors) deviceOverlays.set(core, selection);
   }
   return core;
 }

@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -17,7 +18,7 @@ for (const [path, hash] of Object.entries(pins.hashes)) {
 const frozen = JSON.parse(await readFile(`${owned}/retry-freeze.json`, "utf8")) as { records: Observation[]; exit: { code: number }; networkStable: boolean };
 assert.equal(frozen.exit.code, 0);
 assert(frozen.networkStable);
-const { Shell, agentCommands, networkCommands, createMemoryFileSystem } = await import("../../../src/index.js");
+const { Shell, agentCommands, networkCommands, createMemoryFuseFileSystem } = await import("../../../src/index.js");
 function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'`; }
 function canonical(traces: Trace[]): Trace[] {
   return traces.map((trace) => ({ ...trace, headers: [...trace.headers].sort(([first], [second]) => first.localeCompare(second)) }));
@@ -26,11 +27,11 @@ function codes(stderr: string): string[] { return [...stderr.matchAll(/curl: \((
 let failed = 0;
 for (const row of rows) {
   const lab = await createLab();
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  for (const [path, bytes] of Object.entries(seeds)) await fs.writeFile(`/work/${path}`, bytes);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  for (const [path, bytes] of Object.entries(seeds)) await writeFuseFile(fs, `/work/${path}`, bytes);
   const authorized: number[] = [];
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024 } }).use(agentCommands()).use(networkCommands({
+  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024 } }).use(agentCommands()).use(networkCommands({
     authorize(input) { assert(lab.allow(input.url)); authorized.push(input.attempt); return true; }, limits: { maxTimeMs: 5000 },
   }));
   const controller = new AbortController();
@@ -43,10 +44,11 @@ for (const row of rows) {
     const command = `set -o pipefail; curl -sS ${row.args.map((arg) => quote(lab.expand(arg, "/work"))).join(" ")} | cat`;
     const result = await shell.exec(command, { signal: controller.signal });
     const files: Record<string, string> = {};
-    assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["work"]);
-    for (const entry of await fs.readdir("/work")) {
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => Buffer.from(entry.name).toString()), ["work"]);
+    for (const entry of await readFuseDirectory(fs, "/work")) {
       assert.equal(entry.type, "file");
-      files[entry.name] = Buffer.from(await fs.readFile(`/work/${entry.name}`, { maxBytes: 1024 * 1024 })).toString("base64");
+      const name = Buffer.from(entry.name).toString();
+      files[name] = Buffer.from(await readFuseFile(fs, `/work/${name}`, { maxBytes: 1024 * 1024 })).toString("base64");
     }
     const traces = lab.traces.map((trace) => semanticTrace(trace, lab));
     Object.assign(report, { command: lab.normalize(command), code: result.exitCode, stdout: Buffer.from(result.stdoutBytes).toString("base64"), stderr: result.stderr, files, traces, authorized });

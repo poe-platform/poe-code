@@ -1,19 +1,20 @@
+import { mkdirFusePath, setattrFusePath, symlinkFusePath, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { CommandRegistry, FsError, pipeBytes, toByteSource, writeText } from "../../../src/contracts/index.js";
 import type { ByteSource } from "../../../src/contracts/index.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands } from "../../../src/commands/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { cases } from "./cases.js";
 import { fixtureBytes, quote } from "./support.js";
 
 async function setup(locale = "C") {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work", env: { PATH: "unused", HOME: "/nonexistent", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
+  const shell = new Shell({ fs, commands, cwd: "/work", env: { PATH: "unused", HOME: "/nonexistent", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
   return { fs, commands, shell };
 }
 
@@ -23,18 +24,18 @@ async function differential(id: string) {
   const { fs, shell } = await setup(row.locale);
   for (const fixture of row.fixtures ?? []) {
     const path = `/work/${fixture.path}`;
-    await fs.mkdir(dirname(path), { recursive: true });
-    if (fixture.directory) await fs.mkdir(path, { recursive: true });
-    else if (fixture.link) await fs.symlink(fixture.link, path);
-    else await fs.writeFile(path, fixtureBytes(fixture, "/bin/bash"), { mode: fixture.mode ?? 0o644 });
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    if (fixture.directory) await mkdirFusePath(fs, path, { recursive: true });
+    else if (fixture.link) await symlinkFusePath(fs, fixture.link, path);
+    else await writeFuseFile(fs, path, fixtureBytes(fixture, "/bin/bash"), { mode: fixture.mode ?? 0o644 });
   }
-  for (const fixture of row.fixtures ?? []) if (fixture.directory && fixture.mode !== undefined) await fs.chmod(`/work/${fixture.path}`, fixture.mode);
+  for (const fixture of row.fixtures ?? []) if (fixture.directory && fixture.mode !== undefined) await setattrFusePath(fs, `/work/${fixture.path}`, { mode: fixture.mode });
   const source = row.source.replaceAll("{{bash}}", "bash").replaceAll("{{sh}}", "sh");
   const role = row.role ?? "bash";
   let args = ["-c", source, role];
   let bytes = row.stdinHex === undefined ? Buffer.from(row.stdin ?? "") : Buffer.from(row.stdinHex, "hex");
   if (row.entry === "stdin") { args = ["-s"]; bytes = Buffer.from(source); }
-  else if (row.entry === "file") { args = ["entry.sh"]; await fs.writeFile("/work/entry.sh", Buffer.from(source)); }
+  else if (row.entry === "file") { args = ["entry.sh"]; await writeFuseFile(fs, "/work/entry.sh", Buffer.from(source)); }
   const stdin: ByteSource = (async function* () {
     for (let offset = 0; offset < bytes.length; offset += row.chunkBytes ?? bytes.length) yield bytes.subarray(offset, offset + (row.chunkBytes ?? bytes.length));
   })();
@@ -51,7 +52,7 @@ async function host(id: string) {
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, 'cloreg\nbash\nsh\nfunction\nregistry:["*;literal",""]\n');
   } else if (id === "host-command-invoke-middleware-origin") {
-    await fs.mkdir("/work/sub");
+    await mkdirFusePath(fs, "/work/sub");
     const seen: string[] = [];
     shell.use(async (context, next) => { seen.push(context.command); return next(); });
     commands.register({ name: "cloreg", async execute(context) {
@@ -75,9 +76,9 @@ async function host(id: string) {
     await assert.rejects(shell.exec("repeat", { limits: { maxCommands: 6 } }), error => error instanceof ShellLimitError && error.limit === "maxCommands");
     await assert.rejects(shell.exec('command bash -c \'printf 123456\'', { limits: { maxOutputBytes: 5 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   } else if (id === "host-discovery-permission-cache-host-leak") {
-    await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\nprintf 'ran\\n'\n"), { mode: 0o755 });
-    commands.register({ name: "revoke", async execute() { await fs.chmod("/work/tool", 0o644); return { exitCode: 0 }; } });
-    commands.register({ name: "remove", async execute() { await fs.rm("/work/tool"); return { exitCode: 0 }; } });
+    await writeFuseFile(fs, "/work/tool", Buffer.from("#!/bin/bash\nprintf 'ran\\n'\n"), { mode: 0o755 });
+    commands.register({ name: "revoke", async execute() { await setattrFusePath(fs, "/work/tool", { mode: 0o644 }); return { exitCode: 0 }; } });
+    commands.register({ name: "remove", async execute() { await removeFusePath(fs, "/work/tool"); return { exitCode: 0 }; } });
     // /bin/ls is a registered virtual command; the host Node path is not.
     const result = await shell.exec('PATH=""; command -v tool; command tool; revoke; command tool; printf "denied:%s\\n" "$?"; remove; command -v tool; printf "missing:%s\\n" "$?"; PATH=/bin:/usr/bin; command -v /bin/ls; command -v "$HOST_NODE"; printf "host:%s\\n" "$?"', { env: { HOST_NODE: process.execPath } });
     assert.equal(result.stdout, "./tool\nran\ndenied:126\nmissing:1\n/bin/ls\nhost:1\n");
@@ -99,7 +100,7 @@ async function host(id: string) {
     const controller = new AbortController();
     const reason = new FsError("EACCES", { path: "query-caller" });
     let entered = false;
-    const delayed = new Proxy(fs.fuse!, { get(target, property) {
+    const delayed = new Proxy(fs, { get(target, property) {
       if (property === "lookup") return (...[_parent, _name, options]: Parameters<FuseFileSystem["lookup"]>) => {
         assert.ok(options?.signal); entered = true;
         setTimeout(() => controller.abort(reason), 5);
@@ -116,8 +117,8 @@ async function host(id: string) {
     const later = await shell.exec('value=before; value=after :; printf "%s\\n" "$value"');
     assert.equal(later.stdout, "before\n");
   } else if (id === "host-unknown-permission-discovery") {
-    await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\ntrue\n"), { mode: 0o755 });
-    const unknown = new Proxy(fs.fuse!, { get(target, property) {
+    await writeFuseFile(fs, "/work/tool", Buffer.from("#!/bin/bash\ntrue\n"), { mode: 0o755 });
+    const unknown = new Proxy(fs, { get(target, property) {
       if (property === "access") return async (...args: Parameters<FuseFileSystem["access"]>) => { if (args[1] === 1) throw new FsError("ENOTSUP"); return target.access(...args); };
       if (property === "getattr") return async (...args: Parameters<FuseFileSystem["getattr"]>) => ({ ...await target.getattr(...args), permissions: false });
       if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return { ...entry, attr: { ...entry.attr, permissions: false } }; };

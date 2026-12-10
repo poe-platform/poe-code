@@ -1,17 +1,18 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { resolve, dirname } from 'node:path';
 import { Shell } from '../../../src/shell/index.ts';
-import { MemoryFileSystem } from '../../../src/fs/memory/index.ts';
+import { createMemoryFuseFileSystem } from '../../../src/fs/memory/index.ts';
 import { standardCommands } from '../../../src/commands/index.ts';
 import { environment } from './support.mjs';
 
 async function setup(files = {}, filesystem) {
-  const fs = filesystem ?? new MemoryFileSystem();
-  for (const path of ['/fixture/work', '/fixture/search']) await fs.mkdir(path, { recursive: true });
+  const fs = filesystem ?? createMemoryFuseFileSystem();
+  for (const path of ['/fixture/work', '/fixture/search']) await mkdirFusePath(fs, path, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     const path = resolve('/fixture', name);
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.writeFile(path, Buffer.from(content));
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, Buffer.from(content));
   }
   const shell = new Shell({ fs, cwd: '/fixture', env: { ...environment, HOME: '/fixture', PATH: '/fixture/bin' } });
   shell.use(standardCommands());
@@ -21,13 +22,13 @@ async function setup(files = {}, filesystem) {
 async function effects(fs) {
   const files = {};
   async function visit(path) {
-    const entries = await fs.readdir(path);
-    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
-      const full = `${path}/${entry.name}`;
+    const entries = await readFuseDirectory(fs, path);
+    for (const entry of entries.sort((left, right) => Buffer.compare(left.name, right.name))) {
+      const full = `${path}/${Buffer.from(entry.name).toString()}`;
       const key = full.slice('/fixture/'.length);
-      const stat = await fs.stat(full);
+      const stat = await statFusePath(fs, full);
       if (stat.type === 'directory') { files[`${key}/`] = null; await visit(full); }
-      else files[key] = Buffer.from(await fs.readFile(full)).toString('base64');
+      else files[key] = Buffer.from(await readFuseFile(fs, full)).toString('base64');
     }
   }
   await visit('/fixture');
@@ -86,13 +87,17 @@ async function cancellationRow(fixture) {
       else signal.addEventListener('abort', () => rejectPending(signal.reason), { once: true });
     });
   };
-  class CancelFs extends MemoryFileSystem {
-    async readFile(path, options) {
-      if (resolve('/fixture', path) === '/fixture/cancel.sh') return pending(options?.signal);
-      return super.readFile(path, options);
-    }
-  }
-  const { shell } = await setup({ 'cancel.sh': 'marker\n' }, fixture.kind === 'cancel-source' ? new CancelFs() : undefined);
+  const fs = createMemoryFuseFileSystem();
+  let cancelEntry;
+  const intercepted = new Proxy(fs, { get(target, key) {
+    if (key === 'read') return (ino, handle, offset, length, options) =>
+      fixture.kind === 'cancel-source' && ino === cancelEntry?.ino
+        ? pending(options?.signal) : target.read(ino, handle, offset, length, options);
+    const value = Reflect.get(target, key);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  const { shell } = await setup({ 'cancel.sh': 'marker\n' }, intercepted);
+  cancelEntry = await resolveFusePath(fs, '/fixture/cancel.sh');
   shell.register({ name: 'marker', execute() { markerCalls++; return { exitCode: 0 }; } });
   shell.register({ name: 'pending', async execute(context) { await pending(context.signal); return { exitCode: 0 }; } });
   let caught;
@@ -100,7 +105,7 @@ async function cancellationRow(fixture) {
   try {
     result = await shell.exec(fixture.kind === 'cancel-source' ? 'source ./cancel.sh; marker' : "eval 'pending; marker'; marker", { signal: controller.signal });
   } catch (error) { caught = error; }
-  finally { clearTimeout(abortTimer); await shell.dispose(); }
+  finally { clearTimeout(abortTimer); try { await shell.dispose(); } finally { await cancelEntry.forget(); } }
   return { passed: workStarted && suppliedSignal?.aborted === true && suppliedSignal.reason === reason && caught === reason && markerCalls === 0, workStarted, receivedSignal: suppliedSignal !== undefined, signalAborted: suppliedSignal?.aborted ?? false, exactReason: caught === reason, markerCalls, ...(caught ? { error: errorRecord(caught) } : {}), ...(result ? { result: { status: result.exitCode, stdout: result.stdout, stderr: result.stderr } } : {}) };
 }
 

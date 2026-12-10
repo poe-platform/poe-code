@@ -663,6 +663,14 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         } finally { resume(); }
       }, undefined, held);
     },
+    async fsyncdir(ino, dh, dataOnly, controls = {}) {
+      check();
+      const held = directoryHandle(ino, dh);
+      if (typeof dataOnly !== "boolean") throw new FsError("EINVAL");
+      await run(held.node, controls, async () => {
+        success(await binding.realFsyncdir(held.fd, dataOnly ? 1 : 0));
+      }, undefined, held, true);
+    },
     async releasedir(ino, dh) { await cleanup(() => releaseDirectory(directoryHandle(ino, dh, true))); },
     destroy() {
       accepting = false;
@@ -685,6 +693,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       })();
     },
   };
+  if (typeof binding.realFsyncdir !== "function") delete core.fsyncdir;
   if (process.platform === "darwin") {
     delete core.link;
   }

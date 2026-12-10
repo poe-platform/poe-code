@@ -550,12 +550,21 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         return reading;
       });
     },
+    fsyncdir: (ino, dh, dataOnly, settings) => invoke(directoryOptions(settings), async controls => {
+      const held = directories.get(dh);
+      if (!held || held.ino !== ino) throw new FsError("EBADF");
+      if (typeof dataOnly !== "boolean") throw new FsError("EINVAL");
+      if (!fuse.fsyncdir) throw new FsError("ENOTSUP");
+      const syncing = Promise.resolve().then(() => dispatch(fuse.fsyncdir!, controls, ino, dh, dataOnly, controls));
+      held.pending.add(syncing);
+      try { await syncing; } finally { held.pending.delete(syncing); }
+    }, undefined, true),
     releasedir: (ino, dh) => track(() => releaseDirectory(ino, dh)),
     // Cleanup transfers ownership once; an ambiguous failure cannot be replayed.
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

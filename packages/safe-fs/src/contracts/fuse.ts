@@ -404,7 +404,9 @@ export interface FuseFileSystem {
    * No snapshot or monotonic cookie ordering is implied.
    */
   readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: bigint, maxEntries: number, options?: FsOptions): Promise<FuseDirectoryPage>;
-  /** Revoke the directory handle and retire its pin after admitted reads.
+  /** Synchronize the retained directory. Volatile memory has no pending disk writes. */
+  fsyncdir?(ino: FuseInode, dh: FuseDirectoryHandle, dataOnly: boolean, options?: FsOptions): Promise<void>;
+  /** Revoke the directory handle and retire its pin after admitted directory operations.
    * Same deferred cleanup ownership and failure semantics as release. */
   releasedir(ino: FuseInode, dh: FuseDirectoryHandle): Promise<void>;
 }

@@ -954,6 +954,16 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       try { return await reading; }
       finally { held.pending.delete(reading); }
     },
+    async fsyncdir(ino, dh, dataOnly, supplied) {
+      const options = directoryOptions(supplied);
+      options.signal?.throwIfAborted();
+      const held = directoryHandle(ino, dh), underlying = held.backing;
+      if (typeof dataOnly !== "boolean") fail("EINVAL");
+      if (!underlying || !backing?.fsyncdir) return fail("ENOTSUP");
+      const syncing = Promise.resolve().then(() => dispatch(backing.fsyncdir!, options, underlying.ino, underlying.dh, dataOnly, options));
+      held.pending.add(syncing);
+      try { await syncing; } finally { held.pending.delete(syncing); }
+    },
     async releasedir(ino, dh) {
       const held = directoryHandle(ino, dh);
       directories.delete(dh);
@@ -1020,6 +1030,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     readlink: (ino, options) => invoke(() => operations.readlink(ino, options), ino),
     opendir: (ino, options) => invoke(() => operations.opendir(ino, options), ino),
     readdir: (ino, dh, offset, maximum, options) => invoke(() => operations.readdir(ino, dh, offset, maximum, options), ino),
+    fsyncdir: (ino, dh, dataOnly, options) => invoke(() => operations.fsyncdir!(ino, dh, dataOnly, options), ino),
     releasedir: (ino, dh) => invoke(() => operations.releasedir(ino, dh)),
     destroy: () => {
       if (destruction) return destruction;

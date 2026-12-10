@@ -1329,6 +1329,12 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         }
         return { entries: result, eof: position >= entries._next };
       },
+      fsyncdir: async (ino, dh, dataOnly, options = {}) => {
+        const opened = directories.get(dh);
+        if (closed || !opened || opened.ino !== ino) return fail("EBADF", "fsyncdir");
+        options.signal?.throwIfAborted();
+        if (typeof dataOnly !== "boolean") return fail("EINVAL", "fsyncdir");
+      },
       releasedir: async (ino, dh) => {
         if (closed) return fail("EBADF", "releasedir");
         const opened = directories.get(dh);

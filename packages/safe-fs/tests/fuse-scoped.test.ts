@@ -590,3 +590,28 @@ for (const atomic of [false, true])
             await backing.destroy();
         }
     });
+
+test("directory sync pins the admitted directory through scoped and device handle retirement", async () => {
+    const memory = createMemoryFuseFileSystem();
+    let entered!: () => void, resume!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const waiting = new Promise<void>(resolve => { resume = resolve; });
+    const backing: FuseFileSystem = { ...memory, async fsyncdir(ino, dh, dataOnly, controls) {
+        assert.equal(ino, memory.root);
+        assert.equal(dataOnly, true);
+        entered();
+        await waiting;
+        await memory.fsyncdir!(ino, dh, dataOnly, controls);
+    } };
+    const devices = createDeviceFuseFileSystem(backing);
+    const scoped = scopeFuseFileSystem(devices, () => {}, new AbortController().signal);
+    try {
+        const dh = await scoped.opendir(scoped.root);
+        const syncing = scoped.fsyncdir!(scoped.root, dh, true);
+        await started;
+        const closing = scoped.releasedir(scoped.root, dh);
+        await assert.rejects(scoped.fsyncdir!(scoped.root, dh, false), { code: "EBADF" });
+        resume();
+        await Promise.all([syncing, closing]);
+    } finally { resume(); await scoped.destroy(); await devices.destroy(); await memory.destroy(); }
+});

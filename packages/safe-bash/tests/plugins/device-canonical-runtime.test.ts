@@ -7,7 +7,7 @@ import type { FuseFileSystem } from "poe-code/safe-fs";
 
 type Optional = {
   createDeviceFuseFileSystem(): FuseFileSystem;
-  ddCommands(): import("poe-code/safe-bash").VirtualShellPlugin;
+  ddCommands(options?: { replace?: boolean }): import("poe-code/safe-bash").VirtualShellPlugin;
 };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -113,7 +113,7 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const root = filesystem.createMemoryFuseFileSystem();
         const mounted = filesystem.createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:"/dev",core:optional.createDeviceFuseFileSystem(),readOnly:false}]);
-        const shell = new published.Shell({ fs: mounted, limits: { maxWallClockMs: 2000, maxOutputBytes: 1048576 } }).use(published.agentCommands()).use(optional.ddCommands());
+        const shell = new published.Shell({ fs: mounted, limits: { maxWallClockMs: 2000, maxOutputBytes: 1048576 } }).use(published.agentCommands()).use(optional.ddCommands({ replace: true }));
         context.after(() => shell.dispose());
         const result = await shell.exec(`dd if=/dev/${name} of=/output bs=${size} count=1 status=none`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -147,7 +147,7 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
   test("default public filesystem and shell still do not install devices", async () => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
-    assert.equal(Object.hasOwn(published, "createDeviceFileSystem"), false);
+    assert.equal(Object.hasOwn(published, "createDeviceFuseFileSystem"), false);
     const filesystem = createMemoryFuseFileSystem();
     for (const name of ["null", "zero", "random", "urandom"]) {
       await assert.rejects(statFusePath(filesystem, `/dev/${name}`), { code: "ENOENT" });

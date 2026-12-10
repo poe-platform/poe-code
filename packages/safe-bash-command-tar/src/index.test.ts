@@ -8,6 +8,22 @@ import { createCommandArguments, toByteSource, type CommandDefinition, type Fuse
 import { createTarCommand, createTarCommands, tarCommands } from "./index.js";
 import { headerBytes, paxRecord, parseHeader } from "./format.js";
 
+test("tar preserves an existing archive's permissions when replacing its inode", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/f", new TextEncoder().encode("new"));
+    await writeFuseFile(fs, "/archive", new TextEncoder().encode("old"));
+    await setattrFusePath(fs, "/archive", { mode: 0o640 });
+    await linkFusePath(fs, "/archive", "/alias");
+    assert.deepEqual(await run(createTarCommand(), ["cf", "archive", "f"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, "/archive")).mode! & 0o7777, 0o640);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/alias")), "old");
+    assert.equal((await run(createTarCommand(), ["xOf", "archive"], "", fs)).stdout, "new");
+    assert.equal((await run(createTarCommand(), ["cf", "fresh", "f"], "", fs)).exitCode, 0);
+    assert.equal((await statFusePath(fs, "/fresh")).mode! & 0o7777, 0o666);
+  } finally { await fs.destroy(); }
+});
+
 test("tar excludes VCS metadata and backup files from a source tree", async () => {
   const fs = createMemoryFuseFileSystem();
   for (const dir of ["/s/.git", "/s/src"]) await mkdirFusePath(fs, dir, { recursive: true });

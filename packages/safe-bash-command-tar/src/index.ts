@@ -71,7 +71,7 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
                 yield bytes;
               }
             };
-            const published = await fs.publish(parent.ino, parent.name, counted(), { signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes });
+            const published = await fs.publish(parent.ino, parent.name, counted(), { signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes, ...(prepared.outputStat?.attr.mode === undefined ? {} : { mode: prepared.outputStat.attr.mode & 0o7777 }) });
             await fs.forget(published.ino, 1);
           } finally { await parent.forget(); }
         } else {

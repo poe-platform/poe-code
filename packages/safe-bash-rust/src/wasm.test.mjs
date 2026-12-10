@@ -1301,7 +1301,7 @@ test("dd reads the opened input one record at a time when the output aliases it"
 });
 
 
-test("dd opens named output before stdin and publishes completed records according to the filesystem", {skip: !WebAssembly.Suspending}, async () => {
+test("dd opens named output before stdin and preserves completed records", {skip: !WebAssembly.Suspending}, async () => {
   for (const overlay of [false,true]) {
     const bash = new RustWasmBash({...(overlay ? {profile:"overlay-cow-fs"} : {}),files:{"/o":"old"}});
     try {
@@ -1310,7 +1310,7 @@ test("dd opens named output before stdin and publishes completed records accordi
         for (const chunk of ["ab","c","defg","hijk"]) { seen.push(Buffer.from(await readFuseFile(bash.fs, "/o")).toString()); yield Buffer.from(chunk); }
       }};
       await assert.rejects(bash.exec("dd bs=4 of=/o status=none", {stdin,limits:{maxOutputBytes:5}}), {limit:"maxOutputBytes"});
-      assert.deepEqual([seen, Buffer.from(await readFuseFile(bash.fs, "/o")).toString()], overlay ? [["old","old","old","old"],"old"] : [["","","","abcd"],"abcd"]);
+      assert.deepEqual([seen, Buffer.from(await readFuseFile(bash.fs, "/o")).toString()], [["","","","abcd"],"abcd"]);
       seen.length = 0;
       const failed = await bash.exec("dd of=/missing/o status=none", {stdin});
       assert.deepEqual([failed.exitCode,failed.stderr,seen], [1,"dd: failed to open '/missing/o': No such file or directory\n",[]]);
@@ -1605,10 +1605,11 @@ test("tee keeps writing the open inode after a rename, including an append-only 
 });
 
 
-test("tee leaves an overlay destination intact until the stream succeeds", {skip: !WebAssembly.Suspending}, async () => {
+test("tee exposes settled overlay writes before the stream succeeds", {skip: !WebAssembly.Suspending}, async () => {
   const bash = new RustWasmBash({profile:"overlay-cow-fs",files:{"/t":"old"}});
   try {
     for (const limit of [7,100]) {
+      await writeFuseFile(bash.fs, "/t", Buffer.from("old"));
       const seen = [];
       const stdin = { async *[Symbol.asyncIterator]() {
         for (const chunk of ["abc","def","ghi"]) { seen.push(Buffer.from(await readFuseFile(bash.fs, "/t")).toString()); yield new TextEncoder().encode(chunk); }
@@ -1616,9 +1617,40 @@ test("tee leaves an overlay destination intact until the stream succeeds", {skip
       const run = bash.exec("tee /t", {stdin,limits:{maxOutputBytes:limit}});
       if (limit === 7) await assert.rejects(run, {limit:"maxOutputBytes"});
       else assert.equal((await run).stdout, "abcdefghi");
-      assert.deepEqual([seen, Buffer.from(await readFuseFile(bash.fs, "/t")).toString()], limit === 7 ? [["old","old"],"old"] : [["old","old","old"],"abcdefghi"]);
+      assert.deepEqual([seen, Buffer.from(await readFuseFile(bash.fs, "/t")).toString()], limit === 7 ? [["","abc"],"abc"] : [["","abc","abcdef"],"abcdefghi"]);
     }
   } finally { await bash.dispose(); }
+});
+
+
+test("explicit overlay publication keeps the destination and retained reader intact until success", {skip: !WebAssembly.Suspending}, async () => {
+  for (const fail of [true, false]) {
+    const bash = new RustWasmBash({profile:"overlay-cow-fs",files:{"/t":"old"}});
+    const fs = bash.fs, target = await resolveFusePublicationTarget(fs, "/t");
+    const reader = await openFuseFile(fs, "/t", {flag:"r"});
+    try {
+      const seen = [], failure = new Error("source failed");
+      const source = {async *[Symbol.asyncIterator]() {
+        for (const chunk of ["abc", "def", "ghi"]) {
+          seen.push(Buffer.from(await readFuseFile(fs, "/t")).toString());
+          yield Buffer.from(chunk);
+          if (fail && chunk === "def") throw failure;
+        }
+      }};
+      const pending = fs.publish(target.parent, target.name, source, {
+        expected:target.entry.attr.revision, ancestors:target.ancestors,
+      });
+      if (fail) await assert.rejects(pending, error => error === failure);
+      else {
+        const published = await pending;
+        await published.cleanup?.close();
+        await fs.forget(published.ino, 1);
+      }
+      assert.deepEqual(seen, fail ? ["old", "old"] : ["old", "old", "old"]);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/t")).toString(), fail ? "old" : "abcdefghi");
+      assert.equal(Buffer.from(await fs.read(reader.ino, reader.fh, 0n, 3)).toString(), "old");
+    } finally { await reader.release(); await target.forget(); await bash.dispose(); }
+  }
 });
 
 
@@ -6180,6 +6212,29 @@ test("rm never retries an atomic refusal with an unguarded delete", {skip: !WebA
   const sh = new RustWasmBash({fs,cwd:"/"});
   try {
     await writeFuseFile(store, "/file",Uint8Array.of(1));
+    const { FsError } = await import("@poe-code/safe-fs/contracts");
+    let calls = 0;
+    fs.unlink = async () => {
+      calls++;
+      await renameFusePath(store, "/file", "/original");
+      await writeFuseFile(store, "/file", Uint8Array.of(2));
+      throw new FsError("EAGAIN");
+    };
+    const r = await sh.exec("rm -f /file");
+    assert.equal(calls,1);
+    assert.equal(r.exitCode,1);
+    assert.match(r.stderr, /EAGAIN/);
+    assert.deepEqual(await readFuseFile(store, "/file"),Uint8Array.of(2));
+    assert.deepEqual(await readFuseFile(store, "/original"),Uint8Array.of(1));
+  } finally { await sh.dispose(); }
+});
+
+
+test("interactive rm refuses a real stale receipt without deleting the replacement", {skip: !WebAssembly.Suspending}, async () => {
+  const store = createMemoryFuseFileSystem(), fs = createMountFuseFileSystem([{path:"/", core:store, readOnly:false}]);
+  const sh = new RustWasmBash({fs,cwd:"/"});
+  try {
+    await writeFuseFile(store, "/file", Uint8Array.of(1));
     const unlink = fs.unlink.bind(fs);
     let calls = 0;
     fs.unlink = async (parent, name, options) => {
@@ -6189,10 +6244,12 @@ test("rm never retries an atomic refusal with an unguarded delete", {skip: !WebA
       await writeFuseFile(store, "/file", Uint8Array.of(2));
       return unlink(parent, name, options);
     };
-    const r = await sh.exec("rm -f /file");
-    assert.equal(calls,1);
-    assert.equal(r.exitCode,1);
-    assert.deepEqual(await readFuseFile(store, "/file"),Uint8Array.of(2));
+    const result = await sh.exec("rm -i /file", {stdin:"y\n"});
+    assert.equal(calls, 1);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /EAGAIN/);
+    assert.deepEqual(await readFuseFile(store, "/file"), Uint8Array.of(2));
+    assert.deepEqual(await readFuseFile(store, "/original"), Uint8Array.of(1));
   } finally { await sh.dispose(); }
 });
 

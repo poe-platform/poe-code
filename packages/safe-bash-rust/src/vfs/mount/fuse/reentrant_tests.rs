@@ -66,11 +66,11 @@ impl FuseFileSystem for CallbackFuse {
         name: &str,
         o: &FuseOptions<'_>,
     ) -> Result<Option<Vec<u8>>, String> {
-        let size=self.inner.getattr(ino,None,o)?.metadata.size;
+        let size=self.inner.getattr(ino,None,&crate::vfs::fuse::FuseGetattrOptions { operation: o.clone(), expected: None })?.metadata.size;
         Ok((name == "user.size").then(||size.to_le_bytes().to_vec()))
     }
     fn listxattr(&self, ino: FuseInode, o: &FuseOptions<'_>) -> Result<Vec<String>, String> {
-        self.inner.getattr(ino, None, o)?;
+        self.inner.getattr(ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: o.clone(), expected: None })?;
         Ok(vec!["user.size".into()])
     }
     fn ioctl(
@@ -97,7 +97,7 @@ impl FuseFileSystem for CallbackFuse {
         Box::pin(async move {
             self.call("trash_put")?;
             self.wait_for("trash_put", options).await?;
-            self.inner.getattr(directory, None, options)?;
+            self.inner.getattr(directory, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?;
             assert_eq!(name, b"file");
             Ok(())
         })
@@ -110,7 +110,7 @@ impl FuseFileSystem for CallbackFuse {
         Box::pin(async move {
             self.call("trash_list")?;
             self.wait_for("trash_list", options).await?;
-            self.inner.getattr(directory, None, options)?;
+            self.inner.getattr(directory, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?;
             Ok(vec![FuseTrashItem {
                 item: "opaque:item".into(),
                 path: "/display-only/file".into(),
@@ -127,7 +127,7 @@ impl FuseFileSystem for CallbackFuse {
         Box::pin(async move {
             self.call("trash_restore")?;
             self.wait_for("trash_restore", options).await?;
-            self.inner.getattr(directory, None, options)?;
+            self.inner.getattr(directory, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?;
             assert_eq!(item, "opaque:item");
             Ok(())
         })
@@ -202,7 +202,7 @@ impl FuseFileSystem for CallbackFuse {
         lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
-        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
+        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &crate::vfs::fuse::FuseGetattrOptions<'_>) -> Result<FuseStat, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -584,7 +584,7 @@ fn file_callbacks_can_retire_their_handle_without_interrupting_admitted_io() {
         }));
         let options = FuseOptions::default();
         match operation {
-            "getattr" => fs.getattr(entry.ino, Some(fh), &options).map(|_| ()),
+            "getattr" => fs.getattr(entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None }).map(|_| ()),
             "file_info" => fs.file_info(entry.ino, fh, &options).map(|_| ()),
             "seek_end" => fs.seek_end(entry.ino, fh, &options).map(|_| ()),
             "probe_read" => fs.probe_read(entry.ino, fh, &options).map(|_| ()),
@@ -592,10 +592,10 @@ fn file_callbacks_can_retire_their_handle_without_interrupting_admitted_io() {
                 .read(entry.ino, fh, 0, 4, &options)
                 .map(|bytes| assert_eq!(bytes, b"data")),
             "write" => fs
-                .write(entry.ino, fh, 0, b"x", &FuseMutationOptions { operation: (options).clone(), ..Default::default() })
+                .write(entry.ino, fh, 0, b"x", &FuseMutationOptions { operation: options.clone(), ..Default::default() })
                 .map(|count| assert_eq!(count, 1)),
             "append" => fs
-                .append(entry.ino, fh, b"x", &FuseMutationOptions { operation: (options).clone(), ..Default::default() })
+                .append(entry.ino, fh, b"x", &FuseMutationOptions { operation: options.clone(), ..Default::default() })
                 .map(|result| assert_eq!(result.count, 1)),
             "flush" => fs.flush(entry.ino, fh, &options),
             _ => fs.fsync(entry.ino, fh, false, &options),
@@ -1352,10 +1352,10 @@ fn caller_cancellation_is_visible_inside_a_backing_open_poll() {
             write_operation: None,
             special: None,
         },
-        &FuseMutationOptions { operation: (FuseOptions {
+        &FuseMutationOptions { operation: FuseOptions {
             cancel: Some(&cancel),
             removal: None,
-        }).clone(), ..Default::default() },
+        }, ..Default::default() },
     ));
     assert!(result.unwrap_err().starts_with("ECANCELED:"));
     fuse_async::block_on(fs.destroy()).unwrap();

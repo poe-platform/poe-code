@@ -81,7 +81,7 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
     );
     fs.release(entry.ino, fh, &Default::default()).unwrap();
     assert!(
-        fs.getattr(entry.ino, None, &FuseOptions::default())
+        fs.getattr(entry.ino, None, &Default::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
@@ -109,7 +109,7 @@ fn fuse_qualifies_references_handles_and_lookup_counts() {
     assert!(fs.forget(entry.ino, 3).unwrap_err().starts_with("EINVAL:"));
     assert!(
         other
-            .getattr(entry.ino, None, &FuseOptions::default())
+            .getattr(entry.ino, None, &Default::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
@@ -502,7 +502,7 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
         0
     );
     assert_eq!(
-        fs.getattr(entry.ino, Some(fh), &FuseOptions::default())
+        fs.getattr(entry.ino, Some(fh), &Default::default())
             .unwrap()
             .metadata
             .size,
@@ -624,7 +624,7 @@ fn fuse_directory_pin_tracks_rename_and_detachment_without_retargeting() {
     })
     .unwrap();
     assert_eq!(
-        fs.getattr(entry.ino, None, &FuseOptions::default())
+        fs.getattr(entry.ino, None, &Default::default())
             .unwrap()
             .metadata
             .nlink,
@@ -788,7 +788,7 @@ fn fuse_shared_retained_inode_fixtures() {
         );
         fs.release(entry.ino, fh, &Default::default()).unwrap();
         assert!(
-            fs.getattr(entry.ino, None, &FuseOptions::default())
+            fs.getattr(entry.ino, None, &Default::default())
                 .unwrap_err()
                 .starts_with("EBADF:")
         );
@@ -869,7 +869,7 @@ fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
     .unwrap();
     let fs = storage.fuse();
     let root = fs
-        .getattr(fs.root(), None, &FuseOptions::default())
+        .getattr(fs.root(), None, &Default::default())
         .unwrap();
     let old = fs
         .lookup(fs.root(), b"old", &FuseOptions::default())
@@ -879,7 +879,7 @@ fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
     entries[0].path = "/new".into();
     storage.replace_entries(&entries).unwrap();
     assert_eq!(
-        fs.getattr(fs.root(), None, &FuseOptions::default())
+        fs.getattr(fs.root(), None, &Default::default())
             .unwrap()
             .metadata
             .identity,
@@ -890,7 +890,7 @@ fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
             .is_ok()
     );
     assert_eq!(
-        fs.getattr(old.ino, None, &FuseOptions::default())
+        fs.getattr(old.ino, None, &Default::default())
             .unwrap()
             .metadata
             .nlink,
@@ -1052,7 +1052,7 @@ fn fuse_hardlink_aliases_share_one_retained_identity() {
     assert_eq!(first.ino, second.ino);
     fs.forget(first.ino, 2).unwrap();
     assert!(
-        fs.getattr(first.ino, None, &FuseOptions::default())
+        fs.getattr(first.ino, None, &Default::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
@@ -1079,7 +1079,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     let fs = storage.fuse();
     let link = fs.lookup(fs.root(), b"a", &FuseOptions::default()).unwrap();
     assert_eq!(
-        fs.getattr(link.ino, None, &FuseOptions::default())
+        fs.getattr(link.ino, None, &Default::default())
             .unwrap()
             .metadata
             .nlink,
@@ -1095,7 +1095,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     ))
     .unwrap();
     assert_eq!(
-        fs.getattr(link.ino, None, &FuseOptions::default())
+        fs.getattr(link.ino, None, &Default::default())
             .unwrap()
             .metadata
             .nlink,
@@ -1103,7 +1103,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     );
     storage.replace_entries(&[]).unwrap();
     assert_eq!(
-        fs.getattr(link.ino, None, &FuseOptions::default())
+        fs.getattr(link.ino, None, &Default::default())
             .unwrap()
             .metadata
             .nlink,
@@ -1207,7 +1207,7 @@ fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
     .unwrap();
     let fs = storage.fuse();
     let root = fs
-        .getattr(fs.root(), None, &FuseOptions::default())
+        .getattr(fs.root(), None, &Default::default())
         .unwrap();
     let dh = fs.opendir(fs.root(), &FuseOptions::default()).unwrap();
     let page = fs
@@ -1222,7 +1222,7 @@ fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
             .starts_with("EINVAL:")
     );
     assert_eq!(
-        fs.getattr(fs.root(), None, &FuseOptions::default())
+        fs.getattr(fs.root(), None, &Default::default())
             .unwrap(),
         root
     );
@@ -1234,7 +1234,7 @@ fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
     entries.pop();
     storage.replace_entries(&entries).unwrap();
     let replaced = fs
-        .getattr(fs.root(), None, &FuseOptions::default())
+        .getattr(fs.root(), None, &Default::default())
         .unwrap();
     assert_eq!(replaced.metadata.mode, root.metadata.mode);
     assert_eq!(replaced.metadata.atime_ms, root.metadata.atime_ms);

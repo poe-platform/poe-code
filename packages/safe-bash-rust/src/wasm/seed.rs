@@ -29,7 +29,7 @@ pub(super) async fn initialize(fs: &MemoryFuse, frame: &[u8]) -> Result<Vec<u8>,
             combine_cleanup(result, target.forget())?;
         } else {
             target.forget()?;
-            write_fuse_file(fs, path, data, &OpenFuseOutputOptions { mode, ..Default::default() }).await?;
+            write_fuse_file(fs, path, data, &OpenFuseOutputOptions { mode: Some(mode), ..Default::default() }).await?;
         }
         setattr_fuse_path(
             fs,

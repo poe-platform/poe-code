@@ -281,7 +281,7 @@ impl FuseFileSystem for Unqualified {
     }
     fn lookup(&self, p: FuseInode, n: &[u8], o: &FuseOptions<'_>) -> Result<FuseEntry, String> {
         let mut entry = self.0.lookup(p, n, o)?;
-        entry.stat = self.getattr(entry.ino, None, o)?;
+        entry.stat = self.getattr(entry.ino, None, &safe_bash_rust::vfs::fuse::FuseGetattrOptions { operation: o.clone(), expected: None })?;
         Ok(entry)
     }
     fn forget(&self, i: FuseInode, n: u64) -> Result<(), String> {
@@ -294,7 +294,7 @@ impl FuseFileSystem for Unqualified {
         &self,
         i: FuseInode,
         h: Option<FuseFileHandle>,
-        o: &FuseOptions<'_>,
+        o: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         let mut stat = self.0.getattr(i, h, o)?;
         stat.metadata.identity = Some(safe_bash_rust::vfs::EntryIdentity::Unix(1, 1));

@@ -128,7 +128,7 @@ fn finish_open<'a>(
     };
     let observing = (|| {
         controls.check()?;
-        let stat = fs.getattr(file.path.entry.ino, Some(fh), controls)?;
+        let stat = fs.getattr(file.path.entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
         controls.check()?;
         file.path.entry.stat = stat;
         Ok(())

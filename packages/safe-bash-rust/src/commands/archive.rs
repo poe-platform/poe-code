@@ -3385,7 +3385,7 @@ fn extraction_target<'a>(fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, p
     let target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &options)?;
     let ancestors = &target.ancestors[..target.ancestors.len() - usize::from(target.entry.is_some())];
     for binding in ancestors {
-        if fs.getattr(binding.ino, None, &options.operation)?.metadata.kind != crate::vfs::VfsEntryKind::Directory {
+        if fs.getattr(binding.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?.metadata.kind != crate::vfs::VfsEntryKind::Directory {
             return Err(format!("unsafe non-directory or symlink ancestor: {}", tar_format::display(path)));
         }
     }
@@ -7032,7 +7032,7 @@ pub(super) fn cmd_gzip(
             let check_source = || {
                 if let Some(p) = &plan {
                     let stat = fs.getattr(p.input.path.entry.ino, Some(p.input.fh),
-                        &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?;
+                        &crate::vfs::fuse::FuseGetattrOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, expected: None })?;
                     if !p.stat.same_snapshot(&stat.metadata) {
                         return Err(format!(
                             "EBUSY: input identity or metadata changed; input retained '{}'",
@@ -7226,7 +7226,7 @@ fn remove_zip_sources(
         let advance = advances.get(&entry.ino).copied().unwrap_or(0);
         let remove = (|| -> Result<(), String> {
             let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
-            let current = fs.getattr(entry.ino, None, &operation)?;
+            let current = fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None })?;
             if current.metadata.revision != entry.stat.metadata.revision.and_then(|rev| rev.checked_add(advance)) {
                 return Err("EAGAIN: ZIP move source changed".into());
             }
@@ -7326,7 +7326,7 @@ impl<'a> ZipInput<'a> {
         {
             budget.check_cancelled()?;
             let mut stat = fs.getattr(handle.path.entry.ino, Some(handle.fh),
-                &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?.metadata;
+                &crate::vfs::fuse::FuseGetattrOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, expected: None })?.metadata;
             stat.atime_ms = expected.atime_ms;
             if stat != **expected {
                 return Err(format!("source changed while reading: {path}"));
@@ -8328,7 +8328,7 @@ pub(super) fn cmd_zip(
                 let stat = stdin.file.and_then(|input| match input.source {
                     super::InputSource::File(file, _) if file.regular => file
                         .fs
-                        .getattr(file.ino, Some(file.fh), &input.operation())
+                        .getattr(file.ino, Some(file.fh), &crate::vfs::fuse::FuseGetattrOptions { operation: input.operation(), expected: None })
                         .ok()
                         .map(|stat| stat.metadata),
                     _ => None,
@@ -8487,7 +8487,7 @@ pub(super) fn cmd_zip(
                 let directory = expected.kind == crate::vfs::VfsEntryKind::Directory;
                 let receipt = match extraction_target(fs, budget, path).and_then(|target| {
                     if target.entry.as_ref().is_none_or(|entry| !expected.same_snapshot(&entry.stat.metadata))
-                        || fs.getattr(target.parent, None, &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?.metadata.identity != parent.identity {
+                        || fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, expected: None })?.metadata.identity != parent.identity {
                         return Err("EAGAIN: ZIP move source changed".into());
                     }
                     Ok(target)
@@ -11694,16 +11694,47 @@ fn cmd_gpg(
     };
     let save_keyring = |keys: &[GpgKey], previous: usize| {
         let dir = "/home/user/.gnupg";
-        (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes("/home/user"), &FuseMkdirPathOptions { resolution: budget.fuse_path_options("/home/user")?, recursive: true, mode: None })).map(|_| ()) })()?;
-        match run_fuse_future(mkdir_fuse_path(fs, dir.as_bytes(), &FuseMkdirPathOptions {
-            resolution: budget.fuse_path_options(dir)?, recursive: false, mode: Some(0o700),
-        })) {
-            Err(e) if e.starts_with("EEXIST") || e.ends_with("(os error 17)") => {}
-            other => { other?; }
+        let mut ancestor = dir.to_owned();
+        loop {
+            match operand_stat(fs, budget, &ancestor, true) {
+                Ok(stat) => {
+                    if !stat.permissions {
+                        return Err("ENOTSUP: private creation permissions unavailable".into());
+                    }
+                    break;
+                }
+                Err(error) if error.starts_with("ENOENT:") && ancestor != "/" => {
+                    ancestor = crate::vfs::dirname_posix_path(&ancestor);
+                }
+                Err(error) => return Err(error),
+            }
         }
+        (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes("/home/user"), &FuseMkdirPathOptions { resolution: budget.fuse_path_options("/home/user")?, recursive: true, mode: None })).map(|_| ()) })()?;
+        let resolution = budget.fuse_path_options(dir)?;
+        let mut parent = resolve_fuse_parent(fs, dir.as_bytes(), &resolution)?;
+        let result = (|| {
+            if !fs.getattr(parent.path.entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?.permissions {
+                return Err("ENOTSUP: private creation permissions unavailable".into());
+            }
+            match run_fuse_future(fs.mkdir(parent.path.entry.ino, &parent.name, Some(0o700), &FuseMkdirOptions {
+                mutation: FuseMutationOptions { operation: resolution.operation.clone(), ..Default::default() },
+                ..Default::default()
+            })) {
+                Ok(created) => fs.forget(created.entry.ino, 1),
+                Err(error) if error.starts_with("EEXIST:") => Ok(()),
+                Err(error) => Err(error),
+            }
+        })();
+        combine_cleanup(result, parent.path.forget())?;
         let target = extraction_target(fs, budget, keyring_path)?;
-        if operand_stat(fs, budget, dir, false).map(|st| st.metadata)?.kind != crate::vfs::VfsEntryKind::Directory {
+        let stat = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?;
+        if stat.metadata.kind != crate::vfs::VfsEntryKind::Directory
+            || operand_stat(fs, budget, dir, false)?.metadata.kind != crate::vfs::VfsEntryKind::Directory
+        {
             return Err("invalid keyring directory".into());
+        }
+        if !stat.permissions {
+            return Err("ENOTSUP: private creation permissions unavailable".into());
         }
         if load_keyring()? != keys[..previous] {
             return Err("keyring changed during update".into());
@@ -12203,7 +12234,7 @@ fn cmd_gpg(
             let write = (|| -> Result<(), String> {
                 budget.add_output_bytes(bytes.len())?;
                 run_fuse_future(write_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&path), &bytes, &OpenFuseOutputOptions {
-                    resolution: budget.fuse_path_options(&path)?, flag: FuseCreateFlag::WriteExclusive, mode, ..Default::default()
+                    resolution: budget.fuse_path_options(&path)?, flag: FuseCreateFlag::WriteExclusive, mode: Some(mode), ..Default::default()
                 }))
             })();
             if let Err(e) = write {
@@ -13462,6 +13493,21 @@ fn cmd_ssh_keygen(
         ssh_b64_wrap(&ssh_ed25519_pubkey_blob(&pub_key), 0)
     );
     let create = || -> Result<(), String> {
+        let mut ancestor = crate::vfs::dirname_posix_path(&out_path);
+        loop {
+            match operand_stat(fs, budget, &ancestor, true) {
+                Ok(stat) => {
+                    if !stat.permissions {
+                        return Err("ENOTSUP: private creation permissions unavailable".into());
+                    }
+                    break;
+                }
+                Err(error) if error.starts_with("ENOENT:") && ancestor != "/" => {
+                    ancestor = crate::vfs::dirname_posix_path(&ancestor);
+                }
+                Err(error) => return Err(error),
+            }
+        }
         if let Some((dir, _)) = out_path.rsplit_once('/')
             && !dir.is_empty()
         {
@@ -13472,9 +13518,19 @@ fn cmd_ssh_keygen(
             (format!("{out_path}.pub"), pub_line.as_bytes(), 0o644),
         ] {
             budget.add_output_bytes(bytes.len())?;
-            run_fuse_future(write_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&path), bytes, &OpenFuseOutputOptions {
-                resolution: budget.fuse_path_options(&path)?, flag: FuseCreateFlag::WriteExclusive, mode, ..Default::default()
+            let options = OpenFuseOutputOptions {
+                resolution: budget.fuse_path_options(&path)?, flag: FuseCreateFlag::WriteExclusive,
+                mode: Some(mode), write_operation: Some(FuseWriteOperation::Write), ..Default::default()
+            };
+            let opened = run_fuse_future(open_fuse_output_checked(fs, &crate::vfs::stream_string_to_bytes(&path), &options, |parent, _| {
+                if !fs.getattr(parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.resolution.operation.clone(), expected: None })?.permissions {
+                    return Err("ENOTSUP: private creation permissions unavailable".into());
+                }
+                Ok(Some(mode))
             }))?;
+            let mut output = FuseOutputStream::from_opened(opened, options, 0);
+            let result = output.push(bytes);
+            run_fuse_future(output.finish(result))?;
         }
         Ok(())
     };

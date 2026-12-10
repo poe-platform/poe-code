@@ -435,7 +435,7 @@ mod tests {
                     b"no",
                     &OpenFuseOutputOptions {
                         flag: FuseCreateFlag::WriteExclusive,
-                        mode: 0o600,
+                        mode: Some(0o600),
                         ..Default::default()
                     }
                 )

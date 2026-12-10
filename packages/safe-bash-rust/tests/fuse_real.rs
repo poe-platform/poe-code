@@ -863,7 +863,7 @@ fn real_namespace_mutations_use_retained_parents_and_preserve_handles() {
         &FuseCreateOptions {
             access: FuseAccess::ReadWrite,
             flag: FuseCreateFlag::WriteExclusive,
-            mode: 0o640,
+            mode: Some(0o640),
             ..Default::default()
         },
     ))
@@ -1686,4 +1686,32 @@ fn large_sparse_file_keeps_its_size_and_reads_only_the_requested_range() {
     ))
     .unwrap_err();
     assert!(error.starts_with("EFBIG:"), "{error}");
+}
+
+
+#[test]
+fn guarded_getattr_checks_real_retained_handle_after_unlink() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"before").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let mut file = fuse_async::block_on(open_fuse_file(&fs, b"/file", &FuseOpenOptions {
+        access: FuseAccess::ReadWrite, ..Default::default()
+    }, &Default::default())).unwrap();
+    let ino = file.path.entry.ino;
+    let guard = FuseGetattrOptions {
+        expected: fs.getattr(ino, Some(file.fh), &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    assert!(fs.getattr(ino, Some(file.fh), &guard).is_ok());
+    fs.write(ino, file.fh, 0, b"after!", &Default::default()).unwrap();
+    assert!(fs.getattr(ino, Some(file.fh), &guard).unwrap_err().starts_with("EAGAIN:"));
+    std::fs::remove_file(tree.0.join("file")).unwrap();
+    let retained = FuseGetattrOptions {
+        expected: fs.getattr(ino, Some(file.fh), &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    file.path.forget().unwrap();
+    assert!(fs.getattr(ino, Some(file.fh), &retained).is_ok());
+    file.release(&Default::default()).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
 }

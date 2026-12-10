@@ -146,17 +146,32 @@ fn read_retained_file(
     } else {
         (limit as u64).saturating_add(1)
     };
+    if let Some(expected) = expected {
+        fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions {
+            operation: operation.clone(), expected: Some(expected.clone()),
+        })?;
+    }
     let fh = run_fuse_future(fs.open(entry.ino, &FuseOpenOptions {
         access: FuseAccess::Read, synchronization: None, write_operation: None,
         special: (file_type == 0o020000).then_some(crate::vfs::fuse::FuseSpecialType::Character),
     }, &FuseMutationOptions { operation: operation.clone(), ..Default::default() }))?;
     let read = (|| {
+        let retained = if let Some(expected) = expected {
+            let stat = fs.getattr(entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions {
+                operation: operation.clone(), expected: None,
+            })?;
+            let revision = stat.revision.ok_or("ENOTSUP: input handle revision unavailable")?;
+            fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions {
+                operation: operation.clone(), expected: Some(expected.clone()),
+            })?;
+            Some(revision)
+        } else { None };
         let check = || {
-            if let Some(expected) = expected {
+            if let Some(expected) = &retained {
                 budget.tick_fs_op()?;
-                if fs.getattr(entry.ino, Some(fh), operation)?.revision.as_ref() != Some(expected) {
-                    return Err("EAGAIN: input changed".to_owned());
-                }
+                fs.getattr(entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions {
+                    operation: operation.clone(), expected: Some(expected.clone()),
+                })?;
             }
             Ok(())
         };
@@ -398,7 +413,7 @@ impl FileCommandInput<'_> {
         self.budget.check_cancelled()?;
         let revision = handle
             .fs
-            .getattr(handle.ino, Some(handle.fh), &options)?
+            .getattr(handle.ino, Some(handle.fh), &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?
             .revision;
         self.budget.check_cancelled()?;
         if revision.is_some() && revision == pos.revision {

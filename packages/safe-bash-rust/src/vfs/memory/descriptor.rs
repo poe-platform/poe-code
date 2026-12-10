@@ -224,7 +224,7 @@ mod tests {
         let fs = MemoryVfs::new().fuse();
         let options = OpenFuseOutputOptions {
             flag: FuseCreateFlag::WriteExclusive,
-            mode: 0o600,
+            mode: Some(0o600),
             ..Default::default()
         };
         let start = std::sync::Barrier::new(4);

@@ -477,13 +477,28 @@ impl OverlayFuse {
             if layer == 0 && let Some(lower) = node.lower {
                 layers[1] = self.shared.layers[1].getattr(lower, None, &Default::default())?.revision;
             }
+            let mut changed = false;
+            for (side, current) in layers.iter().enumerate() {
+                match (&node.directory_layers[side], current) {
+                    (None, None) => {}
+                    (Some(expected), Some(_)) => {
+                        let backing = [node.upper, node.lower][side].ok_or("EAGAIN: overlay directory changed")?;
+                        match self.shared.layers[side].getattr(backing, None, &FuseGetattrOptions {
+                            expected: Some(expected.clone()), ..Default::default()
+                        }) {
+                            Ok(_) => {}
+                            Err(error) if error.starts_with("EAGAIN:") || error.starts_with("ENOTSUP:") => changed = true,
+                            Err(error) => return Err(error),
+                        }
+                    }
+                    _ => changed = true,
+                }
+            }
             let version = {
                 let mut state = self.shared.state.lock().unwrap();
                 let node = state.nodes.get_mut(&id).unwrap();
-                if node.directory_layers != layers {
-                    node.directory_layers = layers;
-                    node.version = node.version.wrapping_add(1);
-                }
+                node.directory_layers = layers;
+                if changed { node.version = node.version.wrapping_add(1); }
                 node.version
             };
             stat.metadata.identity = Some(EntryIdentity::OverlayDirectory {
@@ -599,7 +614,7 @@ impl OverlayFuse {
         if options.synchronization.is_some() && !self.shared.layers[0].supports_fsync() {
             return Err("ENOTSUP: upper synchronization unavailable".into());
         }
-        let stat = self.shared.layers[1].getattr(backing, None, &options.operation)?;
+        let stat = self.shared.layers[1].getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?;
         let mut upper_options = options.clone();
         if let Some(bytes) = options.append_bytes
             && stat.metadata.mode & 0o170000 == 0o100000
@@ -627,7 +642,7 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let stat = self.shared.layers[1].getattr(parent, None, &options.operation)?;
+            let stat = self.shared.layers[1].getattr(parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?;
             if (stat.metadata.mode >> 6) & 3 != 3 {
                 return Err("EACCES: overlay copy-up parent denied".into());
             }
@@ -652,7 +667,7 @@ impl OverlayFuse {
             };
             let (layer, ino) = node.selected();
             if self.shared.layers[layer]
-                .getattr(ino, None, options)?
+                .getattr(ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?
                 .metadata
                 .kind
                 != VfsEntryKind::Directory
@@ -1025,9 +1040,9 @@ impl FuseFileSystem for OverlayFuse {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &crate::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
-        options.check()?;
+        options.operation.check()?;
         if let Some(fh) = fh {
             let (file, _operation) = self.file(ino, fh)?;
             let stat = self.shared.layers[file.layer].getattr(file.ino, Some(file.fh), options)?;
@@ -1035,8 +1050,30 @@ impl FuseFileSystem for OverlayFuse {
         } else {
             let (node, _operation) = self.admit(ino)?;
             let (layer, backing) = node.selected();
-            let stat = self.shared.layers[layer].getattr(backing, None, options)?;
-            self.qualify(ino.id, layer, stat)
+            let mut mapped = options.clone();
+            if let Some(expected) = options.expected.as_ref().filter(|revision| revision.scope == self.shared.scope) {
+                if expected.identity != (EntryIdentity::OverlayDirectory { scope: self.shared.scope, dev: 0, ino: ino.id })
+                    || expected.version != node.version
+                {
+                    return Err("EAGAIN: overlay directory revision changed".into());
+                }
+                mapped.expected = Some(expected.backing.as_deref().ok_or("EAGAIN: invalid overlay directory revision")?.clone());
+                if layer == 0 && let Some(lower) = node.lower {
+                    self.shared.layers[1].getattr(lower, None, &FuseGetattrOptions {
+                        operation: options.operation.clone(),
+                        expected: Some(node.directory_layers[1].clone().ok_or("ENOTSUP: lower directory revision unavailable")?),
+                    })?;
+                }
+            }
+            let stat = self.shared.layers[layer].getattr(backing, None, &mapped)?;
+            let stat = self.qualify(ino.id, layer, stat)?;
+            if stat.metadata.kind == VfsEntryKind::Directory && let Some(expected) = &options.expected {
+                let current = stat.revision.as_ref().ok_or("ENOTSUP: overlay directory revision unavailable")?;
+                if current.scope != expected.scope || current.identity != expected.identity || current.version != expected.version {
+                    return Err("EAGAIN: overlay directory revision changed".into());
+                }
+            }
+            Ok(stat)
         }
     }
 
@@ -1192,7 +1229,7 @@ impl FuseFileSystem for OverlayFuse {
                 )?;
                 if open.access.writable() && node.upper.is_none() {
                     let kind = self.shared.layers[1]
-                        .getattr(node.lower.unwrap(), None, &controls)?
+                        .getattr(node.lower.unwrap(), None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
                         .metadata
                         .kind;
                     if open.special.is_some() {

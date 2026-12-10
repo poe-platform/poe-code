@@ -97,10 +97,10 @@ fn move_across_devices(
         ..Default::default()
     };
     let source = from.entry.as_ref().ok_or("ENOENT: move source is absent")?;
-    let owner = fs.getattr(to.parent, None, &controls)?;
+    let owner = fs.getattr(to.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
     if !owner.atomic_publication
         || !fs
-            .getattr(from.parent, None, &controls)?
+            .getattr(from.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
             .conditional_removal
     {
         return Err(format!(
@@ -323,7 +323,7 @@ fn move_across_devices(
                 ..Default::default()
             };
             let previous = if index == 0 { existing } else { None };
-            let parent_attr = fs.getattr(dp, None, &controls)?;
+            let parent_attr = fs.getattr(dp, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
             budget.tick_fs_op()?;
             let published = if node.source.stat.metadata.kind == VfsEntryKind::Directory {
                 if let Some(previous) = previous {

@@ -1,8 +1,8 @@
 use super::{CommandInput, collect_operand, operand_stat};
 use crate::budget::ExecutionBudget;
-use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions};
+use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions, FuseMkdirOptions};
 use crate::vfs::fuse_runtime::{
-    FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, FusePublicationTarget, ResolvedFusePath, resolve_fuse_publication_target, open_fuse_output, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
+    FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, FusePublicationTarget, ResolvedFusePath, resolve_fuse_publication_target, open_fuse_output, open_fuse_output_checked, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
     resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
 };
 use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
@@ -226,7 +226,7 @@ fn with_rename_backup<T>(
     { return Err("EEXIST: backup aliases the destination".into()); }
     rename_observed(fs, controls, target, expected_revision(Some(old))?.unwrap(), backup, expected_revision(backup.entry.as_ref())?, false)?;
     let cleanup = FuseOptions::default();
-    let moved = fs.getattr(old.ino, None, &cleanup)?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
+    let moved = fs.getattr(old.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: cleanup.clone(), expected: None })?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
     match install() {
         Ok(value) => Ok(value),
         Err(error) => {
@@ -1050,6 +1050,9 @@ fn cmd_mkdir(
                 Err(error) => return Err(copy_error(&error, "lstat", ancestor)),
             }
         };
+        if !permissions && (explicit_mode.is_some() || default_mode != 0o755) {
+            return Err(format!("ENOTSUP: creation permissions unavailable, mkdir '{path}'"));
+        }
         if preflight {return Ok(());}
         let mkdir = |p: &str, parents, mode| {
             run_fuse_future(mkdir_fuse_path(fs, &stream_string_to_bytes(p), &FuseMkdirPathOptions {
@@ -1681,7 +1684,7 @@ fn cmd_touch(
                 let mut file = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &OpenFuseOutputOptions {
                     resolution: options.clone(),
                     flag: if follow { FuseCreateFlag::Append } else { FuseCreateFlag::WriteExclusive },
-                    mode: 0o666 & !umask_val,
+                    mode: Some(0o666 & !umask_val),
                     ..Default::default()
                 })).map_err(|error| copy_error(&error, "writeFile", &path))?;
                 let result = if file.creation == FuseCreation::Created && !has_r && !has_t && !has_d {
@@ -5383,12 +5386,26 @@ fn cmd_mktemp(
         let create = || {
             let options = budget.fuse_path_options(&path)?;
             if is_dir {
-                run_fuse_future(mkdir_fuse_path(fs, &stream_string_to_bytes(&path), &FuseMkdirPathOptions {
-                    resolution: options, mode: Some(mode), recursive: false,
-                })).map(|_| ())
+                let mut parent = resolve_fuse_parent(fs, &stream_string_to_bytes(&path), &options)?;
+                let result = (|| {
+                    if !fs.getattr(parent.path.entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?.permissions {
+                        return Err("ENOTSUP: private creation permissions unavailable".into());
+                    }
+                    let created = run_fuse_future(fs.mkdir(parent.path.entry.ino, &parent.name, Some(mode), &FuseMkdirOptions {
+                        mutation: FuseMutationOptions { operation: options.operation.clone(), ..Default::default() },
+                        ..Default::default()
+                    }))?;
+                    fs.forget(created.entry.ino, 1)
+                })();
+                combine_cleanup(result, parent.path.forget())
             } else {
-                let mut opened = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &OpenFuseOutputOptions {
-                    resolution: options, mode, flag: FuseCreateFlag::WriteExclusive, ..Default::default()
+                let mut opened = run_fuse_future(open_fuse_output_checked(fs, &stream_string_to_bytes(&path), &OpenFuseOutputOptions {
+                    resolution: options.clone(), mode: Some(mode), flag: FuseCreateFlag::WriteExclusive, ..Default::default()
+                }, |parent, _| {
+                    if !fs.getattr(parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?.permissions {
+                        return Err("ENOTSUP: private creation permissions unavailable".into());
+                    }
+                    Ok(Some(mode))
                 }))?;
                 opened.release(&Default::default())
             }
@@ -5402,11 +5419,24 @@ fn cmd_mktemp(
                 .is_err_and(|e| e.starts_with("ENOENT:") || e.ends_with("(os error 2)"))
         {
             let resolution = match budget.fuse_path_options("/tmp") {Ok(value) => value, Err(error) => return failed(&error)};
-            if let Err(e) = run_fuse_future(mkdir_fuse_path(fs, b"/tmp", &FuseMkdirPathOptions {resolution, mode: Some(0o777),recursive: false}))
-                && !e.starts_with("EEXIST:")
-            {
-                return failed(&e);
-            }
+            let prepare = (|| {
+                let mut parent = resolve_fuse_parent(fs, b"/tmp", &resolution)?;
+                let result = (|| {
+                    if !fs.getattr(parent.path.entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?.permissions {
+                        return Err("ENOTSUP: private creation permissions unavailable".into());
+                    }
+                    match run_fuse_future(fs.mkdir(parent.path.entry.ino, &parent.name, Some(0o777), &FuseMkdirOptions {
+                        mutation: FuseMutationOptions { operation: resolution.operation.clone(), ..Default::default() },
+                        ..Default::default()
+                    })) {
+                        Ok(created) => fs.forget(created.entry.ino, 1),
+                        Err(error) if error.starts_with("EEXIST:") => Ok(()),
+                        Err(error) => Err(error),
+                    }
+                })();
+                combine_cleanup(result, parent.path.forget())
+            })();
+            if let Err(error) = prepare { return failed(&error); }
             result = create();
         }
         match result {
@@ -6765,7 +6795,7 @@ mod tests {
             &stream_string_to_bytes(path),
             bytes,
             &OpenFuseOutputOptions {
-                mode: 0o644,
+                mode: Some(0o644),
                 ..Default::default()
             },
         ))

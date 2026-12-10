@@ -225,7 +225,7 @@ fn open_sed_files<'a>(
             let path = absolute_operand(cwd, name);
             let stream = budget.fuse_path_options(&path).and_then(|resolution| {
                 run_fuse_future(FuseOutputStream::open(fs, &crate::vfs::stream_string_to_bytes(&path),
-                    OpenFuseOutputOptions { resolution, mode, ..Default::default() }))
+                    OpenFuseOutputOptions { resolution, mode: Some(mode), ..Default::default() }))
             })
                 .map_err(|err| {
                     format!(
@@ -2431,7 +2431,7 @@ impl<'a> AwkState<'a> {
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     let options = OpenFuseOutputOptions {
                         flag: if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write },
-                        mode: self.create_mode,
+                        mode: Some(self.create_mode),
                         resolution: self.budget.fuse_path_options(&full)?,
                         ..Default::default()
                     };
@@ -7791,7 +7791,7 @@ impl<'a> PatchPublications<'a> {
                 let published = if let Some(bytes) = bytes {
                     let atomic = self
                         .fs
-                        .getattr(parent, None, &operation)?
+                        .getattr(parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None })?
                         .atomic_publication
                         && value
                             .target
@@ -8065,7 +8065,7 @@ fn write_patch_file(
         &resolution,
     )?;
     let result = (|| {
-        let parent = fs.getattr(target.parent, None, &resolution.operation)?;
+        let parent = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?;
         // Preserve whole-file memory admission and ordinary native output.
         // Select the capability before writing; publication errors return directly.
         let atomic = parent.atomic_publication
@@ -9221,7 +9221,7 @@ fn inspect_apply_patch_path<'a>(
     };
     let value = observe_patch_target(fs, budget, path).map_err(error)?;
     let operation = budget.fuse_path_options(path).map_err(error)?.operation;
-    let root = fs.getattr(fs.root(), None, &operation).map_err(error)?;
+    let root = fs.getattr(fs.root(), None, &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None }).map_err(error)?;
     if root.metadata.mode & 0o100 == 0 {
         return Err(err_out(
             &format!("apply_patch: permission denied: {path}\n"),
@@ -9232,7 +9232,7 @@ fn inspect_apply_patch_path<'a>(
     for binding in &value.target.ancestors {
         display.push('/');
         display.push_str(&crate::vfs::bytes_to_stream_string(&binding.name));
-        let stat = fs.getattr(binding.ino, None, &operation).map_err(error)?;
+        let stat = fs.getattr(binding.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None }).map_err(error)?;
         if stat.metadata.kind == crate::vfs::VfsEntryKind::Symlink {
             return Err(err_out(
                 &format!("apply_patch: symlink paths are unsupported: {display}\n"),
@@ -9558,7 +9558,7 @@ fn cmd_apply_patch(
             let (stat, display) = if !parent && let Some(entry) = &value.target.entry {
                 (entry.stat.clone(), path.clone())
             } else {
-                let stat = match fs.getattr(value.target.parent, None, &operation) {
+                let stat = match fs.getattr(value.target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None }) {
                     Ok(stat) => stat,
                     Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
                 };

@@ -2574,7 +2574,7 @@ fn open_record_output<'a>(
 ) -> Result<crate::vfs::fuse_runtime::OpenedFuseFile<'a>, String> {
     use crate::vfs::fuse_runtime::{open_fuse_output_checked, run_fuse_future};
     run_fuse_future(open_fuse_output_checked(fs, &stream_string_to_bytes(path), options, |_, entry| {
-        let Some(entry) = entry else { return Ok(()); };
+        let Some(entry) = entry else { return Ok(options.mode); };
         if entry.stat.metadata.mode & 0o200 == 0 {
             return Err(format!("EACCES: permission denied, access '{path}'"));
         }
@@ -2582,7 +2582,7 @@ fn open_record_output<'a>(
             let operation = if entry.ino == fs.root() { "" } else { ", writeStream" };
             return Err(format!("EISDIR: illegal operation on a directory{operation} '{path}'"));
         }
-        Ok(())
+        Ok(options.mode)
     })).map_err(|e| {
         if e.starts_with("EISDIR: illegal operation on a directory") { e }
         else { stream_file_error(e, "writeStream", path) }
@@ -5035,7 +5035,7 @@ fn cmd_tee(
             };
             let options = crate::vfs::fuse_runtime::OpenFuseOutputOptions {
                 flag,
-                mode,
+                mode: Some(mode),
                 resolution,
                 ..Default::default()
             };
@@ -14321,7 +14321,7 @@ fn publish_split_piece<'a>(
     budget.add_output_bytes(bytes.len())?;
     // Ordinary split retains the actual output inode. csplit also needs a
     // publication receipt for conditional removal after a later piece fails.
-    if follow && !fs.getattr(target.parent, None, &resolution.operation)?.atomic_publication {
+    if follow && !fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?.atomic_publication {
         use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseCreateOptions, FuseOpenOptions, FuseReleaseOptions, FuseSetattrOptions, FuseWriteOperation};
         let operation = &resolution.operation;
         let mutation = FuseMutationOptions { operation: operation.clone(), ..Default::default() };
@@ -14332,7 +14332,7 @@ fn publish_split_piece<'a>(
             (None, fh)
         } else {
             let created = run_fuse_future(fs.create(target.parent, &target.name, &FuseCreateOptions {
-                flag: FuseCreateFlag::WriteExclusive, access: FuseAccess::Write, mode,
+                flag: FuseCreateFlag::WriteExclusive, access: FuseAccess::Write, mode: Some(mode),
                 write_operation: Some(FuseWriteOperation::Write),
                 mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() },
                 ..Default::default()
@@ -18847,7 +18847,7 @@ fn cmd_shuf<'a>(
         let opened = budget.fuse_path_options(&path).and_then(|resolution| {
             crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::FuseOutputStream::open(
                 fs, &stream_string_to_bytes(&path),
-                crate::vfs::fuse_runtime::OpenFuseOutputOptions { mode, resolution, ..Default::default() },
+                crate::vfs::fuse_runtime::OpenFuseOutputOptions { mode: Some(mode), resolution, ..Default::default() },
             ))
         });
         match opened {
@@ -19707,7 +19707,7 @@ fn dd_output<'a>(
     resolution.follow_final = !flags.contains(&"nofollow") && !exclusive;
     let write_operation = Some(if append { FuseWriteOperation::Append } else { FuseWriteOperation::Write });
     let mut options = OpenFuseOutputOptions {
-        write_operation, mode, resolution, sync,
+        write_operation, mode: Some(mode), resolution, sync,
         // Open non-truncating so read/write admission precedes any resize.
         flag: if exclusive { FuseCreateFlag::AppendExclusive } else { FuseCreateFlag::Append },
         ..Default::default()
@@ -20711,7 +20711,7 @@ fn create_install_file(
     let created = run_fuse_future(fs.create(target.parent, &target.name, &FuseCreateOptions {
         flag: FuseCreateFlag::WriteExclusive,
         write_operation: Some(FuseWriteOperation::Write),
-        mode,
+        mode: Some(mode),
         mutation: mutation(),
         ..Default::default()
     }))?;
@@ -21185,7 +21185,7 @@ fn cmd_install(
                     backup = Some((backup_target, label));
                 }
             }
-            let ordinary = backup.is_none() && !fs.getattr(target.parent, None, &resolution.operation)
+            let ordinary = backup.is_none() && !fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })
                 .map_err(create_error)?.atomic_publication;
             let source_binding = if ordinary { None } else {
                 source_content_binding(&source).map_err(create_error)?
@@ -24019,7 +24019,7 @@ fn cmd_truncate(
                     }, &resolution))?
                 } else {
                     run_fuse_future(open_fuse_output(fs, &bytes, &OpenFuseOutputOptions {
-                        flag: FuseCreateFlag::Append, mode, resolution: resolution.clone(), ..Default::default()
+                        flag: FuseCreateFlag::Append, mode: Some(mode), resolution: resolution.clone(), ..Default::default()
                     }))?
                 };
                 Ok((file, resolution))

@@ -1,7 +1,7 @@
 use super::*;
 use crate::vfs::fuse::{
     FuseAccess, FuseByteSource, FuseEntry, FuseFileHandle, FuseFuture, FuseInode, FuseOpenOptions,
-    FuseOptions, FuseRevision,
+    FuseOptions, FuseRevision, FuseGetattrOptions,
 };
 use std::task::{Context, Poll, ready};
 
@@ -23,6 +23,7 @@ pub(super) fn open_copy_source<'a>(
         .clone()
         .ok_or("ENOTSUP: copy requires a versioned source")?;
     let ino = entry.ino;
+    let expected = revision.clone();
     let opening = Box::pin(async move {
         budget.tick_fs_op()?;
         let mutation = FuseMutationOptions {
@@ -32,6 +33,9 @@ pub(super) fn open_copy_source<'a>(
             },
             ..Default::default()
         };
+        fs.getattr(ino, None, &FuseGetattrOptions {
+            operation: mutation.operation.clone(), expected: Some(expected),
+        })?;
         fs.open(
             ino,
             &FuseOpenOptions {
@@ -96,12 +100,19 @@ impl FuseByteSource for CopySource<'_> {
                 Err(error) => return Poll::Ready(Some(Err(error))),
             };
             self.handle = Some(fh);
-            let observed = self.fs.getattr(self.ino, Some(fh), &controls);
-            if !matches!(&observed, Ok(stat) if stat.revision.as_ref() == Some(&self.revision)) {
-                let error = observed
-                    .err()
-                    .unwrap_or_else(|| "EAGAIN: copy source changed before reading".into());
-                return Poll::Ready(Some(combine_cleanup(Err(error), self.close())));
+            let observed = (|| {
+                let stat = self.fs.getattr(self.ino, Some(fh), &FuseGetattrOptions {
+                    operation: controls.clone(), expected: None,
+                })?;
+                let revision = stat.revision.ok_or("ENOTSUP: copy handle revision unavailable")?;
+                self.fs.getattr(self.ino, None, &FuseGetattrOptions {
+                    operation: controls.clone(), expected: Some(self.revision.clone()),
+                })?;
+                Ok(revision)
+            })();
+            match observed {
+                Ok(revision) => self.revision = revision,
+                Err(error) => return Poll::Ready(Some(combine_cleanup(Err(error), self.close()))),
             }
         }
         let Some(fh) = self.handle else {
@@ -124,8 +135,10 @@ impl FuseByteSource for CopySource<'_> {
                 self.offset += bytes.len() as u64;
                 return Ok(Some(bytes));
             }
-            let stat = self.fs.getattr(self.ino, Some(fh), &controls)?;
-            if self.offset != self.size || stat.revision.as_ref() != Some(&self.revision) {
+            self.fs.getattr(self.ino, Some(fh), &FuseGetattrOptions {
+                operation: controls.clone(), expected: Some(self.revision.clone()),
+            })?;
+            if self.offset != self.size {
                 return Err("EAGAIN: copy source changed during reading".into());
             }
             Ok(None)
@@ -269,7 +282,7 @@ fn change_metadata(
     }
     let expected = if atomic {
         Some(
-            fs.getattr(ino, None, controls)?
+            fs.getattr(ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
                 .revision
                 .ok_or("ENOTSUP: copied metadata has no conditional revision")?,
         )
@@ -315,7 +328,7 @@ fn copy_ordinary_file(
     let options = OpenFuseOutputOptions {
         resolution,
         flag: FuseCreateFlag::WriteExclusive,
-        mode: input.stat.metadata.mode & 0o7777,
+        mode: Some(input.stat.metadata.mode & 0o7777),
         write_operation: Some(FuseWriteOperation::Write),
         ..Default::default()
     };
@@ -325,11 +338,13 @@ fn copy_ordinary_file(
         }
         let mut current = resolve_fuse_path(fs, &target.name, &options.resolution)?;
         let verify = different(fs, old.ino, current.entry.ino, controls).and_then(|different| {
-            if different || current.entry.stat.revision != old.stat.revision {
-                Err("EAGAIN: copy destination changed".into())
-            } else {
-                Ok(())
+            if different { return Err("EAGAIN: copy destination changed".into()); }
+            if let Some(expected) = &old.stat.revision {
+                fs.getattr(current.entry.ino, None, &FuseGetattrOptions {
+                    operation: controls.clone(), expected: Some(expected.clone()),
+                })?;
             }
+            Ok(())
         });
         if let Err(error) = verify {
             return combine_cleanup(Err(error), current.forget());
@@ -456,7 +471,7 @@ fn copy_leaf(
         observations: &observations,
     };
     let existing = target.entry.as_ref();
-    let owner = fs.getattr(target.parent, None, controls)?;
+    let owner = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
     let atomic = owner.atomic_publication;
     let expected = target.expected_revision()?;
     let attrs = FuseAttributes {
@@ -829,7 +844,7 @@ fn copy_entry<'a>(
         let mode = st.mode & 0o777;
         let dirs = if publish && created {
             let atomic = fs
-                .getattr(target.parent, None, controls)?
+                .getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
                 .atomic_publication;
             Some(
                 run_fuse_future(fs.mkdir(
@@ -872,15 +887,17 @@ fn copy_entry<'a>(
             if crosses {
                 return Ok(());
             }
-            let revision = fs.getattr(input.ino, None, controls)?.revision;
+            let revision = fs.getattr(input.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?.revision;
             let mut children = retained_directory_entries(fs, budget, input)
                 .map_err(|e| copy_error(&e, "readdir", src))?
                 .into_iter()
                 .map(|child| bytes_to_stream_string(&child.name))
                 .collect::<Vec<_>>();
             children.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-            if fs.getattr(input.ino, None, controls)?.revision != revision {
-                return Err(format!("EAGAIN: recursive copy source changed '{src}'"));
+            if let Some(expected) = revision {
+                fs.getattr(input.ino, None, &FuseGetattrOptions {
+                    operation: controls.clone(), expected: Some(expected),
+                })?;
             }
             for name in children {
                 let child = match &mut pass {
@@ -932,7 +949,7 @@ fn copy_entry<'a>(
                     change_metadata(
                         fs,
                         ino,
-                        fs.getattr(current.parent, None, controls)?
+                        fs.getattr(current.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
                             .atomic_publication,
                         attrs,
                         &entries,

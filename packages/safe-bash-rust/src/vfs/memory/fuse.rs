@@ -783,7 +783,7 @@ impl FuseFileSystem for MemoryFuse {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &crate::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         let session = self.admit()?;
         let inode = if let Some(fh) = fh {
@@ -791,11 +791,17 @@ impl FuseFileSystem for MemoryFuse {
         } else {
             self.inode(&session, ino)?
         };
-        options.check()?;
-        if let Some((_, stat)) = fh.and_then(|fh| session.files[&fh.id].snapshot.as_ref()) {
-            return Ok(self.fuse_stat(stat.clone(), false));
+        options.operation.check()?;
+        let stat = if let Some((_, stat)) = fh.and_then(|fh| session.files[&fh.id].snapshot.as_ref()) {
+            self.fuse_stat(stat.clone(), false)
+        } else {
+            self.fuse_stat(self.stat(inode)?, matches!(inode.pin, Pin::Device { .. }))
+        };
+        if let Some(expected) = &options.expected {
+            let current = stat.revision.as_ref().ok_or("ENOTSUP: retained revision unavailable")?;
+            if current != expected { return Err("EAGAIN: retained revision changed".into()); }
         }
-        self.stat(inode).map(|stat| self.fuse_stat(stat, matches!(inode.pin, Pin::Device { .. })))
+        Ok(stat)
     }
 
     fn open_snapshot<'a>(
@@ -1053,7 +1059,7 @@ impl FuseFileSystem for MemoryFuse {
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, true)?;
             self.check_expected(current.as_ref(), &options.expected)?;
-            if options.mode > 0o7777 {
+            if options.mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid creation mode".into());
             }
             let exclusive = matches!(
@@ -1105,7 +1111,7 @@ impl FuseFileSystem for MemoryFuse {
                     &mut storage,
                     path.clone(),
                     b"",
-                    0o100000 | options.mode,
+                    0o100000 | options.mode.unwrap_or(0o666),
                 )?;
             }
             let entry = self.retain(&mut session, &mut storage, &path)?;
@@ -2229,7 +2235,7 @@ mod tests {
         let zero = fs.lookup(root, b"zero", &options).unwrap();
         assert_eq!(zero.stat.metadata.kind, VfsEntryKind::Character);
         assert_eq!(
-            fs.getattr(zero.ino, None, &options).unwrap().metadata.kind,
+            fs.getattr(zero.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None }).unwrap().metadata.kind,
             VfsEntryKind::Character
         );
         let dir = fs.opendir(root, &options).unwrap();

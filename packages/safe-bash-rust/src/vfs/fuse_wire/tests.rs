@@ -495,3 +495,30 @@ fn range_wire_rejects_malformed_and_unsupported_requests_without_a_handle() {
     );
     assert!(resources.lock().unwrap().files.is_empty());
 }
+
+
+#[test]
+fn guarded_getattr_wire_preserves_expected_revision_and_checks_staleness() {
+    let fs = MemoryVfs::new().fuse();
+    let created = run_fuse_future(fs.create(fs.root(), b"file", &Default::default())).unwrap();
+    let revision = created.entry.stat.revision.as_ref().unwrap().to_wire_bytes().unwrap();
+    let mut frame = Output::default();
+    frame.bytes(b"getattr").unwrap();
+    frame.ino(created.entry.ino);
+    frame.flag(false);
+    frame.flag(true);
+    frame.bytes(&revision).unwrap();
+    let run = |frame: &Output| dispatch(&fs, &Mutex::default(), &frame.0, &CancellationToken::new(), |_| unreachable!());
+    assert!(run(&frame).is_ok());
+    fs.write(created.entry.ino, created.fh, 0, b"changed", &Default::default()).unwrap();
+    assert!(run(&frame).unwrap_err().starts_with("EAGAIN:"));
+    let mut unguarded = Output::default();
+    unguarded.bytes(b"getattr").unwrap();
+    unguarded.ino(created.entry.ino);
+    unguarded.flag(false);
+    unguarded.flag(false);
+    assert!(run(&unguarded).is_ok());
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
+    fs.forget(created.entry.ino, 1).unwrap();
+    run_fuse_future(fs.destroy()).unwrap();
+}

@@ -141,12 +141,12 @@ impl OverlayFuse {
             controls.check()?;
             let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
             let (layer, backing) = node.selected();
-            let stat = self.shared.layers[layer].getattr(backing, None, controls)?;
+            let stat = self.shared.layers[layer].getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
             if let Some(lower) = node
                 .lower
                 .filter(|_| node.upper.is_none() || stat.metadata.kind == VfsEntryKind::Directory)
             {
-                let stat = self.shared.layers[1].getattr(lower, None, controls)?;
+                let stat = self.shared.layers[1].getattr(lower, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
                 let parent = self.shared.state.lock().unwrap().nodes[&node.parent.unwrap()]
                     .lower
                     .ok_or("EAGAIN: materialization lower parent detached")?;

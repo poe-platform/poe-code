@@ -498,7 +498,7 @@ mod tests {
             b"data",
             &OpenFuseOutputOptions {
                 flag: FuseCreateFlag::WriteExclusive,
-                mode: 0o600,
+                mode: Some(0o600),
                 ..Default::default()
             },
         ))
@@ -769,7 +769,7 @@ mod tests {
                 b"no",
                 &OpenFuseOutputOptions {
                     flag: FuseCreateFlag::WriteExclusive,
-                    mode: 0o600,
+                    mode: Some(0o600),
                     ..Default::default()
                 }
             ))
@@ -782,7 +782,7 @@ mod tests {
             b"new",
             &OpenFuseOutputOptions {
                 flag: FuseCreateFlag::WriteExclusive,
-                mode: 0o640,
+                mode: Some(0o640),
                 ..Default::default()
             },
         ))
@@ -1923,7 +1923,7 @@ mod tests {
                             b"",
                             &OpenFuseOutputOptions {
                                 flag: FuseCreateFlag::WriteExclusive,
-                                mode: 0o600,
+                                mode: Some(0o600),
                                 ..Default::default()
                             }
                         ))

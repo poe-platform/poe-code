@@ -628,7 +628,7 @@ impl MountFuse {
             let kind = if let Some(mount) = self.routes[*route].mount {
                 let core = &self.mounts[mount].core;
                 let backing = self.state.lock().unwrap().nodes[&self.roots[mount]].backing.unwrap();
-                let kind = core.getattr(backing, None, options)?.metadata.kind;
+                let kind = core.getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?.metadata.kind;
                 if !self.routes[*route].leaf && kind != VfsEntryKind::Directory {
                     return Err(error("ENOTDIR", "mounted root is not a directory"));
                 }
@@ -924,7 +924,7 @@ impl FuseFileSystem for MountFuse {
         if let Some(mount) = route.and_then(|route| self.routes[route].mount) {
             let core = &self.mounts[mount].core;
             let backing = self.state.lock().unwrap().nodes[&self.roots[mount]].backing.unwrap();
-            let stat = core.getattr(backing, None, options)?;
+            let stat = core.getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?;
             options.check()?;
             if !self.routes[route.unwrap()].leaf && stat.metadata.kind != VfsEntryKind::Directory {
                 return Err(error("ENOTDIR", "mounted root is not a directory"));
@@ -1131,10 +1131,10 @@ impl FuseFileSystem for MountFuse {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &crate::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         let mut state = self.live()?;
-        options.check()?;
+        options.operation.check()?;
         let node = self.node(&state, ino)?.clone();
         let fh = fh
             .map(|fh| self.file(&state, ino, fh).map(|(_, file)| file.backing))
@@ -1144,9 +1144,10 @@ impl FuseFileSystem for MountFuse {
         let stat = if let Some(backing) = node.backing {
             self.mounts[node.mount].core.getattr(backing, fh, options)?
         } else {
+            if options.expected.is_some() { return Err("ENOTSUP: synthetic directory has no revision".into()); }
             virtual_stat()
         };
-        options.check()?;
+        options.operation.check()?;
         Ok(self.qualify(&node, stat))
     }
     fn open_snapshot<'a>(

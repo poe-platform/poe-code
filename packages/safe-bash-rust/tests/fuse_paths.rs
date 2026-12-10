@@ -170,7 +170,7 @@ fn resolved_paths_own_all_lookup_references_and_keep_original_authority() {
     })
     .unwrap();
     assert_eq!(
-        fs.getattr(ino, None, &FuseOptions::default())
+        fs.getattr(ino, None, &Default::default())
             .unwrap()
             .metadata
             .nlink,
@@ -180,7 +180,7 @@ fn resolved_paths_own_all_lookup_references_and_keep_original_authority() {
     assert_eq!(path.ancestors[1].ino, ino);
     path.forget().unwrap();
     assert!(
-        fs.getattr(ino, None, &FuseOptions::default())
+        fs.getattr(ino, None, &Default::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
@@ -228,7 +228,7 @@ impl ObservedFs {
         for ino in acquired.iter() {
             assert!(
                 self.inner
-                    .getattr(*ino, None, &FuseOptions::default())
+                    .getattr(*ino, None, &Default::default())
                     .unwrap_err()
                     .starts_with("EBADF:")
             );
@@ -313,7 +313,7 @@ impl FuseFileSystem for ObservedFs {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         self.inner.getattr(ino, fh, options).inspect_err(|_| {
             if let Some(cancel) = &self.cancel_on_error {
@@ -667,7 +667,7 @@ fn shared_publication_targets_retain_bindings_without_creating_files() {
                 assert_eq!(target.name, fields[2].as_bytes(), "{fixture}");
                 assert_eq!(target.entry.is_some(), fields[3] == "existing", "{fixture}");
                 assert!(
-                    fs.getattr(target.parent, None, &FuseOptions::default())
+                    fs.getattr(target.parent, None, &Default::default())
                         .is_ok()
                 );
                 if fields[0] == "/alias" {

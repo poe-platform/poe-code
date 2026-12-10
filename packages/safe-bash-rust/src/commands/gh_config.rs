@@ -281,7 +281,7 @@ pub(super) fn write(
         let path = absolute_operand(cwd, &display);
         let options = OpenFuseOutputOptions {
             resolution: budget.fuse_path_options(&path)?,
-            mode: 0o600 & !umask,
+            mode: Some(0o600 & !umask),
             ..Default::default()
         };
         budget.add_output_bytes(contents.len())?;

@@ -196,7 +196,7 @@ pub(super) fn write_output(
         }
     }
     let mut resolution = budget.fuse_path_options(path)?;
-    let parent = fs.getattr(target.parent, None, &resolution.operation)
+    let parent = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })
         .map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))?;
     if parent.metadata.mode & 0o300 != 0o300 {
         return Err(format!("EACCES: permission denied, writeStream '{path}'"));

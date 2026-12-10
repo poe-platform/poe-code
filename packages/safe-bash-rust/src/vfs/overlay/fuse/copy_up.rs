@@ -46,10 +46,10 @@ impl FuseByteSource for Source<'_> {
                 return Err("EIO: oversized overlay source read".into());
             }
             if bytes.is_empty() {
-                let after = self.fs.shared.layers[1].getattr(self.ino, Some(self.fh), &self.options)?;
-                if after.revision.as_ref() != Some(&self.revision)
-                    || self.offset != self.size
-                {
+                self.fs.shared.layers[1].getattr(self.ino, Some(self.fh), &FuseGetattrOptions {
+                    operation: self.options.clone(), expected: Some(self.revision.clone()),
+                })?;
+                if self.offset != self.size {
                     return Err("EAGAIN: overlay copy-up source changed".into());
                 }
                 return Ok(None);
@@ -129,7 +129,7 @@ impl OverlayFuse {
                 return Err("ENOENT: overlay copy-up name detached".into());
             }
             let lower = node.lower.ok_or("EBADF: overlay copy-up has no source")?;
-            let before = self.shared.layers[1].getattr(lower, None, options)?;
+            let before = self.shared.layers[1].getattr(lower, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?;
             if before.metadata.kind == VfsEntryKind::File
                 && before.metadata.nlink.is_some_and(|count| count > 1)
             {
@@ -158,16 +158,18 @@ impl OverlayFuse {
                         &FuseMutationOptions { operation: options.clone(), ..Default::default() },
                     )
                     .await?;
-                Some(Source {
-                    fs: self,
-                    ino: lower,
-                    fh,
-                    options: options.clone(),
-                    revision,
-                    size: before.metadata.size,
-                    offset: 0,
-                    closed: false,
-                })
+                let mut source = Source {
+                    fs: self, ino: lower, fh, options: options.clone(), revision,
+                    size: before.metadata.size, offset: 0, closed: false,
+                };
+                let stat = self.shared.layers[1].getattr(lower, Some(fh), &FuseGetattrOptions {
+                    operation: options.clone(), expected: None,
+                })?;
+                self.shared.layers[1].getattr(lower, None, &FuseGetattrOptions {
+                    operation: options.clone(), expected: Some(source.revision.clone()),
+                })?;
+                source.revision = stat.revision.ok_or("ENOTSUP: overlay source handle revision unavailable")?;
+                Some(source)
             } else {
                 None
             };
@@ -295,7 +297,7 @@ impl OverlayFuse {
                     }
                     ancestors
                 };
-                let mtime_ns = self.shared.layers[0].getattr(upper_parent, None, options)?.mtime_ns;
+                let mtime_ns = self.shared.layers[0].getattr(upper_parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?.mtime_ns;
                 for upper in ancestors {
                     let observations = self.observations(guards)?;
                     self.shared.layers[0].setattr(upper, &FuseAttributes {

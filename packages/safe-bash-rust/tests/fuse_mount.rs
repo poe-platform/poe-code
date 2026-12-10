@@ -1046,3 +1046,25 @@ fn mount_destroy_closes_admission_before_polling_and_stays_closed_after_drop() {
     );
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
 }
+
+
+#[test]
+fn guarded_getattr_forwards_receipts_and_rejects_synthetic_directory_guards() {
+    let backing = Arc::new(MemoryVfs::new().fuse());
+    fuse_async::block_on(write_fuse_file(backing.as_ref(), b"/file", b"old", &Default::default())).unwrap();
+    let fs = MountFuse::new(vec![FuseMount {
+        path: "/synthetic/real".into(), core: backing.clone(), read_only: false,
+    }]).unwrap();
+    let mut file = fuse_async::block_on(open_fuse_file(&fs, b"/synthetic/real/file", &Default::default(), &Default::default())).unwrap();
+    let guard = FuseGetattrOptions {
+        expected: fs.getattr(file.path.entry.ino, Some(file.fh), &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    assert!(fs.getattr(file.path.entry.ino, Some(file.fh), &guard).is_ok());
+    fuse_async::block_on(write_fuse_file(backing.as_ref(), b"/file", b"new", &Default::default())).unwrap();
+    assert!(fs.getattr(file.path.entry.ino, Some(file.fh), &guard).unwrap_err().starts_with("EAGAIN:"));
+    assert!(fs.getattr(fs.root(), None, &guard).unwrap_err().starts_with("ENOTSUP:"));
+    file.release(&Default::default()).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    fuse_async::block_on(backing.destroy()).unwrap();
+}

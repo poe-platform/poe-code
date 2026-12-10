@@ -170,8 +170,9 @@ pub(crate) fn dispatch<'source>(
             if fh.is_some_and(|fh| !resources.lock().unwrap().files.contains_key(&(ino, fh))) {
                 return Err("EBADF: unknown file handle".into());
             }
+            let expected = r.optional(Input::revision)?;
             r.end()?;
-            out.stat(&fs.getattr(ino, fh, &controls)?)?;
+            out.stat(&fs.getattr(ino, fh, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected })?)?;
         }
         "access" => {
             let ino = r.ino()?;
@@ -488,7 +489,7 @@ pub(crate) fn dispatch<'source>(
             let access = r.access()?;
             let synchronization = r.sync()?;
             let write_operation = r.write_op()?;
-            let mode = r.u32()?;
+            let mode = r.optional(Input::u32)?;
             let own_cleanup = r.flag()?;
             let expected = r.expected()?;
             let guards = r.guards()?;

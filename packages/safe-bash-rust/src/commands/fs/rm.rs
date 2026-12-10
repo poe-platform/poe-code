@@ -310,7 +310,7 @@ impl Remove<'_, '_> {
         if directory && !self.dir_mode && !self.recursive {
             return Err(format!("EISDIR: illegal operation on a directory '{path}'"));
         }
-        let owner = fs.getattr(parent, None, &options.operation)?;
+        let owner = fs.getattr(parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?;
         if directory && owner.snapshot_rmdir {
             return Err(format!("ENOTSUP: operation not supported, rmdir '{path}'"));
         }
@@ -372,7 +372,7 @@ impl Remove<'_, '_> {
             }
         }
         let expected = if removed_children && owner.conditional_removal {
-            fs.getattr(entry.ino, None, &options.operation)?.revision
+            fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.operation.clone(), expected: None })?.revision
         } else {
             entry.stat.revision.clone()
         };

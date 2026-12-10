@@ -736,7 +736,7 @@ fn publish_magick_output(
     let mut resolution = budget.fuse_path_options(path)?;
     let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)
         .map_err(|error| media_path_error(error, "stat", &crate::vfs::dirname_posix_path(path)))?;
-    let parent = fs.getattr(target.parent, None, &resolution.operation)?;
+    let parent = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?;
     if parent.metadata.mode & 0o300 != 0o300 {
         return Err(format!("EACCES: permission denied, writeFile '{path}'"));
     }

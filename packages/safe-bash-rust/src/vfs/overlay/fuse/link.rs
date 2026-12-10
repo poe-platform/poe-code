@@ -36,7 +36,7 @@ impl OverlayFuse {
                 (state.nodes[&ino.id].clone(), state.nodes[&parent.id].clone())
             };
             let (layer, backing) = source.selected();
-            let before = self.shared.layers[layer].getattr(backing, None, &controls)?;
+            let before = self.shared.layers[layer].getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
             match before.metadata.kind {
                 VfsEntryKind::Directory => return Err("EPERM: directory hardlinks are forbidden".into()),
                 VfsEntryKind::File | VfsEntryKind::Symlink => (),

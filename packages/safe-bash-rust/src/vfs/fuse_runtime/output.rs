@@ -8,7 +8,7 @@ pub struct OpenFuseOutputOptions<'a> {
     pub resolution: ResolveFusePathOptions<'a>,
     pub flag: FuseCreateFlag,
     pub access: FuseAccess,
-    pub mode: u32,
+    pub mode: Option<u32>,
     /// Runtime output cleanup is restricted to exclusive creation.
     pub own_cleanup: bool,
     /// Synchronize data and metadata after the ordinary output flush.
@@ -22,7 +22,7 @@ impl Default for OpenFuseOutputOptions<'_> {
             resolution: ResolveFusePathOptions::default(),
             flag: FuseCreateFlag::Write,
             access: FuseAccess::Write,
-            mode: 0o666,
+            mode: None,
             own_cleanup: false,
             sync: false,
         }
@@ -36,7 +36,7 @@ pub async fn open_fuse_output<'a>(
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
-    open_fuse_output_checked(fs, path, options, |_, _| Ok(())).await
+    open_fuse_output_checked(fs, path, options, |_, _| Ok(options.mode)).await
 }
 
 /// Validate the retained target before opening, truncating, or creating the output.
@@ -44,7 +44,7 @@ pub async fn open_fuse_output_checked<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
-    check: impl Fn(FuseInode, Option<&FuseEntry>) -> Result<(), String>,
+    check: impl Fn(FuseInode, Option<&FuseEntry>) -> Result<Option<u32>, String>,
 ) -> Result<OpenedFuseFile<'a>, String> {
     if options.sync && !fs.supports_fsync() {
         return Err("ENOTSUP: synchronization unavailable".into());
@@ -163,7 +163,7 @@ pub async fn open_fuse_output_checked<'a>(
                     controls.check()?;
                     fs.flush(file.path.entry.ino, file.fh, controls)?;
                     controls.check()?;
-                    fs.getattr(file.path.entry.ino, Some(file.fh), controls)?
+                    fs.getattr(file.path.entry.ino, Some(file.fh), &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
                 } else {
                     stat
                 };
@@ -185,9 +185,10 @@ pub async fn open_fuse_output_checked<'a>(
         }
         return Ok(file);
     }
-    if let Err(error) = check(parent, None) {
-        return combine_cleanup(Err(error), references.forget());
-    }
+    let mode = match check(parent, None) {
+        Ok(mode) => mode,
+        Err(error) => return combine_cleanup(Err(error), references.forget()),
+    };
     let creating = fs
         .create(
             parent,
@@ -201,7 +202,7 @@ pub async fn open_fuse_output_checked<'a>(
                 },
                 flag: options.flag,
                 access: options.access,
-                mode: options.mode,
+                mode,
                 own_cleanup: options.own_cleanup,
                 ..Default::default()
             },
@@ -270,7 +271,7 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
         let file = if options.write_operation == Some(FuseWriteOperation::Append) && let Some(bytes) = length {
             open_fuse_output_checked(fs, path, &options, |ino, entry| {
                 if entry.is_some_and(|entry| entry.stat.metadata.mode & 0o170000 != 0o100000) {
-                    return Ok(());
+                    return Ok(options.mode);
                 }
                 fs.access(
                     ino,
@@ -281,7 +282,7 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
                         write_operation: options.write_operation,
                         append_bytes: Some(bytes),
                     },
-                )
+                ).map(|()| options.mode)
             }).await?
         } else {
             open_fuse_output(fs, path, &options).await?

@@ -7930,8 +7930,8 @@ fn write_patch_file(
                     && entry.stat.preserve_identity_publication
             });
         if atomic {
-            let max_bytes = u64::try_from(bytes.len())
-                .map_err(|_| "EFBIG: patch output size exceeds u64")?;
+            let max_bytes =
+                u64::try_from(bytes.len()).map_err(|_| "EFBIG: patch output size exceeds u64")?;
             let published = run_fuse_future(fs.publish(
                 target.parent,
                 &target.name,

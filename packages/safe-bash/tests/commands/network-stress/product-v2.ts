@@ -1,9 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import { validateSourceRevision } from "./source-gate.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { VirtualShellPlugin } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ShellExecOptions, ShellOptions, ShellResult } from "../../../src/shell/types.js";
 import type { NetworkCommandsOptions } from "../../../src/commands/network/types.js";
 import { loadEvidence, oracleSha256 } from "./evidence.js";
@@ -20,7 +21,7 @@ interface PublicShell {
 
 interface PublicApi {
   Shell: new (options: ShellOptions) => PublicShell;
-  createMemoryFileSystem(): FileSystem;
+  createMemoryFuseFileSystem(): FuseFileSystem;
   agentCommands(): VirtualShellPlugin;
   [name: string]: unknown;
 }
@@ -49,18 +50,18 @@ function canonical(traces: Trace[]): Trace[] {
   return traces.map((trace) => ({ ...trace, headers: [...trace.headers].sort(([first], [second]) => first.localeCompare(second)) }));
 }
 
-async function files(fs: FileSystem): Promise<Record<string, string>> {
-  assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name).sort(), ["work"], "Unexpected VFS writes outside cwd");
+async function files(fs: FuseFileSystem): Promise<Record<string, string>> {
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => Buffer.from(entry.name).toString()).sort(), ["work"], "Unexpected VFS writes outside cwd");
   const result: Record<string, string> = {};
   const walk = async (directory: string): Promise<void> => {
-    for (const entry of await fs.readdir(`/work${directory}`)) {
-      const path = `${directory}/${entry.name}`;
+    for (const entry of await readFuseDirectory(fs, `/work${directory}`)) {
+      const path = `${directory}/${Buffer.from(entry.name).toString()}`;
       if (entry.type === "directory") {
         result[`${path.slice(1)}/`] = "directory";
         await walk(path);
       } else {
         assert.equal(entry.type, "file", "Unexpected VFS symlink");
-        result[path.slice(1)] = Buffer.from(await fs.readFile(`/work${path}`, { maxBytes: 1024 * 1024 })).toString("base64");
+        result[path.slice(1)] = Buffer.from(await readFuseFile(fs, `/work${path}`, { maxBytes: 1024 * 1024 })).toString("base64");
       }
     }
   };
@@ -80,7 +81,7 @@ async function verify(api: PublicApi, install: (options: NetworkCommandsOptions)
   const injected = loopbackTransport(lab);
   const controller = new AbortController();
   const callerReason = new Error("independent active caller cancellation");
-  const fs = api.createMemoryFileSystem();
+  const fs = api.createMemoryFuseFileSystem();
   let shell: PublicShell | undefined;
   const errors: string[] = [];
   const report: Record<string, unknown> = { id: row.id, class: row.mode ?? (expected ? "native-parity" : "virtual-contract") };
@@ -88,9 +89,9 @@ async function verify(api: PublicApi, install: (options: NetworkCommandsOptions)
   const started = Date.now();
   const watchdog = setTimeout(() => controller.abort(new Error("Product row watchdog")), 6000);
   try {
-    await fs.mkdir("/work");
-    for (const [path, data] of Object.entries(seeds)) await fs.writeFile(`/work/${path}`, data);
-    shell = new api.Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands());
+    await mkdirFusePath(fs, "/work");
+    for (const [path, data] of Object.entries(seeds)) await writeFuseFile(fs, `/work/${path}`, data);
+    shell = new api.Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands());
     if (row.id !== "network-not-ambient") {
       shell.use(install({
         authorize(input) {
@@ -105,7 +106,7 @@ async function verify(api: PublicApi, install: (options: NetworkCommandsOptions)
     const args = row.args.map((arg) => lab.expand(arg, "/work"));
     if (row.id === "early-head-stalled") args.splice(args.indexOf("--max-time") + 1, 1, "3");
     const prefix = row.input === undefined ? "" : "cat stdin.bin | ";
-    if (row.input !== undefined) await fs.writeFile("/work/stdin.bin", Buffer.from(row.input, "base64"));
+    if (row.input !== undefined) await writeFuseFile(fs, "/work/stdin.bin", Buffer.from(row.input, "base64"));
     const source = `${row.mode === "head" ? "" : "set -o pipefail; "}${prefix}curl --silent --show-error ${args.map(quote).join(" ")} | ${row.mode === "head" ? "head -c 1" : "cat"}`;
     report.source = lab.normalize(source);
     const emitted: Buffer[] = [];
@@ -131,8 +132,8 @@ async function verify(api: PublicApi, install: (options: NetworkCommandsOptions)
     }
     await lab.waitForIdle();
     if (row.input !== undefined) {
-      assert.equal(Buffer.from(await fs.readFile("/work/stdin.bin", { maxBytes: 1024 * 1024 })).toString("base64"), row.input, "Pipeline input fixture was modified");
-      await fs.rm("/work/stdin.bin");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/stdin.bin", { maxBytes: 1024 * 1024 })).toString("base64"), row.input, "Pipeline input fixture was modified");
+      await removeFusePath(fs, "/work/stdin.bin");
     }
     const actualFiles = await files(fs);
     const traces = lab.traces.map((trace) => semanticTrace(trace, lab));

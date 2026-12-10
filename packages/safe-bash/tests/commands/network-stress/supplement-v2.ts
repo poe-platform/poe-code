@@ -1,10 +1,11 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { validateSourceRevision } from "./source-gate.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { HttpTransport, NetworkCommandsOptions } from "../../../src/commands/network/types.js";
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import { canonicalTrace, supplementaryLab } from "./supplement-lab.js";
@@ -28,20 +29,21 @@ function latch() {
   const promise = new Promise<void>((resolveLatch) => { release = resolveLatch; });
   return { promise, release };
 }
-async function fileSnapshot(fs: FileSystem) {
-  assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["work"]);
+async function fileSnapshot(fs: FuseFileSystem) {
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => Buffer.from(entry.name).toString()), ["work"]);
   const files: Record<string, string> = {};
-  for (const entry of await fs.readdir("/work")) {
+  for (const entry of await readFuseDirectory(fs, "/work")) {
     assert.equal(entry.type, "file");
-    files[entry.name] = Buffer.from(await fs.readFile(`/work/${entry.name}`, { maxBytes: 1024 * 1024 })).toString("base64");
+    const name = Buffer.from(entry.name).toString();
+    files[name] = Buffer.from(await readFuseFile(fs, `/work/${name}`, { maxBytes: 1024 * 1024 })).toString("base64");
   }
   return files;
 }
 
 async function product(api: Api, row: SupplementRow, lab: Lab, expected: RecordValue | undefined, report: RecordValue) {
-  const fs = api.createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/binary.bin", payload);
+  const fs = api.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/binary.bin", payload);
   const controller = new AbortController();
   const reason = new Error(`Independent ${row.id} caller cancellation`);
   const watchdog = setTimeout(() => controller.abort(new Error("Supplementary row watchdog")), 5000);
@@ -99,7 +101,7 @@ async function product(api: Api, row: SupplementRow, lab: Lab, expected: RecordV
     ...(transport ? { transport } : {}),
     limits: { maxTimeMs: 3000, maxUploadBytes: 1024 * 1024, maxDownloadBytes: 1024 * 1024 },
   };
-  const shell = new api.Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands()).use(api.networkCommands(options));
+  const shell = new api.Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands()).use(api.networkCommands(options));
   let execution: ReturnType<typeof shell.exec> | undefined;
   try {
     const source = `curl --silent --show-error ${row.args.map(lab.expand).map(quote).join(" ")}`;

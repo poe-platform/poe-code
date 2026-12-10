@@ -9,11 +9,13 @@ import { kernelMountOwnerEntry, unmountOwnedKernelMount } from "#safe-fs-native-
 import { FsError } from "../contracts/errors.js";
 import type { ExactFileStat } from "../contracts/object.js";
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle } from "../contracts/fuse.js";
+import { resolveFuseIdentity } from "../fs/fuse-identity.js";
 
 import { loadNativeSeekBinding } from "./native-seek.js";
 import type { NativeKernelEvent as Event, NativeKernelSession as NativeSession, NativeKernelBinding } from "../native/loader.js";
 
-type Inode = { id: bigint; token: FuseInode; references: number; handles: number; active: number };
+type Inode = { id: bigint; token: FuseInode; references: number; handles: number; active: number;
+  identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> };
 type Handle = { inode: Inode; kind: "file"; token: FuseFileHandle } |
   { inode: Inode; kind: "directory"; token: FuseDirectoryHandle;
       cursor: DirectoryCursor; checkpoints: Map<bigint, DirectoryCursor>;
@@ -75,6 +77,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
   const root: Inode = { id: 1n, token: core.root, references: 0, handles: 0, active: 0 };
   const inodes = new Map<bigint, Inode>([[1n, root]]);
   const identities = new WeakMap<FuseInode, Inode>([[core.root, root]]);
+  const backingInodes = new Map<object, Map<object | string, Inode>>();
   const handles = new Map<bigint, Handle>();
   const controllers = new Map<bigint, AbortController>();
   const earlyInterrupts = new Set<bigint>();
@@ -91,21 +94,33 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
   // A synchronous native mount failure occurs before the await below.
   void ready.catch(() => {});
   const recordCleanup = (error: unknown) => { firstCleanupError ??= error; };
-  const retire = (inode: Inode) => {
+  const retire = async (inode: Inode) => {
     if (inode !== root && inode.references === 0 && inode.handles === 0 && inode.active === 0) {
       inodes.delete(inode.id); identities.delete(inode.token);
+      if (inode.identity) {
+        const entries = backingInodes.get(inode.identity.domain)!;
+        entries.delete(inode.identity.node);
+        if (!entries.size) backingInodes.delete(inode.identity.domain);
+      }
+      await core.forget(inode.token, 1);
     }
   };
-  const acquire = (token: FuseInode): Inode => {
-    let inode = identities.get(token);
+  const acquire = (token: FuseInode, identity: Inode["identity"]): { inode: Inode; retained: boolean } => {
+    let inode = identities.get(token) ?? (identity && backingInodes.get(identity.domain)?.get(identity.node));
+    const retained = !inode;
     if (!inode) {
       do { nextInode++; } while (nextInode === 0xffffffffn);
       if (nextInode > U64_MAX) throw new FsError("ENOSPC");
-      inode = { id: nextInode, token, references: 0, handles: 0, active: 0 };
+      inode = { id: nextInode, token, references: 0, handles: 0, active: 0, identity };
       identities.set(token, inode); inodes.set(inode.id, inode);
+      if (identity) {
+        let entries = backingInodes.get(identity.domain);
+        if (!entries) { entries = new Map(); backingInodes.set(identity.domain, entries); }
+        entries.set(identity.node, inode);
+      }
     }
     inode.references++;
-    return inode;
+    return { inode, retained };
   };
   const getHandle = (event: Event, inode: Inode) => {
     const handle = event.fh === undefined ? undefined : handles.get(event.fh);
@@ -125,7 +140,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
       if (ownerCode !== undefined && ownerCode !== 0) recordCleanup(new Error("FUSE lifetime owner failed"));
       while (pending.size) await Promise.allSettled([...pending]);
       try { await core.destroy(); } catch (error) { recordCleanup(error); }
-      handles.clear(); inodes.clear(); controllers.clear(); earlyInterrupts.clear();
+      handles.clear(); inodes.clear(); backingInodes.clear(); controllers.clear(); earlyInterrupts.clear();
       if (firstCleanupError !== undefined) throw firstCleanupError;
     });
     return destruction;
@@ -147,7 +162,6 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         if (event.count <= 0n || event.count > BigInt(inode.references)) throw new FsError("EINVAL");
         const count = Number(event.count);
         inode.references -= count;
-        await core.forget(inode.token, count);
         return;
       }
       if (event.op === "release" || event.op === "releasedir") {
@@ -168,8 +182,13 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
           signal.throwIfAborted();
           if (entry.boundary !== undefined) throw new FsError("ENOTSUP");
           const attr = attributes(1n, entry.attr);
-          const found = acquire(entry.ino);
-          cleanup = async () => { found.references--; retire(found); await core.forget(entry.ino, 1); };
+          const identity = await resolveFuseIdentity(core, entry.ino, { signal });
+          signal.throwIfAborted();
+          const { inode: found, retained } = acquire(entry.ino, identity);
+          cleanup = async () => { found.references--; await retire(found); };
+          // One backing lookup pins the canonical token until every kernel
+          // lookup, handle and in-flight request is gone, including alias lookups.
+          if (!retained) await core.forget(entry.ino, 1);
           reply = { attr: { ...attr, ino: found.id } };
           break;
         }
@@ -195,7 +214,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
             if (handles.delete(id)) owner.handles--;
             if (handle.kind === "file") await core.release(owner.token, handle.token);
             else await core.releasedir(owner.token, handle.token);
-            retire(owner);
+            await retire(owner);
           };
           signal.throwIfAborted();
           handles.set(id, handle); inode.handles++;
@@ -318,7 +337,7 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         try { await cleanup(); } catch (error) { recordCleanup(error); }
       }
       controllers.delete(event.id);
-      if (inode) { inode.active--; retire(inode); }
+      if (inode) { inode.active--; await retire(inode); }
     }
   }
   const receive = (event: Event) => {

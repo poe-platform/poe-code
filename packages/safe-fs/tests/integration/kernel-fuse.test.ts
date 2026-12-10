@@ -1,16 +1,59 @@
 import { writeFuseFile } from "../../src/fs/fuse-runtime.js";
-import { mkdirFusePath, symlinkFusePath, removeFusePath } from "../../src/fs/fuse-path-mutations.js";
+import { mkdirFusePath, symlinkFusePath, removeFusePath, linkFusePath } from "../../src/fs/fuse-path-mutations.js";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, rm, readFile, readdir, readlink, open, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, readdir, readlink, open, stat, lstat, writeFile } from "node:fs/promises";
 import { resolve, relative } from "node:path";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../../src/fs/overlay/fuse.js";
 import { mountFuseFileSystem } from "../../src/node/fuse.js";
 
 const testRoot = process.env.SAFE_FS_KERNEL_TEST_ROOT;
 if (!testRoot) throw new Error("Run the explicit test:kernel-fuse command");
 await promisify(execFile)("cc", ["-O2", "-Wall", "-Wextra", "-Werror", fileURLToPath(new URL("./fixtures/kernel-dir-client.c", import.meta.url)), "-o", resolve(testRoot, "dir-client")]);
+
+for (const layer of ["upper", "lower"] as const) test(`kernel overlay ${layer} hardlinks share an inode and retain open aliases`, { timeout: 10000 }, async () => {
+  const directory = await mkdtemp(resolve(testRoot, "mount-"));
+  const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  const core = createOverlayFuseFileSystem({ upper, lower });
+  const backing = layer === "upper" ? core : lower;
+  await writeFuseFile(backing, "/file", new TextEncoder().encode("linked content"));
+  await linkFusePath(backing, "/file", "/alias");
+  let retained = 0;
+  const lookup = core.lookup, forget = core.forget;
+  core.lookup = async (...args) => { const entry = await lookup(...args); retained++; return entry; };
+  core.forget = async (ino, count) => { await forget(ino, count); retained -= count; };
+  const mount = await mountFuseFileSystem(core, directory);
+  try {
+    const [original, alias] = await Promise.all([lstat(directory + "/file"), lstat(directory + "/alias")]);
+    assert.equal(original.ino, alias.ino);
+    assert.equal(original.nlink, 2);
+    assert.equal(alias.nlink, 2);
+    assert.deepEqual({ retained }, { retained: 1 });
+    const fd = await open(directory + "/alias", "r");
+    try {
+      await removeFusePath(backing, "/file");
+      assert.equal((await lstat(directory + "/alias")).ino, original.ino);
+      assert.equal((await lstat(directory + "/alias")).nlink, 1);
+      assert.equal((await readFile(directory + "/alias")).toString(), "linked content");
+      await removeFusePath(backing, "/alias");
+      await assert.rejects(lstat(directory + "/alias"), { code: "ENOENT" });
+      await writeFuseFile(layer === "upper" ? upper : lower, "/file", new TextEncoder().encode("replacement"));
+      assert.notEqual((await lstat(directory + "/file")).ino, original.ino);
+      assert.equal((await fd.stat()).nlink, 0);
+      assert.equal((await fd.readFile()).toString(), "linked content");
+    } finally { await fd.close(); }
+    await removeFusePath(backing, "/file");
+    await assert.rejects(lstat(directory + "/file"), { code: "ENOENT" });
+    for (let attempt = 0; attempt < 50 && retained !== 0; attempt++) await delay(10);
+    assert.equal(retained, 0, "all canonical lookups must retire after invalidation and close");
+  } finally {
+    await mount.destroy();
+    await upper.destroy(); await lower.destroy();
+    await rm(directory, { recursive: true });
+  }
+});
 
 test("kernel reads and directories are served by the actual memory core", { timeout: 15000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));

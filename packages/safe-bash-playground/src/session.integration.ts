@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession } from "./session.js";
 import { sampleFiles } from "./samples.js";
+import { supportedCommands } from "./engine/index.js";
 import { browserWorkerFixture } from "../test/browser-worker.js";
 
 vi.mock("virtual:safe-bash-worker-sources", async () => {
@@ -57,7 +58,7 @@ describe("PlaygroundSession browser compatibility", () => {
     expect(result.stdout).toContain("64 KiB");
     expect(result.stdout).toContain("5-second deadline terminates the dedicated shell worker");
     expect(result.stdout).toContain("not installed");
-    expect(result.stdout).toContain("All 190 agent commands");
+    expect(result.stdout).toContain(`All ${supportedCommands.length} agent commands`);
     for (const name of ["lzma", "unlzma", "lzcat"]) expect(result.stdout).toContain(name);
     for (const name of ["bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "zstd", "unzstd", "zstdcat", "zip", "unzip", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "mdq"]) {
       expect(result.stdout).toContain(name);

@@ -246,3 +246,39 @@ it('preserves an EISDIR source-open failure when the source is a regular file', 
     expect(await readFuseFile(core, '/destination')).toEqual(bytes('preserved'));
   } finally { await core.destroy(); }
 });
+
+for (const result of [true, undefined, 'error', 'abort'] as const) {
+  it('rejects copy identity ' + String(result) + ' before opening content handles', async () => {
+    const core = createMemoryFuseFileSystem();
+    const controller = new AbortController();
+    const failure = new FsError('EACCES');
+    let opens = 0;
+    const bridge = createNodeFsBridge({
+      ...core,
+      async sameInode() {
+        if (result === 'error') throw failure;
+        if (result === 'abort') { controller.abort(failure); return undefined; }
+        return result;
+      },
+      async open(...args) { opens++; return core.open(...args); },
+    }, {signal: controller.signal});
+    try {
+      await writeFuseFile(core, '/source', bytes('source'));
+      await writeFuseFile(core, '/destination', bytes('preserved'));
+      await expect(bridge.copyFile('/source', '/destination')).rejects.toMatchObject({
+        code: result === true ? 'EINVAL' : result === undefined ? 'ENOTSUP' : result === 'abort' ? 'ABORT_ERR' : 'EACCES',
+      });
+      expect(opens).toBe(0);
+      expect(await readFuseFile(core, '/source')).toEqual(bytes('source'));
+      expect(await readFuseFile(core, '/destination')).toEqual(bytes('preserved'));
+    } finally { await core.destroy(); }
+  });
+}
+
+it('keeps source permission errors ahead of copy destination traversal', async () => {
+  const core = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(core, '/source', bytes('source'), {mode: 0});
+    await expect(createNodeFsBridge(core).copyFile('/source', '/missing/child')).rejects.toMatchObject({code: 'EACCES'});
+  } finally { await core.destroy(); }
+});

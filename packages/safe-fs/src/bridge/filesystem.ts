@@ -389,6 +389,32 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     if (mode !== 0 && mode !== 1) unsupported("copyFile mode");
     await this.#call([source, destination], async (signal, resolved, fs) => {
       if (!fs.write || !fs.setattr) unsupported('copyFile');
+      if (mode === 0) {
+        const sourceEntry = await resolveFusePath(fs, resolved[0]!, signal);
+        let target: Awaited<ReturnType<typeof resolveFusePublicationTarget>> | undefined;
+        let failed = false;
+        try {
+          if (sourceEntry.attr.type === 'file' && !resolved[1]!.endsWith('/')) {
+            if (sourceEntry.attr.permissions !== false) {
+              const access = fs.access;
+              signal.signal?.throwIfAborted();
+              await access.call(fs, sourceEntry.ino, 4, signal);
+            }
+            target = await resolveFusePublicationTarget(fs, resolved[1]!, signal);
+            if (target.entry?.attr.type === 'file') {
+              const same = await compareFuseInodes(fs, sourceEntry.ino, fs, target.entry.ino, signal);
+              if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+            }
+          }
+        } catch (error) { failed = true; throw error; }
+        finally {
+          await finishCleanup(async () => {
+            const results = await Promise.allSettled([sourceEntry.forget(), target?.forget()]);
+            const failure = results.find(result => result.status === 'rejected');
+            if (failure?.status === 'rejected') throw failure.reason;
+          }, failed);
+        }
+      }
       const input = await openFuseFile(fs, resolved[0]!, { ...signal, flag: 'r' }).catch(async error => {
         if (!(error instanceof FsError && error.code === 'EISDIR')
           || (await statFusePath(fs, resolved[0]!, signal)).type !== 'directory') throw error;

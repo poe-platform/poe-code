@@ -54,23 +54,47 @@ test("numeric ImageWidth reads the issue PNG without modifying virtual files", a
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input.png"]);
 });
 
-test("retained FUSE reads refuse bytes beyond the admitted stat extent", async () => {
-  for (const argfile of [false, true]) {
-    const fs = createMemoryFuseFileSystem();
-    await writeFuseFile(fs, "/image.png", fixture("old"));
-    await writeFuseFile(fs, "/args", new TextEncoder().encode("-Title\nimage.png\n"));
-    const core = fs, read = core.read.bind(core);
-    let grown = false;
-    core.read = async (...args) => {
-      if (!grown) { grown = true; await writeFuseFile(fs, argfile ? "/args" : "/image.png", new Uint8Array([0]), { flag: 'a' }); }
-      return read(...args);
-    };
-    const result = await invoke(argfile ? ["-@", "args"] : ["-Title=new", "image.png"], fs);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /grew beyond admitted size/);
-    assert.equal(result.stdout, "");
-    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["args", "image.png"]);
-  }
+test("snapshot reads preserve the completed original backup when concurrent growth refuses publication", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const original = fixture("old"), argumentsBytes = new TextEncoder().encode("-Title\nimage.png\n");
+  await writeFuseFile(fs, "/image.png", original);
+  await writeFuseFile(fs, "/args", argumentsBytes);
+  const read = fs.read.bind(fs);
+  let grown = false;
+  fs.read = async (...args) => {
+    if (!grown) { grown = true; await writeFuseFile(fs, "/image.png", new Uint8Array([0]), { flag: 'a' }); }
+    return read(...args);
+  };
+  const result = await invoke(["-Title=new", "image.png"], fs);
+  assert.equal(grown, true);
+  assert.deepEqual(result, {
+    exitCode: 1,
+    stdout: "",
+    stderr: "Error: EAGAIN: resource temporarily unavailable, publish - image.png\n",
+  });
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), new Uint8Array([...original, 0]));
+  assert.deepEqual(await readFuseFile(fs, "/image.png_original"), original);
+  assert.deepEqual(await readFuseFile(fs, "/args"), argumentsBytes);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["args", "image.png", "image.png_original"]);
+});
+
+test("argument-file snapshot reads ignore concurrent growth without creating a backup", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const original = fixture("old"), argumentsBytes = new TextEncoder().encode("-Title\nimage.png\n");
+  await writeFuseFile(fs, "/image.png", original);
+  await writeFuseFile(fs, "/args", argumentsBytes);
+  const read = fs.read.bind(fs);
+  let grown = false;
+  fs.read = async (...args) => {
+    if (!grown) { grown = true; await writeFuseFile(fs, "/args", new Uint8Array([0]), { flag: 'a' }); }
+    return read(...args);
+  };
+  const result = await invoke(["-@", "args"], fs);
+  assert.equal(grown, true);
+  assert.deepEqual(result, { exitCode: 0, stdout: "Title                           : old\n", stderr: "" });
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+  assert.deepEqual(await readFuseFile(fs, "/args"), new Uint8Array([...argumentsBytes, 0]));
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["args", "image.png"]);
 });
 
 test("conditional publication refuses a concurrently replaced source and cleans staging", async () => {

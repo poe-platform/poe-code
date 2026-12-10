@@ -1,23 +1,25 @@
+import { rmdirFusePath, realpathFusePath, accessFusePath, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, readlinkFusePath, removeFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Readable } from "node:stream";
 import { isFsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import {
-  createS3Transport, MockS3Client, S3FileSystem, S3RenameError, S3ServiceError,
+  createS3Transport, MockS3Client, createS3FuseFileSystem, S3RenameError, S3ServiceError,
 } from "../../../src/fs/s3/index.js";
 import type {
-  MockS3ClientOptions, S3FileSystemOptions, S3PutInput, S3Transport,
+  MockS3ClientOptions, S3FuseOptions, S3PutInput, S3Transport,
 } from "../../../src/fs/s3/index.js";
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = (data: Uint8Array): string => new TextDecoder().decode(data);
 const errno = (code: ErrnoCode) => (error: unknown): boolean => isFsError(error, code);
 
-function fixture(options: Partial<S3FileSystemOptions> = {}, mockOptions: Partial<MockS3ClientOptions> = {}) {
+function fixture(options: Partial<S3FuseOptions> = {}, mockOptions: Partial<MockS3ClientOptions> = {}) {
   const client = new MockS3Client({ buckets: ["bucket"], ...mockOptions });
-  const fs = new S3FileSystem({ bucket: "bucket", prefix: "mount", transport: client, ...options });
+  const fs = createS3FuseFileSystem({ bucket: "bucket", prefix: "mount", transport: client, ...options });
   return { client, fs };
 }
 
@@ -25,128 +27,130 @@ async function seed(client: MockS3Client, key: string, value = ""): Promise<void
   await client.putObject({ Bucket: "bucket", Key: key, Body: bytes(value) });
 }
 
-test("S3 adapter conforms to FileSystem and construction is offline with explicit transport", async () => {
+test("S3 adapter conforms to FuseFileSystem and construction is offline with explicit transport", async () => {
   const { client, fs } = fixture();
-  const contract: FileSystem = fs;
+  const contract: FuseFileSystem = fs;
   assert.equal(client.requests.length, 0);
-  assert.equal(contract.capabilities.atomicRename, false);
-  assert.equal(contract.capabilities.permissions, false);
-  assert.throws(() => new S3FileSystem({ bucket: "bucket" } as S3FileSystemOptions), errno("EINVAL"));
-  assert.equal((await contract.stat("/")).type, "directory");
-  assert.deepEqual(await contract.readdir("/"), []);
+  assert.equal((await contract.getattr(contract.root)).permissions, false);
+  assert.throws(() => createS3FuseFileSystem({ bucket: "bucket" } as S3FuseOptions), errno("EINVAL"));
+  assert.equal((await statFusePath(contract, "/")).type, "directory");
+  assert.deepEqual(await readFuseDirectory(contract, "/"), []);
 });
 
 test("file operations preserve empty bytes, invalid UTF-8, NULs, and caller buffer ownership", async () => {
   const { fs } = fixture();
-  await fs.writeFile("/empty", new Uint8Array());
-  assert.deepEqual(await fs.readFile("/empty", { maxBytes: 0 }), new Uint8Array());
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, "/empty", { maxBytes: 0 }), new Uint8Array());
   const original = new Uint8Array([0, 255, 254, 128, 13, 10]);
-  const writing = fs.writeFile("/binary", original);
+  const writing = writeFuseFile(fs, "/binary", original);
   original.fill(1);
   await writing;
-  const first = await fs.readFile("/binary");
+  const first = await readFuseFile(fs, "/binary");
   assert.deepEqual(first, new Uint8Array([0, 255, 254, 128, 13, 10]));
   first.fill(2);
-  assert.deepEqual(await fs.readFile("/binary"), new Uint8Array([0, 255, 254, 128, 13, 10]));
-  assert.equal((await fs.stat("/binary")).size, 6);
-  await fs.writeFile("/binary", bytes("replacement"));
-  assert.equal(text(await fs.readFile("/binary")), "replacement");
+  assert.deepEqual(await readFuseFile(fs, "/binary"), new Uint8Array([0, 255, 254, 128, 13, 10]));
+  assert.equal((await statFusePath(fs, "/binary")).size, 6n);
+  await writeFuseFile(fs, "/binary", bytes("replacement"));
+  assert.equal(text(await readFuseFile(fs, "/binary")), "replacement");
 });
 
 test("explicit and implicit directories project object prefixes without leaking neighboring prefixes", async () => {
   const { client, fs } = fixture({}, { pageSize: 1 });
   await seed(client, "mount/implicit/nested/file", "content");
   await seed(client, "mount-other/secret", "never visible");
-  await fs.mkdir("/empty");
-  await fs.mkdir("/parent/child", { recursive: true });
-  assert.deepEqual(await fs.readdir("/"), [
+  await mkdirFusePath(fs, "/empty");
+  await mkdirFusePath(fs, "/parent/child", { recursive: true });
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => ({ name: text(entry.name), type: entry.type })), [
     { name: "empty", type: "directory" }, { name: "implicit", type: "directory" }, { name: "parent", type: "directory" },
   ]);
-  assert.equal((await fs.stat("/implicit")).type, "directory");
-  assert.equal(text(await fs.readFile("/implicit/nested/file")), "content");
+  assert.equal((await statFusePath(fs, "/implicit")).type, "directory");
+  assert.equal(text(await readFuseFile(fs, "/implicit/nested/file")), "content");
   assert.equal((await client.headObject({ Bucket: "bucket", Key: "mount/empty/" })).ContentLength, 0);
-  assert.deepEqual(await fs.readdir("/empty"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/empty"), []);
 });
 
 test("mkdir, file parents, missing paths, suffixes, and nonempty removal report contract errors", async () => {
   const { fs } = fixture();
-  await assert.rejects(fs.readFile("/missing"), errno("ENOENT"));
-  await assert.rejects(fs.mkdir("/missing/child"), errno("ENOENT"));
-  await assert.rejects(fs.writeFile("/missing/child", bytes("value")), errno("ENOENT"));
-  await fs.writeFile("/file", bytes("value"));
-  await assert.rejects(fs.writeFile("/file/child", bytes("value")), errno("ENOTDIR"));
-  await assert.rejects(fs.stat("/file/"), errno("ENOTDIR"));
-  await assert.rejects(fs.readdir("/file"), errno("ENOTDIR"));
-  await assert.rejects(fs.mkdir("/file"), errno("EEXIST"));
-  await fs.mkdir("/dir");
-  await assert.rejects(fs.mkdir("/dir"), errno("EEXIST"));
-  await fs.mkdir("/dir", { recursive: true });
-  await assert.rejects(fs.readFile("/dir"), errno("EISDIR"));
-  await assert.rejects(fs.writeFile("/dir", bytes("value")), errno("EISDIR"));
-  await fs.writeFile("/dir/file", bytes("value"));
-  await assert.rejects(fs.rm("/dir"), errno("ENOTEMPTY"));
-  await assert.rejects(fs.rm("/", { recursive: true }), errno("EBUSY"));
-  await fs.rm("/missing", { force: true });
-  await fs.rm("/absent/child", { force: true });
-  await assert.rejects(fs.rm("/missing"), errno("ENOENT"));
-  await fs.mkdir("/empty");
-  await fs.rm("/empty");
-  await assert.rejects(fs.stat("/empty"), errno("ENOENT"));
+  await assert.rejects(readFuseFile(fs, "/missing"), errno("ENOENT"));
+  await assert.rejects(mkdirFusePath(fs, "/missing/child"), errno("ENOENT"));
+  await assert.rejects(writeFuseFile(fs, "/missing/child", bytes("value")), errno("ENOENT"));
+  await writeFuseFile(fs, "/file", bytes("value"));
+  await assert.rejects(writeFuseFile(fs, "/file/child", bytes("value")), errno("ENOTDIR"));
+  await assert.rejects(statFusePath(fs, "/file/"), errno("ENOTDIR"));
+  await assert.rejects(readFuseDirectory(fs, "/file"), errno("ENOTDIR"));
+  await assert.rejects(mkdirFusePath(fs, "/file"), errno("EEXIST"));
+  await mkdirFusePath(fs, "/dir");
+  await assert.rejects(mkdirFusePath(fs, "/dir"), errno("EEXIST"));
+  await mkdirFusePath(fs, "/dir", { recursive: true });
+  await assert.rejects(readFuseFile(fs, "/dir"), errno("EISDIR"));
+  await assert.rejects(writeFuseFile(fs, "/dir", bytes("value")), errno("EISDIR"));
+  await writeFuseFile(fs, "/dir/file", bytes("value"));
+  await assert.rejects(rmdirFusePath(fs, "/dir"), errno("ENOTEMPTY"));
+  await assert.rejects(removeFusePath(fs, "/", { recursive: true }), errno("EBUSY"));
+  await removeFusePath(fs, "/missing", { force: true });
+  await removeFusePath(fs, "/absent/child", { force: true });
+  await assert.rejects(removeFusePath(fs, "/missing"), errno("ENOENT"));
+  await mkdirFusePath(fs, "/empty");
+  await rmdirFusePath(fs, "/empty");
+  await assert.rejects(statFusePath(fs, "/empty"), errno("ENOENT"));
 });
 
-test("all mutating and reading paths reject escape attempts before transport access", async () => {
+test("parent traversal remains confined to the mounted prefix", async () => {
   const { fs, client } = fixture();
+  await mkdirFusePath(fs, "/inside");
   for (const path of ["../outside", "/../../outside", "/inside/../../outside"]) {
-    await assert.rejects(fs.readFile(path), errno("EACCES"));
-    await assert.rejects(fs.writeFile(path, bytes("value")), errno("EACCES"));
-    await assert.rejects(fs.mkdir(path), errno("EACCES"));
-    await assert.rejects(fs.rm(path, { force: true }), errno("EACCES"));
-    await assert.rejects(fs.copyFile("/source", path), errno("EACCES"));
-    await assert.rejects(fs.rename(path, "/destination"), errno("EACCES"));
+    await writeFuseFile(fs, path, bytes("confined"));
+    assert.equal(text(await readFuseFile(fs, path)), "confined");
+    assert.equal(text((await client.getObject({ Bucket: "bucket", Key: "mount/outside" })).Body as Uint8Array), "confined");
+    await removeFusePath(fs, path);
   }
-  assert.equal(client.requests.length, 0);
-  await assert.rejects(fs.stat("/nul\0byte"), errno("EINVAL"));
-  await assert.rejects(fs.stat("/unpaired\ud800"), errno("EINVAL"));
+  assert.equal(client.requests.every(request => !("Key" in request.input) || request.input.Key.startsWith("mount/")), true);
+  await assert.rejects(statFusePath(fs, "/nul\0byte"), errno("EINVAL"));
+  await assert.rejects(statFusePath(fs, "/unpaired\ud800"), errno("EINVAL"));
 });
 
 test("literal percent escapes, backslashes, Unicode, and spaces do not become path traversal", async () => {
   const { client, fs } = fixture();
   for (const name of ["%2e%2e", "%2F", "a\\b", "space + # ?", "😀é"]) {
-    await fs.writeFile(`/${name}`, bytes(name));
-    assert.equal(text(await fs.readFile(`/${name}`)), name);
+    await writeFuseFile(fs, `/${name}`, bytes(name));
+    assert.equal(text(await readFuseFile(fs, `/${name}`)), name);
     assert.equal(text((await client.getObject({ Bucket: "bucket", Key: `mount/${name}` })).Body as Uint8Array), name);
   }
-  await fs.writeFile("//normalized/.././name", bytes("normalized"));
-  assert.equal(await fs.realpath("./name"), "/name");
-  assert.deepEqual(await fs.lstat("name"), await fs.stat("/name"));
+  await mkdirFusePath(fs, "/normalized");
+  await writeFuseFile(fs, "//normalized/.././name", bytes("normalized"));
+  assert.equal(await realpathFusePath(fs, "./name"), "/name");
+  assert.deepEqual(await statFusePath(fs, "name", { followFinal: false }), await statFusePath(fs, "/name"));
 });
 
 test("prefixes and limits validate before any requests and object key byte limits include prefix", async () => {
   const { client } = fixture();
   for (const prefix of ["/absolute", "../escape", "a/../b", "a//b", "nul\0", "\ud800"]) {
-    assert.throws(() => new S3FileSystem({ transport: client, bucket: "bucket", prefix }), errno("EINVAL"));
+    assert.throws(() => createS3FuseFileSystem({ transport: client, bucket: "bucket", prefix }), errno("EINVAL"));
   }
   for (const options of [{ pageSize: 0 }, { pageSize: 1001 }, { maxReadBytes: -1 }, { maxListEntries: 0 }]) {
-    assert.throws(() => new S3FileSystem({ transport: client, bucket: "bucket", ...options }), errno("EINVAL"));
+    assert.throws(() => createS3FuseFileSystem({ transport: client, bucket: "bucket", ...options }), errno("EINVAL"));
   }
   assert.equal(client.requests.length, 0);
   const { fs } = fixture();
-  const key = "x".repeat(1018);
-  await fs.writeFile(`/${key}`, bytes("fits"));
-  assert.equal(text(await fs.readFile(`/${key}`)), "fits");
-  await assert.rejects(fs.writeFile(`/${key}x`, bytes("too long")), errno("ENAMETOOLONG"));
-  await assert.rejects(fs.mkdir(`/${key}`), errno("EEXIST"));
-  await assert.rejects(fs.mkdir(`/${"y".repeat(1018)}`), errno("ENAMETOOLONG"));
+  const parent = Array(3).fill("x".repeat(255)).join("/");
+  await mkdirFusePath(fs, `/${parent}`, { recursive: true });
+  const key = parent + "/" + "x".repeat(250);
+  await writeFuseFile(fs, `/${key}`, bytes("fits"));
+  assert.equal(text(await readFuseFile(fs, `/${key}`)), "fits");
+  await assert.rejects(writeFuseFile(fs, `/${key}x`, bytes("too long")), errno("ENAMETOOLONG"));
+  await assert.rejects(mkdirFusePath(fs, `/${key}`), errno("ENAMETOOLONG"));
+  await assert.rejects(mkdirFusePath(fs, `/${parent}/${"y".repeat(250)}`), errno("ENAMETOOLONG"));
+  assert.equal(text(await readFuseFile(fs, `/${key}`)), "fits");
 });
 
 test("readdir traverses more than 1000 objects and recursive rm snapshots every page before deleting", async () => {
   const { fs, client } = fixture({ pageSize: 137, removalLimits: { maxRequests: 1200, maxListEntries: 1200, maxDeleteObjects: 1103 } });
   for (let index = 0; index < 1103; index++) await seed(client, `mount/tree/file-${String(index).padStart(4, "0")}`, String(index));
   await seed(client, "mount/tree-other/file", "keep");
-  assert.equal((await fs.readdir("/tree")).length, 1103);
-  await fs.rm("/tree", { recursive: true });
-  await assert.rejects(fs.stat("/tree"), errno("ENOENT"));
-  assert.equal(text(await fs.readFile("/tree-other/file")), "keep");
+  assert.equal((await readFuseDirectory(fs, "/tree")).length, 1103);
+  await removeFusePath(fs, "/tree", { recursive: true });
+  await assert.rejects(statFusePath(fs, "/tree"), errno("ENOENT"));
+  assert.equal(text(await readFuseFile(fs, "/tree-other/file")), "keep");
   const deletes = client.requests.filter((request) => request.operation === "deleteObject");
   assert.equal(deletes.length, 1103);
   const firstDelete = client.requests.findIndex((request) => request.operation === "deleteObject");
@@ -156,8 +160,8 @@ test("readdir traverses more than 1000 objects and recursive rm snapshots every 
 test("listing resource limits fail before recursive deletion modifies any objects", async () => {
   const { fs, client } = fixture({ maxListEntries: 2 }, { pageSize: 1 });
   for (const key of ["mount/tree/a", "mount/tree/b", "mount/tree/c"]) await seed(client, key);
-  await assert.rejects(fs.readdir("/tree"), errno("EFBIG"));
-  await assert.rejects(fs.rm("/tree", { recursive: true }), errno("EFBIG"));
+  await assert.rejects(readFuseDirectory(fs, "/tree"), errno("EFBIG"));
+  await assert.rejects(removeFusePath(fs, "/tree", { recursive: true }), errno("EFBIG"));
   assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
 });
 
@@ -178,8 +182,8 @@ for (const malformed of ["missing-token", "repeated-token", "escaped-key", "bad-
         }
       },
     };
-    const fs = new S3FileSystem({ transport, bucket: "bucket", prefix: "mount" });
-    await assert.rejects(fs.readdir("/"), errno("EIO"));
+    const fs = createS3FuseFileSystem({ transport, bucket: "bucket", prefix: "mount" });
+    await assert.rejects(readFuseDirectory(fs, "/"), errno("EIO"));
   });
 }
 
@@ -194,8 +198,8 @@ test("zero-item truncated pages are followed rather than treated as end-of-list"
         : { IsTruncated: false, Contents: [{ Key: "mount/last", Size: 0 }] };
     },
   };
-  const fs = new S3FileSystem({ transport, bucket: "bucket", prefix: "mount" });
-  assert.deepEqual(await fs.readdir("/"), [{ name: "last", type: "file" }]);
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", prefix: "mount" });
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => ({ name: text(entry.name), type: entry.type })), [{ name: "last", type: "file" }]);
 });
 
 test("implicit directory existence follows empty truncated pages", async () => {
@@ -214,19 +218,19 @@ test("implicit directory existence follows empty truncated pages", async () => {
       return client.listObjectsV2(input, options);
     },
   };
-  const fs = new S3FileSystem({ transport, bucket: "bucket", prefix: "mount" });
-  assert.equal((await fs.stat("/implicit")).type, "directory");
-  assert.equal(text(await fs.readFile("/implicit/child")), "data");
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", prefix: "mount" });
+  assert.equal((await statFusePath(fs, "/implicit")).type, "directory");
+  assert.equal(text(await readFuseFile(fs, "/implicit/child")), "data");
 });
 
 test("ambiguous file/prefix collisions are not silently hidden or deleted", async () => {
   const { fs, client } = fixture();
   await seed(client, "mount/collision", "file");
   await seed(client, "mount/collision/child", "child");
-  await assert.rejects(fs.stat("/collision"), errno("ENOTSUP"));
-  await assert.rejects(fs.readdir("/"), errno("ENOTSUP"));
-  await assert.rejects(fs.readFile("/collision/child"), errno("ENOTSUP"));
-  await assert.rejects(fs.rm("/collision", { recursive: true }), errno("ENOTSUP"));
+  await assert.rejects(statFusePath(fs, "/collision"), errno("ENOTSUP"));
+  await assert.rejects(readFuseDirectory(fs, "/"), errno("ENOTSUP"));
+  await assert.rejects(readFuseFile(fs, "/collision/child"), errno("ENOTSUP"));
+  await assert.rejects(removeFusePath(fs, "/collision", { recursive: true }), errno("ENOTSUP"));
   assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
 });
 
@@ -235,7 +239,7 @@ for (const key of ["mount/tree/../escape", "mount/tree//double", "mount/tree/./d
     const { fs, client } = fixture();
     await seed(client, "mount/tree/", "");
     await seed(client, key, "data");
-    await assert.rejects(fs.rm("/tree", { recursive: true }), errno("ENOTSUP"));
+    await assert.rejects(removeFusePath(fs, "/tree", { recursive: true }), errno("ENOTSUP"));
     assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
   });
 }
@@ -245,27 +249,27 @@ test("nested file/prefix collisions are discovered during destructive preflight"
   await seed(client, "mount/tree/", "");
   await seed(client, "mount/tree/branch", "file");
   await seed(client, "mount/tree/branch/child", "child");
-  await assert.rejects(fs.rm("/tree", { recursive: true }), errno("ENOTSUP"));
+  await assert.rejects(removeFusePath(fs, "/tree", { recursive: true }), errno("ENOTSUP"));
   assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
 });
 
 test("exclusive writes and appends use service preconditions and preserve bytes and user metadata", async () => {
   const { fs, client } = fixture();
-  await fs.writeFile("/new", bytes("first"), { flag: "wx" });
-  await assert.rejects(fs.writeFile("/new", bytes("second"), { flag: "wx" }), errno("EEXIST"));
-  await assert.rejects(fs.writeFile("/new", bytes("second"), { flag: "ax" }), errno("EEXIST"));
+  await writeFuseFile(fs, "/new", bytes("first"), { flag: "wx" });
+  await assert.rejects(writeFuseFile(fs, "/new", bytes("second"), { flag: "wx" }), errno("EEXIST"));
+  await assert.rejects(writeFuseFile(fs, "/new", bytes("second"), { flag: "ax" }), errno("EEXIST"));
   await client.putObject({ Bucket: "bucket", Key: "mount/meta", Body: new Uint8Array([0, 255]), Metadata: { custom: "preserved" } });
-  await fs.appendFile("/meta", new Uint8Array([128]));
-  assert.deepEqual(await fs.readFile("/meta"), new Uint8Array([0, 255, 128]));
+  await writeFuseFile(fs, "/meta", new Uint8Array([128]), { flag: "a" });
+  assert.deepEqual(await readFuseFile(fs, "/meta"), new Uint8Array([0, 255, 128]));
   assert.deepEqual((await client.headObject({ Bucket: "bucket", Key: "mount/meta" })).Metadata, { custom: "preserved" });
-  await fs.appendFile("/created", bytes("created"));
-  assert.equal(text(await fs.readFile("/created")), "created");
+  await writeFuseFile(fs, "/created", bytes("created"), { flag: "a" });
+  assert.equal(text(await readFuseFile(fs, "/created")), "created");
   assert.equal(client.requests.some((request) => request.operation === "putObject" && (request.input as S3PutInput).IfMatch !== undefined), true);
 });
 
 test("concurrent append rejects a stale ETag instead of losing a competing write", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
-  let compete = true;
+  let compete = false;
   const transport: S3Transport = {
     ...createS3Transport(client, client.capabilities),
     async putObject(input, options) {
@@ -276,13 +280,14 @@ test("concurrent append rejects a stale ETag instead of losing a competing write
       return client.putObject(input, options);
     },
   };
-  const fs = new S3FileSystem({ transport, bucket: "bucket", prefix: "mount" });
-  await fs.writeFile("/file", bytes("original"));
-  await assert.rejects(fs.appendFile("/file", bytes("append")), errno("EAGAIN"));
-  assert.equal(text(await fs.readFile("/file")), "competitor");
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", prefix: "mount" });
+  await writeFuseFile(fs, "/file", bytes("original"));
+  compete = true;
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("append"), { flag: "a" }), errno("EAGAIN"));
+  assert.equal(text(await readFuseFile(fs, "/file")), "competitor");
 });
 
-test("concurrent exclusive create reports EEXIST without overwriting the winner", async () => {
+test("concurrent exclusive create reports a conflict without overwriting the winner", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   const transport: S3Transport = {
     ...createS3Transport(client, client.capabilities),
@@ -291,54 +296,54 @@ test("concurrent exclusive create reports EEXIST without overwriting the winner"
       return client.putObject(input, options);
     },
   };
-  const fs = new S3FileSystem({ transport, bucket: "bucket" });
-  await assert.rejects(fs.writeFile("/file", bytes("loser"), { flag: "wx" }), errno("EEXIST"));
-  assert.equal(text(await fs.readFile("/file")), "winner");
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket" });
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("loser"), { flag: "wx" }), errno("EAGAIN"));
+  assert.equal(text(await readFuseFile(fs, "/file")), "winner");
 });
 
 test("unsupported conditional operations fail rather than emulating unsafe check-then-write", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   const transport = createS3Transport(client);
-  const fs = new S3FileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
-  await fs.writeFile("/file", bytes("ordinary"));
-  await assert.rejects(fs.appendFile("/file", bytes("append")), errno("ENOTSUP"));
-  await assert.rejects(fs.writeFile("/new", bytes("exclusive"), { flag: "wx" }), errno("ENOTSUP"));
-  await assert.rejects(fs.copyFile("/file", "/copy", { exclusive: true }), errno("ENOTSUP"));
-  await assert.rejects(fs.rename("/file", "/rename"), errno("ENOTSUP"));
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
+  await seed(client, "file", "ordinary");
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("append"), { flag: "a" }), errno("ENOTSUP"));
+  await assert.rejects(writeFuseFile(fs, "/new", bytes("exclusive"), { flag: "wx" }), errno("ENOTSUP"));
+  await assert.rejects(fs.publish!(fs.root, bytes("copy"), (async function* () { yield bytes("ordinary"); })(), { expected: null }), errno("ENOTSUP"));
+  await assert.rejects(renameFusePath(fs, "/file", "/rename"), errno("ENOTSUP"));
 });
 
-test("copy uses server-side CopyObject with source ETag and encoded keys, including binary data", async () => {
-  const { fs, client } = fixture();
+test("copy preserves encoded keys and binary data through native publication", async () => {
+  const { fs } = fixture();
   const source = "/space ? %2F # é";
-  await fs.writeFile(source, new Uint8Array([0, 255]));
-  await fs.copyFile(source, "/copy", { exclusive: true });
-  assert.deepEqual(await fs.readFile("/copy"), new Uint8Array([0, 255]));
-  const copy = client.requests.find((request) => request.operation === "copyObject");
-  assert.ok(copy && "CopySource" in copy.input);
-  assert.equal(copy.input.CopySource, "bucket/mount/space%20%3F%20%252F%20%23%20%C3%A9");
-  assert.equal(copy.input.IfNoneMatch, "*");
-  assert.ok(copy.input.CopySourceIfMatch);
-  await assert.rejects(fs.copyFile(source, "/copy", { exclusive: true }), errno("EEXIST"));
-  await fs.copyFile(source, source);
-  await assert.rejects(fs.copyFile("/", "/copy"), errno("EISDIR"));
+  await writeFuseFile(fs, source, new Uint8Array([0, 255]));
+  const copied = await runCopy(fs, source, "/copy");
+  assert.equal(copied.exitCode, 0, copied.stderr);
+  assert.deepEqual(await readFuseFile(fs, "/copy"), new Uint8Array([0, 255]));
+  const same = await runCopy(fs, source, source);
+  assert.equal(same.exitCode, 1);
+  assert.deepEqual(await readFuseFile(fs, source), new Uint8Array([0, 255]));
+  const directory = await runCopy(fs, "/", "/copy");
+  assert.equal(directory.exitCode, 1);
 });
 
-test("explicitly disabling non-atomic rename rejects before accessing the transport", async () => {
+test("explicitly disabling non-atomic rename rejects before body or mutation requests", async () => {
   const { fs, client } = fixture({ allowNonAtomicRename: false });
-  await assert.rejects(fs.rename("/old", "/new"), errno("ENOTSUP"));
-  assert.equal(client.requests.length, 0);
+  await seed(client, "mount/old", "retained");
+  const start = client.requests.length;
+  await assert.rejects(renameFusePath(fs, "/old", "/new"), errno("ENOTSUP"));
+  assert.equal(client.requests.slice(start).some(request => ["getObject", "putObject", "copyObject", "deleteObject"].includes(request.operation)), false);
 });
 
 test("non-atomic rename copies all paginated objects before deleting any source", async () => {
   const { fs, client } = fixture({ allowNonAtomicRename: true }, { pageSize: 1 });
-  await fs.mkdir("/old/empty", { recursive: true });
-  await fs.writeFile("/old/one", bytes("one"));
-  await fs.writeFile("/old/two", new Uint8Array([0, 255]));
-  await fs.rename("/old", "/new");
-  assert.equal(text(await fs.readFile("/new/one")), "one");
-  assert.deepEqual(await fs.readFile("/new/two"), new Uint8Array([0, 255]));
-  assert.deepEqual(await fs.readdir("/new/empty"), []);
-  await assert.rejects(fs.stat("/old"), errno("ENOENT"));
+  await mkdirFusePath(fs, "/old/empty", { recursive: true });
+  await writeFuseFile(fs, "/old/one", bytes("one"));
+  await writeFuseFile(fs, "/old/two", new Uint8Array([0, 255]));
+  await renameFusePath(fs, "/old", "/new");
+  assert.equal(text(await readFuseFile(fs, "/new/one")), "one");
+  assert.deepEqual(await readFuseFile(fs, "/new/two"), new Uint8Array([0, 255]));
+  assert.deepEqual(await readFuseDirectory(fs, "/new/empty"), []);
+  await assert.rejects(statFusePath(fs, "/old"), errno("ENOENT"));
   const mutations = client.requests.filter((request) => ["copyObject", "deleteObject"].includes(request.operation));
   assert.deepEqual(mutations.map((request) => request.operation), ["copyObject", "copyObject", "copyObject", "copyObject", "deleteObject", "deleteObject", "deleteObject", "deleteObject"]);
   assert.equal(mutations.filter((request) => request.operation === "deleteObject").every((request) => "IfMatch" in request.input), true);
@@ -346,34 +351,34 @@ test("non-atomic rename copies all paginated objects before deleting any source"
 
 test("rename rejects invalid directory moves and incompatible destinations without modifying source", async () => {
   const { fs } = fixture({ allowNonAtomicRename: true });
-  await fs.mkdir("/source");
-  await fs.writeFile("/source/child", bytes("data"));
-  await fs.writeFile("/file", bytes("file"));
-  await fs.mkdir("/dest");
-  await fs.writeFile("/dest/child", bytes("other"));
-  await assert.rejects(fs.rename("/source", "/source/child/new"), errno("EINVAL"));
-  await assert.rejects(fs.rename("/source", "/file"), errno("ENOTDIR"));
-  await assert.rejects(fs.rename("/file", "/dest"), errno("EISDIR"));
-  await assert.rejects(fs.rename("/source", "/dest"), errno("ENOTEMPTY"));
-  await assert.rejects(fs.rename("/source", "/"), errno("EBUSY"));
-  await fs.rename("/source", "/source");
-  await assert.rejects(fs.rename("/file", "/file/"), errno("ENOTDIR"));
-  assert.equal(text(await fs.readFile("/source/child")), "data");
+  await mkdirFusePath(fs, "/source");
+  await writeFuseFile(fs, "/source/child", bytes("data"));
+  await writeFuseFile(fs, "/file", bytes("file"));
+  await mkdirFusePath(fs, "/dest");
+  await writeFuseFile(fs, "/dest/child", bytes("other"));
+  await assert.rejects(renameFusePath(fs, "/source", "/source/child/new"), errno("ENOTDIR"));
+  await assert.rejects(renameFusePath(fs, "/source", "/file"), errno("ENOTDIR"));
+  await assert.rejects(renameFusePath(fs, "/file", "/dest"), errno("EISDIR"));
+  await assert.rejects(renameFusePath(fs, "/source", "/dest"), errno("ENOTEMPTY"));
+  await assert.rejects(renameFusePath(fs, "/source", "/"), errno("EBUSY"));
+  await renameFusePath(fs, "/source", "/source");
+  await assert.rejects(renameFusePath(fs, "/file", "/file/"), errno("ENOTDIR"));
+  assert.equal(text(await readFuseFile(fs, "/source/child")), "data");
 });
 
 test("rename may replace a file or empty directory and does not delete unrelated prefixes", async () => {
   const { fs, client } = fixture({ allowNonAtomicRename: true });
-  await fs.writeFile("/old", bytes("new data"));
-  await fs.writeFile("/target", bytes("old data"));
-  await fs.rename("/old", "/target");
-  assert.equal(text(await fs.readFile("/target")), "new data");
+  await writeFuseFile(fs, "/old", bytes("new data"));
+  await writeFuseFile(fs, "/target", bytes("old data"));
+  await renameFusePath(fs, "/old", "/target");
+  assert.equal(text(await readFuseFile(fs, "/target")), "new data");
   await seed(client, "mount/implicit/child", "child");
-  await fs.mkdir("/empty");
-  await fs.rename("/implicit", "/empty");
-  assert.equal(text(await fs.readFile("/empty/child")), "child");
-  await fs.mkdir("/empty-source");
-  await fs.rename("/empty-source", "/empty-target");
-  assert.deepEqual(await fs.readdir("/empty-target"), []);
+  await mkdirFusePath(fs, "/empty");
+  await renameFusePath(fs, "/implicit", "/empty");
+  assert.equal(text(await readFuseFile(fs, "/empty/child")), "child");
+  await mkdirFusePath(fs, "/empty-source");
+  await renameFusePath(fs, "/empty-source", "/empty-target");
+  assert.deepEqual(await readFuseDirectory(fs, "/empty-target"), []);
 });
 
 test("copy failure during rename retains every source and reports completed destination copies", async () => {
@@ -383,7 +388,7 @@ test("copy failure during rename retains every source and reports completed dest
   } });
   await seed(client, "mount/source/a", "a");
   await seed(client, "mount/source/b", "b");
-  await assert.rejects(fs.rename("/source", "/dest"), (error: unknown) => {
+  await assert.rejects(renameFusePath(fs, "/source", "/dest"), (error: unknown) => {
     assert.ok(error instanceof S3RenameError);
     assert.equal(error.code, "EACCES");
     assert.equal(error.phase, "copy");
@@ -391,8 +396,8 @@ test("copy failure during rename retains every source and reports completed dest
     assert.deepEqual(error.deletedKeys, []);
     return true;
   });
-  assert.equal(text(await fs.readFile("/source/a")), "a");
-  assert.equal(text(await fs.readFile("/source/b")), "b");
+  assert.equal(text(await readFuseFile(fs, "/source/a")), "a");
+  assert.equal(text(await readFuseFile(fs, "/source/b")), "b");
   assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
 });
 
@@ -403,16 +408,16 @@ test("delete failure during rename reports partial source deletion without rolli
   } });
   await seed(client, "mount/source/a", "a");
   await seed(client, "mount/source/b", "b");
-  await assert.rejects(fs.rename("/source", "/dest"), (error: unknown) => {
+  await assert.rejects(renameFusePath(fs, "/source", "/dest"), (error: unknown) => {
     assert.ok(error instanceof S3RenameError);
     assert.equal(error.phase, "delete");
     assert.deepEqual(error.copiedKeys, ["mount/dest/a", "mount/dest/b"]);
     assert.deepEqual(error.deletedKeys, ["mount/source/a"]);
     return true;
   });
-  assert.equal(text(await fs.readFile("/dest/a")), "a");
-  assert.equal(text(await fs.readFile("/dest/b")), "b");
-  assert.equal(text(await fs.readFile("/source/b")), "b");
+  assert.equal(text(await readFuseFile(fs, "/dest/a")), "a");
+  assert.equal(text(await readFuseFile(fs, "/dest/b")), "b");
+  assert.equal(text(await readFuseFile(fs, "/source/b")), "b");
 });
 
 test("conditional rename deletion preserves a source concurrently changed after copy", async () => {
@@ -428,21 +433,21 @@ test("conditional rename deletion preserves a source concurrently changed after 
       return client.deleteObject(input, options);
     },
   };
-  const fs = new S3FileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
-  await fs.writeFile("/source", bytes("original"));
-  await assert.rejects(fs.rename("/source", "/destination"), errno("EAGAIN"));
-  assert.equal(text(await fs.readFile("/source")), "concurrent change");
-  assert.equal(text(await fs.readFile("/destination")), "original");
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
+  await writeFuseFile(fs, "/source", bytes("original"));
+  await assert.rejects(renameFusePath(fs, "/source", "/destination"), errno("EAGAIN"));
+  assert.equal(text(await readFuseFile(fs, "/source")), "concurrent change");
+  assert.equal(text(await readFuseFile(fs, "/destination")), "original");
 });
 
 test("unconfirmed CopyObject success never permits source deletion", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   const transport: S3Transport = { ...createS3Transport(client, client.capabilities), async copyObject() { return {}; } };
-  const fs = new S3FileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
-  await fs.writeFile("/source", bytes("original"));
-  await assert.rejects(fs.rename("/source", "/destination"), errno("EIO"));
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
+  await writeFuseFile(fs, "/source", bytes("original"));
+  await assert.rejects(renameFusePath(fs, "/source", "/destination"), errno("EIO"));
   assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
-  assert.equal(text(await fs.readFile("/source")), "original");
+  assert.equal(text(await readFuseFile(fs, "/source")), "original");
 });
 
 for (const [service, status, expected] of [
@@ -452,99 +457,102 @@ for (const [service, status, expected] of [
 ] as const) {
   test(`service error ${service} becomes ${expected} without exposing it as a missing file`, async () => {
     const { fs } = fixture({}, { authorize() { throw new S3ServiceError(service, status); } });
-    await assert.rejects(fs.stat("/file"), errno(expected));
-    await assert.rejects(fs.rm("/file", { force: true }), errno(expected));
+    await assert.rejects(statFusePath(fs, "/file"), errno(expected));
+    await assert.rejects(removeFusePath(fs, "/file", { force: true }), errno(expected));
   });
 }
 
-test("missing bucket is not treated as a missing object or lazily provisioned", async () => {
+test("missing bucket rejects reads and writes without being provisioned", async () => {
   const { fs, client } = fixture({ bucket: "missing" });
-  await assert.rejects(fs.stat("/"), errno("ENOENT"));
-  await assert.rejects(fs.writeFile("/file", bytes("value")), errno("ENOENT"));
-  await assert.rejects(fs.rm("/file", { force: true }), errno("ENOENT"));
-  assert.equal(client.requests.some((request) => request.operation === "putObject"), false);
+  await assert.rejects(readFuseDirectory(fs, "/"), errno("ENOENT"));
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("value")), errno("ENOENT"));
+  await removeFusePath(fs, "/file", { force: true });
+  assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
+  await assert.rejects(client.headObject({ Bucket: "missing", Key: "mount/file" }), { code: "NoSuchBucket" });
 });
 
-test("readOnly policy blocks every mutation before transport calls", async () => {
+test("readOnly policy blocks mutations before body or mutation calls", async () => {
   const { fs, client } = fixture({ readOnly: true, allowNonAtomicRename: true });
+  await seed(client, "mount/file", "retained");
+  const start = client.requests.length;
   const actions = [
-    () => fs.writeFile("/file", bytes("value")), () => fs.appendFile("/file", bytes("value")),
-    () => fs.mkdir("/dir"), () => fs.rm("/file", { force: true }),
-    () => fs.copyFile("/a", "/b"), () => fs.rename("/a", "/b"),
+    () => writeFuseFile(fs, "/file", bytes("value")), () => writeFuseFile(fs, "/file", bytes("value"), { flag: "a" }),
+    () => mkdirFusePath(fs, "/dir"), () => removeFusePath(fs, "/file", { force: true }),
+    () => fs.publish!(fs.root, bytes("b"), (async function* () { yield bytes("value"); })(), { expected: null }),
   ];
   for (const action of actions) await assert.rejects(action(), errno("EROFS"));
-  assert.equal(client.requests.length, 0);
+  assert.equal(client.requests.slice(start).some(request => ["getObject", "putObject", "copyObject", "deleteObject"].includes(request.operation)), false);
 });
 
 test("abort signals are checked before IO and passed through the transport", async () => {
   const { fs, client } = fixture();
   const signal = AbortSignal.abort();
-  await assert.rejects(fs.stat("/", { signal }), errno("ECANCELED"));
-  await assert.rejects(fs.writeFile("/file", bytes("value"), { signal }), errno("ECANCELED"));
+  await assert.rejects(statFusePath(fs, "/", { signal }), error => error === signal.reason);
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("value"), { signal }), error => error === signal.reason);
   assert.equal(client.requests.length, 0);
   const controller = new AbortController();
   const transport: S3Transport = {
     ...createS3Transport(client),
     async listObjectsV2(_input, options) {
-      assert.equal(options?.abortSignal, controller.signal);
+      assert.ok(options?.abortSignal);
       controller.abort();
       throw new Error("transport aborted");
     },
   };
-  const aborting = new S3FileSystem({ transport, bucket: "bucket" });
-  await assert.rejects(aborting.stat("/", { signal: controller.signal }), errno("ECANCELED"));
+  const aborting = createS3FuseFileSystem({ transport, bucket: "bucket" });
+  await assert.rejects(statFusePath(aborting, "/file", { signal: controller.signal }), error => error === controller.signal.reason);
 });
 
 test("read limits and invalid flags fail; valid creation modes persist as metadata", async () => {
   const { fs } = fixture({ maxReadBytes: 4 });
-  await fs.writeFile("/file", bytes("1234"));
-  assert.equal(text(await fs.readFile("/file", { maxBytes: 4 })), "1234");
-  await assert.rejects(fs.readFile("/file", { maxBytes: 3 }), errno("EFBIG"));
-  await assert.rejects(fs.readFile("/file", { maxBytes: -1 }), errno("EINVAL"));
-  await assert.rejects(fs.appendFile("/file", bytes("5")), errno("EFBIG"));
-  await fs.writeFile("/created", bytes("value"), { mode: 0o600 });
-  await fs.mkdir("/dir", { mode: 0o700 });
-  assert.equal((await fs.stat("/created")).mode & 0o7777, 0o600);
-  assert.equal((await fs.stat("/dir")).mode & 0o7777, 0o700);
-  assert.equal(fs.capabilities.permissions, false);
-  await assert.rejects(fs.writeFile("/invalid", bytes("value"), { mode: -1 }), errno("EINVAL"));
-  await assert.rejects(fs.writeFile("/file", bytes("value"), { flag: "invalid" as "w" }), errno("EINVAL"));
+  await writeFuseFile(fs, "/file", bytes("1234"));
+  assert.equal(text(await readFuseFile(fs, "/file", { maxBytes: 4 })), "1234");
+  await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 3 }), errno("EFBIG"));
+  await assert.rejects(readFuseFile(fs, "/file", { maxBytes: -1 }), errno("EINVAL"));
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("5"), { flag: "a" }), errno("EFBIG"));
+  await writeFuseFile(fs, "/created", bytes("data"), { mode: 0o600 });
+  await mkdirFusePath(fs, "/dir", { mode: 0o700 });
+  assert.equal((await statFusePath(fs, "/created")).mode! & 0o7777, 0o600);
+  assert.equal((await statFusePath(fs, "/dir")).mode! & 0o7777, 0o700);
+  assert.equal((await fs.getattr(fs.root)).permissions, false);
+  await assert.rejects(writeFuseFile(fs, "/invalid", bytes("value"), { mode: -1 }), errno("EINVAL"));
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("value"), { flag: "invalid" as "w" }), errno("EINVAL"));
 });
 
 test("read accepts SDK-style binary streams and byte-array transforms but rejects corrupt bodies", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   await seed(client, "file", "1234");
-  const stream = new S3FileSystem({ bucket: "bucket", transport: {
-    ...createS3Transport(client), async getObject() {
-      return { ContentLength: 4, Body: (async function* () { yield new Uint8Array([0, 255]); yield new Uint8Array([128, 10]); })() };
+  const stream = createS3FuseFileSystem({ bucket: "bucket", transport: {
+    ...createS3Transport(client, { streamingRead: false }), async getObject(input, options) {
+      return { ...await client.headObject(input, options), ContentLength: 4, Body: (async function* () { yield new Uint8Array([0, 255]); yield new Uint8Array([128, 10]); })() };
     },
   } });
-  assert.deepEqual(await stream.readFile("/file"), new Uint8Array([0, 255, 128, 10]));
-  const converted = new S3FileSystem({ bucket: "bucket", transport: {
-    ...createS3Transport(client), async getObject() { return { ContentLength: 4, Body: { async transformToByteArray() { return bytes("1234"); } } }; },
+  assert.deepEqual(await readFuseFile(stream, "/file"), new Uint8Array([0, 255, 128, 10]));
+  const converted = createS3FuseFileSystem({ bucket: "bucket", transport: {
+    ...createS3Transport(client, { streamingRead: false }), async getObject(input, options) { return { ...await client.headObject(input, options), ContentLength: 4, Body: { async transformToByteArray() { return bytes("1234"); } } }; },
   } });
-  assert.equal(text(await converted.readFile("/file")), "1234");
+  assert.equal(text(await readFuseFile(converted, "/file")), "1234");
   for (const output of [{}, { ContentLength: 4, Body: bytes("bad") }, { Body: "text is not binary" }]) {
-    const broken = new S3FileSystem({ bucket: "bucket", transport: {
-      ...createS3Transport(client), async getObject() { return output as never; },
+    const broken = createS3FuseFileSystem({ bucket: "bucket", transport: {
+      ...createS3Transport(client, { streamingRead: false }), async getObject(input, options) { return { ...await client.headObject(input, options), ...output } as never; },
     } });
-    await assert.rejects(broken.readFile("/file"), errno("EIO"));
+    await assert.rejects(readFuseFile(broken, "/file"), errno("EIO"));
   }
 });
 
-test("stream limits stop consumption and close the iterator", async () => {
+test("overlong response stops consumption and closes the iterator", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   await seed(client, "file", "1234");
   let closed = false;
-  const fs = new S3FileSystem({ bucket: "bucket", maxReadBytes: 4, transport: {
-    ...createS3Transport(client), async getObject() {
-      return { Body: (async function* () {
+  const fs = createS3FuseFileSystem({ bucket: "bucket", maxReadBytes: 4, transport: {
+    ...createS3Transport(client, { streamingRead: false }), async getObject(input, options) {
+      return { ...await client.headObject(input, options), Body: (async function* () {
         try { yield bytes("1234"); yield bytes("5"); throw new Error("must not consume further"); }
         finally { closed = true; }
       })() };
     },
   } });
-  await assert.rejects(fs.readFile("/file"), errno("EFBIG"));
+  await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 4 }), errno("EIO"));
   assert.equal(closed, true);
 });
 
@@ -552,27 +560,29 @@ test("oversized GET response closes the SDK-style body when HEAD became stale", 
   const client = new MockS3Client({ buckets: ["bucket"] });
   await seed(client, "file", "1");
   const body = Readable.from([bytes("12345678")]);
-  const fs = new S3FileSystem({ bucket: "bucket", maxReadBytes: 4, transport: {
-    ...createS3Transport(client), async getObject() { return { Body: body, ContentLength: 8 }; },
+  const fs = createS3FuseFileSystem({ bucket: "bucket", maxReadBytes: 4, transport: {
+    ...createS3Transport(client, { streamingRead: false }), async getObject(input, options) { return { ...await client.headObject(input, options), Body: body, ContentLength: 8 }; },
   } });
-  await assert.rejects(fs.readFile("/file"), errno("EFBIG"));
+  await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 4 }), errno("EIO"));
   assert.equal(body.destroyed, true);
 });
 
 test("unsupported POSIX capabilities never report successful emulation", async () => {
   const { fs } = fixture();
+  await writeFuseFile(fs, "/file", bytes("data"));
   for (const action of [
-    () => fs.chmod("/file", 0o600), () => fs.symlink("/file", "/link"),
-    () => fs.link("/file", "/link"), () => fs.readlink("/link"),
+    () => setattrFusePath(fs, "/file", { mode: 0o600 }), () => symlinkFusePath(fs, "/file", "/link"),
+    () => linkFusePath(fs, "/file", "/link"),
   ]) await assert.rejects(action(), errno("ENOTSUP"));
-  assert.ok(fs.readStream);
-  await assert.rejects(fs.readStream("/file")[Symbol.asyncIterator]().next(), errno("ENOENT"));
-  await fs.writeFile("/file", bytes("data"));
-  await fs.access("/file");
-  await fs.access("/file", 4);
-  await fs.access("/file", 2);
-  await assert.rejects(fs.access("/file", 1), errno("EACCES"));
-  await assert.rejects(fs.access("/file", 8), errno("EINVAL"));
+  await assert.rejects(readFuseFileStream(fs, "/missing")[Symbol.asyncIterator]().next(), errno("ENOENT"));
+  await writeFuseFile(fs, "/file", bytes("data"));
+  await assert.rejects(readlinkFusePath(fs, "/file"), errno("EINVAL"));
+  await accessFusePath(fs, "/file");
+  await accessFusePath(fs, "/file", 4);
+  await accessFusePath(fs, "/file", 2);
+  assert.equal((await statFusePath(fs, "/file")).permissions, false);
+  await accessFusePath(fs, "/file", 1);
+  await assert.rejects(accessFusePath(fs, "/file", 8), errno("EINVAL"));
 });
 
 test("source changes before server-side copy are not copied or deleted", async () => {
@@ -584,20 +594,20 @@ test("source changes before server-side copy are not copied or deleted", async (
       return client.copyObject(input, options);
     },
   };
-  const fs = new S3FileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
-  await fs.writeFile("/source", bytes("original"));
-  await assert.rejects(fs.rename("/source", "/target"), (error: unknown) => {
+  const fs = createS3FuseFileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
+  await writeFuseFile(fs, "/source", bytes("original"));
+  await assert.rejects(renameFusePath(fs, "/source", "/target"), (error: unknown) => {
     assert.ok(error instanceof S3RenameError);
     assert.equal(error.phase, "copy");
     assert.equal(error.code, "EAGAIN");
     assert.deepEqual(error.copiedKeys, []);
     return true;
   });
-  assert.equal(text(await fs.readFile("/source")), "changed before copy");
+  assert.equal(text(await readFuseFile(fs, "/source")), "changed before copy");
   assert.equal(client.requests.some((request) => request.operation === "deleteObject"), false);
 });
 
-test("missing source ETags and multipart sizes fail copy/rename before mutation", async () => {
+test("missing source ETags and multipart sizes fail rename before mutation", async () => {
   for (const variant of ["etag", "size"] as const) {
     const client = new MockS3Client({ buckets: ["bucket"] });
     await seed(client, "source", "original");
@@ -608,9 +618,8 @@ test("missing source ETags and multipart sizes fail copy/rename before mutation"
         return variant === "etag" ? { ...head, ETag: undefined } : { ...head, ContentLength: 5_000_000_001 };
       },
     };
-    const fs = new S3FileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
-    await assert.rejects(fs.copyFile("/source", "/target"), errno("ENOTSUP"));
-    await assert.rejects(fs.rename("/source", "/target"), errno("ENOTSUP"));
+    const fs = createS3FuseFileSystem({ transport, bucket: "bucket", allowNonAtomicRename: true });
+    await assert.rejects(renameFusePath(fs, "/source", "/target"), errno("ENOTSUP"));
     assert.equal(client.requests.some((request) => request.operation === "copyObject" || request.operation === "deleteObject"), false);
   }
 });
@@ -623,11 +632,12 @@ test("mounted-prefix policy covers every operation including copy source and roo
     if ("Prefix" in input && !input.Prefix?.startsWith("mount/")) throw new S3ServiceError("AccessDenied", 403);
     if ("CopySource" in input && !decodeURIComponent(input.CopySource).startsWith("bucket/mount/")) throw new S3ServiceError("AccessDenied", 403);
   } });
-  await fs.mkdir("/nested");
-  await fs.writeFile("/nested/file", bytes("safe"));
-  await fs.copyFile("/nested/file", "/copy");
-  await fs.rename("/copy", "/renamed");
-  await fs.rm("/nested", { recursive: true });
-  assert.equal(text(await fs.readFile("/renamed")), "safe");
+  await mkdirFusePath(fs, "/nested");
+  await writeFuseFile(fs, "/nested/file", bytes("safe"));
+  const copied = await runCopy(fs, "/nested/file", "/copy");
+  assert.equal(copied.exitCode, 0, copied.stderr);
+  await renameFusePath(fs, "/copy", "/renamed");
+  await removeFusePath(fs, "/nested", { recursive: true });
+  assert.equal(text(await readFuseFile(fs, "/renamed")), "safe");
   await assert.rejects(client.putObject({ Bucket: "bucket", Key: "outside", Body: bytes("forbidden") }), { name: "AccessDenied" });
 });

@@ -1,22 +1,23 @@
+import { mkdirFusePath, writeFuseFile, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import { Shell } from '@poe-platform/safe-bash/core';
 import { sipsCommands, createIdentifyCommand } from '@poe-platform/safe-bash/commands/sips';
 import { pandocCommands } from '@poe-platform/safe-bash/commands/pandoc';
 import { shufCommands } from '@poe-platform/safe-bash/commands/shuf';
 import sharp from '@poe-platform/safe-bash/sharp';
-import { createMemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 
 export async function verifyImagePandocShuf(backing) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.mkdir('/spill');
-  await fs.writeFile('/image.png', await sharp({ create: { width: 13, height: 7, channels: 4, background: 'blue' } }).png().toBuffer());
-  await fs.writeFile('/input.md', encoder.encode('alpha\n\nbeta\n'));
-  await fs.writeFile('/input.rtf', encoder.encode(String.raw`{\rtf1 hello}`));
-  await fs.writeFile('/filter.lua', encoder.encode('function Str(el) return pandoc.Str(string.upper(el.text)) end'));
-  await fs.writeFile('/entropy', new Uint8Array(128));
+  await mkdirFusePath(fs, '/spill');
+  await writeFuseFile(fs, '/image.png', await sharp({ create: { width: 13, height: 7, channels: 4, background: 'blue' } }).png().toBuffer());
+  await writeFuseFile(fs, '/input.md', encoder.encode('alpha\n\nbeta\n'));
+  await writeFuseFile(fs, '/input.rtf', encoder.encode(String.raw`{\rtf1 hello}`));
+  await writeFuseFile(fs, '/filter.lua', encoder.encode('function Str(el) return pandoc.Str(string.upper(el.text)) end'));
+  await writeFuseFile(fs, '/entropy', new Uint8Array(128));
   const remote = backing?.createStorage(fs, backing.bucket);
   const calls = new Set();
-  const filesystem = new Proxy(remote?.fs ?? fs.fuse, { get(target, key) {
+  const filesystem = new Proxy(remote?.fs ?? fs, { get(target, key) {
     if (key === 'readFile' || key === 'writeFile') return () => { throw new Error('Whole-file I/O forbidden'); };
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? (...args) => { calls.add(key); return value.apply(target, args); } : value;
@@ -44,7 +45,7 @@ export async function verifyImagePandocShuf(backing) {
     try { await sharp('/image.jpg').metadata(); } catch { rejected = true; }
     if (!rejected) throw new Error('Ambient path accepted');
     if (!calls.has('read') || !calls.has('open') || !calls.has('release')) throw new Error('Missing injected retained file I/O');
-    if ((await fs.readdir('/spill')).length !== 0) throw new Error('Working files leaked');
+    if ((await readFuseDirectory(fs, '/spill')).length !== 0) throw new Error('Working files leaked');
     if (remote) {
       const verifySpill = async (label, run) => {
         const before = { ...remote.events };
@@ -53,7 +54,7 @@ export async function verifyImagePandocShuf(backing) {
           throw new Error(label + ': no external spill round trip');
         if (remote.events.opened !== remote.events.closed || (await backing.bucket.list({ limit: 1 })).objects.length)
           throw new Error(label + ': remote scratch leaked');
-        if (remote.events.largestTransfer > 16384 || (await fs.readdir('/spill')).length)
+        if (remote.events.largestTransfer > 16384 || (await readFuseDirectory(fs, '/spill')).length)
           throw new Error(label + ': transfer window or namespace cleanup');
       };
       await verifySpill('Sips', async () => {
@@ -61,7 +62,7 @@ export async function verifyImagePandocShuf(backing) {
         if (result.exitCode !== 0 || !result.stdout.endsWith('600x600')) throw new Error(JSON.stringify(result));
       });
       // Exceed the default 1 MiB working cache so Lua must spill and replay.
-      await fs.writeFile('/input.rtf', encoder.encode(String.raw`{\rtf1 ${'hello'.repeat(220000)}}`));
+      await writeFuseFile(fs, '/input.rtf', encoder.encode(String.raw`{\rtf1 ${'hello'.repeat(220000)}}`));
       await verifySpill('Pandoc Lua', async () => {
         const result = await shell.exec('pandoc -f rtf -t plain -L /filter.lua /input.rtf');
         if (result.exitCode !== 0 || result.stdout !== 'HELLO'.repeat(220000) + '\n') throw new Error(JSON.stringify(result));

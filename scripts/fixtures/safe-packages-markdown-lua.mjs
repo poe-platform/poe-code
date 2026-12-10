@@ -1,11 +1,12 @@
+import { mkdirFusePath, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import { convertToOutput, createLuaFilterCapability } from '@poe-platform/safe-bash/commands/pandoc';
-import { createMemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 
 /** A separate request keeps the Markdown qualification's deadline independent
  * of the image, RTF and Shuf workloads. Source and output use fixed windows. */
 export async function verifyMarkdownLua({createStorage, bucket}) {
-  const namespace = createMemoryFileSystem();
-  await namespace.mkdir('/spill');
+  const namespace = createMemoryFuseFileSystem();
+  await mkdirFusePath(namespace, '/spill');
   const remote = createStorage(namespace, bucket);
   const lua = createLuaFilterCapability({readStream: () => [new TextEncoder().encode('function Str(el) return pandoc.Str(string.upper(el.text)) end')]});
   let streamed = 0, bytes = 0;
@@ -36,7 +37,7 @@ export async function verifyMarkdownLua({createStorage, bucket}) {
   if (streamed !== 1 || bytes !== 65537) throw new Error('Markdown stream dispatch or output length differs');
   const {opened, closed, reads, writes, largestTransfer} = remote.events;
   if (!opened || !reads || !writes) throw new Error('Markdown did not round trip through external backing');
-  if (opened !== closed || (await bucket.list({limit: 1})).objects.length || (await namespace.readdir('/spill')).length)
+  if (opened !== closed || (await bucket.list({limit: 1})).objects.length || (await readFuseDirectory(namespace, '/spill')).length)
     throw new Error('Markdown scratch leaked');
   if (largestTransfer > 16384) throw new Error('Markdown backing window exceeded');
   return {markdownLua: true};
@@ -45,8 +46,8 @@ export async function verifyMarkdownLua({createStorage, bucket}) {
 /** Both operand modes must enter the public streamed Lua path. This is a
  * dispatch/cleanup check; its input size does not establish external scaling. */
 export async function verifyMarkdownOperands({createStorage, bucket, fileScope}) {
-  const namespace = createMemoryFileSystem();
-  await namespace.mkdir('/spill');
+  const namespace = createMemoryFuseFileSystem();
+  await mkdirFusePath(namespace, '/spill');
   const remote = createStorage(namespace, bucket);
   const lua = createLuaFilterCapability({readStream: () => [new TextEncoder().encode('function Str(el) return pandoc.Str(string.upper(el.text)) end')]});
   let streamed = 0, bytes = 0;
@@ -74,7 +75,7 @@ export async function verifyMarkdownOperands({createStorage, bucket, fileScope})
   const {opened, closed, reads, writes, largestTransfer} = remote.events;
   if (streamed !== 1 || bytes !== 16387 || !opened || !reads || !writes)
     throw new Error('Markdown operand dispatch or external backing differs');
-  if (largestTransfer > 16384 || opened !== closed || (await bucket.list({limit: 1})).objects.length || (await namespace.readdir('/spill')).length)
+  if (largestTransfer > 16384 || opened !== closed || (await bucket.list({limit: 1})).objects.length || (await readFuseDirectory(namespace, '/spill')).length)
     throw new Error('Markdown operand storage bounds or cleanup differ');
   // The retained Lua table index must not amplify this fixed workload back to
   // its former 10,845 page reads and 1,946 writes. Keep the 128 KiB cache.
@@ -84,8 +85,8 @@ export async function verifyMarkdownOperands({createStorage, bucket, fileScope})
 
 /** Frontmatter larger than the cache uses caller-backed YAML and real Lua. */
 export async function verifyMarkdownYaml({createStorage, bucket}) {
-  const namespace = createMemoryFileSystem();
-  await namespace.mkdir('/spill');
+  const namespace = createMemoryFuseFileSystem();
+  await mkdirFusePath(namespace, '/spill');
   const remote = createStorage(namespace, bucket);
   const encoder = new TextEncoder();
   const lua = createLuaFilterCapability({readStream: () => [encoder.encode(`
@@ -121,7 +122,7 @@ function Str(el) return pandoc.Str(string.upper(el.text)) end`)]});
   });
   const {opened, closed, reads, writes, largestTransfer} = remote.events;
   if (streamed !== 1 || bytes !== 5 || !opened || !reads || !writes) throw new Error('YAML stream or storage differs');
-  if (largestTransfer > 16384 || opened !== closed || (await bucket.list({limit: 1})).objects.length || (await namespace.readdir('/spill')).length)
+  if (largestTransfer > 16384 || opened !== closed || (await bucket.list({limit: 1})).objects.length || (await readFuseDirectory(namespace, '/spill')).length)
     throw new Error('YAML storage bounds or cleanup differ');
   return {markdownYaml: true};
 }

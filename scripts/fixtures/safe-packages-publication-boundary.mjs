@@ -12,7 +12,7 @@ import { verification as xzVerification } from "./safe-packages-xz.mjs";
 import { verification as yqVerification } from "./safe-packages-yq-browser.mjs";
 import { verifyFfmpeg } from "./safe-packages-ffmpeg.mjs";
 import { Shell, commandRuntimeIdentity } from "@poe-platform/safe-bash";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { createWkhtmltopdfCommand, wkhtmltopdfCommands } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
 async function verifyPublicationBoundary() {
@@ -33,7 +33,7 @@ async function verifyPublicationBoundary() {
   if (createWkhtmltopdfCommand().runtimeIdentity !== commandRuntimeIdentity) {
     throw new Error("Packed renderer command has a foreign contract runtime");
   }
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse }).use(wkhtmltopdfCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(wkhtmltopdfCommands());
   try {
     const result = await shell.exec("wkhtmltopdf --help");
     const expected = "Usage: wkhtmltopdf [options] [page|cover input|toc]... output\nBuilt-in PDF AST static renderer; trusted overrides are optional. Input/output '-' use stdin/stdout.\n";

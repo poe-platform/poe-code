@@ -1434,6 +1434,54 @@ impl FuseFileSystem for OverlayFuse {
         let (file, _operation) = self.file(ino, fh)?;
         self.shared.layers[file.layer].ioctl(file.ino, file.fh, operation, input, options)
     }
+    fn confirm_follow(&self, proof: &FuseFollowConfirmation, controls: &FuseOptions<'_>) -> Result<(), String> {
+        use crate::vfs::fuse_runtime::{ResolveFusePathOptions, combine_cleanup, resolve_fuse_path, resolve_fuse_publication_target};
+        controls.check()?;
+        let mut state = self.live()?;
+        let node = self.node(&state, proof.link.ino)?;
+        if node.parent != Some(proof.link.parent.id) || node.name != proof.link.name {
+            return Err("EAGAIN: followed overlay symlink changed binding".into());
+        }
+        let (layer, ino) = node.selected();
+        let backing = |id| -> Result<FuseInode, String> {
+            let node = self.node(&state, id)?;
+            (if layer == 0 { node.upper } else { node.lower })
+                .ok_or_else(|| "ENOENT: symlink walk is absent from its owning layer".to_owned())
+        };
+        let root = backing(proof.root)?;
+        let parent = backing(proof.link.parent)?;
+        let _operation = self.operation(&mut state, vec![proof.root, proof.link.parent, proof.link.ino], None)?;
+        drop(state);
+        let core = self.shared.layers[layer].as_ref();
+        let resolution = ResolveFusePathOptions {
+            operation: controls.clone(),
+            root: (proof.confined || root != core.root()).then_some(root),
+            follow_final: proof.follow_final,
+            ..Default::default()
+        };
+        let verify = |path: &[u8], ancestors: &[FuseAncestorBinding]| {
+            controls.check()?;
+            if !ancestors.iter().any(|entry| entry.parent == parent && entry.name == proof.link.name && entry.ino == ino) {
+                return Err("EAGAIN: backing symlink changed binding".into());
+            }
+            if path != proof.canonical {
+                return Err("ENOTSUP: backing filesystem cannot confirm the overlay symlink namespace".into());
+            }
+            Ok(())
+        };
+        let report = |error: String| {
+            if error.starts_with("ENOENT:") {
+                format!("ENOENT: no such file or directory, realpath '{}'", String::from_utf8_lossy(&proof.operand))
+            } else { error }
+        };
+        if proof.allow_missing {
+            let mut path = resolve_fuse_publication_target(core, &proof.operand, &resolution).map_err(report)?;
+            combine_cleanup(verify(&path.canonical_path, &path.ancestors), path.forget())
+        } else {
+            let mut path = resolve_fuse_path(core, &proof.operand, &resolution).map_err(report)?;
+            combine_cleanup(verify(&path.canonical_path, &path.ancestors), path.forget())
+        }
+    }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;

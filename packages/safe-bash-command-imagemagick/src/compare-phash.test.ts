@@ -6,11 +6,11 @@ import { compareImageSteps } from "./compare-kernel.js";
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const gradient = [[0, 20, 40], [60, 80, 100], [120, 140, 160], [180, 200, 220], [240, 100, 50], [30, 60, 90]];
-// ImageMagick 7.1.2 Q16-HDRI, 2×2 RGBA PNG inputs.
+// ImageMagick 7.1.2-35 Linux Q16-HDRI, 2×2 RGBA PNG inputs.
 for (const [name, a, b, metric] of [
     ["transparent and opaque black", [0, 0, 0, 0], [0, 0, 0, 255], "0 (0)"],
-    ["opaque red and blue", [255, 0, 0, 255], [0, 0, 255, 255], "136192 (136192)"],
-    ["transparent and opaque red", [255, 0, 0, 0], [255, 0, 0, 255], "638878 (638878)"],
+    ["opaque red and blue", [255, 0, 0, 255], [0, 0, 255, 255], "26014.6 (26014.6)"],
+    ["transparent and opaque red", [255, 0, 0, 0], [255, 0, 0, 255], "130147 (130147)"],
 ] as const) {
     for (const mode of ["sync", "buffered", "retained"] as const) {
         it(`matches native PHASH for ${name}, ${mode}`, async () => {
@@ -28,10 +28,10 @@ for (const [name, a, b, metric] of [
     }
 }
 
-// ImageMagick 7.1.2 Q16-HDRI, RGB inputs, default xyY and HSB hashes.
+// ImageMagick 7.1.2-35 Linux Q16-HDRI, RGB inputs, default xyY and HSB hashes.
 for (const retained of [false, true]) {
     for (const [name, a, b, metric] of [
-        ["solid colors", Array.from({ length: 6 }, () => [255, 0, 0]), Array.from({ length: 6 }, () => [0, 0, 255]), "198541 (198541)"],
+        ["solid colors", Array.from({ length: 6 }, () => [255, 0, 0]), Array.from({ length: 6 }, () => [0, 0, 255]), "352428 (352428)"],
         ["gradient", gradient, gradient.map((pixel, i) => i === 4 ? [240, 120, 50] : pixel), "12.4211 (12.4211)"],
         ["identical", gradient, gradient, "0 (0)"]
     ] as const) {

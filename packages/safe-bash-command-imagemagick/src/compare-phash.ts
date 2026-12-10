@@ -3,6 +3,8 @@ import type { CompareImage, CompareRequest, CompareSamples } from "./compare-ker
 // ImageMagick's default PHASH: seven Hu invariants in xyY and HSB after
 // a separable sigma=1 blur. Keep only a bounded halo, repeating reads for
 // the centroid and central-moment passes instead of retaining whole images.
+// Keep multiply/add rounding separate, as in the pinned native build: fusing
+// them introduces tiny residuals whose logarithms change symmetric-image hashes.
 export function* perceptualHashSteps(info: CompareImage, image: 0 | 1, selected: readonly number[] = [0, 1, 2, 3], colorspaces: readonly string[] = ["xyy", "hsb"]): Generator<CompareRequest | undefined, number[], CompareSamples | undefined> {
     const channels = info.space === "cmyk" ? 5 : 4;
     const weights = Array.from({ length: 9 }, (_, i) => {
@@ -73,16 +75,16 @@ export function* perceptualHashSteps(info: CompareImage, image: 0 | 1, selected:
                     for (let c = 0; c < moments.length; c++) {
                         const quantum = Math.fround(values[c]! * 65535), value = (1 / 65535) * quantum, m = moments[c]!;
                         if (pass === 0) {
-                            m.mass += value; m.x = multiplyAdd(left + x, value, m.x); m.y = multiplyAdd(y, value, m.y);
+                            m.mass += value; m.x += (left + x) * value; m.y += y * value;
                         } else {
                             const dx = left + x - m.x, dy = y - m.y;
-                            m.m11 = multiplyAdd(dx * dy * (1 / 65535), quantum, m.m11);
-                            m.m20 = multiplyAdd(dx * dx * (1 / 65535), quantum, m.m20);
-                            m.m02 = multiplyAdd(dy * dy * (1 / 65535), quantum, m.m02);
-                            m.m21 = multiplyAdd(dx * dx * dy * (1 / 65535), quantum, m.m21);
-                            m.m12 = multiplyAdd(dx * dy * dy * (1 / 65535), quantum, m.m12);
-                            m.m30 = multiplyAdd(dx * dx * dx * (1 / 65535), quantum, m.m30);
-                            m.m03 = multiplyAdd(dy * dy * dy * (1 / 65535), quantum, m.m03);
+                            m.m11 += dx * dy * (1 / 65535) * quantum;
+                            m.m20 += dx * dx * (1 / 65535) * quantum;
+                            m.m02 += dy * dy * (1 / 65535) * quantum;
+                            m.m21 += dx * dx * dy * (1 / 65535) * quantum;
+                            m.m12 += dx * dy * dy * (1 / 65535) * quantum;
+                            m.m30 += dx * dx * dx * (1 / 65535) * quantum;
+                            m.m03 += dy * dy * dy * (1 / 65535) * quantum;
                         }
                     }
                 }
@@ -94,23 +96,11 @@ export function* perceptualHashSteps(info: CompareImage, image: 0 | 1, selected:
         const second = 1 / Math.max(m.mass ** 2, 1e-12), third = 1 / Math.max(m.mass ** 2.5, 1e-12);
         const m11 = m.m11 * second, m20 = m.m20 * second, m02 = m.m02 * second;
         const m21 = m.m21 * third, m12 = m.m12 * third, m30 = m.m30 * third, m03 = m.m03 * third;
-        const a = m30 + m12, b = m21 + m03, c = multiplyAdd(-3, m12, m30), d = multiplyAdd(3, m21, -m03);
+        const a = m30 + m12, b = m21 + m03, c = m30 - 3 * m12, d = 3 * m21 - m03;
         return [m20 + m02, (m20 - m02) ** 2 + 4 * m11 * m11, c * c + d * d, a * a + b * b,
             c * a * (a * a - 3 * b * b) + d * b * (3 * a * a - b * b),
             (m20 - m02) * (a * a - b * b) + 4 * m11 * a * b,
-            multiplyAdd(d * a, multiplyAdd(a, a, -3 * b * b), -c * b * multiplyAdd(3 * a, a, -b * b))
+            d * a * (a * a - 3 * b * b) - c * b * (3 * a * a - b * b)
         ].map(value => -Math.log10(Math.max(Math.abs(value), Number.MIN_VALUE)));
     });
-}
-
-// Preserve the fused multiply-add rounding of native moment accumulation,
-// especially near zero: PHASH takes logarithms of these small residuals.
-function multiplyAdd(a: number, b: number, c: number): number {
-    const product = a * b;
-    const splitA = 134217729 * a, splitB = 134217729 * b;
-    const highA = splitA - (splitA - a), highB = splitB - (splitB - b);
-    const lowA = a - highA, lowB = b - highB;
-    const error = ((highA * highB - product) + highA * lowB + lowA * highB) + lowA * lowB;
-    const sum = product + c, delta = sum - product;
-    return sum + ((product - (sum - delta)) + (c - delta) + error);
 }

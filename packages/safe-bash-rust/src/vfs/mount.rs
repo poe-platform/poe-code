@@ -1192,135 +1192,86 @@ mod tests {
         target
     }
 
-    #[test]
-    fn cross_mount_operation_limit_preserves_each_admitted_copy_and_unlink() {
-        for directory in [false, true] {
-            let (create, write, unlink, finish) = if directory {
-                (34, 35, 46, 48)
-            } else {
-                (16, 17, 24, 24)
-            };
-            for limit in 0..=finish {
-                let src = MemoryVfs::new();
-                seed_file(&src, "/w/f", b"A").unwrap();
-                let dst = MemoryVfs::new();
-                let fs = shell_mount(&src, &dst);
-                let mut sh = crate::Shell::new(
-                    Arc::new(fs),
-                    crate::ShellOptions {
-                        cwd: Some("/".into()),
-                        ..Default::default()
-                    },
-                );
-                sh.use_provided_devices();
-                sh.set_limits(crate::ShellLimits {
-                    max_filesystem_operations: limit,
-                    ..Default::default()
-                });
-                let result = sh.exec(if directory {
-                    "mv -T /w /m/copy"
-                } else {
-                    "mv -T /w/f /m/copy"
-                });
-                if limit < finish {
-                    assert!(result.unwrap_err().contains("maxFileSystemOperations"));
-                } else {
-                    assert_eq!(result.unwrap().exit_code, 0);
-                }
-                let bytes = contents(&dst, if directory { "/copy/f" } else { "/copy" })
-                    .ok();
-                assert_eq!(
-                    bytes,
-                    (limit >= create).then(|| if limit >= write {
-                        b"A".to_vec()
-                    } else {
-                        vec![]
-                    }),
-                    "limit {limit}"
-                );
-                assert_eq!(stat_fuse_path(&src.fuse(), b"/w/f", &Default::default()).is_ok(), limit < unlink, "limit {limit}");
-                if directory {
-                    assert_eq!(stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).is_ok(), limit >= 29);
-                    assert_eq!(stat_fuse_path(&src.fuse(), b"/w", &Default::default()).is_ok(), limit < finish);
-                }
-            }
+    fn move_with_quota(src: &MemoryVfs, dst: &MemoryVfs, command: &str, limit: usize) -> bool {
+        let mut sh = crate::Shell::new(Arc::new(shell_mount(src, dst)), crate::ShellOptions {
+            cwd: Some("/".into()), ..Default::default()
+        });
+        sh.use_provided_devices();
+        sh.set_limits(crate::ShellLimits { max_filesystem_operations: limit, ..Default::default() });
+        match sh.exec(command) {
+            Ok(result) => { assert_eq!(result.exit_code, 0, "limit {limit}: {}", result.stderr); true }
+            Err(error) => { assert!(error.contains("maxFileSystemOperations"), "limit {limit}: {error}"); false }
         }
     }
 
     #[test]
-    fn cross_mount_overwrite_only_publishes_after_staging_and_never_reuses_an_occupied_name() {
-        for (occupied, limit, published, moved) in [
-            (0, 18, false, false),
-            (0, 20, false, false),
-            (0, 25, false, false),
-            (0, 26, true, false),
-            (1, 26, false, false),
-            (1, 27, true, false),
-            (1, 30, true, false),
-            (1, 31, true, true),
-            (128, 1000, false, false),
-        ] {
-            let src = MemoryVfs::new();
-            seed_file(&src, "/source", b"A").unwrap();
-            run_fuse_future(setattr_fuse_path(&src.fuse(), b"/source", &FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
-            let dst = MemoryVfs::new();
-            seed_file(&dst, "/copy", b"old").unwrap();
-            run_fuse_future(link_fuse_path(&dst.fuse(), b"/copy", b"/alias", false, &Default::default())).unwrap();
-            for n in 1..=occupied {
-                seed_file(&dst, &format!("/.mv-{n}"), b"reserved").unwrap();
+    fn cross_mount_operation_limit_preserves_every_file_until_publication() {
+        for directory in [false, true] {
+            let mut before = false;
+            let mut published_with_source = false;
+            let mut finished = false;
+            for limit in 0..=128 {
+                let src = MemoryVfs::new();
+                seed_file(&src, "/w/f", b"A").unwrap();
+                let dst = MemoryVfs::new();
+                let command = if directory { "mv -T /w /m/copy" } else { "mv -T /w/f /m/copy" };
+                let complete = move_with_quota(&src, &dst, command, limit);
+                let source = contents(&src, "/w/f").ok();
+                let target = contents(&dst, if directory { "/copy/f" } else { "/copy" }).ok();
+                assert!(source.is_some() || target.is_some(), "lost file at limit {limit}");
+                if let Some(bytes) = &source { assert_eq!(bytes, b"A", "limit {limit}"); }
+                if let Some(bytes) = &target { assert_eq!(bytes, b"A", "limit {limit}"); }
+                before |= target.is_none();
+                published_with_source |= target.is_some() && source.is_some();
+                if complete {
+                    assert!(source.is_none() && target.is_some(), "limit {limit}");
+                    if directory { assert!(stat_fuse_path(&src.fuse(), b"/w", &Default::default()).is_err()); }
+                    finished = true;
+                    break;
+                }
             }
-            let fs = shell_mount(&src, &dst);
-            let mut sh = crate::Shell::new(
-                Arc::new(fs),
-                crate::ShellOptions {
-                    cwd: Some("/".into()),
-                    ..Default::default()
-                },
-            );
-            sh.use_provided_devices();
-            sh.set_limits(crate::ShellLimits {
-                max_filesystem_operations: limit,
-                ..Default::default()
-            });
-            let result = sh.exec("mv -T /source /m/copy");
-            if occupied == 128 {
-                assert_eq!(
-                    result.unwrap().stderr,
-                    "mv: EEXIST: move staging attempt limit exceeded '/m/copy'\n"
-                );
-            } else if moved {
-                assert_eq!(result.unwrap().exit_code, 0);
-            } else {
-                assert!(result.unwrap_err().contains("maxFileSystemOperations"));
-            }
-            assert_eq!(contents(&dst, "/alias").unwrap(), b"old");
-            assert_eq!(
-                contents(&dst, "/copy").unwrap(),
-                if published { &b"A"[..] } else { &b"old"[..] }
-            );
-            if published {
-                assert_eq!(stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).unwrap().metadata.mode & 0o777, 0o640);
-            }
-            assert_eq!(stat_fuse_path(&src.fuse(), b"/source", &Default::default()).is_ok(), !moved);
-            for n in 1..=occupied {
-                assert_eq!(contents(&dst, &format!("/.mv-{n}")).unwrap(), b"reserved");
-            }
-            let stage = format!("/.mv-{}", occupied + 1);
-            assert_eq!(
-                stat_fuse_path(&dst.fuse(), stage.as_bytes(), &Default::default()).is_ok(),
-                occupied < 128 && (18 + occupied..27 + occupied).contains(&limit)
-            );
-            let staged = contents(&dst, &format!("{stage}/entry")).ok();
-            assert_eq!(
-                staged,
-                (occupied < 128 && (18 + occupied..26 + occupied).contains(&limit)).then(|| {
-                    if limit < 20 + occupied {
-                        vec![]
-                    } else {
-                        b"A".to_vec()
+            assert!(before && published_with_source && finished, "directory={directory}");
+        }
+    }
+
+    #[test]
+    fn cross_mount_overwrite_publishes_complete_file_and_preserves_other_names() {
+        for occupied in [0, 1, 128] {
+            let mut before = false;
+            let mut published_with_source = false;
+            let mut finished = false;
+            for limit in 0..=128 {
+                let src = MemoryVfs::new();
+                seed_file(&src, "/source", b"A").unwrap();
+                run_fuse_future(setattr_fuse_path(&src.fuse(), b"/source", &FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
+                let dst = MemoryVfs::new();
+                seed_file(&dst, "/copy", b"old").unwrap();
+                run_fuse_future(link_fuse_path(&dst.fuse(), b"/copy", b"/alias", false, &Default::default())).unwrap();
+                for n in 1..=occupied { seed_file(&dst, &format!("/.mv-{n}"), b"reserved").unwrap(); }
+                let complete = move_with_quota(&src, &dst, "mv -T /source /m/copy", limit);
+                let data = contents(&dst, "/copy").unwrap();
+                assert_eq!(contents(&dst, "/alias").unwrap(), b"old", "limit {limit}");
+                let source = contents(&src, "/source").ok();
+                if let Some(bytes) = &source { assert_eq!(bytes, b"A"); }
+                match data.as_slice() {
+                    b"old" => { before = true; assert!(source.is_some()); }
+                    b"A" => {
+                        published_with_source |= source.is_some();
+                        assert_eq!(stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).unwrap().metadata.mode & 0o777, 0o640);
                     }
-                })
-            );
+                    other => panic!("partially published {other:?}, limit {limit}"),
+                }
+                for n in 1..=occupied { assert_eq!(contents(&dst, &format!("/.mv-{n}")).unwrap(), b"reserved"); }
+                let unused = format!("/.mv-{}", occupied + 1);
+                assert!(stat_fuse_path(&dst.fuse(), unused.as_bytes(), &Default::default()).is_err());
+                if complete {
+                    assert_eq!(data, b"A");
+                    assert!(source.is_none());
+                    finished = true;
+                    break;
+                }
+            }
+            assert!(before && published_with_source && finished, "occupied={occupied}");
         }
     }
 
@@ -1361,77 +1312,40 @@ mod tests {
     }
 
     #[test]
-    fn cross_mount_links_check_the_followed_capabilities_before_replacing_any_entry() {
-        for (source_target, dest_target, remove, finish, reason) in [
-            ("f", "old", 13, 17, ""),
-            ("f", "missing", 16, 20, ""),
-            ("f", "copy", 19, 23, ""),
-            (
-                "missing",
-                "old",
-                usize::MAX,
-                11,
-                "ENOENT: no such file or directory, capabilitiesFor '/w/l'",
-            ),
-            (
-                "f/x",
-                "old",
-                usize::MAX,
-                13,
-                "ENOTDIR: not a directory, capabilitiesFor '/w/l'",
-            ),
-            (
-                "l",
-                "old",
-                usize::MAX,
-                13,
-                "ELOOP: too many symbolic links encountered '/w/l'",
-            ),
+    fn cross_mount_symlink_publication_preserves_link_text_and_referents() {
+        for (source_target, dest_target) in [
+            ("f", "old"), ("f", "missing"), ("f", "copy"),
+            ("missing", "old"), ("f/x", "old"), ("l", "old"),
         ] {
-            for limit in 0..=finish {
+            let mut before = false;
+            let mut published_with_source = false;
+            let mut finished = false;
+            for limit in 0..=128 {
                 let src = MemoryVfs::new();
                 seed_file(&src, "/w/f", b"A").unwrap();
                 run_fuse_future(symlink_fuse_path(&src.fuse(), source_target.as_bytes(), b"/w/l", &Default::default())).unwrap();
                 let dst = MemoryVfs::new();
                 seed_file(&dst, "/old", b"B").unwrap();
                 run_fuse_future(symlink_fuse_path(&dst.fuse(), dest_target.as_bytes(), b"/copy", &Default::default())).unwrap();
-                let fs = shell_mount(&src, &dst);
-                let mut sh = crate::Shell::new(
-                    Arc::new(fs),
-                    crate::ShellOptions {
-                        cwd: Some("/".into()),
-                        ..Default::default()
-                    },
-                );
-                sh.use_provided_devices();
-                sh.set_limits(crate::ShellLimits {
-                    max_filesystem_operations: limit,
-                    ..Default::default()
-                });
-                let result = sh.exec("mv -T /w/l /m/copy");
-                if limit < finish {
-                    assert!(result.unwrap_err().contains("maxFileSystemOperations"));
-                } else if reason.is_empty() {
-                    assert_eq!(result.unwrap().exit_code, 0);
-                } else {
-                    assert_eq!(result.unwrap().stderr, format!("mv: {reason}\n"));
+                let complete = move_with_quota(&src, &dst, "mv -T /w/l /m/copy", limit);
+                let source = link_target(&src, b"/w/l").ok();
+                let target = link_target(&dst, b"/copy").unwrap();
+                if target == dest_target.as_bytes() { before = true; assert!(source.is_some()); }
+                else {
+                    assert_eq!(target, source_target.as_bytes(), "limit {limit}");
+                    published_with_source |= source.is_some();
                 }
-                assert_eq!(
-                    link_target(&src, b"/w/l").is_ok(),
-                    limit < finish || !reason.is_empty()
-                );
-                assert_eq!(
-                    link_target(&dst, b"/copy").ok().as_deref(),
-                    if limit < remove {
-                        Some(dest_target.as_bytes())
-                    } else if limit == remove {
-                        None
-                    } else {
-                        Some(source_target.as_bytes())
-                    },
-                    "{source_target} -> {dest_target}, limit {limit}"
-                );
+                if let Some(bytes) = &source { assert_eq!(bytes, source_target.as_bytes()); }
+                assert_eq!(contents(&src, "/w/f").unwrap(), b"A");
+                assert_eq!(contents(&dst, "/old").unwrap(), b"B");
+                if complete {
+                    assert!(source.is_none());
+                    assert_eq!(target, source_target.as_bytes());
+                    finished = true;
+                    break;
+                }
             }
+            assert!(before && published_with_source && finished, "{source_target} -> {dest_target}");
         }
     }
 

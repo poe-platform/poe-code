@@ -14,6 +14,27 @@ async function seed(fs: FuseFileSystem, name: string, value: Uint8Array): Promis
     await fs.forget(entry.ino, 1);
 }
 const code = (expected: string) => (error: unknown): boolean => error instanceof FsError && error.code === expected;
+test("same-size truncate preserves data without reserving duplicate capacity", async () => {
+    const filesystem = createTrackedMemoryFuseFileSystem({ maxRetainedBytes: 10 * 1024 * 1024 });
+    onTestFinished(() => filesystem.destroy());
+    const handle = await openFuseFile(filesystem, "/f", { flag: "w", access: "readwrite" });
+    onTestFinished(() => handle.release());
+    const size = 8n * 1024n * 1024n;
+    await filesystem.setattr!(handle.ino, { size }, handle.fh);
+    await filesystem.write!(handle.ino, handle.fh, 0n, Uint8Array.of(7));
+    const before = await filesystem.getattr(handle.ino, handle.fh);
+    const usage = memoryUsage(filesystem);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Number(before.mtimeNs! / 1000000n) + 1000);
+    onTestFinished(() => clock.mockRestore());
+    const after = await filesystem.setattr!(handle.ino, { size }, handle.fh);
+    assert.equal(after.size, size);
+    assert.deepEqual(memoryUsage(filesystem), usage);
+    assert.deepEqual(await filesystem.read(handle.ino, handle.fh, 0n, 2), Uint8Array.of(7, 0));
+    assert.deepEqual(await filesystem.read(handle.ino, handle.fh, size - 1n, 1), Uint8Array.of(0));
+    assert.ok(after.mtimeNs! > before.mtimeNs!);
+    assert.ok(after.ctimeNs! > before.ctimeNs!);
+    assert.notEqual(after.revision, before.revision);
+});
 test("Memory defaults are unlimited, frozen, and shared by native factory", () => {
     assert.deepEqual(memory.defaultMemoryFileSystemLimits, {
         maxPathBytes: Infinity, maxPathComponents: Infinity,

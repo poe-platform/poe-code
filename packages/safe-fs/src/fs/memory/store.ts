@@ -1717,10 +1717,12 @@ private mode(mode: number | undefined, fallback: number, syscall: string, path: 
   }
 private resizeNode(node: FileNode, length: number, syscall: string, path: string): void {
     this.admitSize(node, length, syscall, path);
-    const data = this.allocate(length, syscall, path);
-    try { data.data.set(node.data.subarray(0, length)); }
-    catch (error) { data.release(); throw error; }
-    this.replaceData(node, data);
+    if (length !== node.byteLength) {
+      const data = this.allocate(length, syscall, path);
+      try { data.data.set(node.data.subarray(0, length)); }
+      catch (error) { data.release(); throw error; }
+      this.replaceData(node, data);
+    }
     this.changed(node);
   }
 private addNode<Node extends MemoryNode>(parent: DirectoryNode, name: string, create: () => Node,

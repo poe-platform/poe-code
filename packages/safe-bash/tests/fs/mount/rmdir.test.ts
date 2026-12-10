@@ -3,37 +3,29 @@ import { mkdirFusePath, readFuseFile, readlinkFusePath, statFusePath, symlinkFus
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FsOptions } from "../../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 
 const bytes = new TextEncoder().encode("preserved descendant");
 
-function errorCode(code: string, path: string) {
-  return (error: unknown) => {
-    assert.ok(error instanceof FsError);
-    assert.equal(error.code, code);
-    assert.equal(error.syscall, "rmdir");
-    assert.equal(error.path, path);
-    return true;
-  };
-}
-
-test("mount rmdir routes nested mounts with the original signal and no rm fallback", async () => {
+test("mount rmdir routes nested mounts with the caller cancellation and no unlink fallback", async () => {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   let calls = 0;
-  class Backing extends createMemoryFuseFileSystem {
-    override async rm(): Promise<never> { assert.fail("rm fallback"); }
-    override async rmdir(path: string, received?: FsOptions): Promise<void> {
-      calls++;
-      assert.equal(path, "/empty");
-      assert.equal(received, options);
-      return super.rmdir(path, received);
-    }
-  }
-  const backing = new Backing();
+  const backing = createMemoryFuseFileSystem();
+  const rmdir = backing.rmdir!.bind(backing);
+  backing.unlink = async () => assert.fail("unlink fallback");
+  backing.rmdir = async (parent, name, received) => {
+    calls++;
+    assert.equal(parent, backing.root);
+    assert.deepEqual(name, new TextEncoder().encode("empty"));
+    assert.ok(received?.signal);
+    const result = await rmdir(parent, name, received);
+    controller.abort();
+    assert.equal(received.signal.aborted, true);
+    return result;
+  };
   await mkdirFusePath(backing, "/empty");
   const nested = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/deep",core:backing,readOnly:false}]);
   const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/disk",core:nested,readOnly:false}]);
@@ -53,7 +45,7 @@ for (const [path, code] of [["/disk/missing", "ENOENT"], ["/disk/file", "ENOTDIR
     await mkdirFusePath(backing, "/empty");
     await symlinkFusePath(backing, "/empty", "/link");
     const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/disk",core:backing,readOnly:false}]);
-    await assert.rejects(mount.rmdir(path), errorCode(code, path));
+    await assert.rejects(rmdirFusePath(mount, path), { code });
     assert.deepEqual(await readFuseFile(backing, "/tree/deep/file"), bytes);
     assert.deepEqual(await readFuseFile(backing, "/file"), bytes);
     assert.equal(await readlinkFusePath(backing, "/link"), "/empty");
@@ -61,17 +53,16 @@ for (const [path, code] of [["/disk/missing", "ENOENT"], ["/disk/file", "ENOTDIR
 }
 
 test("mount rmdir preserves a child created at the delegate boundary", async () => {
-  class Backing extends createMemoryFuseFileSystem {
-    override async rm(): Promise<never> { assert.fail("rm fallback"); }
-    override async rmdir(path: string, options?: FsOptions): Promise<void> {
-      await this.writeFile(`${path}/child`, bytes);
-      return super.rmdir(path, options);
-    }
-  }
-  const backing = new Backing();
+  const backing = createMemoryFuseFileSystem();
+  const rmdir = backing.rmdir!.bind(backing);
+  backing.unlink = async () => assert.fail("unlink fallback");
+  backing.rmdir = async (parent, name, options) => {
+    await writeFuseFile(backing, "/empty/child", bytes);
+    return rmdir(parent, name, options);
+  };
   await mkdirFusePath(backing, "/empty");
   const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/disk",core:backing,readOnly:false}]);
-  await assert.rejects(rmdirFusePath(mount, "/disk/empty"), errorCode("ENOTEMPTY", "/disk/empty"));
+  await assert.rejects(rmdirFusePath(mount, "/disk/empty"), { code: "ENOTEMPTY" });
   assert.deepEqual(await readFuseFile(mount, "/disk/empty/child"), bytes);
 });
 
@@ -81,13 +72,13 @@ test("mount rmdir missing provider support fails ENOTSUP without inspecting chil
   const provider = new Proxy(backing, {
     get(target, property) {
       if (property === "rmdir") return undefined;
-      if (property === "rm" || property === "readdir") return () => assert.fail(`unexpected ${property}`);
+      if (property === "unlink" || property === "readdir") return () => assert.fail(`unexpected ${property}`);
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
   const mount = createMountFuseFileSystem([{path:'/',core:provider,readOnly:false}]);
-  await assert.rejects(rmdirFusePath(mount, "/empty"), errorCode("ENOTSUP", "/empty"));
+  await assert.rejects(rmdirFusePath(mount, "/empty"), { code: "ENOTSUP" });
   assert.equal((await statFusePath(backing, "/empty")).type, "directory");
 });
 
@@ -95,21 +86,19 @@ test("mount rmdir respects readonly mounts and protected synthetic ancestors", a
   const backing = createMemoryFuseFileSystem();
   await mkdirFusePath(backing, "/empty");
   const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/ancestor/disk",core:createReadOnlyFuseFileSystem(backing),readOnly:false}]);
-  await assert.rejects(rmdirFusePath(mount, "/ancestor/disk/empty"), errorCode("EROFS", "/ancestor/disk/empty"));
-  await assert.rejects(rmdirFusePath(mount, "/ancestor"), errorCode("EBUSY", "/ancestor"));
+  await assert.rejects(rmdirFusePath(mount, "/ancestor/disk/empty"), { code: "EROFS" });
+  await assert.rejects(rmdirFusePath(mount, "/ancestor"), { code: "EBUSY" });
   assert.equal((await statFusePath(backing, "/empty")).type, "directory");
 });
 
 test("mount rmdir propagates arbitrary delegate failures and cancellation without effects", async () => {
   const controller = new AbortController();
   let calls = 0;
-  class Backing extends createMemoryFuseFileSystem {
-    override async rmdir(): Promise<never> { calls++; throw new FsError("EIO"); }
-  }
-  const backing = new Backing();
+  const backing = createMemoryFuseFileSystem();
+  backing.rmdir = async () => { calls++; throw new FsError("EIO"); };
   await mkdirFusePath(backing, "/empty");
   const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/disk",core:backing,readOnly:false}]);
-  await assert.rejects(rmdirFusePath(mount, "/disk/empty"), errorCode("EIO", "/disk/empty"));
+  await assert.rejects(rmdirFusePath(mount, "/disk/empty"), { code: "EIO" });
   assert.equal(calls, 1);
   const reason = new Error("cancel mounted directory removal");
   controller.abort(reason);

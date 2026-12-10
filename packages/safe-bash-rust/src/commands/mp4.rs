@@ -2476,24 +2476,27 @@ pub(super) fn report(
 
 #[cfg(test)]
 mod tests {
+    use crate::vfs::fuse_runtime as fuse_io;
+    use crate::vfs::stream_string_to_bytes as path_bytes;
+
     #[test]
     fn mp4_pcm_sample_description_versions_match_native() {
         use super::*;
-        use crate::{commands::structured::{JVal, parse_json_stream}, vfs::{MemoryVfs, SafeBashFs}};
+        use crate::{commands::structured::{JVal, parse_json_stream}, vfs::{MemoryVfs}};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-pcm.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, data) in inputs {
             let JVal::Str(hex) = data else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &super::super::hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();
         }
         for codec in ["s16le", "s16be", "s24le", "s24be", "s32le", "s32be", "f32le", "f32be", "f64le", "f64be"] {
             for rate in [16000, 96000] {
-                let native = fs.read_file(&format!("/{codec}-{rate}.mp4")).unwrap();
+                let native = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{codec}-{rate}.mp4")), &Default::default())).unwrap();
                 let args = ["-y", "-i", "source.wav", "-ar", &rate.to_string(), "-c:a", &format!("pcm_{codec}"), "-f", "mp4", "output"];
-                let result = super::super::cmd_media_doc("ffmpeg", &args.map(String::from), "", "/", &fs);
+                let result = super::super::cmd_media_doc("ffmpeg", &args.map(String::from), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 0, "{codec}/{rate}: {}", result.stderr);
-                let output = fs.read_file("/output").unwrap();
+                let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                 let descriptions = [&output, &native].map(|bytes| {
                     [b"trak", b"mdia", b"minf", b"stbl", b"stsd"].into_iter().fold(movie(bytes).unwrap(), child)
                 });
@@ -2505,15 +2508,15 @@ mod tests {
     #[test]
     fn copied_video_seeks_match_native_packets_and_edits() {
         use super::*;
-        use crate::{commands::{archive::sha256_bytes, structured::{JVal, parse_json_stream}}, vfs::{MemoryVfs, SafeBashFs}};
+        use crate::{commands::{archive::sha256_bytes, structured::{JVal, parse_json_stream}}, vfs::{MemoryVfs}};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/copy-video-seek.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else { panic!("inputs") };
         let JVal::Array(cases) = &fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else { panic!("cases") };
-        let fs = MemoryVfs::new();
-        for (name, value) in inputs { let JVal::Str(bytes)=value else {panic!("input")}; fs.write_file(&format!("/{name}"), &super::super::hex_dec(bytes)).unwrap(); }
+        let fs = MemoryVfs::new().fuse();
+        for (name, value) in inputs { let JVal::Str(bytes)=value else {panic!("input")}; fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(bytes), &Default::default())).unwrap(); }
         let JVal::Object(keys) = &fixture.iter().find(|(k,_)|k=="keys").unwrap().1 else { panic!("keys") };
         for (name, expected) in keys {
-            let bytes=fs.read_file(&format!("/{name}")).unwrap();
+            let bytes=fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap();
             let (tracks,_)=read_tracks(&bytes,movie(&bytes).unwrap()).unwrap();
             let actual=tracks.iter().filter(|t|t.kind=="video").flat_map(|t|t.samples(bytes.len()).map(|s|JVal::Bool(t.packet_key(&bytes,&s)))).collect();
             assert_eq!(&JVal::Array(actual),expected,"{name}: native key flags");
@@ -2526,16 +2529,16 @@ mod tests {
             let JVal::Array(args) = field("args") else { panic!("args") };
             let mut args: Vec<_> = args.iter().map(|v|match v {JVal::Str(s)=>s.clone(), _=>panic!("arg")}).collect();
             args.insert(0,"-y".into());
-            let result = super::super::cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = super::super::cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 { failures.push(format!("{}: {}",text("name"),result.stderr)); continue; }
             for (key, args) in [
                 ("streams",vec!["-show_entries","stream=codec_name,start_pts,start_time,duration_ts,duration,nb_frames","-of","csv=p=0","out.mp4"]),
                 ("video",vec!["-select_streams","v","-show_packets","-show_entries","packet=pts,dts,duration","-of","csv=p=0","out.mp4"]),
             ] {
-                let result=super::super::cmd_media_doc("ffprobe",&args.iter().map(|s|(*s).into()).collect::<Vec<_>>(),"","/",&fs);
+                let result=super::super::cmd_media_doc("ffprobe",&args.iter().map(|s|(*s).into()).collect::<Vec<_>>(),"","/",&fs, &crate::ExecutionBudget::default());
                 if result.exit_code!=0 || result.stdout!=text(key) { failures.push(format!("{} {key}: {:?}, expected {:?}",text("name"),result.stdout,text(key))); }
             }
-            let bytes=fs.read_file("/out.mp4").unwrap();
+            let bytes=fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap();
             let (tracks,_)=read_tracks(&bytes,movie(&bytes).unwrap()).unwrap();
             let declared = atoms(movie(&bytes).unwrap()).filter(|(tag,_)|*tag==b"trak").map(|(_,trak)| {
                 JVal::Number(header_time(child(child(trak,b"mdia"),b"mdhd"),1000).1 as f64,None)
@@ -2551,24 +2554,24 @@ mod tests {
     #[test]
     fn concat_duration_preserves_native_packet_and_pcm_timelines() {
         use super::*;
-        use crate::{commands::{archive::sha256_bytes, structured::{JVal,parse_json_stream}}, vfs::{MemoryVfs,SafeBashFs}};
+        use crate::{commands::{archive::sha256_bytes, structured::{JVal,parse_json_stream}}, vfs::{MemoryVfs}};
         let JVal::Object(fixture)=parse_json_stream(include_str!("../../tests/fixtures/concat-timelines.json")).unwrap().remove(0) else {panic!("fixture")};
         let JVal::Object(inputs)=&fixture.iter().find(|(k,_)|k=="inputs").unwrap().1 else {panic!("inputs")};
         let JVal::Array(cases)=&fixture.iter().find(|(k,_)|k=="cases").unwrap().1 else {panic!("cases")};
-        let fs=MemoryVfs::new();
-        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fs.write_file(&format!("/{name}"),&super::super::hex_dec(hex)).unwrap();}
+        let fs=MemoryVfs::new().fuse();
+        for (name,value) in inputs {let JVal::Str(hex)=value else{panic!("hex")};fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &super::super::hex_dec(hex), &Default::default())).unwrap();}
         let mut failures=Vec::new();
         for case in cases {
             let JVal::Object(fields)=case else{panic!("case")};
             let field=|key|&fields.iter().find(|(k,_)|k==key).unwrap().1;
             let text=|key|match field(key){JVal::Str(s)=>s.as_str(),_=>panic!("text")};
-            fs.write_file("/list",text("list").as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/list", text("list").as_bytes(), &Default::default())).unwrap();
             let JVal::Array(args)=field("args") else{panic!("args")};
             let args=std::iter::once("-y".into()).chain(args.iter().map(|v|match v{JVal::Str(s)=>s.clone(),_=>panic!("arg")})).collect::<Vec<_>>();
-            let r=super::super::cmd_media_doc("ffmpeg",&args,"","/",&fs);
+            let r=super::super::cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             if r.exit_code!=0{failures.push(format!("{}: {}",text("name"),r.stderr));continue;}
             if fields.iter().any(|(k,_)|k=="pcm") {
-                let pcm=fs.read_file("/out.pcm").unwrap();
+                let pcm=fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pcm", &Default::default())).unwrap();
                 if pcm!=super::super::hex_dec(text("pcm")){failures.push(format!("{}: PCM differs ({} bytes)",text("name"),pcm.len()));}
                 continue;
             }
@@ -2579,10 +2582,10 @@ mod tests {
                 ("read_packets",vec!["-count_packets","-show_entries","stream=nb_read_packets","-of","csv=p=0","out.mp4"]),
             ] {
                 if !fields.iter().any(|(k,_)| k == key) { continue; }
-                let r=super::super::cmd_media_doc("ffprobe",&args.iter().map(|s|(*s).into()).collect::<Vec<_>>(),"","/",&fs);
+                let r=super::super::cmd_media_doc("ffprobe",&args.iter().map(|s|(*s).into()).collect::<Vec<_>>(),"","/",&fs, &crate::ExecutionBudget::default());
                 if r.exit_code!=0||r.stdout!=text(key){failures.push(format!("{} {key}: {:?}, expected {:?}",text("name"),r.stdout,text(key)));}
             }
-            let bytes=fs.read_file("/out.mp4").unwrap();let (tracks,_)=read_tracks(&bytes,movie(&bytes).unwrap()).unwrap();
+            let bytes=fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap();let (tracks,_)=read_tracks(&bytes,movie(&bytes).unwrap()).unwrap();
             if fields.iter().any(|(k,_)| k == "descriptions") {
                 let counts=tracks.iter().filter(|t|t.kind=="video").map(|t|JVal::Number((1+t.other_video.len()) as f64,None)).collect();
                 if &JVal::Array(counts)!=field("descriptions"){failures.push(format!("{}: video descriptions differ",text("name")));}

@@ -255,7 +255,7 @@ impl ImageSequence {
         (90000. / self.fps).round().max(1.) / 90000.
     }
     pub fn read(
-        fs: &dyn super::SafeBashFs,
+        fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
         cwd: &str,
         path: &str,
         pattern: (usize, usize, usize),
@@ -269,8 +269,11 @@ impl ImageSequence {
         let mut used = 0;
         loop {
             let name = format!("{}{index:0width$}{}", &path[..i], &path[j..]);
-            let full = super::resolve_posix_path(cwd, &name);
-            let bytes = match fs.read_file(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, &name);
+            let bytes = match crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::read_fuse_file(fs,
+                &crate::vfs::stream_string_to_bytes(&full), &crate::vfs::fuse_runtime::FuseReadOptions {
+                    resolution: budget.fuse_path_options(&full)?, max_bytes: Some(limit.saturating_sub(used)), ..Default::default()
+                })) {
                 Ok(b) => b,
                 Err(e) if e.starts_with("ENOENT:") => {
                     if index == 0 && start.is_none() {
@@ -459,7 +462,7 @@ pub(super) fn render_still(
 }
 
 pub(super) fn render(
-    fs: &dyn super::SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
     cwd: &str,
     path: &str,
     image_format: Option<&str>,
@@ -474,7 +477,7 @@ pub(super) fn render(
         &mut dyn FnMut(super::y4m::Frame, super::y4m::TimedFrame) -> Result<(), &'static str>,
     ) -> Result<(usize, usize, u32), String>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let mut data = Vec::new();
     let mut failure = None;
     let mut total = 0usize;
@@ -631,8 +634,8 @@ pub(super) fn render(
                     }
                     let name = format!("{}{index:0width$}{}", &path[..i], &path[j..]);
                     if let Err(e) = super::write_ffmpeg_output(
-                        fs,
-                        &super::resolve_posix_path(cwd, &name),
+                        fs, budget,
+                        &crate::vfs::path::absolute_operand(cwd, &name),
                         &frame,
                     ) {
                         failure = Some(e);

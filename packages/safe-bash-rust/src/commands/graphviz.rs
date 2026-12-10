@@ -57,7 +57,7 @@ fn cmd_graphviz(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut format = "svg".to_string();
     let mut layout = name.to_string();
@@ -146,14 +146,14 @@ fn cmd_graphviz(
         let raw_bytes = if file == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, file);
-            if fs.is_dir(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, file);
+            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                 return err_out(
                     &format!("{name}: EISDIR: illegal operation on a directory, readFile '{full}'\n"),
                     1,
                 );
             }
-            match fs.read_file(&full) {
+            match crate::commands::collect_operand(fs, budget, &full) {
                 Ok(b) => b,
                 Err(_) => {
                     return err_out(
@@ -182,26 +182,49 @@ fn cmd_graphviz(
     if outfile == "-" {
         ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes))
     } else {
-        let full = resolve_posix_path(cwd, &outfile);
-        let _ = fs.write_file(&full, &out_bytes);
-        ok_out("")
+        let full = crate::vfs::path::absolute_operand(cwd, &outfile);
+        match crate::commands::archive::publish_media_output(fs, budget, &full, &out_bytes, true) {
+            Ok(()) => ok_out(""),
+            Err(error) => err_out(&format!("{name}: {error}\n"), 1),
+        }
     }
 }
 
 
 #[cfg(test)]
 mod graphviz_unit_tests {
+    use crate::vfs::fuse_runtime as fuse_io;
+
     use super::*;
     use crate::vfs::MemoryVfs;
     fn gv_args(list: &[&str]) -> Vec<String> { list.iter().map(|s| s.to_string()).collect() }
     #[test]
+    fn graphviz_reports_output_failure_without_truncating_the_destination() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(
+            &fs, b"/output", b"keep", &Default::default(),
+        )).unwrap();
+        let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+            max_output_bytes: 1,
+            ..Default::default()
+        }, None);
+        let result = cmd_graphviz("dot", &gv_args(&["-o", "/output"]), "digraph { a -> b }", "/", &fs, &budget);
+        assert_ne!(result.exit_code, 0);
+        assert!(result.stderr.contains("maxOutputBytes"));
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(
+            &fs, b"/output", &Default::default(),
+        )).unwrap(), b"keep");
+    }
+
+    #[test]
     fn explicit_dot_styles_override_command_line_defaults() {
         let source = include_str!("../../../graphviz-ast/fixtures/styles.dot");
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let defaults = ["-Gbgcolor=#000000", "-Nfillcolor=#edf5ff", "-Nshape=box", "-Nstyle=rounded,filled", "-Ecolor=#637f96"];
         let mut args = gv_args(&defaults);
         args.push("-Tsvg".into());
-        let svg = cmd_graphviz("dot", &args, source, "/", &vfs);
+        let svg = cmd_graphviz("dot", &args, source, "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(svg.exit_code, 0, "{}", svg.stderr);
         for color in ["#fffaf0", "#edf5ff", "#ccfbf1", "#e0f2fe", "#fce7f3"] {
             assert!(svg.stdout.contains(&format!("fill=\"{color}\"")), "missing fill {color}");
@@ -210,13 +233,13 @@ mod graphviz_unit_tests {
             assert!(svg.stdout.contains(&format!("stroke=\"{color}\"")), "missing stroke {color}");
         }
         assert!(!svg.stdout.contains("fill=\"#000000\""));
-        let fallback = cmd_graphviz("dot", &args, "digraph { a }", "/", &vfs);
+        let fallback = cmd_graphviz("dot", &args, "digraph { a }", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(fallback.exit_code, 0);
         assert!(fallback.stdout.contains("fill=\"#000000\""));
         *args.last_mut().unwrap() = "-Tcanon".into();
-        let canon = cmd_graphviz("dot", &args, source, "/", &vfs);
+        let canon = cmd_graphviz("dot", &args, source, "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(canon.exit_code, 0);
-        let canonical_svg = cmd_graphviz("dot", &gv_args(&["-Tsvg"]), &canon.stdout, "/", &vfs);
+        let canonical_svg = cmd_graphviz("dot", &gv_args(&["-Tsvg"]), &canon.stdout, "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(canonical_svg.exit_code, 0);
         assert_eq!(svg.stdout, canonical_svg.stdout);
         let public_svg = render_dot_svg(source, &[("bgcolor", "#000000")],
@@ -229,14 +252,14 @@ mod graphviz_unit_tests {
     fn unit_graphviz_formats_svg_json_plain_dot_canon_and_png() {
 
 
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         let src = "digraph Pipeline { rankdir=LR; start [shape=box]; start -> end [label=\"ok\"]; }\n";
-        vfs.write_file("/work/p.dot", src.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/work/p.dot", src.as_bytes(), &Default::default())).unwrap();
 
         for fmt in ["svg", "json", "plain", "dot", "canon", "pdf"] {
             let flag = format!("-T{fmt}");
-            let out = cmd_graphviz("dot", &gv_args(&[&flag, "/work/p.dot"]), "", "/work", &vfs);
+            let out = cmd_graphviz("dot", &gv_args(&[&flag, "/work/p.dot"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
             assert_eq!(out.exit_code, 0, "format {fmt} failed: {}", out.stderr);
             assert!(!out.stdout.is_empty());
         }
@@ -246,42 +269,42 @@ mod graphviz_unit_tests {
             &gv_args(&["-Tpng", "-o", "/work/p.png", "/work/p.dot"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(png.exit_code, 0);
-        let png_bytes = vfs.read_file("/work/p.png").unwrap();
+        let png_bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&vfs, b"/work/p.png", &Default::default())).unwrap();
         assert!(png_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
     }
 
     #[test]
     fn unit_graphviz_neato_attributes_and_error_validation() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let neato = cmd_graphviz(
             "neato",
             &gv_args(&["-Tjson", "-Gpad=0.2", "-Nshape=ellipse", "-Ecolor=blue"]),
             "graph G { a -- b -- c; }\n",
             "/",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(neato.exit_code, 0);
         assert!(neato.stdout.contains("\"id\"") && neato.stdout.contains("\"nodes\""));
 
-        let bad_fmt = cmd_graphviz("dot", &gv_args(&["-Tinvalid"]), "digraph { a -> b }", "/", &vfs);
+        let bad_fmt = cmd_graphviz("dot", &gv_args(&["-Tinvalid"]), "digraph { a -> b }", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(bad_fmt.exit_code, 1);
         assert!(bad_fmt.stderr.contains("unknown format"));
 
-        let bad_layout = cmd_graphviz("dot", &gv_args(&["-Ktwopi"]), "digraph { a -> b }", "/", &vfs);
+        let bad_layout = cmd_graphviz("dot", &gv_args(&["-Ktwopi"]), "digraph { a -> b }", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(bad_layout.exit_code, 1);
         assert!(bad_layout.stderr.contains("unsupported layout"));
 
-        vfs.mkdir_all("/dir").unwrap();
-        let missing = cmd_graphviz("dot", &gv_args(&["/dir/missing.dot"]), "", "/dir", &vfs);
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/dir", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        let missing = cmd_graphviz("dot", &gv_args(&["/dir/missing.dot"]), "", "/dir", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(missing.exit_code, 1);
         assert_eq!(
             missing.stderr,
             "dot: ENOENT: no such file or directory, readFile '/dir/missing.dot'\n"
         );
-        let dir_err = cmd_graphviz("neato", &gv_args(&["/dir"]), "", "/", &vfs);
+        let dir_err = cmd_graphviz("neato", &gv_args(&["/dir"]), "", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(dir_err.exit_code, 1);
         assert_eq!(
             dir_err.stderr,
@@ -291,13 +314,13 @@ mod graphviz_unit_tests {
 
     #[test]
     fn unit_graphviz_stdin_and_subgraph_cluster_rendering() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let out = cmd_graphviz(
             "dot",
             &gv_args(&["-Tjson"]),
             "digraph G { subgraph cluster_0 { a -> b; } b -> c; }\n",
             "/",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(out.exit_code, 0);
         assert!(out.stdout.contains("\"directed\": true") || out.stdout.contains("\"directed\":true"));

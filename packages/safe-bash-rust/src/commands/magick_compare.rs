@@ -1,5 +1,5 @@
 use super::{
-    BuiltinOutcome, SafeBashFs, err_out, png_pixels::Raster,
+    BuiltinOutcome,  err_out, png_pixels::Raster,
 };
 
 pub(super) struct Options {
@@ -30,11 +30,11 @@ pub(super) fn compare(
     opts: &Options,
     dest: Option<(&str,&str)>,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     let [a, b] = images;
     let (w, h) = (a.width.max(b.width), a.height.max(b.height));
-    let Some(count) = w.checked_mul(h).filter(|&n| n <= fs.max_input_bytes() / 4) else {
+    let Some(count) = w.checked_mul(h).filter(|&n| n <= budget.limits.max_input_bytes / 4) else {
         return err_out("compare: image exceeds memory budget\n", 2);
     };
     let alpha = a.alpha || b.alpha;
@@ -123,7 +123,7 @@ pub(super) fn compare(
     };
     let mut stdout = String::new();
     if let Some((pixels,dest)) = diff.zip(dest) {
-        let out=Raster{width:w,height:h,alpha:true,gray:false,density:opts.density,orientation:None,quantum:None, resolution:Default::default(),pixels}.publish(dest,opts.quality,cwd,fs);
+        let out=Raster{width:w,height:h,alpha:true,gray:false,density:opts.density,orientation:None,quantum:None, resolution:Default::default(),pixels}.publish(dest,opts.quality,cwd,fs, budget);
         if out.exit_code!=0{return out;}
         stdout=out.stdout;
     }

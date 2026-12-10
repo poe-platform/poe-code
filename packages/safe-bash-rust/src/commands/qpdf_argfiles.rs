@@ -1,26 +1,26 @@
 // qpdf takes one argument per physical line. In particular, quotes, spaces
 // and a leading @ in the file are literal parts of the argument.
-use crate::vfs::{SafeBashFs, VfsEntryKind, resolve_posix_path};
+use crate::vfs::{ VfsEntryKind};
 use std::borrow::Cow;
 
 pub(super) fn expand<'a>(
     args: &'a [String],
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Result<(Cow<'a, [String]>, usize), String> {
-    let limits = fs.shell_limits();
+    let limits = &budget.limits;
     let mut remaining = limits.max_input_bytes;
     if !args.iter().any(|arg| arg.starts_with('@')) {
         return Ok((Cow::Borrowed(args), remaining));
     }
     let mut result = Vec::new();
-    let mut budget = limits.max_expansion_bytes;
+    let mut expansion_remaining = limits.max_expansion_bytes;
     let mut push = |arg: &str| -> Result<(), String> {
-        budget = budget
+        expansion_remaining = expansion_remaining
             .checked_sub(arg.len() + 1)
-            .ok_or_else(|| fs.limit_error("maxExpansionBytes", limits.max_expansion_bytes))?;
+            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxExpansionBytes", limits.max_expansion_bytes)))?;
         if result.len() >= limits.max_expansion_fields {
-            return Err(fs.limit_error("maxExpansionFields", limits.max_expansion_fields));
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxExpansionFields", limits.max_expansion_fields)));
         }
         result.push(arg.to_owned());
         Ok(())
@@ -30,16 +30,22 @@ pub(super) fn expand<'a>(
             push(arg)?;
             continue;
         };
-        let path = resolve_posix_path(cwd, file);
+        let path = crate::vfs::path::absolute_operand(cwd, file);
         let missing = || format!("qpdf: cannot open {file}\n");
-        let (entry, stat) = fs
-            .inspect_command_entry(&path, true, "stat")
-            .map_err(|_| missing())?;
+        let mut stream = crate::vfs::fuse_runtime::run_fuse_future(
+            crate::vfs::fuse_runtime::read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&path),
+                &crate::vfs::fuse_runtime::FuseReadOptions {
+                    resolution: budget.fuse_path_options(&path)?,
+                    max_bytes: Some(remaining),
+                    ..Default::default()
+                })
+        ).map_err(|e| if e.starts_with("ECANCELED:") || e.starts_with("Execution aborted:") {e} else {missing()})?;
+        let stat = &stream.stat().metadata;
         if stat.kind != VfsEntryKind::File {
             return Err(missing());
         }
-        if stat.size > remaining {
-            return Err(fs.limit_error("maxInputBytes", limits.max_input_bytes));
+        if stat.size as u64 > remaining as u64 {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)));
         }
         let mut pending = vec![];
         let mut first = true;
@@ -56,10 +62,11 @@ pub(super) fn expand<'a>(
             }
             Ok(())
         };
-        fs.read_chunks(&entry, &mut |chunk| {
+        for chunk in &mut stream {
+            let chunk = chunk?;
             remaining = remaining
                 .checked_sub(chunk.len())
-                .ok_or_else(|| fs.limit_error("maxInputBytes", limits.max_input_bytes))?;
+                .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)))?;
             for part in chunk.split_inclusive(|&c| c == b'\n') {
                 if let Some(line) = part.strip_suffix(b"\n") {
                     if pending.is_empty() {
@@ -73,15 +80,8 @@ pub(super) fn expand<'a>(
                     pending.extend_from_slice(part)
                 }
             }
-            Ok(true)
-        })
-        .map_err(|e| {
-            if e.starts_with("Execution aborted:") {
-                e
-            } else {
-                missing()
-            }
-        })?;
+        }
+        stream.close()?;
         accept(&pending)?;
     }
     Ok((Cow::Owned(result), remaining))

@@ -1,24 +1,25 @@
+import { mkdirFusePath, type FuseFileSystem, type FuseInode, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createDuCommand, duCommands, type DuCommandsOptions } from "../../../src/commands/du/index.js";
 import type { CommandContext } from "../../../src/contracts/index.js";
-import type { FuseStat, FuseFileSystem, FuseInode, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
-export function wrapped<FS extends FileSystem | FuseFileSystem>(fs: FS, overrides: Partial<FS>): FS {
+export function wrapped<FS extends FuseFileSystem>(fs: FS, overrides: Partial<FS>): FS {
   return new Proxy(fs, { get(target, property) {
     const value = Object.hasOwn(overrides, property) ? Reflect.get(overrides, property) : Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
 }
 
-export async function seed(fs: FileSystem): Promise<void> {
-  await fs.mkdir("/tree/sub", { recursive: true });
-  await fs.writeFile("/tree/a", new TextEncoder().encode("abc"));
-  await fs.writeFile("/tree/sub/b", new TextEncoder().encode("12345"));
+export async function seed(fs: FuseFileSystem): Promise<void> {
+  await mkdirFusePath(fs, "/tree/sub", { recursive: true });
+  await writeFuseFile(fs, "/tree/a", new TextEncoder().encode("abc"));
+  await writeFuseFile(fs, "/tree/sub/b", new TextEncoder().encode("12345"));
 }
 
-export function metadata(base: FileSystem, transform: (stat: FuseStat, path: string) => FuseStat): FuseFileSystem {
-  const fs = base.fuse!;
+export function metadata(base: FuseFileSystem, transform: (stat: FuseStat, path: string) => FuseStat): FuseFileSystem {
+  const fs = base;
   const paths = new Map<FuseInode, string>([[fs.root, ""]]);
   return wrapped(fs, { async lookup(parent, name, options) {
     const entry = await fs.lookup(parent, name, options);
@@ -30,8 +31,8 @@ export function metadata(base: FileSystem, transform: (stat: FuseStat, path: str
   } });
 }
 
-export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; operations: string[]; calls: { method: string; path: string; signal?: AbortSignal }[] } {
-  const fs = "getattr" in base ? base : base.fuse!;
+export function trace(base: FuseFileSystem): { fs: FuseFileSystem; operations: string[]; calls: { method: string; path: string; signal?: AbortSignal }[] } {
+  const fs = base;
   const calls: { method: string; path: string; signal?: AbortSignal }[] = [];
   const paths = new Map<FuseInode, string>([[fs.root, ""]]);
   const operations: string[] = [];
@@ -61,10 +62,10 @@ export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; 
   } }) };
 }
 
-export async function run(args: readonly string[], options: DuCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem | FuseFileSystem } = {}) {
+export async function run(args: readonly string[], options: DuCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FuseFileSystem } = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const { fs = createMemoryFileSystem(), ...contextOverrides } = overrides;
-  const context: CommandContext = { command: "du", args, cwd: "/", env: {}, fs: "getattr" in fs ? fs : fs.fuse!,
+  const { fs = createMemoryFuseFileSystem(), ...contextOverrides } = overrides;
+  const context: CommandContext = { command: "du", args, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () { throw new Error("stdin must remain unread"); })(),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...contextOverrides };
   const result = await createDuCommand(options).execute(context);
@@ -73,8 +74,8 @@ export async function run(args: readonly string[], options: DuCommandsOptions = 
 
 export function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'`; }
 
-export async function shellRun(fs: FileSystem | FuseFileSystem, args: readonly string[], env: Record<string, string> = {}, options: DuCommandsOptions = {}) {
-  const shell = new Shell({ fs: "getattr" in fs ? fs : fs.fuse!, env }).use(duCommands(options));
+export async function shellRun(fs: FuseFileSystem, args: readonly string[], env: Record<string, string> = {}, options: DuCommandsOptions = {}) {
+  const shell = new Shell({ fs: fs, env }).use(duCommands(options));
   try { return await shell.exec(`du ${args.map(quote).join(" ")}`); }
   finally { await shell.dispose(); }
 }

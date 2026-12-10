@@ -1,3 +1,4 @@
+import { constants } from "node:os";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
@@ -12,7 +13,11 @@ import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding
 vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
 const bytes = (value: string) => new TextEncoder().encode(value);
 
-async function fixture() {
+async function fixture(platform: "linux" | "darwin" = "linux") {
+  // The fake binding models Linux anonymous inodes, independent of the test host.
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  Object.defineProperty(process, "platform", { value: platform });
+  onTestFinished(() => { Object.defineProperty(process, "platform", originalPlatform); });
   const root = nativeRealStat();
   const file = { ...nativeRealStat({ ino: 2n, mode: 0o100600, nlink: 0n }) };
   const binding = {
@@ -53,6 +58,7 @@ for (const target of ["../input", "../missing"]) it(`native symlink timestamps d
 
 it("publishes an anonymous inode exclusively and releases only its retained descriptors", async () => {
   const { fs, binding } = await fixture();
+  expect((await fs.getattr(fs.root)).anonymousFiles).toBeUndefined();
   const staged = await fs.createAnonymous!(fs.root, 0o600);
   await fs.write!(staged.ino, staged.fh, 0n, bytes("original"));
   expect(binding.realWrite).toHaveBeenCalledExactlyOnceWith(11, 0n, bytes("original"));
@@ -66,6 +72,20 @@ it("publishes an anonymous inode exclusively and releases only its retained desc
   expect(binding.realClose).not.toHaveBeenCalled();
   await fs.release(staged.ino, staged.fh);
   expect(binding.realClose.mock.calls).toEqual([[11], [12]]);
+  expect(binding.realUnlink).not.toHaveBeenCalled();
+});
+
+it("Darwin disables inode linking and reports unsupported anonymous staging", async () => {
+  const { fs, binding } = await fixture("darwin");
+  // Darwin's native method exists but refuses anonymous creation.
+  binding.realCreateAnonymous.mockResolvedValueOnce({ errno: constants.errno.ENOTSUP });
+  expect(fs.link).toBeUndefined();
+  expect(fs.publish).toBeUndefined();
+  expect(await fs.getattr(fs.root)).toMatchObject({ anonymousFiles: false, atomicPublication: false });
+  await expect(fs.createAnonymous!(fs.root, 0o600)).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(binding.realCreateAnonymous).toHaveBeenCalledExactlyOnceWith(10, 0o600);
+  expect(binding.realRetain).not.toHaveBeenCalled();
+  expect(binding.realLink).not.toHaveBeenCalled();
   expect(binding.realUnlink).not.toHaveBeenCalled();
 });
 

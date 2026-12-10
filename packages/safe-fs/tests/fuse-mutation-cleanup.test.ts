@@ -16,16 +16,21 @@ test("recursive mkdir stops at a missing root", async () => {
 for (const [cleanup, code, force, path] of [["forget", "EIO", false, "/tree"], ["releasedir", "EIO", false, "/tree"], ["forget", "EIO", true, "/tree/sub"], ["releasedir", "EIO", true, "/tree/sub"], ["forget", "ENOENT", true, "/tree/sub"], ["releasedir", "ENOENT", true, "/tree/sub"]] as const) test(`vanished target preserves ${cleanup} ${code} failure (force=${force})`, async () => {
   const raw = createMemoryFuseFileSystem();
   await mkdirFusePath(raw, "/tree/sub", { recursive: true });
+  if (cleanup === "releasedir") await mkdirFusePath(raw, "/tree/sub/child");
   let sub: Parameters<typeof raw.opendir>[0] | undefined;
   const failure = new FsError(code, { message: `${cleanup} failed` });
   const fs = { ...raw,
     async lookup(...args: Parameters<typeof raw.lookup>) { const entry = await raw.lookup(...args); if (new TextDecoder().decode(args[1]) === "sub") sub = entry.ino; return entry; },
     async rmdir(...args: Parameters<NonNullable<typeof raw.rmdir>>) {
-      if (new TextDecoder().decode(args[1]) === "sub") await rmdirFusePath(raw, "/tree/sub");
+      if (cleanup === "forget" && new TextDecoder().decode(args[1]) === "sub") await rmdirFusePath(raw, "/tree/sub");
       return raw.rmdir!(...args);
     },
     async readdir(...args: Parameters<typeof raw.readdir>) {
-      if (cleanup === "releasedir" && args[0] === sub) { await rmdirFusePath(raw, "/tree/sub"); throw new FsError("ENOENT"); }
+      if (cleanup === "releasedir" && args[0] === sub) {
+        await rmdirFusePath(raw, "/tree/sub/child");
+        await rmdirFusePath(raw, "/tree/sub");
+        throw new FsError("ENOENT");
+      }
       return raw.readdir(...args);
     },
     async forget(...args: Parameters<typeof raw.forget>) { await raw.forget(...args); if (cleanup === "forget" && args[0] === sub) throw failure; },
@@ -47,7 +52,7 @@ for (const code of ["EIO", "ENOENT"] as const) test(`forceful removal preserves 
 test("recursive removal rejects an empty non-final page before removing the directory", async () => {
   const raw = createMemoryFuseFileSystem();
   try {
-    await mkdirFusePath(raw, "/tree");
+    await mkdirFusePath(raw, "/tree/child", { recursive: true });
     const fs = { ...raw, async readdir() { return { entries: [], eof: false }; } };
     await assert.rejects(removeFusePath(fs, "/tree", { recursive: true }), { code: "EIO" });
     const entry = await resolveFusePath(raw, "/tree");
@@ -77,9 +82,11 @@ for (const operation of ["lookup", "opendir", "readdir", "rmdir"] as const) {
   test(`force removal accepts synchronous ${operation} absence before cleanup`, async () => {
     const raw = createMemoryFuseFileSystem();
     try {
-      await mkdirFusePath(raw, "/tree");
-      const fs = { ...raw, [operation]() { throw new FsError("ENOENT"); } };
+      await mkdirFusePath(raw, "/tree/child", { recursive: true });
+      let calls = 0;
+      const fs = { ...raw, [operation]() { calls++; throw new FsError("ENOENT"); } };
       await removeFusePath(fs, "/tree", { force: true, recursive: true });
+      assert.ok(calls > 0);
     } finally { await raw.destroy(); }
   });
 }

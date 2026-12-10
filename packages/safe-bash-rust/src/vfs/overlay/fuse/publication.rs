@@ -100,8 +100,11 @@ impl OverlayFuse {
                     return Err("ENOTSUP: symlink identity publication unavailable".into());
                 }
             }
-            if !options.remove.is_empty() || options.own_cleanup && matches!(content, Content::Symlink(_)) {
-                return Err("ENOTSUP: overlay publication cleanup and companion mutations unavailable".into());
+            if options.own_cleanup && matches!(content, Content::Symlink(_)) {
+                return Err("ENOTSUP: symlink publication cleanup unavailable".into());
+            }
+            if options.backup.is_some() && !options.remove.is_empty() {
+                return Err("ENOTSUP: backup with companion removal unavailable".into());
             }
             if let Some(backup) = &options.backup {
                 if options.preserve_identity || options.expected.is_none() || (!backup.rename && matches!(content, Content::Symlink(_))) {
@@ -116,6 +119,7 @@ impl OverlayFuse {
             let _operation = {
                 let mut state = self.live()?;
                 let mut pins = vec![parent];
+                pins.extend(options.remove.iter().map(|binding| binding.parent));
                 for mutation in std::iter::once(&options.mutation).chain(options.backup.iter().map(|backup| &backup.mutation)) {
                     pins.extend(mutation.entries.iter().map(|binding| binding.parent));
                     for binding in mutation.ancestors { pins.extend([binding.parent, binding.ino]); }
@@ -183,6 +187,51 @@ impl OverlayFuse {
                 self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             }
             let mut observations = guards.observations.to_vec();
+            let mut companions = Vec::with_capacity(options.remove.len());
+            let mut names = std::collections::HashSet::new();
+            for binding in options.remove {
+                validate_name(&binding.name)?;
+                std::str::from_utf8(&binding.name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+                if (binding.parent == parent && binding.name == name)
+                    || !names.insert((binding.parent, binding.name.as_slice()))
+                {
+                    return Err("EINVAL: invalid publication companion".into());
+                }
+                let owner = self.shared.state.lock().unwrap().nodes[&binding.parent.id].clone();
+                self.check_access(binding.parent.id, &owner, 3, &FuseAccessOptions {
+                    operation: controls.clone(), ..Default::default()
+                })?;
+                let entry = match self.lookup_pinned(binding.parent, &binding.name, &controls) {
+                    Ok(entry) => entry,
+                    Err(reason) if reason.starts_with("ENOENT:") && binding.expected.is_none() => continue,
+                    Err(reason) if reason.starts_with("ENOENT:") => return Err("EAGAIN: overlay publication companion changed".into()),
+                    Err(reason) => return Err(reason),
+                };
+                let lookup = Lookup { fs: self, ino: entry.ino };
+                if binding.expected.is_none() || entry.stat.revision != binding.expected {
+                    return Err("EAGAIN: overlay publication companion changed".into());
+                }
+                if entry.stat.metadata.kind == VfsEntryKind::Directory {
+                    return Err("EINVAL: invalid publication companion".into());
+                }
+                let whiteout = self.prepare_whiteout(binding.parent, &binding.name, false, &mut observations, &controls)?;
+                companions.push((binding, lookup, whiteout));
+            }
+            let whiteout_bytes = companions.iter().filter_map(|(_, _, whiteout)| whiteout.as_ref())
+                .try_fold(0usize, |total, (_, bytes)| total.checked_add(*bytes))
+                .ok_or("ENOSPC: overlay whiteout metadata limit")?;
+            let check_capacity = |state: &State| {
+                if whiteout_bytes > super::removal::MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes) {
+                    return Err("ENOSPC: overlay whiteout metadata limit".to_string());
+                }
+                Ok(())
+            };
+            if whiteout_bytes != 0 {
+                check_capacity(&self.shared.state.lock().unwrap())?;
+            }
+            let mut entries = guards.entries.to_vec();
+            entries.extend_from_slice(options.remove);
+            let guards = FuseMutationOptions { entries: &entries, ..guards };
             if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
                     observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
@@ -209,6 +258,22 @@ impl OverlayFuse {
             let copied_revision = if needs_copy {
                 self.copy_up(existing.as_ref().unwrap().1.ino.id, &controls, &guards).await?.1
             } else { None };
+            // Pin an upper parent even for a lower-only source. Its absence in the
+            // upper layer must still hold when the backing publication commits.
+            for binding in options.remove {
+                self.copy_up(binding.parent.id, &controls, &guards).await?;
+            }
+            let mapped_remove: Vec<_> = {
+                let state = self.shared.state.lock().unwrap();
+                companions.iter().filter_map(|(binding, lookup, _)| {
+                    state.nodes[&lookup.ino.id].upper?;
+                    Some(FuseEntryBinding {
+                        parent: state.nodes[&binding.parent.id].upper.unwrap(),
+                        name: binding.name.clone(),
+                        expected: binding.expected.clone(),
+                    })
+                }).collect()
+            };
             let copies = PublicationCopies {
                 fs: self, copies: std::mem::take(&mut self.shared.state.lock().unwrap().copies),
             };
@@ -227,7 +292,37 @@ impl OverlayFuse {
                 atime_ns: options.atime_ns, mtime_ns: options.mtime_ns,
                 preserve_identity: options.preserve_identity, own_cleanup: options.own_cleanup,
                 backup: mapped_backup,
+                remove: &mapped_remove,
                 ..Default::default()
+            };
+            let removing = RefCell::new(None);
+            let reserve_companions = || -> Result<(), String> {
+                if companions.is_empty() { return Ok(()); }
+                for (binding, _, _) in &companions {
+                    let owner = self.shared.state.lock().unwrap().nodes[&binding.parent.id].clone();
+                    self.check_access(binding.parent.id, &owner, 3, &FuseAccessOptions {
+                        operation: mapped.mutation.operation.clone(), ..Default::default()
+                    })?;
+                }
+                let mut state = self.shared.state.lock().unwrap();
+                check_capacity(&state)?;
+                let mut paths = vec![Self::child_path(&state, parent.id, name)];
+                for (binding, lookup, whiteout) in &companions {
+                    if state.nodes[&binding.parent.id].children.get(&binding.name) != Some(&lookup.ino.id) {
+                        return Err("EAGAIN: overlay publication companion changed".into());
+                    }
+                    let path = Self::child_path(&state, binding.parent.id, &binding.name);
+                    if let Some((original, _)) = whiteout {
+                        if original != &path || state.whiteouts.contains_key(original) {
+                            return Err("EAGAIN: overlay publication companion changed".into());
+                        }
+                    }
+                    paths.push(path);
+                }
+                state.removing = paths;
+                state.generation = state.generation.wrapping_add(1);
+                *removing.borrow_mut() = Some(super::removal::Removing(self));
+                Ok(())
             };
             let published = match content {
                 Content::File(source) => {
@@ -250,15 +345,19 @@ impl OverlayFuse {
                                     return Err("EAGAIN: overlay backup binding changed".into());
                                 }
                             }
+                            reserve_companions()?;
                             Ok(mutation)
                         }),
                     };
                     self.shared.layers[0].publish(upper, name, Box::new(source), &mapped).await?
                 },
-                Content::Symlink(target) => FusePublishedEntry {
-                    entry: self.shared.layers[0].publish_symlink(upper, name, target, &mapped).await?,
-                    cleanup: None,
-                },
+                Content::Symlink(target) => {
+                    reserve_companions()?;
+                    FusePublishedEntry {
+                        entry: self.shared.layers[0].publish_symlink(upper, name, target, &mapped).await?,
+                        cleanup: None,
+                    }
+                }
             };
             copies.keep();
             if let Some(backup) = options.backup.as_ref().filter(|b| b.rename) {
@@ -269,6 +368,9 @@ impl OverlayFuse {
                 let node = state.nodes.get_mut(&id).unwrap();
                 node.name = backup.name.clone();
                 node.lower = None;
+            }
+            for (binding, lookup, whiteout) in companions {
+                self.hide_entry(binding.parent, &binding.name, lookup.ino, whiteout, false);
             }
             let backing = published.entry.ino;
             match self.adopt_upper(parent, name, published.entry) {
@@ -298,5 +400,37 @@ impl OverlayFuse {
                 "EBADF: overlay destroyed".into()
             } else { reason }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::FuseBytesSource;
+    use crate::shell::fixtures::seed_file;
+    use crate::vfs::MemoryVfs;
+    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future, stat_fuse_path};
+
+    #[test]
+    fn companion_whiteouts_share_the_existing_metadata_limit() {
+        let lower = MemoryVfs::new();
+        let upper = MemoryVfs::new();
+        for path in ["/a", "/b"] {
+            seed_file(&lower, path, b"source").unwrap();
+        }
+        let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+        let a = resolve_fuse_publication_target(&fs, b"/a", &Default::default()).unwrap();
+        let b = resolve_fuse_publication_target(&fs, b"/b", &Default::default()).unwrap();
+        let one = fs.prepare_whiteout(fs.root(), b"a", false, &mut Vec::new(), &Default::default()).unwrap().unwrap().1;
+        fs.shared.state.lock().unwrap().whiteout_bytes = super::super::removal::MAX_WHITEOUT_BYTES - one;
+        let remove = [a.entry_binding().unwrap(), b.entry_binding().unwrap()];
+        let result = run_fuse_future(fs.publish(fs.root(), b"result",
+            Box::new(FuseBytesSource::new(b"new")),
+            &FusePublicationOptions { remove: &remove, ..Default::default() },
+        ));
+        assert!(result.err().unwrap().starts_with("ENOSPC:"));
+        assert!(fs.shared.state.lock().unwrap().whiteouts.is_empty());
+        for path in [b"/a", b"/b"] { assert!(stat_fuse_path(&fs, path, &Default::default()).is_ok()); }
+        assert!(stat_fuse_path(&upper.fuse(), b"/result", &Default::default()).is_err());
     }
 }

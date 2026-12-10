@@ -1749,6 +1749,52 @@ mod tests {
         }
     }
 
+    #[test]
+    fn publication_removes_guarded_upper_and_lower_companions_together() {
+        for change_source in [false, true] {
+            let lower = MemoryVfs::new();
+            let upper = MemoryVfs::new();
+            seed_file(&lower, "/src/lower", b"lower").unwrap();
+            seed_file(&lower, "/src/upper", b"under").unwrap();
+            seed_file(&upper, "/src/upper", b"upper").unwrap();
+            seed_file(&lower, "/out/result", b"old").unwrap();
+            let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+            let source = resolve_fuse_publication_target(&fs, b"/src/lower", &Default::default()).unwrap();
+            let other = resolve_fuse_publication_target(&fs, b"/src/upper", &Default::default()).unwrap();
+            let dest = resolve_fuse_publication_target(&fs, b"/out/result", &Default::default()).unwrap();
+            let remove = [source.entry_binding().unwrap(), other.entry_binding().unwrap()];
+            let mut ancestors = dest.ancestors.clone();
+            ancestors.extend_from_slice(&source.ancestors);
+            ancestors.extend_from_slice(&other.ancestors);
+            let result = run_fuse_future(fs.publish(dest.parent, &dest.name,
+                Box::new(StagedMetadata { bytes: Some(b"new"), close: Some(|| {
+                    if change_source { seed_file(&lower, "/src/lower", b"changed")?; }
+                    Ok(())
+                }) }),
+                &FusePublicationOptions {
+                    mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() },
+                    expected: dest.expected_revision().unwrap(), remove: &remove, ..Default::default()
+                },
+            ));
+            let read = |name: &[u8]| run_fuse_future(read_fuse_file(&fs, name, &Default::default()));
+            if change_source {
+                assert!(result.err().unwrap().starts_with("EAGAIN:"));
+                assert_eq!(read(b"/src/lower").unwrap(), b"changed");
+                assert_eq!(read(b"/src/upper").unwrap(), b"upper");
+                assert_eq!(read(b"/out/result").unwrap(), b"old");
+                assert!(stat_fuse_path(&upper.fuse(), b"/out", &Default::default()).is_err());
+            } else {
+                fs.forget(result.unwrap().entry.ino, 1).unwrap();
+                assert_eq!(read(b"/out/result").unwrap(), b"new");
+                assert!(read(b"/src/lower").unwrap_err().starts_with("ENOENT:"));
+                assert!(read(b"/src/upper").unwrap_err().starts_with("ENOENT:"));
+                assert_eq!(contents(&lower, "/src/lower").unwrap(), b"lower");
+                assert_eq!(contents(&lower, "/src/upper").unwrap(), b"under");
+                assert!(stat_fuse_path(&upper.fuse(), b"/src/upper", &Default::default()).is_err());
+            }
+        }
+    }
+
     struct StagedMetadata<'a, F> {
         bytes: Option<&'a [u8]>,
         close: Option<F>,

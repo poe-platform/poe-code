@@ -284,6 +284,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
+  if (mode !== undefined && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new FsError("EINVAL");
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
   if (flag !== "r" && !fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");

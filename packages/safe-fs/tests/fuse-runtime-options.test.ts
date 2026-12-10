@@ -79,6 +79,19 @@ test("sequential descriptor streams ignore regular-file size metadata and requir
         await memory.destroy();
     }
 });
+test("invalid open modes leave existing contents and missing entries unchanged", async () => {
+    const core = await fixture();
+    try {
+        for (const mode of [-1, NaN, 0o10000, 0.5]) {
+            for (const path of ["/file", "/missing"]) {
+                await assert.rejects(writeFuseFile(core, path, Uint8Array.of(0), { mode }), { code: "EINVAL" });
+            }
+        }
+        assert.equal(new TextDecoder().decode(await readFuseFile(core, "/file")), "abcdef");
+        await assert.rejects(statFusePath(core, "/missing"), { code: "ENOENT" });
+    }
+    finally { await core.destroy(); }
+});
 test("native opens retain independent read and readwrite handles without truncation", async () => {
     const core = await fixture();
     const reader = await openFuseFile(core, "/file", { flag: "r" });

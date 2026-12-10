@@ -1354,6 +1354,7 @@ fn caller_cancellation_is_visible_inside_a_backing_open_poll() {
         },
         &FuseMutationOptions { operation: FuseOptions {
             cancel: Some(&cancel),
+            check: None,
             removal: None,
         }, ..Default::default() },
     ));
@@ -1380,6 +1381,7 @@ fn caller_cancellation_is_visible_inside_a_backing_mkdir_poll() {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    check: None,
                     removal: None,
                 },
                 ..Default::default()
@@ -1425,6 +1427,7 @@ fn caller_cancellation_inside_source_poll_prevents_publication() {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    check: None,
                     removal: None,
                 },
                 ..Default::default()
@@ -1440,6 +1443,58 @@ fn caller_cancellation_inside_source_poll_prevents_publication() {
             .starts_with("ENOENT:")
     );
     fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn caller_admission_revocation_during_source_read_or_close_prevents_publication() {
+    use std::cell::Cell;
+    use std::task::{Context, Poll};
+    struct Source<'a> {
+        revoked: &'a Cell<bool>,
+        closed: &'a Cell<usize>,
+        polls: &'a Cell<usize>,
+        revoke_on_close: bool,
+    }
+    impl FuseByteSource for Source<'_> {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            self.polls.set(self.polls.get() + 1);
+            if self.polls.get() == 1 {
+                if !self.revoke_on_close { self.revoked.set(true); }
+                Poll::Ready(Some(Ok(b"new contents".to_vec())))
+            } else {
+                Poll::Ready(None)
+            }
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            self.closed.set(self.closed.get() + 1);
+            if self.revoke_on_close { self.revoked.set(true); }
+            Poll::Ready(Ok(()))
+        }
+    }
+    for revoke_on_close in [false, true] {
+        let (fs, core) = fixture();
+        let revoked = Cell::new(false);
+        let closed = Cell::new(0);
+        let polls = Cell::new(0);
+        let check = || if revoked.get() { Err("EINTR: publication ownership revoked".to_owned()) } else { Ok(()) };
+        let result = fuse_async::block_on(fs.publish(
+            fs.root(),
+            b"new",
+            Box::new(Source { revoked: &revoked, closed: &closed, polls: &polls, revoke_on_close }),
+            &FusePublicationOptions {
+                mutation: FuseMutationOptions {
+                    operation: FuseOptions { check: Some(&check), ..Default::default() },
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ));
+        assert_eq!(result.unwrap_err(), "EINTR: publication ownership revoked");
+        assert_eq!(polls.get(), if revoke_on_close { 2 } else { 1 });
+        assert_eq!(closed.get(), 1);
+        assert!(core.inner.lookup(core.inner.root(), b"new", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        fuse_async::block_on(fs.destroy()).unwrap();
+    }
 }
 
 struct DelayedCleanup {

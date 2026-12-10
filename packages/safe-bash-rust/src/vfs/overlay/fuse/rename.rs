@@ -23,7 +23,7 @@ impl OverlayFuse {
                 self.operation(&mut state, pins, None)?
             };
             let cancel = CancellationToken::linked([Some(&self.shared.abort), options.mutation.operation.cancel].into_iter().flatten());
-            let controls = FuseOptions { cancel: Some(&cancel), removal: options.mutation.operation.removal.clone() };
+            let controls = FuseOptions { cancel: Some(&cancel), check: options.mutation.operation.check, removal: options.mutation.operation.removal.clone() };
             let _mutation = self.mutation(&controls).await?;
             let guards = FuseMutationOptions { operation: controls.clone(), ..options.mutation };
             self.observations(&guards)?;

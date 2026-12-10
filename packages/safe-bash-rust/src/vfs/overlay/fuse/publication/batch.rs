@@ -29,6 +29,7 @@ impl OverlayFuse {
         );
         let controls = FuseOptions {
             cancel: Some(&cancel),
+            check: options.operation.check,
             removal: options.operation.removal.clone(),
         };
         let preparing = self.mutation(&controls).await?;

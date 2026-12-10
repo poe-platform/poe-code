@@ -17,6 +17,7 @@ pub struct FuseDirectoryStream<'a> {
     path: ResolvedFusePath<'a>,
     dh: FuseDirectoryHandle,
     cancel: Option<CancellationToken>,
+    check: Option<&'a dyn Fn() -> Result<(), String>>,
     removal: Option<std::sync::Arc<FuseRemovalContext>>,
     page: std::vec::IntoIter<FuseDirectoryEntry>,
     eof: bool,
@@ -63,6 +64,7 @@ impl Iterator for FuseDirectoryStream<'_> {
             }
             let controls = FuseOptions {
                 cancel: self.cancel.as_ref(),
+                check: self.check,
                 removal: self.removal.clone(),
             };
             controls.check()?;
@@ -138,7 +140,7 @@ impl Iterator for FuseDirectoryStream<'_> {
 pub fn iterate_fuse_directory<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
-    options: &FuseReadDirectoryOptions<'_>,
+    options: &FuseReadDirectoryOptions<'a>,
 ) -> Result<FuseDirectoryStream<'a>, String> {
     let mut path = resolve_fuse_path(fs, path, &options.resolution)?;
     let controls = &options.resolution.operation;
@@ -154,6 +156,7 @@ pub fn iterate_fuse_directory<'a>(
         path,
         dh,
         cancel: controls.cancel.cloned(),
+        check: controls.check,
         removal: controls.removal.clone(),
         page: Vec::new().into_iter(),
         eof: false,

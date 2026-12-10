@@ -1169,7 +1169,7 @@ impl FuseFileSystem for MountFuse {
             let cancel = crate::CancellationToken::linked(
                 [Some(&self.abort), options.cancel].into_iter().flatten(),
             );
-            let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+            let controls = FuseOptions { cancel: Some(&cancel), check: options.check, removal: options.removal.clone() };
             let core = &self.mounts[node.mount].core;
             let handle = operation.await_backing(core.open_snapshot(backing, &controls)).await?;
             if let Err(reason) = options.check() {
@@ -1203,7 +1203,7 @@ impl FuseFileSystem for MountFuse {
             let cancel = crate::CancellationToken::linked(
                 [Some(&self.abort), options.cancel].into_iter().flatten(),
             );
-            let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+            let controls = FuseOptions { cancel: Some(&cancel), check: options.check, removal: options.removal.clone() };
             let core = &self.mounts[node.mount].core;
             let handle = operation.await_backing(core.open_read_range(backing, start, end_exclusive, &controls)).await?;
             if let Err(reason) = options.check() {
@@ -1244,7 +1244,7 @@ impl FuseFileSystem for MountFuse {
                 [Some(&self.abort), options.operation.cancel].into_iter().flatten(),
             );
             let mapped_options = FuseMutationOptions {
-                operation: FuseOptions { cancel: Some(&combined), removal: options.operation.removal.clone() },
+                operation: FuseOptions { cancel: Some(&combined), check: options.operation.check, removal: options.operation.removal.clone() },
                 entries: &entries, ancestors: &ancestors, observations: options.observations,
             };
 
@@ -1459,6 +1459,7 @@ impl FuseFileSystem for MountFuse {
             );
             let mapped_options = FuseOptions {
                 cancel: Some(&combined),
+                check: options.check,
                 removal: options.removal.clone(),
             };
 
@@ -1540,6 +1541,7 @@ impl FuseFileSystem for MountFuse {
                     &FuseMutationOptions {
                         operation: FuseOptions {
                             cancel: Some(&combined),
+                            check: options.operation.check,
                             removal: options.operation.removal.clone(),
                         },
                         entries: &entries,
@@ -1605,6 +1607,7 @@ impl FuseFileSystem for MountFuse {
                         mutation: FuseMutationOptions {
                             operation: FuseOptions {
                                 cancel: Some(&combined),
+                                check: options.mutation.operation.check,
                                 removal: options.mutation.operation.removal.clone(),
                             },
                             entries: &entries,
@@ -1649,6 +1652,7 @@ impl FuseFileSystem for MountFuse {
                         mutation: FuseMutationOptions {
                             operation: FuseOptions {
                                 cancel: Some(&combined),
+                                check: options.mutation.operation.check,
                                 removal: options.mutation.operation.removal.clone(),
                             },
                             entries: &entries,
@@ -1717,6 +1721,7 @@ impl FuseFileSystem for MountFuse {
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
                         cancel: Some(&combined),
+                        check: options.mutation.operation.check,
                         removal: options.mutation.operation.removal.clone(),
                     },
                     entries: &entries,
@@ -1793,6 +1798,7 @@ impl FuseFileSystem for MountFuse {
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
                         cancel: Some(&combined),
+                        check: options.mutation.operation.check,
                         removal: options.mutation.operation.removal.clone(),
                     },
                     entries: &entries,
@@ -1880,6 +1886,7 @@ impl FuseFileSystem for MountFuse {
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
                         cancel: Some(&combined),
+                        check: options.mutation.operation.check,
                         removal: options.mutation.operation.removal.clone(),
                     },
                     entries: &entries,
@@ -1950,6 +1957,7 @@ impl FuseFileSystem for MountFuse {
                     name,
                     &FuseOptions {
                         cancel: Some(&combined),
+                        check: options.check,
                         removal: options.removal.clone(),
                     },
                 ))
@@ -1989,6 +1997,7 @@ impl FuseFileSystem for MountFuse {
                     node.backing.unwrap(),
                     &FuseOptions {
                         cancel: Some(&combined),
+                        check: options.check,
                         removal: options.removal.clone(),
                     },
                 ))
@@ -2027,6 +2036,7 @@ impl FuseFileSystem for MountFuse {
                     item,
                     &FuseOptions {
                         cancel: Some(&combined),
+                        check: options.check,
                         removal: options.removal.clone(),
                     },
                 ))
@@ -2064,6 +2074,7 @@ impl FuseFileSystem for MountFuse {
                         mutation: FuseMutationOptions {
                             operation: FuseOptions {
                                 cancel: Some(&combined),
+                                check: options.mutation.operation.check,
                                 removal: options.mutation.operation.removal.clone(),
                             },
                             entries: &entries,
@@ -2108,6 +2119,7 @@ impl FuseFileSystem for MountFuse {
                         mutation: FuseMutationOptions {
                             operation: FuseOptions {
                                 cancel: Some(&combined),
+                                check: options.mutation.operation.check,
                                 removal: options.mutation.operation.removal.clone(),
                             },
                             entries: &entries,
@@ -2154,6 +2166,7 @@ impl FuseFileSystem for MountFuse {
                     &FuseMutationOptions {
                         operation: FuseOptions {
                             cancel: Some(&combined),
+                            check: options.operation.check,
                             removal: options.operation.removal.clone(),
                         },
                         entries: &entries,
@@ -2215,6 +2228,7 @@ impl FuseFileSystem for MountFuse {
                         mutation: FuseMutationOptions {
                             operation: FuseOptions {
                                 cancel: Some(&combined),
+                                check: options.mutation.operation.check,
                                 removal: options.mutation.operation.removal.clone(),
                             },
                             entries: &entries,
@@ -2298,6 +2312,7 @@ impl FuseFileSystem for MountFuse {
                             mutation: FuseMutationOptions {
                                 operation: FuseOptions {
                                     cancel: Some(&combined),
+                                    check: options.mutation.operation.check,
                                     removal: options.mutation.operation.removal.clone(),
                                 },
                                 entries: &entries,
@@ -2402,6 +2417,7 @@ impl FuseFileSystem for MountFuse {
                         mutation: FuseMutationOptions {
                             operation: FuseOptions {
                                 cancel: Some(&combined),
+                                check: options.mutation.operation.check,
                                 removal: options.mutation.operation.removal.clone(),
                             },
                             entries: &entries,

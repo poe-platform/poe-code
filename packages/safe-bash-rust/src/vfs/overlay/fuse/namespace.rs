@@ -235,6 +235,7 @@ impl OverlayFuse {
             );
             let controls = FuseOptions {
                 cancel: Some(&cancel),
+                check: options.operation.check,
                 removal: options.operation.removal.clone(),
             };
             let guards = FuseMutationOptions {
@@ -353,6 +354,7 @@ impl OverlayFuse {
             );
             let controls = FuseOptions {
                 cancel: Some(&cancel),
+                check: options.mutation.operation.check,
                 removal: options.mutation.operation.removal.clone(),
             };
             let guards = FuseMutationOptions {

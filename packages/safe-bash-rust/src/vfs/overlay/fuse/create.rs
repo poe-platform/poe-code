@@ -28,6 +28,7 @@ impl OverlayFuse {
             );
             let controls = FuseOptions {
                 cancel: Some(&cancel),
+                check: options.mutation.operation.check,
                 removal: options.mutation.operation.removal.clone(),
             };
             let _mutation = self.mutation(&controls).await?;
@@ -157,7 +158,7 @@ impl OverlayFuse {
             if mode > 0o7777 { return Err("EINVAL: invalid anonymous file mode".into()); }
             let (_, _operation) = self.admit(parent)?;
             let cancel = CancellationToken::linked([Some(&self.shared.abort), options.cancel].into_iter().flatten());
-            let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+            let controls = FuseOptions { cancel: Some(&cancel), check: options.check, removal: options.removal.clone() };
             let _mutation = self.mutation(&controls).await?;
             let node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
             let (layer, backing) = node.selected();

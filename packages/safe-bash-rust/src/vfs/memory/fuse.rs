@@ -2178,6 +2178,83 @@ fn next_child(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admission_checker_preserves_fnmut_errors_and_cancellation_precedence() {
+        use std::cell::{Cell, RefCell};
+        let calls = Cell::new(0);
+        let mut remaining = 1;
+        let mut callback = || {
+            calls.set(calls.get() + 1);
+            if remaining == 0 {
+                Err("EINTR: ownership revoked".to_owned())
+            } else {
+                remaining -= 1;
+                Ok(())
+            }
+        };
+        let callback = RefCell::new(&mut callback);
+        let check = || callback.borrow_mut()();
+        let cancel = crate::CancellationToken::new();
+        let options = FuseOptions { cancel: Some(&cancel), check: Some(&check), ..Default::default() };
+        options.check().unwrap();
+        assert_eq!(options.clone().check().unwrap_err(), "EINTR: ownership revoked");
+        cancel.cancel();
+        assert_eq!(options.check().unwrap_err(), "ECANCELED: filesystem operation cancelled");
+        assert_eq!(calls.get(), 2);
+        FuseOptions::default().check().unwrap();
+    }
+
+    #[test]
+    fn retained_file_stream_rechecks_admission_and_releases_after_denial() {
+        use crate::vfs::fuse_runtime::{read_fuse_file_stream, run_fuse_future, write_fuse_file, FuseReadOptions, ResolveFusePathOptions};
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        run_fuse_future(write_fuse_file(&fs, b"/input", b"abcd", &Default::default())).unwrap();
+        let admitted = std::cell::Cell::new(true);
+        let check = || if admitted.get() { Ok(()) } else { Err("EINTR: read ownership revoked".to_owned()) };
+        let mut stream = run_fuse_future(read_fuse_file_stream(&fs, b"/input", &FuseReadOptions {
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { check: Some(&check), ..Default::default() },
+                ..Default::default()
+            },
+            chunk_size: 2,
+            ..Default::default()
+        })).unwrap();
+        assert_eq!(stream.next().unwrap().unwrap(), b"ab");
+        admitted.set(false);
+        assert_eq!(stream.next().unwrap().unwrap_err(), "EINTR: read ownership revoked");
+        assert!(stream.next().is_none());
+        let session = fs.session.lock().unwrap();
+        assert!(session.files.is_empty());
+        assert!(session.inodes.values().all(|inode| inode.handles == 0));
+    }
+
+    #[test]
+    fn retained_directory_stream_rechecks_buffered_entries_and_releases_after_denial() {
+        use crate::vfs::fuse_runtime::{iterate_fuse_directory, run_fuse_future, write_fuse_file, FuseReadDirectoryOptions, ResolveFusePathOptions};
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        for name in [b"/a", b"/b"] {
+            run_fuse_future(write_fuse_file(&fs, name, b"x", &Default::default())).unwrap();
+        }
+        let admitted = std::cell::Cell::new(true);
+        let check = || if admitted.get() { Ok(()) } else { Err("EINTR: directory ownership revoked".to_owned()) };
+        let mut stream = iterate_fuse_directory(&fs, b"/", &FuseReadDirectoryOptions {
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { check: Some(&check), ..Default::default() },
+                ..Default::default()
+            },
+            ..Default::default()
+        }).unwrap();
+        stream.next().unwrap().unwrap();
+        admitted.set(false);
+        assert_eq!(stream.next().unwrap().unwrap_err(), "EINTR: directory ownership revoked");
+        assert!(stream.next().is_none());
+        let session = fs.session.lock().unwrap();
+        assert!(session.directories.is_empty());
+        assert!(session.inodes.values().all(|inode| inode.handles == 0));
+    }
     #[test]
     fn known_append_admits_only_available_retained_capacity() {
         use crate::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};

@@ -110,6 +110,8 @@ impl FuseRemovalContext {
 #[derive(Clone, Default)]
 pub struct FuseOptions<'a> {
     pub cancel: Option<&'a CancellationToken>,
+    /// Recheck caller admission at operation, wait, and publication boundaries.
+    pub check: Option<&'a dyn Fn() -> Result<(), String>>,
     pub removal: Option<std::sync::Arc<FuseRemovalContext>>,
 }
 
@@ -117,6 +119,8 @@ impl FuseOptions<'_> {
     pub fn check(&self) -> Result<(), String> {
         if self.cancel.is_some_and(CancellationToken::is_cancelled) {
             Err("ECANCELED: filesystem operation cancelled".into())
+        } else if let Some(check) = self.check {
+            check()
         } else {
             Ok(())
         }

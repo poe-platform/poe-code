@@ -3098,7 +3098,9 @@ test("ZIP update and freshen select newer members and leave a current archive un
       await file("/member",66,base-1000);
       await zip("-f out.zip member extra");
       assert.deepEqual(await readFuseFile(fs, "/out.zip"),before,"freshen must ignore new names");
-      assert.equal((await statFusePath(fs, "/out.zip", {followFinal:false})).revision,initial.revision);
+      const current=await resolveFusePath(fs, "/out.zip", {followFinal:false});
+      try {await fs.getattr(current.ino,undefined,{expected:initial.revision});}
+      finally {await current.forget();}
       await file("/member",68,base+1000);
       await zip("-f out.zip");
       results.push((await sh.exec("unzip -p out.zip member")).stdout);
@@ -3363,7 +3365,8 @@ test("retained writes and cleanup follow the original parent after a rename",asy
     const receipts = await Promise.all([fs.append(file.ino, file.fh, Uint8Array.of(2)),fs.append(file.ino, file.fh, Uint8Array.of(3))]);
     assert.deepEqual(receipts.map(value => value.position), [2n,3n]);
     const stat = await fs.setattr(file.ino, {mode:0o400,mtimeNs:123000000n}, file.fh);
-    assert.notEqual(stat.revision, before.revision); assert.equal(stat.mtimeNs,123000000n);
+    await assert.rejects(fs.getattr(file.ino,file.fh,{expected:before.revision}),{code:"EAGAIN"});
+    assert.equal(stat.mtimeNs,123000000n);
     assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 3), Uint8Array.of(1,2,3));
     await fs.release(file.ino, file.fh);
     await assert.rejects(fs.write(file.ino, file.fh, 3n, Uint8Array.of(4)), {code:"EBADF"});
@@ -9099,7 +9102,9 @@ test("host apply_patch confines create, update, move and delete to the preflight
     const before=await statFusePath(fs, "/root/data");
     const same=await patch("*** Update File: root/data\n@@\n-new\n+new");
     assert.equal(same.exitCode,0,same.stderr);
-    assert.equal((await statFusePath(fs, "/root/data")).revision,before.revision);
+    const current=await resolveFusePath(fs, "/root/data");
+    try {await fs.getattr(current.ino,undefined,{expected:before.revision});}
+    finally {await current.forget();}
     const move=await patch("*** Update File: root/nested/file\n*** Move to: root/moved\n*** Delete File: root/data");
     assert.deepEqual([move.exitCode,move.stderr],[0,""]);
     assert.equal(dec.decode(await readFuseFile(fs, "/root/moved")),"created\n");
@@ -9411,7 +9416,7 @@ test("a refused overlay chmod leaves another retained mutation intact", async ()
     const guards = [{parent:fs.root,name:Buffer.from("inner"),expected:inner.attr.revision}];
     await assert.rejects(fs.setattr(outer.ino,{mode:0o600},undefined,{expected:outer.attr.revision,entries:guards}),{code:"EAGAIN"});
     assert.equal((await fs.getattr(inner.ino)).mode&0o777,0o700);
-    assert.equal((await fs.getattr(outer.ino)).revision,outer.attr.revision);
+    await fs.getattr(outer.ino,undefined,{expected:outer.attr.revision});
     await fs.setattr(outer.ino,{mode:0o600},undefined,{expected:outer.attr.revision,ancestors:outer.ancestors});
     assert.equal((await fs.getattr(outer.ino)).mode&0o777,0o600);
   } finally { await inner.forget(); await outer.forget(); await bash.dispose(); }

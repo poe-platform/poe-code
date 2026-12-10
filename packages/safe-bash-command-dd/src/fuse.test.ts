@@ -62,3 +62,15 @@ test("dd uses retained FUSE handles for offsets, append, truncation and existing
     assert.deepEqual(await readFuseFile(backing, "/out"), bytes(expected));
   }
 });
+
+test("dd retains a genuinely short positioned-device read as one partial record", async () => {
+  const backing = createMemoryFuseFileSystem(), fs = createDeviceFuseFileSystem(backing);
+  const read = fs.read;
+  fs.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, 3), options);
+  try {
+    const result = await run(["if=/dev/zero", "bs=1M", "count=1", "status=noxfer"], undefined, { fs });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout.length, 3);
+    assert.match(result.stderr, /^0\+1 records in/m);
+  } finally { await fs.destroy(); await backing.destroy(); }
+});

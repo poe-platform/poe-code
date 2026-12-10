@@ -189,16 +189,16 @@ for (const source of ['/directory', '/absent']) for (const mode of [0, 1]) {
 
 for (const source of ['/file', '/directory', '/absent']) for (const mode of [0, 1]) {
   for (const [destination, code] of [
-    ['/file/', 'EISDIR'],
+    ['/file/', 'ENOTDIR'],
     ['/directory/', 'EISDIR'],
-    ['/missing/', 'EISDIR'],
+    ['/missing/', 'ENOENT'],
     ['/absent/child/', 'ENOENT'],
     ['/file/child/', 'ENOTDIR'],
     ['/', 'EISDIR'],
     ['/directory/.', mode === 1 ? 'EEXIST' : 'EISDIR'],
     ['/file/.', 'ENOTDIR'],
   ] as const) {
-    it(`matches Node copyFile destination traversal for ${source} -> ${destination} with mode ${mode}`, async () => {
+    it(`preserves complete copyFile destination traversal for ${source} -> ${destination} with mode ${mode}`, async () => {
       const core = createMemoryFuseFileSystem();
       const bridge = createNodeFsBridge(core);
       try {
@@ -229,7 +229,7 @@ it('validates directory copy destinations when the provider rejects directory fi
     await expect(bridge.copyFile('/dir/child', '/alpha', 1)).rejects.toMatchObject({ code: 'EEXIST' });
     await expect(bridge.copyFile('/dir/child', '/missing/child')).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(bridge.copyFile('/dir/child', '/alpha/child')).rejects.toMatchObject({ code: 'ENOTDIR' });
-    await expect(bridge.copyFile('/dir/child', '/alpha/')).rejects.toMatchObject({ code: 'EISDIR' });
+    await expect(bridge.copyFile('/dir/child', '/alpha/')).rejects.toMatchObject({ code: 'ENOTDIR' });
     expect(await readFuseFile(core, '/alpha')).toEqual(bytes('preserved'));
     expect((await bridge.readdir('/')).sort()).toEqual(['alpha', 'dir']);
   } finally { await core.destroy(); }

@@ -424,8 +424,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       try {
         if (input !== undefined && input.attr.type !== 'file' && input.attr.type !== 'directory') throw new FsError('EINVAL');
         if (resolved[1]!.endsWith('/')) {
-          const parent = await statFusePath(fs, this.#primitives.paths.dirname(resolved[1]!), signal);
-          if (parent.type !== 'directory') throw new FsError('ENOTDIR');
+          await statFusePath(fs, resolved[1]!, signal);
           throw new FsError('EISDIR');
         }
         if (input === undefined || input.attr.type === 'directory') {

@@ -1,13 +1,13 @@
 import {expect, it} from "vitest";
 import {isAlias, isMap, isPair, isScalar, isSeq, parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlValues} from "./retained-yaml-value.js";
 import type {TextRange} from "./backed-text.js";
 
 async function compare(text: string, inspect?: (graph: RetainedYamlValues, source: RetainedSourceText, root: number) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   await source.append(["excluded\n", text, "excluded"]);
   let maximum = 0;
@@ -38,7 +38,7 @@ async function compare(text: string, inspect?: (graph: RetainedYamlValues, sourc
     const root = await graph.compose(source, {start: 9, end: 9 + text.length});
     expect(await backed(root)).toEqual(native(expected.contents));
     await inspect?.(graph, source, root);
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
 }
 it.each([
   'value: "quoted" # trailing\n', "value: 'single'\n", "value: |- # block comment\n  block\n",
@@ -87,7 +87,7 @@ it("retains original tag, anchor and scalar source spans", async () => {
 });
 it("propagates presentation backing and cancellation failures exactly", async () => {
   for (const cancel of [false, true]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), failure = new Error("presentation failure");
     let fail = false;
     const source = new RetainedSourceText(input, async () => {}), graph = new RetainedYamlValues(storage, async () => {if (cancel && fail) throw failure;});
@@ -97,6 +97,6 @@ it("propagates presentation backing and cancellation failures exactly", async ()
       fail = true;
       if (!cancel) storage.read = async () => {throw failure;};
       await expect(graph.presentation(root)).rejects.toBe(failure);
-    } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });

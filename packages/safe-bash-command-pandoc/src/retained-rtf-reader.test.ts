@@ -1,20 +1,24 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {BackedJson} from "./backed-json.js";
 import {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
 import {readRetainedRtf} from "./retained-rtf-reader.js";
 import {readDocument} from "./index.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 const bytes = (text: string) => Uint8Array.from(text, char => char.charCodeAt(0));
 async function compare(source: string) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {yield: async () => {}});
-  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, storage = new PagedStorage(owner, 1), target = new PagedStorage(owner, 1);
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file reads forbidden"));
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {yield: async () => {}});
+  const owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal}, storage = new PagedStorage(owner, 1), target = new PagedStorage(owner, 1);
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole file reads forbidden"));
   let output = "", actualError: unknown, retained: Awaited<ReturnType<typeof readRetainedRtf>> | undefined;
   try {
     try {
-      const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
+      const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs, directory: "/", cacheBytes: 16384});
       const result = retained = await readRetainedRtf(syntax, storage, context), tree = new BackedJson(target, units => context.cooperate(units));
       await result.ast.write(result.blocks, tree);
       for await (const part of tree.chunks()) output += new TextDecoder().decode(part);
@@ -34,7 +38,7 @@ async function compare(source: string) {
         expect(Uint8Array.from(chunks.flatMap(chunk => [...chunk]))).toEqual(resource.bytes);
       }
     }
-  } finally {await target.close(); await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await target.close(); await storage.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each([
   String.raw`{\rtf1}`, String.raw`{\rtf1\ansi A{\b B{\i C}D}E\par F}`,
@@ -85,16 +89,16 @@ it("retains binary pictures across storage pages with stable resource IDs", asyn
   await compare(String.raw`{\rtf1{\pict\pngblip\bin65537 ` + picture + String.raw`}{\footnote{\pict\jpegblip ffd8}}}`);
 });
 it.each(["cancel", "storage"])("cleans up caller storage after semantic %s failure", async mode => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const context = new ExecutionContext("convert", {signal: controller.signal});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
   try {
-    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(String.raw`{\rtf1 ` + "{\\b x}".repeat(256) + "}")}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
+    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(String.raw`{\rtf1 ` + "{\\b x}".repeat(256) + "}")}, context, {fs, directory: "/", cacheBytes: 16384});
     let calls = 0;
     if (mode === "cancel") {
       const cooperate = context.cooperate.bind(context);
       vi.spyOn(context, "cooperate").mockImplementation(async units => {if (++calls === 64) controller.abort(); await cooperate(units);});
     } else vi.spyOn(storage, "append").mockRejectedValue(new Error("Semantic storage failed"));
     await expect(readRetainedRtf(syntax, storage, context)).rejects.toMatchObject(mode === "cancel" ? {code: "E_CANCELLED"} : {message: "Semantic storage failed"});
-  } finally {await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await storage.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });

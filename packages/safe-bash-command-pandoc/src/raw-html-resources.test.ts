@@ -1,6 +1,6 @@
 import {expect, it, vi} from "vitest";
 import {Volume} from "memfs";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert as semanticHtmlConvert} from "@poe-code/document-converter-rust";
 import {encode} from "jpeg-js";
 import {PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream} from "pdf-lib";
@@ -265,17 +265,17 @@ it.each(detailCases)("exports details open=$open splitSummary=$splitSummary rese
   if (retained) {
     // The retained reader feeds the public JSON seam: binary writers currently
     // buffer their input and are not themselves retained-output adapters.
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
     const chunks: Uint8Array[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole-document retained fallback"));
     try {
       await publicConvertToOutput([input(markdown)], {from: "gfm", to: "json"}, {
-        ...context, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+        ...context, workingFiles: {fs, directory: "/", cacheBytes: 16384},
         output: {async write(bytes) {chunks.push(bytes.slice());}, async close() {}, async abort() {}},
       });
       expect(acquire).not.toHaveBeenCalled();
     } finally {acquire.mockRestore();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
     source = new TextDecoder().decode(Buffer.concat(chunks));
     from = "json";
   }

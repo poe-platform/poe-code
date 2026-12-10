@@ -1,16 +1,16 @@
 import {expect, it} from "vitest";
 import {Lexer} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlLexer} from "./retained-yaml-lexer.js";
 
 async function fixture(text: string, run: (source: RetainedSourceText) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const source = new RetainedSourceText(storage, async () => {});
   await source.append(["prefix", text, "suffix"]);
-  try {await run(source);} finally {await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  try {await run(source);} finally {await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 async function compare(text: string) {
   const expected = [...new Lexer().lex(text)];

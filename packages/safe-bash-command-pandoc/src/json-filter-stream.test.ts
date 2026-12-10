@@ -1,6 +1,10 @@
-import {expect, it, vi} from "vitest";
+import * as fuse from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
 import {createJsonFilterCapability} from "./json-filters.js";
 import {ExecutionContext} from "./execution.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 it("runs stream-only JSON runtimes with bounded owned input and output chunks", async () => {
   const context = Object.assign(new ExecutionContext("convert", {}), {to: "json"});
@@ -119,9 +123,9 @@ it("rejects a sink that reenters the active output write", async () => {
 });
 
 it("chains real streaming filters through retained conversion without document collectors", async () => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {convertToOutput} = await import("./engine.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder();
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder();
   const run = vi.fn(async ({stdin, stdout}: {stdin: AsyncIterable<Uint8Array>; stdout: {write(bytes: Uint8Array): Promise<void>}}) => {
     for await (const chunk of stdin) {await stdout.write(chunk.map(byte => byte === 120 ? 121 : byte));}
     return 0;
@@ -136,26 +140,26 @@ it("chains real streaming filters through retained conversion without document c
       for (let i = 0; i < 8; i++) yield chunk;
       yield encoder.encode('"]}]}');
     })()}], {from: "json", to: "json", filters: [{kind: "json", path: "first"}, {kind: "json", path: "second"}]}, {
-      filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+      filters, workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     expect(JSON.parse(output).blocks[0].c[1]).toBe("y".repeat(8 * 8192));
     expect(run).toHaveBeenCalledTimes(2);
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("streams the command's interpreter invocation without a document collector", async () => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder();
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder();
   const source = '{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"x"}]}]}';
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collection forbidden"));
   let output = "", error = "";
   try {
     expect(await createPandocCommand({}, name => name === "python3").execute({
-      command: "pandoc", args: ["-f", "json", "-t", "json", "--filter", "filter.py"], cwd: "/", env: {}, fs: nativeFs,
+      command: "pandoc", args: ["-f", "json", "-t", "json", "--filter", "filter.py"], cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {yield encoder.encode(source);})(),
       stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}},
       async invoke(name, args, options) {
@@ -174,25 +178,25 @@ it.each([
   [4, "{", "E_IO"], [0, "{", "E_AST"], [0, "\ufffd", "E_AST"],
   [0, '{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Unknown"}]}', "E_AST"]
 ])("validates filter status and response before publication (%s)", async (status, text, code) => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {convertToOutput} = await import("./engine.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(), write = vi.fn(async () => {});
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(), write = vi.fn(async () => {});
   const run = vi.fn(async ({stdout}: {stdout: {write(bytes: Uint8Array): Promise<void>}}) => {await stdout.write(encoder.encode(text)); return status as number;});
   await expect(convertToOutput([{bytes: encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}')}], {
     from: "json", to: "json", filters: [{kind: "json", path: "first"}, {kind: "json", path: "second"}]
-  }, {filters: createJsonFilterCapability({runStream: run}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}})).rejects.toMatchObject({code});
+  }, {filters: createJsonFilterCapability({runStream: run}), workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}})).rejects.toMatchObject({code});
   expect(write).not.toHaveBeenCalled();
   expect(run).toHaveBeenCalledOnce();
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("charges each filter response byte once and cancels a runtime that swallows budget failure", async () => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {convertToOutput} = await import("./engine.js");
   const encoder = new TextEncoder();
   const input = encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}');
   for (const deficit of [0, 1]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
     let output = "", aborted = false;
     const filters = createJsonFilterCapability({async runStream({stdin, stdout, signal}) {
       for await (const bytes of stdin) {
@@ -201,51 +205,51 @@ it("charges each filter response byte once and cancels a runtime that swallows b
       return 0;
     }});
     const conversion = convertToOutput([{bytes: input}], {from: "json", to: "json", filters: [{kind: "json", path: "first"}, {kind: "json", path: "second"}]}, {
-      filters, limits: {inputBytes: input.length * 3 + 2 - deficit}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+      filters, limits: {inputBytes: input.length * 3 + 2 - deficit}, workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     if (deficit) {await expect(conversion).rejects.toMatchObject({code: "E_LIMIT"}); expect(aborted).toBe(true); expect(output).toBe("");}
     else {await conversion; expect(output).toBe(new TextDecoder().decode(input) + "\n");}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });
 
 it.each(["relative.png", "/absolute.png", "https://example.test/image.png"])("preserves image-origin admission for %s", async target => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {convertToOutput} = await import("./engine.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const run = vi.fn(async ({stdin, stdout}: {stdin: AsyncIterable<Uint8Array>; stdout: {write(bytes: Uint8Array): Promise<void>}}) => {
     for await (const bytes of stdin) await stdout.write(bytes);
     return 0;
   });
   const input = JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Image", c: [["",[],[]], [], [target, ""]]}]}]});
   const conversion = convertToOutput([{bytes: new TextEncoder().encode(input)}], {from: "json", to: "json", filters: [{kind: "json", path: "identity"}]}, {
-    filters: createJsonFilterCapability({runStream: run}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    filters: createJsonFilterCapability({runStream: run}), workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write() {}, async close() {}, async abort() {}}
   });
   if (target === "relative.png") {await expect(conversion).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE"}); expect(run).not.toHaveBeenCalled();}
   else {await conversion; expect(run).toHaveBeenCalledOnce();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 
 it.each(["cancel", "spill", "encoding"])("cleans retained filter generations after %s failure", async failure => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {convertToOutput} = await import("./engine.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const write = vi.fn(async () => {}), legacy = vi.fn(async () => {throw new Error("Legacy runtime forbidden");});
   let filtering = false, handles = 0;
-  const open = nativeFs.createAnonymous!.bind(nativeFs);
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
-  const nativeClose = nativeFs.release.bind(nativeFs);
-  const nativeWrite = nativeFs.write!.bind(nativeFs);
-  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+  const open = fs.createAnonymous!.bind(fs);
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
+  const nativeClose = fs.release.bind(fs);
+  const nativeWrite = fs.write!.bind(fs);
+  vi.spyOn(fs, "createAnonymous").mockImplementation(async (...args) => {
     const handle = await open(...args);
     handles++;
     return handle;
   });
-  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {handles--;}});
-  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {handles--;}});
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {
       expect(args[3].length).toBeLessThanOrEqual(16384);
       if (filtering && failure === "spill") throw new Error("Injected spill failure");
       return nativeWrite(...args);
@@ -259,12 +263,12 @@ it.each(["cancel", "spill", "encoding"])("cleans retained filter generations aft
   });
   await expect(convertToOutput([{bytes: new TextEncoder().encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}')}], {
     from: "json", to: "json", filters: [{kind: "json", path: "first"}, {kind: "json", path: "second"}]
-  }, {signal: controller.signal, filters: createJsonFilterCapability({run: legacy, runStream}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+  }, {signal: controller.signal, filters: createJsonFilterCapability({run: legacy, runStream}), workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {write, async close() {}, async abort() {}}
   })).rejects.toMatchObject({code: failure === "encoding" ? "E_ENCODING" : failure === "cancel" ? "E_CANCELLED" : "E_IO"});
   expect(runStream).toHaveBeenCalledOnce();
   expect(legacy).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
   expect(handles).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

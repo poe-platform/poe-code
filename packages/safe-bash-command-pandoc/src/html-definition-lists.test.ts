@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 
 const str = (c: string) => ({t: "Str", c});
@@ -16,7 +16,7 @@ it.each([
 ])("preserves HTML definition list structure through the command: %s", async (source, expected) => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, args: ["-f", "html", "-t", "json"],
+    command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), args: ["-f", "html", "-t", "json"],
     stdin: (async function* () {yield new TextEncoder().encode(source);})(), signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -29,7 +29,7 @@ it.each([
 it("renders an HTML definition list as Markdown", async () => {
   let output = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, args: ["-f", "html", "-t", "markdown"],
+    command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), args: ["-f", "html", "-t", "markdown"],
     stdin: (async function* () {yield new TextEncoder().encode("<dl><dt>Term</dt><dd>Definition</dd></dl>");})(), signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}
   });

@@ -1,7 +1,7 @@
 import * as resourcePaths from "./resources.js";
 import {createJsonFilterCapability} from "./json-filters.js";
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {Volume} from "memfs";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
@@ -27,14 +27,14 @@ async function parity(urls: string[], lossy = false, metadata = false, extra: Co
   const input = {source: "source.json", base: "/doc", bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: metadata ? {images: {t: "MetaInlines", c: urls.map(image)}} : {}, blocks: metadata ? [] : [{t: "Para", c: urls.map(image)}]}))};
   const expectedHost = host(bytes), actualHost = host(bytes), options = {from: "json", to: "odt", lossy, ...additional};
   const expected = await convert([input], options, {resourceFiles: expectedHost.fs, resourceCwd: "/cwd", ...extra}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, close = vi.fn(async () => {}), abort = vi.fn(async () => {}); const output: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), close = vi.fn(async () => {}), abort = vi.fn(async () => {}); const output: Uint8Array[] = [];
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   let actual: unknown;
   try {
-    actual = await convertToOutput([input], options, {resourceFiles: actualHost.fs, resourceCwd: "/cwd", ...extra, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {await Promise.resolve(); output.push(bytes.slice());}, close, abort}}).then(summary => ({bytes: Uint8Array.from(output.flatMap(chunk => [...chunk])), diagnostics: summary.diagnostics})).catch(error => error);
+    actual = await convertToOutput([input], options, {resourceFiles: actualHost.fs, resourceCwd: "/cwd", ...extra, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {await Promise.resolve(); output.push(bytes.slice());}, close, abort}}).then(summary => ({bytes: Uint8Array.from(output.flatMap(chunk => [...chunk])), diagnostics: summary.diagnostics})).catch(error => error);
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
-  expect(actualHost.readFile).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
+  expect(actualHost.readFile).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   if (expected instanceof Error) {expect(actual).toMatchObject({code: (expected as {code?: string}).code, message: expected.message}); expect(close).not.toHaveBeenCalled();}
   else {expect(actual).toEqual({bytes: expected.bytes, diagnostics: expected.diagnostics}); expect(close).toHaveBeenCalledOnce();}
   return {...actualHost, actual, expected};
@@ -52,7 +52,7 @@ it("preserves data URI decoding and repeated embedded images", async () => {
 it("preserves explicit resource resolvers", async () => {await parity(["opaque://picture"], false, false, {resources: {async resolve() {return picture;}}});});
 
 it.each(["source", "cancel", "sink"])("cleans up streamed pictures on %s failure", async mode => {
-  const resources = host(), fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
+  const resources = host(), fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = {base: "/doc", bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [image("p%20x.jpg")]}]}))};
   const original = resources.readStream.getMockImplementation()!;
   resources.readStream.mockImplementation(async function* (path) {
@@ -63,8 +63,8 @@ it.each(["source", "cancel", "sink"])("cleans up streamed pictures on %s failure
     }
   });
   const close = vi.fn(async () => {});
-  await expect(convertToOutput([input], {from: "json", to: "odt"}, {resourceFiles: resources.fs, signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {if (mode === "sink") throw new Error("Sink failed");}, close, async abort() {}}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
-  expect(close).not.toHaveBeenCalled(); expect(resources.readFile).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
+  await expect(convertToOutput([input], {from: "json", to: "odt"}, {resourceFiles: resources.fs, signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {if (mode === "sink") throw new Error("Sink failed");}, close, async abort() {}}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
+  expect(close).not.toHaveBeenCalled(); expect(resources.readFile).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("spools a data URI larger than scalar and resource buffers", async () => {
@@ -126,7 +126,7 @@ it.each(["odt", "rtf", "html5"].flatMap(to => [1, 3000].map(repeats => ({to, rep
   let expectedHash = 2166136261;
   for (const byte of output) expectedHash = Math.imul(expectedHash ^ byte, 16777619) >>> 0;
   const paths = vi.spyOn(resourcePaths.LocalResourcePath.prototype, "append");
-  const actualHost = host(), backing = new MemoryFileSystem();
+  const actualHost = host(), backing = createMemoryFuseFileSystem();
   let hash = 2166136261, length = 0;
   try {
     await convertToOutput([{base: "/doc", chunks: (async function* () {
@@ -135,7 +135,7 @@ it.each(["odt", "rtf", "html5"].flatMap(to => [1, 3000].map(repeats => ({to, rep
         const count = Math.min(reused.length, bytes.length - start);
         reused.set(bytes.subarray(start, start + count)); yield reused.subarray(0, count);
       }
-    })()}], options, {limits, resourceFiles: actualHost.fs, workingFiles: {fs: backing.fuse!, directory: "/", cacheBytes: 16384}, output: {
+    })()}], options, {limits, resourceFiles: actualHost.fs, workingFiles: {fs: backing, directory: "/", cacheBytes: 16384}, output: {
       async write(chunk) {expect(chunk.length).toBeLessThanOrEqual(16384); await Promise.resolve(); length += chunk.length; for (const byte of chunk) hash = Math.imul(hash ^ byte, 16777619) >>> 0;},
       async close() {}, async abort() {}
     }});
@@ -144,7 +144,7 @@ it.each(["odt", "rtf", "html5"].flatMap(to => [1, 3000].map(repeats => ({to, rep
     expect(paths.mock.calls.every(([path]) => path === "p%20x.jpg")).toBe(true);
     expect(actualHost.readStream).toHaveBeenCalledOnce();
     expect(actualHost.readFile).not.toHaveBeenCalled();
-    expect(await backing.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing, "/")).toEqual([]);
   } finally {paths.mockRestore();}
 });
 
@@ -153,7 +153,7 @@ it.each(["odt", "rtf", "html5"].flatMap(to => [8, 256].map(count => ({to, count}
   const resourcePath = Array.from({length: count}, (_, index) => `/missing-${index}//./`);
   resourcePath.push("/doc//./");
   const mapped = vi.spyOn(resourcePath, "map").mockImplementation(() => {throw new Error("Resident search-path array forbidden");});
-  const resources = host(), backing = new MemoryFileSystem();
+  const resources = host(), backing = createMemoryFuseFileSystem();
   const inspect = resources.fs.lstat.bind(resources.fs);
   let started = false;
   resources.fs.lstat = async path => {
@@ -164,7 +164,7 @@ it.each(["odt", "rtf", "html5"].flatMap(to => [8, 256].map(count => ({to, count}
   const close = vi.fn(async () => {});
   try {
     await convertToOutput([input], {from: "json", to, resourcePath, ...(to === "html5" ? {embedResources: true} : {})}, {resourceFiles: resources.fs,
-      workingFiles: {fs: backing.fuse!, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: backing, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve();}, close, async abort() {}}
     });
     expect(mapped).not.toHaveBeenCalled();
@@ -172,13 +172,13 @@ it.each(["odt", "rtf", "html5"].flatMap(to => [8, 256].map(count => ({to, count}
     expect(resources.readStream.mock.calls[0]![0]).toBe("/doc/p x.jpg");
     expect(resources.readFile).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
-    expect(await backing.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing, "/")).toEqual([]);
   } finally {mapped.mockRestore();}
 });
 
 
 it("retires a partially stored search list when admission is cancelled", async () => {
-  const backing = new MemoryFileSystem(), resources = host(), controller = new AbortController();
+  const backing = createMemoryFuseFileSystem(), resources = host(), controller = new AbortController();
   const normalize = resourcePaths.resourceDirectory;
   const directory = vi.spyOn(resourcePaths, "resourceDirectory").mockImplementation((path, cwd) => {
     if (path === "/missing-3") controller.abort();
@@ -188,11 +188,11 @@ it("retires a partially stored search list when admission is cancelled", async (
   const input = {bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [image("p%20x.jpg")]}]}))};
   try {
     await expect(convertToOutput([input], {from: "json", to: "odt", resourcePath: Array.from({length: 8}, (_, index) => `/missing-${index}`)}, {
-      signal: controller.signal, resourceFiles: resources.fs, workingFiles: {fs: backing.fuse!, directory: "/", cacheBytes: 16384},
+      signal: controller.signal, resourceFiles: resources.fs, workingFiles: {fs: backing, directory: "/", cacheBytes: 16384},
       output: {async write() {}, close, async abort() {}}
     })).rejects.toMatchObject({code: "E_CANCELLED"});
     expect(resources.readStream).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
-    expect(await backing.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing, "/")).toEqual([]);
   } finally {directory.mockRestore();}
 });

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { createStandalonePandocCommand } from "./safe-bash.js";
 import { convert } from "./engine.js";
 import { Volume } from "memfs";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function context(args: readonly string[], input = "a,b\nx,y\n") {
@@ -172,25 +172,25 @@ it("joins file and explicit stdin operands in their supplied order", async () =>
   expect(text(ctx.stdout)).toBe("first\n\nmiddle\n\nlast\n");
 });
 it("supplies only its configured VFS for CLI resource search and extraction", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work"); await fs.mkdir("/assets");
-  await fs.writeFile("/work/doc.md", encode("![x](p.png)")); await fs.writeFile("/assets/p.png", encode("image"));
-  const ctx = {...context(["-f=commonmark", "-t=html", "--resource-path=/none:/assets", "--extract-media=media", "doc.md"]), fs: fs.fuse!, cwd: "/work"};
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/assets");
+  await writeFuseFile(fs, "/work/doc.md", encode("![x](p.png)")); await writeFuseFile(fs, "/assets/p.png", encode("image"));
+  const ctx = {...context(["-f=commonmark", "-t=html", "--resource-path=/none:/assets", "--extract-media=media", "doc.md"]), fs, cwd: "/work"};
   expect(await createStandalonePandocCommand().execute(ctx)).toEqual({exitCode: 0});
-  expect(new TextDecoder().decode(await fs.readFile("/work/media/p.png"))).toBe("image");
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/work/media/p.png"))).toBe("image");
   expect(text(ctx.stdout)).toContain('src="/work/media/p.png"');
   const denied = context(["-f=commonmark", "-t=html", "--extract-media=media"], "![x](p.png)");
   expect(await createStandalonePandocCommand().execute(denied)).toEqual({exitCode: 3});
   expect(text(denied.stderr)).toContain("E_CAPABILITY:");
 });
 it("accepts iterable stdin and bounds native resource reads", async () => {
-  const memory = new MemoryFileSystem(), fs = memory.fuse!;
-  await memory.mkdir("/work"); await memory.writeFile("/work/p.png", encode("image"));
+  const memory = createMemoryFuseFileSystem(), fs = memory;
+  await mkdirFusePath(memory, "/work"); await writeFuseFile(memory, "/work/p.png", encode("image"));
   const read = vi.spyOn(fs, "read");
   const ctx = {...context(["-f=commonmark", "-t=html", "--extract-media=media"]), stdin: [encode("![x](p.png)")], fs, cwd: "/work"};
   expect(await createStandalonePandocCommand({limits: {resourceBytes: 5}}).execute(ctx)).toEqual({exitCode: 0});
   expect(read).toHaveBeenCalled();
-  expect(new TextDecoder().decode(await memory.readFile("/work/media/p.png"))).toBe("image");
+  expect(new TextDecoder().decode(await readFuseFile(memory, "/work/media/p.png"))).toBe("image");
 });
 it("preflights CLI media/output conflicts and malformed flags before VFS acquisition", async () => {
   for (const extra of [["--extract-media=/media", "-o=/media/./p.png"], ["--extract-media"], ["--resource-path=/a::/b"], ["--extract-media=../outside"], ["--extract-media=/media", "--extract-media=/other"]]) {
@@ -210,20 +210,20 @@ it("does not accept resource providers through untyped command configuration", a
   expect(lstat).not.toHaveBeenCalled(); expect(resolve).not.toHaveBeenCalled();
 });
 it("injects LaTeX include resources from memfs for file and stdin conversion", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/book/sub", {recursive: true});
-  await fs.writeFile("/book/main.tex", encode("\\input{chapter}"));
-  await fs.writeFile("/book/chapter.tex", encode("\\input{sub/part}"));
-  await fs.writeFile("/book/sub/part.tex", encode("Original"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/book/sub", {recursive: true});
+  await writeFuseFile(fs, "/book/main.tex", encode("\\input{chapter}"));
+  await writeFuseFile(fs, "/book/chapter.tex", encode("\\input{sub/part}"));
+  await writeFuseFile(fs, "/book/sub/part.tex", encode("Original"));
   for (const operand of [["main.tex"], []]) {
-    const ctx = {...context(["-f", "latex", "-t", "plain", ...operand], "\\input{chapter}"), fs: fs.fuse!, cwd: "/book"};
+    const ctx = {...context(["-f", "latex", "-t", "plain", ...operand], "\\input{chapter}"), fs, cwd: "/book"};
     expect(await createStandalonePandocCommand().execute(ctx)).toEqual({exitCode: 0});
     expect(text(ctx.stdout)).toBe("Original\n");
   }
-  const missing = {...context(["-f", "latex", "-t", "plain", "-o", "result.txt"], "\\input{missing}"), fs: fs.fuse!, cwd: "/book"};
+  const missing = {...context(["-f", "latex", "-t", "plain", "-o", "result.txt"], "\\input{missing}"), fs, cwd: "/book"};
   expect(await createStandalonePandocCommand().execute(missing)).toEqual({exitCode: 9});
   expect(text(missing.stdout)).toBe("");
-  await expect(fs.stat("/book/result.txt")).rejects.toMatchObject({code: "ENOENT"});
+  await expect(statFusePath(fs, "/book/result.txt")).rejects.toMatchObject({code: "ENOENT"});
 });
 
 it.each(["markdown", "markdown_strict", "markdown_github", "md", "commonmark_x"])("converts the %s alias in both directions", async alias => {

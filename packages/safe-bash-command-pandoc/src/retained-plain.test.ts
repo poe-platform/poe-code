@@ -1,9 +1,13 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput, writeDocument} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import type {Block, Inline, Attr} from "./ast-types.js";
 import type {ConversionOptions} from "./types.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 const attr: Attr = ["", [], []];
 const str = (c: string): Inline => ({t: "Str", c});
 const para = (...c: Inline[]): Block => ({t: "Para", c});
@@ -14,19 +18,19 @@ async function compare(blocks: Block[], options: Partial<ConversionOptions> = {}
   const input = {bytes: new TextEncoder().encode(wire.text)};
   const conversion = {from: "json", to: "plain", ...options};
   const expected = await convert([input], conversion, {});
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collector forbidden"));
   let text = "";
   try {
     const actual = await convertToOutput([input], conversion, {
-      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); text += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}}
     });
     expect(text).toBe(expected.kind === "text" ? expected.text : "unexpected binary");
     expect(actual.diagnostics).toEqual(expected.diagnostics);
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   return text;
 }
 
@@ -64,7 +68,7 @@ it("renders all physical table sections, captions and explicit span-loss diagnos
 });
 
 it("retains a generated long field and long wrapped word without document collection", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder();
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder();
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collector forbidden"));
   let count = 0;
   try {
@@ -74,52 +78,52 @@ it("retains a generated long field and long wrapped word without document collec
       for (let i = 0; i < 8; i++) yield reused;
       yield encoder.encode('"}]}]}');
     })()}], {from: "json", to: "plain", wrap: "auto", columns: 8}, {
-      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {count += bytes.length; expect(bytes.length).toBeLessThanOrEqual(16384);}, async close() {}, async abort() {}}
     });
     expect(count).toBe(65537);
   } finally {acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["math", "raw", "warnings", "limit", "cancel", "sink", "spill"])("prevents partial publication and cleans storage on %s failure", async failure => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const write = vi.fn(async () => {if (failure === "sink") throw new Error("Destination failed");});
   const input = new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: failure === "math"
     ? [{t: "Para", c: [{t: "Math", c: [{t: "InlineMath"}, "x"]}]}]
     : failure === "raw" || failure === "warnings" ? [{t: "RawBlock", c: ["html", "raw"]}]
     : [{t: "CodeBlock", c: [["", [], []], "x".repeat(40000)]}]}));
-  const open = nativeFs.createAnonymous!.bind(nativeFs); let live = 0, largest = 0, reads = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
-  const nativeRead = nativeFs.read.bind(nativeFs);
-  const nativeWrite = nativeFs.write!.bind(nativeFs);
-  const nativeClose = nativeFs.release.bind(nativeFs);
-  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+  const open = fs.createAnonymous!.bind(fs); let live = 0, largest = 0, reads = 0;
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
+  const nativeRead = fs.read.bind(fs);
+  const nativeWrite = fs.write!.bind(fs);
+  const nativeClose = fs.release.bind(fs);
+  vi.spyOn(fs, "createAnonymous").mockImplementation(async (...args) => {
     const handle = await open(...args);
     live++;
     return handle;
   });
-  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; largest = Math.max(largest, args[3]); return nativeRead(...args);});
-  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {reads++; largest = Math.max(largest, args[3]); return nativeRead(...args);});
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {
       largest = Math.max(largest, args[3].length);
       if (failure === "spill") throw new Error("Backing failed");
       if (failure === "cancel") controller.abort();
       return nativeWrite(...args);
     });
-  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {live--;}});
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {live--;}});
   await expect(convertToOutput([{bytes: input}], {from: "json", to: "plain", ...(failure === "warnings" ? {rawContent: "retain", failIfWarnings: true} : {})}, {
-    signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, ...(failure === "limit" ? {limits: {outputBytes: 3}} : {}),
+    signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, ...(failure === "limit" ? {limits: {outputBytes: 3}} : {}),
     output: {write, async close() {}, async abort() {}}
   })).rejects.toMatchObject({code: failure === "math" || failure === "raw" ? "E_CAPABILITY" : failure === "warnings" ? "E_WARNINGS" : failure === "limit" ? "E_LIMIT" : failure === "cancel" ? "E_CANCELLED" : "E_IO"});
   if (failure !== "sink") expect(write).not.toHaveBeenCalled();
   if (failure === "limit" || failure === "sink") expect(reads).toBeGreaterThan(0);
   expect(largest).toBeLessThanOrEqual(16384);
   expect(live).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("retains deep writer calls without a resident recursive renderer", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(); let text = "";
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(); let text = "";
   await convertToOutput([{chunks: (async function* () {
     yield encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[');
     const prefix = encoder.encode('{"t":"Div","c":[["",[],[]],['), suffix = encoder.encode(']]}');
@@ -128,10 +132,10 @@ it("retains deep writer calls without a resident recursive renderer", async () =
     for (let i = 0; i < 600; i++) yield suffix;
     yield encoder.encode(']}');
   })()}], {from: "json", to: "plain"}, {
-    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
-  expect(text).toBe("leaf\n"); expect(await fs.readdir("/")).toEqual([]);
+  expect(text).toBe("leaf\n"); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("preserves empty physical table rows across section boundaries", async () => {
@@ -142,11 +146,11 @@ it("preserves empty physical table rows across section boundaries", async () => 
 
 it("streams filtered JSON to plain through the command interpreter", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(); let text = "", error = "";
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(); let text = "", error = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collection forbidden"));
   try {
     expect(await createPandocCommand({}, name => name === "node").execute({
-      command: "pandoc", args: ["-f", "json", "-t", "plain", "--filter", "filter.js"], cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal,
+      command: "pandoc", args: ["-f", "json", "-t", "plain", "--filter", "filter.js"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: (async function* () {yield encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"x"}]}]}');})(),
       stdout: {async write(bytes) {text += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}},
       async invoke(name, args, options) {
@@ -157,7 +161,7 @@ it("streams filtered JSON to plain through the command interpreter", async () =>
     })).toEqual({exitCode: 0});
     expect(text).toBe("y\n"); expect(error).toBe(""); expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("preserves whole-document math admission and diagnostic precedence", async () => {
@@ -168,11 +172,11 @@ it("preserves whole-document math admission and diagnostic precedence", async ()
       blocks: [{t: "RawBlock", c: ["html", "raw"]}, ...(metadata ? [] : [{t: "Para", c: [math]}])]}));
     const options = {from: "json", to: "plain", rawContent: "retain" as const};
     const expected = await convert([{bytes}], options, {}).catch(error => error);
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-    const actual = await convertToOutput([{bytes}], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Publication forbidden");}, async close() {}, async abort() {}}}).catch(error => error);
+    const fs = createMemoryFuseFileSystem();
+    const actual = await convertToOutput([{bytes}], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Publication forbidden");}, async close() {}, async abort() {}}}).catch(error => error);
     expect(actual).toMatchObject({code: expected.code, message: expected.message, location: expected.location});
     expect(actual.format).toBe(expected.format);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });
 
@@ -184,17 +188,17 @@ it("keeps table span warnings and rejection locations identical", async () => {
   if (wire.kind !== "text") throw new Error("Expected text");
   const input = {bytes: new TextEncoder().encode(wire.text)}, options = {from: "json", to: "plain"};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  await expect(convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Publication forbidden");}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location, format: expected.format});
-  expect(await fs.readdir("/")).toEqual([]);
+  const fs = createMemoryFuseFileSystem();
+  await expect(convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Publication forbidden");}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location, format: expected.format});
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("orders numeric metadata keys before choosing a math diagnostic", async () => {
   const bytes = new TextEncoder().encode('{"pandoc-api-version":[1,23,1,2],"meta":{"10":{"t":"MetaInlines","c":[{"t":"Math","c":[{"t":"InlineMath"},"ten"]}]},"2":{"t":"MetaInlines","c":[{"t":"Math","c":[{"t":"InlineMath"},"two"]}]}},"blocks":[]}');
   const options = {from: "json", to: "plain"}, expected = await convert([{bytes}], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  await expect(convertToOutput([{bytes}], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Publication forbidden");}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location});
-  expect(await fs.readdir("/")).toEqual([]);
+  const fs = createMemoryFuseFileSystem();
+  await expect(convertToOutput([{bytes}], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Publication forbidden");}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location});
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["csv", "tsv"])("uses retained %s tables for multiple plain operands", async from => {
@@ -204,15 +208,15 @@ it.each(["csv", "tsv"])("uses retained %s tables for multiple plain operands", a
   const options = {from, to: "plain", wrap: "auto" as const, columns: 4};
   const expected = await convert(inputs, options, {});
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole document forbidden"));
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
+  const fs = createMemoryFuseFileSystem(); let output = "";
   try {
-    const actual = await convertToOutput(inputs, options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    const actual = await convertToOutput(inputs, options, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
     expect(actual.diagnostics).toEqual(expected.diagnostics);
     expect(output).toBe(expected.kind === "text" ? expected.text : "unexpected binary");
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("reports table cell diagnostics before caption diagnostics", async () => {

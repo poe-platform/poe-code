@@ -1,15 +1,15 @@
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlSyntaxError} from "./retained-yaml-scalar.js";
 import {resolveRetainedYamlTag} from "./retained-yaml-tag.js";
 
 async function fixture(tag: string, run: (source: RetainedSourceText) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const source = new RetainedSourceText(storage, async () => {}); await source.append([tag]);
-  try {await run(source);} finally {await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  try {await run(source);} finally {await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each([
   ["!", "str"], ["!!str", "str"], ["!!%73tr", "str"], ["!<tag:yaml.org,2002:str>", "str"],

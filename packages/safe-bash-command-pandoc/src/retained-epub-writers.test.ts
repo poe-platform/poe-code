@@ -1,10 +1,13 @@
+import * as fuse from "@poe-code/safe-fs/core";
 import {createLuaFilterCapability} from "./lua-filters.js";
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {createZipCodec} from "@poe-code/office-package/zip";
 import {createCompressionCodec} from "@poe-code/compression";
 import {convert, convertToOutput} from "./engine.js";
 import * as epubXml from "./epub-xml.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].flatMap(to => ["standalone", "fragment", "rtl", "override", "empty", "long", "lua", "json-filter", "media", "notes"].map(mode => ({to, mode}))))("retains EPUB sidecars through $to output ($mode)", async ({to, mode}) => {
   const encoder = new TextEncoder(), signal = new AbortController().signal;
@@ -35,14 +38,14 @@ it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].fla
   const options: import("./types.js").ConversionOptions = {from: "epub", to, lossy: true, standalone: mode !== "fragment", ...(mode === "media" && to === "html5" ? {embedResources: true} : {}), ...(["lua", "json-filter"].includes(mode) ? {filters: [{kind: mode === "lua" ? "lua" as const : "json" as const, path: "/identity"}]} : {}), ...(mode === "override" ? {metadata: {lang: {t: "MetaString", c: "de"}, dir: {t: "MetaString", c: "ltr"}}} : {})};
   const expected = await convert([{bytes: archive}], options, {filters, yield: async () => {}}).then(value => ({value}), error => ({error}));
   if (mode === "media" && ["html5", "rtf", "odt"].includes(to)) expect(expected).not.toHaveProperty("error");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
+  const fs = createMemoryFuseFileSystem();
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
   const buffered = vi.spyOn(epubXml, "parseEpubXml").mockRejectedValue(new Error("Buffered XML forbidden"));
   const output: number[] = [];
   try {
-    const result = await convertToOutput([{bytes: archive}], options, {filters, limits: {references: 1000000, retainedBytes: 16777216}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}, output: {async write(bytes) {await Promise.resolve(); output.push(...bytes);}, async close() {}, async abort() {}}}).then(() => ({}), error => ({error}));
+    const result = await convertToOutput([{bytes: archive}], options, {filters, limits: {references: 1000000, retainedBytes: 16777216}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}, output: {async write(bytes) {await Promise.resolve(); output.push(...bytes);}, async close() {}, async abort() {}}}).then(() => ({}), error => ({error}));
     if ("error" in expected) expect(result).toMatchObject({error: {code: expected.error.code, message: expected.error.message}});
     else {expect(result).toEqual({}); expect(new Uint8Array(output)).toEqual(expected.value.kind === "text" ? new TextEncoder().encode(expected.value.text) : expected.value.bytes);}
     expect(buffered).not.toHaveBeenCalled();
-  } finally {buffered.mockRestore(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {buffered.mockRestore(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });

@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlCst} from "./retained-yaml-cst.js";
@@ -10,7 +10,7 @@ import {resolveRetainedYamlEnd, yamlCstSourceLength} from "./retained-yaml-props
 import {resolveRetainedYamlCollection} from "./retained-yaml-collection.js";
 
 async function validate(text: string): Promise<number> {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
   await source.append([text]);
@@ -33,7 +33,7 @@ async function validate(text: string): Promise<number> {
       }
     }
     return count;
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 const cases = [
   "a: 1\nb: 2\n", "a:\n - &x\"value\"\n", "a:\n - !tag\"value\"\n", "a: [1, 2, {x: y}]\n", "a: {x, y: , : z}\n", "a: [foo: bar, ? baz, : value]\n",

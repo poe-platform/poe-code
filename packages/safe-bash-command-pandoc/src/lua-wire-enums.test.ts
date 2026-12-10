@@ -1,5 +1,5 @@
 import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert,convertToOutput} from "./engine.js";
 import {createLuaFilterCapability} from "./lua-filters.js";
 const encoder=new TextEncoder(),text=[{t:"Str",c:"text"}],para={t:"Para",c:text};
@@ -8,10 +8,10 @@ async function compare(blocks:unknown[],script:string,from="json") {
   const options={from,to:"json",filters:[{kind:"lua" as const,path:"/filter.lua"}]};
   const filters=createLuaFilterCapability({readStream:async function*(){yield encoder.encode(script);}});
   const expected=await convert([input],options,{filters});
-  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!;let output="";
+  const fs=createMemoryFuseFileSystem();let output="";
   vi.spyOn(filters,"apply").mockRejectedValue(new Error("Resident Lua forbidden"));
-  await convertToOutput([input],options,{filters,workingFiles:{fs: nativeFs,directory:"/",cacheBytes:1048576},output:{async write(bytes){output+=new TextDecoder().decode(bytes);},async close(){},async abort(){}}});
-  expect(expected).toMatchObject({kind:"text",text:output});expect(await fs.readdir("/")).toEqual([]);
+  await convertToOutput([input],options,{filters,workingFiles:{fs,directory:"/",cacheBytes:1048576},output:{async write(bytes){output+=new TextDecoder().decode(bytes);},async close(){},async abort(){}}});
+  expect(expected).toMatchObject({kind:"text",text:output});expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 it("preserves CSV table alignment enums across retained Lua",async()=>{
   await compare([],"function Str(el) el.text=string.upper(el.text); return el end","csv");

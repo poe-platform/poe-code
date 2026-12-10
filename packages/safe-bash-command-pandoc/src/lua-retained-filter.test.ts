@@ -1,5 +1,5 @@
 import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedJson} from "./backed-json.js";
 import {ExecutionContext} from "./execution.js";
@@ -8,8 +8,8 @@ import {applyRetainedLuaFilter} from "./lua-retained-filter.js";
 
 const document={"pandoc-api-version":[1,23,1],meta:{},blocks:[{t:"Para",c:[{t:"Str",c:"hello"}]}]};
 async function apply(source:string | AsyncIterable<Uint8Array>,signal?:AbortSignal,setup?:(context:ExecutionContext)=>void):Promise<unknown> {
-  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,context=new ExecutionContext("convert",signal?{signal}:{});
-  const owner={fs: nativeFs,cwd:"/",env:{},signal:signal??new AbortController().signal};
+  const fs=createMemoryFuseFileSystem(),context=new ExecutionContext("convert",signal?{signal}:{});
+  const owner={fs,cwd:"/",env:{},signal:signal??new AbortController().signal};
   const stores=Array.from({length:3},()=>new PagedStorage(owner,64));
   const cooperate=(units?:number)=>context.cooperate(units),input=new BackedJson(stores[0]!,cooperate),output=new BackedJson(stores[1]!,cooperate);
   try {
@@ -17,7 +17,7 @@ async function apply(source:string | AsyncIterable<Uint8Array>,signal?:AbortSign
     await applyRetainedLuaFilter(input,output,(typeof source==="string"?(async function*(){yield new TextEncoder().encode(source);})():source),stores[2]!,new LuaStorage(stores[2]!,cooperate),context,"html","/filter.lua");
     let text="";for await(const chunk of output.chunks())text+=new TextDecoder().decode(chunk);
     return JSON.parse(text);
-  } finally {for(const store of stores)await store.close();await context.close();expect(await fs.readdir("/")).toEqual([]);}
+  } finally {for(const store of stores)await store.close();await context.close();expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it("runs Pandoc constructors and string callbacks through retained Lua",async()=>{
   expect(await apply("function Str(el) return pandoc.Str(string.upper(el.text)..'!') end")).toEqual({...document,blocks:[{t:"Para",c:[{t:"Str",c:"HELLO!"}]}]});

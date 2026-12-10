@@ -1,6 +1,6 @@
 import {crc32 as nativeCrc32, deflateSync} from "node:zlib";
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {crc32} from "safe-bash-checksum-engine/crc32";
 import {ExecutionContext} from "./execution.js";
@@ -34,8 +34,8 @@ function png(split: number): Uint8Array {
 
 for (const retained of [false, true]) {
   const inspect = async (bytes: Uint8Array, context: ExecutionContext) => {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-    const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: context.signal ?? new AbortController().signal}, 1);
+    const fs = createMemoryFuseFileSystem();
+    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: context.signal ?? new AbortController().signal}, 1);
     const scratch = new Uint8Array(16384);
     try {
       return retained ? await inspectRetainedRtfPicture({size: bytes.length, async read(offset, length) {
@@ -44,7 +44,7 @@ for (const retained of [false, true]) {
       }}, storage, context) : await inspectRtfPicture(bytes, context);
     } finally {
       await storage.close(); await context.close();
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     }
   };
 

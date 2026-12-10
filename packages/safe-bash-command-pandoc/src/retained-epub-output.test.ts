@@ -1,9 +1,12 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {createZipCodec} from "@poe-code/office-package/zip";
 import {createCompressionCodec} from "@poe-code/compression";
 import {convert, convertToOutput} from "./engine.js";
 import * as epubXml from "./epub-xml.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 it.each([{}, {references: 1000000, retainedBytes: 16777216}].flatMap(budgets => ["success", "cancel", "sink-failure", "backing-failure"].map(mode => ({budgets, mode}))))("converts a multi-chapter EPUB with cross-chapter notes through the retained output route (%j)", async ({budgets, mode}) => {
   const encoder = new TextEncoder(), signal = new AbortController().signal;
@@ -23,13 +26,13 @@ it.each([{}, {references: 1000000, retainedBytes: 16777216}].flatMap(budgets => 
   const archive = await codec.writeZipArchive({entries, comment: new Uint8Array()}, limits, signal);
   const expected = await convert([{bytes: archive}], {from: "epub", to: "plain"}, {yield: async () => {}});
   if (expected.kind !== "text") throw new Error("Expected reference plain text");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
+  const fs = createMemoryFuseFileSystem();
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
   if (mode === "backing-failure") {
 
 
 
-  vi.spyOn(nativeFs, "write").mockRejectedValue(new Error("Backing failed"));
+  vi.spyOn(fs, "write").mockRejectedValue(new Error("Backing failed"));
   }
   const bufferedXml = vi.spyOn(epubXml, "parseEpubXml").mockRejectedValue(new Error("Buffered EPUB XML reader must not run on the retained output route"));
   let output = "", outstanding = 0, peak = 0, closed = 0;
@@ -37,7 +40,7 @@ it.each([{}, {references: 1000000, retainedBytes: 16777216}].flatMap(budgets => 
   const chunks = (async function* () {const window = new Uint8Array(4096); try {for (let offset = 0; offset < archive.length; offset += window.length) {const size = Math.min(window.length, archive.length - offset); window.set(archive.subarray(offset, offset + size)); yield window.subarray(0, size); window.fill(255);}} finally {closed++;}})();
   const decoder = new TextDecoder(), controller = new AbortController();
   try {
-    const conversion = convertToOutput([{chunks}], {from: "epub", to: "plain"}, {signal: controller.signal, limits: budgets, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}, output: {
+    const conversion = convertToOutput([{chunks}], {from: "epub", to: "plain"}, {signal: controller.signal, limits: budgets, workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}, output: {
       async write(bytes) {outstanding += bytes.length; peak = Math.max(peak, outstanding); try {await Promise.resolve(); if (mode === "cancel") controller.abort(); if (mode === "sink-failure") throw new Error("Sink failed"); output += decoder.decode(bytes, {stream: true});} finally {outstanding -= bytes.length;}}, close, abort
     }});
     if (mode !== "success") {await expect(conversion).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"}); expect(abort).toHaveBeenCalledTimes(mode === "backing-failure" ? 0 : 1); expect(close).not.toHaveBeenCalled(); expect(closed).toBe(1); expect(bufferedXml).not.toHaveBeenCalled(); return;}
@@ -46,5 +49,5 @@ it.each([{}, {references: 1000000, retainedBytes: 16777216}].flatMap(budgets => 
     expect(output).toBe(expected.text); expect(peak).toBeLessThanOrEqual(65536);
     expect(closed).toBe(1); expect(close).toHaveBeenCalledTimes(1); expect(abort).not.toHaveBeenCalled();
     expect(bufferedXml).not.toHaveBeenCalled();
-  } finally {bufferedXml.mockRestore(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {bufferedXml.mockRestore(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });

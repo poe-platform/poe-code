@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedSourceText} from "./retained-source-text.js";
@@ -11,8 +11,8 @@ import {upgradeRetainedCitations} from "./retained-citations.js";
 import type {Block} from "./ast-types.js";
 
 async function compare(blocks: Block[]) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const ast = new RetainedRtfAst(store(), units => context.cooperate(units));
     const load = async (value: unknown): Promise<RtfValue> => {
@@ -28,7 +28,7 @@ async function compare(blocks: Block[]) {
     const expected = await jsonWriter.write({blocks: upgradeBracketedCitationsInBlocks(blocks), metadata: {}, resources: []}, context);
     expect(expected.kind).toBe("text");
     expect(JSON.parse(actual)).toEqual(JSON.parse(expected.kind === "text" ? expected.text : "{}").blocks);
-  } finally {for (const store of stores) await store.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {for (const store of stores) await store.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 const samples = [
   "[@key]", "before [@key] after [-@other]", "[see @a]", "[@trigger] [see @a, p. 2; -@b]",
@@ -62,9 +62,9 @@ it("matches mixed citation punctuation", async () => {
 });
 
 it.each(["cancel", "storage"])("closes scratch after %s during citation upgrade", async mode => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(); let upgrading = false;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(); let upgrading = false;
   const context = new ExecutionContext("convert", {signal: controller.signal, async yield() {if (upgrading && mode === "cancel") controller.abort();}});
-  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, nodes = new PagedStorage(owner, 1), sourceStore = new PagedStorage(owner, 1);
+  const owner = {fs, cwd: "/", env: {}, signal: controller.signal}, nodes = new PagedStorage(owner, 1), sourceStore = new PagedStorage(owner, 1);
   try {
     const ast = new RetainedRtfAst(nodes, units => context.cooperate(units));
     const root = await ast.value([await ast.tag("Para", await ast.value([await ast.tag("Str", await ast.value("[@" + "a".repeat(65536) + "]"))]))]);
@@ -73,5 +73,5 @@ it.each(["cancel", "storage"])("closes scratch after %s during citation upgrade"
     if (mode === "storage") vi.spyOn(sourceStore, "write").mockImplementation(async (...args) => {if (++writes === 8) throw new Error("Storage failed"); await write(...args);});
     upgrading = true;
     await expect(upgradeRetainedCitations(root, ast, source, context)).rejects.toThrow(mode === "cancel" ? "Conversion cancelled" : "Storage failed");
-  } finally {await nodes.close(); await sourceStore.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await nodes.close(); await sourceStore.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });

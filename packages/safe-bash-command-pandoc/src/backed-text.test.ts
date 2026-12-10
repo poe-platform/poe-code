@@ -1,11 +1,11 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedText} from "./backed-text.js";
 
 it("retains composed text and transforms long words without resident text collections", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   const collect = async (value: Parameters<BackedText["chunks"]>[0]) => {let result = ""; for await (const chunk of text.chunks(value)) {expect(chunk.length).toBeLessThanOrEqual(4096); result += chunk;} return result;};
   try {
@@ -17,12 +17,12 @@ it("retains composed text and transforms long words without resident text collec
     expect(await collect(indented)).toBe("- a\n  " + "x".repeat(65536) + "\n  b\n\n  尾");
     expect(await collect(value)).toBe("  a\t " + "x".repeat(65536) + " b\n\n尾\n");
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("counts Unicode code points for wrapping across chunk edges and retains UTF16", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {
     const value = await text.from(["😀 a \ud83d", "\ude00 b\ud800"]);
@@ -33,8 +33,8 @@ it("counts Unicode code points for wrapping across chunk edges and retains UTF16
 });
 
 it("lowercases contextual Unicode across spilled case-ignorable runs", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {
     const source = "ΟΣ" + "\u0301".repeat(20000) + "! ΟΣ\u0301Α Σ AΣ ΣΣ ΟΣ.İ 😀 \ud800";
@@ -45,12 +45,12 @@ it("lowercases contextual Unicode across spilled case-ignorable runs", async () 
     let original = ""; for await (const chunk of text.chunks(value)) original += chunk;
     expect(original).toBe(source);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("searches long retained patterns across pieces without changing their source", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {
     const pattern = "ab".repeat(12000) + "😀", source = "prefix" + "ab".repeat(15000) + "😀suffix";
@@ -61,5 +61,5 @@ it("searches long retained patterns across pieces without changing their source"
     }
     let original = ""; for await (const chunk of text.chunks(stored)) original += chunk; expect(original).toBe(source);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

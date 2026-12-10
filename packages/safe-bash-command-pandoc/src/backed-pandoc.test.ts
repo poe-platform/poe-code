@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {BackedJson} from "./backed-json.js";
@@ -7,17 +7,17 @@ import {parseBackedJson} from "./backed-json-parser.js";
 import {validateBackedPandoc} from "./backed-pandoc.js";
 
 async function validate(value: unknown): Promise<void> {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const context = new ExecutionContext("convert", {signal});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
-  const scratch = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const scratch = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     const json = JSON.stringify(value);
     await parseBackedJson((async function* () {for (let i = 0; i < json.length; i += 4096) yield json.slice(i, i + 4096);})(), tree, scratch, units => context.cooperate(units), (_offset, message) => {throw new Error(message);});
     await validateBackedPandoc(tree, scratch, context);
   } finally {await storage.close(); await scratch.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 const root = (blocks: unknown[], meta: unknown = {}) => ({"pandoc-api-version": [1,23,1,2], meta, blocks});
 const attr = ["", [], []];

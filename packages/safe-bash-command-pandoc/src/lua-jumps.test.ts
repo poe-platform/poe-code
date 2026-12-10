@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {LuaStorage} from "./lua-storage.js";
@@ -8,14 +8,14 @@ import runtime from "./fengari.generated.js";
 import {LuaJumps} from "./lua-jumps.js";
 
 async function usingJumps(run: (jumps: LuaJumps, program: LuaProgram, heap: LuaStorage, prototype: number) => Promise<void>) {
-  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!, context=new ExecutionContext("convert",{});
-  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal},1);
+  const fs=createMemoryFuseFileSystem(), context=new ExecutionContext("convert",{});
+  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:new AbortController().signal},1);
   const heap=new LuaStorage(storage,units => context.cooperate(units));
   const program=new LuaProgram(storage,heap,units => context.cooperate(units));
   const prototype=await program.create({parameters:0,vararg:true,registers:2});
   try {await run(new LuaJumps(heap,program,prototype),program,heap,prototype);}
   finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 const placeholder=30 | 131071<<14;
 function decoded(code: number) {return {close:(code>>>6)&255,offset:(code>>>14)-131071};}

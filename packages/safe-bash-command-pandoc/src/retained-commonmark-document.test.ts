@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedSourceText} from "./retained-source-text.js";
@@ -25,8 +25,8 @@ const samples = [
   "[ref]\n\n[ref]: /target 'title'\n", "a".repeat(65537), "> ".repeat(100) + "*body*",
 ];
 it.each(samples.map((text, index) => ({text, index})))("assembles backed Markdown body $index", async ({text}) => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const extensions = {pandoc_task_groups: true, pandoc_code_blocks: true, simple_tables: true, citations: true, pipe_tables: true, raw_html: true, strikeout: true, task_lists: true, autolink_bare_uris: true, gfm_auto_identifiers: true};
@@ -38,7 +38,7 @@ it.each(samples.map((text, index) => ({text, index})))("assembles backed Markdow
     const expected = await convert([{bytes: new TextEncoder().encode(text)}], {from: "gfm+citations+simple_tables", to: "json", fileScope: true}, {});
     expect(expected.kind).toBe("text");
     expect(JSON.parse(actual)).toEqual(JSON.parse(expected.kind === "text" ? expected.text : "{}").blocks);
-  } finally {for (const store of stores) await store.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {for (const store of stores) await store.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
 
 const originSamples = [
@@ -50,8 +50,8 @@ const originSamples = [
   "prefix\r\n![crlf](x.png)\r![cr](y.png)",
 ];
 it.each(originSamples)("preserves image source lines for %j", async text => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const extensions = {pipe_tables: true, task_lists: true, header_attributes: true};
@@ -67,5 +67,5 @@ it.each(originSamples)("preserves image source lines for %j", async text => {
     try {await readCommonMark({bytes: new TextEncoder().encode(text), text}, resident, {extensions} as never);} finally {await resident.close();}
     expect(actual).toEqual(expected);
     expect(actual.length).toBeGreaterThan(0);
-  } finally {for (const store of stores) await store.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {for (const store of stores) await store.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });

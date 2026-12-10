@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {luaAst} from "./lua-ast.js";
 import runtime from "./fengari.generated.js";
@@ -11,14 +11,14 @@ import {LuaParser} from "./lua-parser.js";
 
 const encoder = new TextEncoder();
 async function parse(source: string | AsyncIterable<Uint8Array>, inspect: (root: LuaReference, syntax: LuaSyntax, heap: LuaStorage) => Promise<void>, signal?: AbortSignal) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
-  const storage = new PagedStorage({fs: nativeFs, cwd:"/",env:{},signal:signal ?? new AbortController().signal},1);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
+  const storage = new PagedStorage({fs, cwd:"/",env:{},signal:signal ?? new AbortController().signal},1);
   const heap = new LuaStorage(storage, units => context.cooperate(units)), syntax = new LuaSyntax(heap);
   const chunks = typeof source === "string" ? (async function* () {for (const byte of encoder.encode(source)) yield Uint8Array.of(byte);})() : source;
   const lexer = new LuaLexer(chunks, heap, units => context.cooperate(units));
   try {await inspect(await new LuaParser(lexer, syntax).parse(), syntax, heap);}
   finally {await lexer.close(); await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 function nativeAccepts(source: string): boolean {
   const compiler = runtime as typeof import("fengari"), state = compiler.lauxlib.luaL_newstate(), input = encoder.encode(source);

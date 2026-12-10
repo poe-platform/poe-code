@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput, readDocument, writeDocument} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import type {Attr, Block, Cell, Row} from "./ast-types.js";
@@ -23,16 +23,16 @@ async function output(input: string | Block[], retained: boolean): Promise<strin
     if (result.kind !== "text") throw new Error("Expected RTF text");
     return result.text;
   }
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+  const fs = createMemoryFuseFileSystem(); let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   try {
-    await convertToOutput([source], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
+    await convertToOutput([source], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
     }});
     return text;
   } finally {
     const calls = acquire.mock.calls.length; acquire.mockRestore(); expect(calls).toBe(0);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 }
 async function boldText(rtf: string): Promise<Map<string, boolean>> {

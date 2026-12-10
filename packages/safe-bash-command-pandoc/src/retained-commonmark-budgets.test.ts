@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 
@@ -17,11 +17,11 @@ it.each(["json", "plain"].flatMap(to => [false, true].flatMap(fileScope => [fals
     const values = [...boundaries];
     for (const limit of values.filter((_, i) => i % Math.ceil(values.length / 24) === 0 || i >= values.length - 4)) {
       if (limit < 0) continue;
-      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, expectedBytes: number[] = [], actualBytes: number[] = [], limits = {[budget]: limit};
+      const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [], limits = {[budget]: limit};
       const expected = await convert([input], options, {limits, output: sink(expectedBytes)}).catch(error => error);
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));
       let actual;
-      try {actual = await convertToOutput([input], options, {limits, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error); expect(acquire).not.toHaveBeenCalled();}
+      try {actual = await convertToOutput([input], options, {limits, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error); expect(acquire).not.toHaveBeenCalled();}
       finally {acquire.mockRestore();}
       // Resident and retained readers allocate different amounts at different stages.
       for (const [result, bytes] of [[expected, expectedBytes], [actual, actualBytes]] as const) {
@@ -34,7 +34,7 @@ it.each(["json", "plain"].flatMap(to => [false, true].flatMap(fileScope => [fals
         if (limit === 0) expect(result).toBeInstanceOf(Error);
         if (limit === ceiling) expect(result).not.toBeInstanceOf(Error);
       }
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     }
   }
 });
@@ -42,10 +42,10 @@ it.each(["nodes", "text", "depth", "attributes", "tableCells"] as const)("preser
   const input = {bytes: new TextEncoder().encode("# Heading\n\n| a | b |\n|---|---|\n| x | y |\n"), source: "document.md"};
   for (const limit of [0, 1, 8, 32, 64, 512]) for (const fileScope of [false, true]) {
     const options = {from: "markdown", to: "json", fileScope}, limits = {[budget]: limit};
-    const expected = await convert([input], options, {limits}).catch(error => error), fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let bytes = "";
-    const actual = await convertToOutput([input], options, {limits, workingFiles: {fs: nativeFs, directory: "/"}, output: {async write(chunk) {bytes += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}}).catch(error => error);
+    const expected = await convert([input], options, {limits}).catch(error => error), fs = createMemoryFuseFileSystem(); let bytes = "";
+    const actual = await convertToOutput([input], options, {limits, workingFiles: {fs, directory: "/"}, output: {async write(chunk) {bytes += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}}).catch(error => error);
     if (expected instanceof Error) expect(actual, `${budget}=${limit}`).toMatchObject({message: expected.message, code: (expected as {code?: string}).code, location: (expected as {location?: string}).location});
     else {expect(actual).not.toBeInstanceOf(Error); expect(bytes).toBe(expected.text);}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });

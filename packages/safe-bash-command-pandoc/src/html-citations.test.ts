@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 
 it.each(["html", "html5"])("preserves citation identity and escaped IDs in %s through both writers", async to => {
@@ -17,7 +17,7 @@ it.each(["html", "html5"])("preserves citation identity and escaped IDs in %s th
   expect(await convert([input], {from: "json", to}, {})).toMatchObject({text: expected});
   let text = "";
   await convertToOutput([input], {from: "json", to}, {
-    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(text).toBe(expected);

@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import {createLuaFilterCapability} from "./lua-filters.js";
@@ -27,16 +27,16 @@ it.each(Object.entries(sources).flatMap(([from, source]) => ["none", "typed", "r
 
 async function compare(inputs: InputSource[], options: ConversionOptions, nodes: number, filters?: FilterCapability) {
   const expected = await convert(inputs, options, {limits: {nodes}, ...(filters ? {filters} : {})}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
+  const fs = createMemoryFuseFileSystem(); let output = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    const actual = await convertToOutput(inputs, options, {limits: {nodes}, ...(filters ? {filters} : {}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    const actual = await convertToOutput(inputs, options, {limits: {nodes}, ...(filters ? {filters} : {}), workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
     expect(acquire, `nodes=${nodes}`).not.toHaveBeenCalled();
     if (expected instanceof Error) expect(actual, `nodes=${nodes}`).toMatchObject({code: (expected as Error & {code: string}).code, message: expected.message, location: (expected as Error & {location?: string}).location});
     else {expect(actual, `nodes=${nodes}`).not.toBeInstanceOf(Error); expect(output).toBe(expected.text);}
   } finally {acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 
 it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum", "metadata-null"])("preserves node budgets for %s", async kind => {

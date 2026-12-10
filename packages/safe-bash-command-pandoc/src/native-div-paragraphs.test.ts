@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 
@@ -16,15 +16,15 @@ it.each([
     if (to === "json") expect(JSON.parse(result.text).blocks).toEqual(expected);
     else expect(result.text).toBe(html);
 
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
     let retained = "";
     await convertToOutput([{bytes}], {from: "markdown", to}, {
-      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(chunk) {retained += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}
     });
     if (to === "json") expect(JSON.parse(retained).blocks).toEqual(expected);
     else expect(retained).toBe(html);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
 
     let stdout = "";
     const status = await createStandalonePandocCommand().execute({

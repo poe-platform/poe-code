@@ -1,12 +1,12 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 
 async function convert(html: string, to = "json") {
   let stdout = "", stderr = "";
   const result = await createPandocCommand().execute({
     command: "pandoc", args: ["-f", "html", "-t", to],
-    fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {yield new TextEncoder().encode(html);})(),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

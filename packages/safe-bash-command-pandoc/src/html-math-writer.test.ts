@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput, writeDocument} from "./engine.js";
 import {createPandocCommand} from "./command.js";
 import type {ConversionContext, ConversionOptions} from "./types.js";
@@ -10,7 +10,7 @@ async function render(tex: string, retained: boolean, display = false, options: 
   if (!retained) return convert(inputs, conversion, context);
   let text = "";
   const result = await convertToOutput(inputs, conversion, {...context,
-    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   return {...result, text};
@@ -52,7 +52,7 @@ it("renders Math through writeDocument and the public command", async () => {
   const expected = '<p><span class="math inline"><em>x</em><sup>2</sup></span></p>\n';
   expect(await writeDocument({blocks: [{t: "Para", c: [{t: "Math", c: ["InlineMath", "x^2"]}]}], metadata: {}, resources: []}, {to: "html"}, {})).toMatchObject({text: expected});
   let text = "";
-  const result = await createPandocCommand().execute({command: "pandoc", args: ["-fjson", "-thtml"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
+  const result = await createPandocCommand().execute({command: "pandoc", args: ["-fjson", "-thtml"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () {yield new TextEncoder().encode(json("x^2"));})(), stdout: {async write(bytes) {text += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}
   });
   expect(result.exitCode).toBe(0); expect(text).toBe(expected);

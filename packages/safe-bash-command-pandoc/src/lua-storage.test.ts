@@ -1,23 +1,25 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { type FuseFileSystem, createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {LuaStorage} from "./lua-storage.js";
 
-async function usingHeap(run: (heap: LuaStorage, fs: MemoryFileSystem, context: ExecutionContext) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+afterEach(() => vi.restoreAllMocks());
+
+async function usingHeap(run: (heap: LuaStorage, fs: FuseFileSystem, context: ExecutionContext) => Promise<void>) {
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   try {await run(heap, fs, context);}
   finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 
 it("retains binary Lua strings from reused chunks without a full-payload read", async () => {
   await usingHeap(async (heap, fs) => {
-    const nativeFs = fs.fuse!;
-    const open = vi.spyOn(nativeFs, "createAnonymous");
-    vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole payload forbidden"));
+    const open = vi.spyOn(fs, "createAnonymous");
+    vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole payload forbidden"));
     const value = await heap.string((async function* () {
       const bytes = new Uint8Array(10000);
       for (let index = 0; index < 16; index++) {bytes.fill(index); yield bytes;}
@@ -69,8 +71,7 @@ it("compares complete string keys after hash collisions", async () => {
 
 it("spills table indexes and traverses updates/deletions without a resident key list", async () => {
   await usingHeap(async (heap, fs) => {
-    const nativeFs = fs.fuse!;
-    const open = vi.spyOn(nativeFs, "createAnonymous"), table = await heap.table();
+    const open = vi.spyOn(fs, "createAnonymous"), table = await heap.table();
     for (let index = 1; index <= 500; index++) await heap.set(table, index, index * 2);
     expect(await heap.length(table)).toBe(500);
     let entry = await heap.next(table), visited = 0;
@@ -102,8 +103,8 @@ it("rejects nil and NaN writes while allowing nil and NaN lookups", async () => 
 });
 
 it("closes a source iterator when cooperative string storage fails", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, signal = new AbortController().signal;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
   const failure = new Error("cancelled"), closed = vi.fn();
   const heap = new LuaStorage(storage, async () => {throw failure;});
   try {
@@ -112,7 +113,7 @@ it("closes a source iterator when cooperative string storage fails", async () =>
     })())).rejects.toBe(failure);
     expect(closed).toHaveBeenCalledOnce();
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 
@@ -134,8 +135,8 @@ it("compares long binary string keys across different source chunk boundaries", 
 });
 
 it("cooperates on empty source chunks and closes on cancellation", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, signal = new AbortController().signal;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
   const failure = new Error("cancelled"), closed = vi.fn();
   const cooperate = vi.fn(async () => {throw failure;}), tail = vi.fn();
   const heap = new LuaStorage(storage, cooperate);
@@ -226,8 +227,8 @@ it.each([NaN, Infinity, 1.5, 2147483648, -2147483649])("rejects invalid tagged L
 });
 
 it("seeks retained string bytes across arbitrary source chunks without whole-string reads",async()=>{
-  await usingHeap(async(heap,fs)=>{
-    vi.spyOn(fs,"readFile").mockRejectedValue(new Error("Whole payload forbidden"));
+  await usingHeap(async heap=>{
+    vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole payload forbidden"));
     const value=await heap.string((async function*(){
       const chunk=new Uint8Array(137);
       for(let offset=0;offset<25000;offset+=chunk.length) {
@@ -248,8 +249,8 @@ it("seeks retained string bytes across arbitrary source chunks without whole-str
 });
 
 it.each(["end","chunk"])("normalizes cancellation after a string source returns %s",async mode=>{
-  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,controller=new AbortController(),context=new ExecutionContext("convert",{signal:controller.signal});
-  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:controller.signal},1),heap=new LuaStorage(storage,units=>context.cooperate(units));
+  const fs=createMemoryFuseFileSystem(),controller=new AbortController(),context=new ExecutionContext("convert",{signal:controller.signal});
+  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:controller.signal},1),heap=new LuaStorage(storage,units=>context.cooperate(units));
   try {
     await expect(heap.string((async function*(){
       yield Uint8Array.of(1);
@@ -257,12 +258,12 @@ it.each(["end","chunk"])("normalizes cancellation after a string source returns 
       if(mode==="chunk") yield new Uint8Array(8192);
     })())).rejects.toMatchObject({code:"E_CANCELLED"});
   } finally {await storage.close();await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("keeps small table namespaces local in backing storage", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
   const allocate = vi.spyOn(storage, "allocate"), heap = new LuaStorage(storage, units => context.cooperate(units));
   try {
     const tables = [];
@@ -273,12 +274,12 @@ it("keeps small table namespaces local in backing storage", async () => {
     for (let index = 0; index < tables.length; index++) expect(await heap.get(tables[index]!, 1)).toBe(index);
     expect(allocate.mock.calls.reduce((bytes, [length]) => bytes + length, 0)).toBeLessThanOrEqual(256 * (32 + 56));
   } finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("keeps full table identity when storage offsets share their low bits", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   try {
     const first = await heap.table();
@@ -304,12 +305,12 @@ it("keeps full table identity when storage offsets share their low bits", async 
     expect(await heap.get(first, 1)).toBe(false);
     expect(await heap.next(second)).toBeUndefined();
   } finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("keeps sequential Lua integer keys on adjacent radix paths", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 8);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 8);
   const heap = new LuaStorage(storage, async () => {});
   try {
     const table = await heap.table();
@@ -318,7 +319,7 @@ it("keeps sequential Lua integer keys on adjacent radix paths", async () => {
     // Array-like tables should not scatter adjacent keys across random radix leaves.
     expect(storage.allocate(0)).toBeLessThan(256 * 1024);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("distinguishes signed and unsigned integer keys sharing a radix slot", async () => {

@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { type FuseFileSystem, createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {BackedText} from "./backed-text.js";
@@ -14,12 +14,12 @@ const cases = [
   '"a  \n  b"', '"a\n  \n  b"', '"a\\\n  b"', '"a \\\n  b"', '"a\\\n  \n  b"',
   "'a\r\n  b'", '"a\r\n  b"', '"a\\\r\n  b"', "'😀''value'",
 ];
-async function fixture(token: string, run: (source: RetainedSourceText, output: BackedText, storage: PagedStorage, fs: MemoryFileSystem) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+async function fixture(token: string, run: (source: RetainedSourceText, output: BackedText, storage: PagedStorage, fs: FuseFileSystem) => Promise<void>) {
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), output = new BackedText(storage, async () => {});
   await source.append([token]);
-  try {await run(source, output, storage, fs);} finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  try {await run(source, output, storage, fs);} finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each(cases)("decodes YAML flow scalar %j with existing semantics", async token => {
   const native = parseDocument(`value: ${token}\n`); expect(native.errors).toEqual([]);

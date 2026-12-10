@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, writeFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "safe-bash-contracts/runtime-control";
 import { createPandocCommand } from "./index.js";
 
@@ -13,7 +13,7 @@ it("converts markdown with the default standalone VFS adapter", async () => {
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   const result = await createPandocCommand({}).execute({
     command: "pandoc", args: ["-f", "markdown", "-t", "html"], cwd: "/", env: {},
-    fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () { yield new TextEncoder().encode("hello"); })(),
     stdout: { write: async bytes => { output.push(bytes); } },
     stderr: { write: async bytes => { errors.push(bytes); } }
@@ -24,9 +24,9 @@ it("converts markdown with the default standalone VFS adapter", async () => {
 });
 
 it("refuses -o before publication when native atomic output is unavailable", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/input.md", new TextEncoder().encode("# Hello\n"));
-  const fs = {...backing.fuse!};
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/input.md", new TextEncoder().encode("# Hello\n"));
+  const fs = {...backing};
   delete fs.publish;
   const errors: Uint8Array[] = [];
   const result = await createPandocCommand({}).execute({
@@ -38,5 +38,5 @@ it("refuses -o before publication when native atomic output is unavailable", asy
   });
   expect(result).toEqual({ exitCode: 3 });
   expect(new TextDecoder().decode(Buffer.concat(errors))).toContain("E_CAPABILITY");
-  await expect(backing.stat("/output.html")).rejects.toMatchObject({code: "ENOENT"});
+  await expect(statFusePath(backing, "/output.html")).rejects.toMatchObject({code: "ENOENT"});
 });

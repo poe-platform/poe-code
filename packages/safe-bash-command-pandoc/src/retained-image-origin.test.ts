@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convertToOutput} from "./engine.js";
 import {createJsonFilterCapability} from "./json-filters.js";
 
@@ -18,7 +18,7 @@ it("admits mixed Unicode and escaped ASCII host labels after URL parser warmup",
 });
 
 it.each(["data:", "custom:", "custom: ", "relative-", "https://example.test/", "custom://example.test/?", "file:/", "file://example.test/"])("does not materialize long JSON-filter image admission for %s", async prefix => {
-  const url = prefix + "x".repeat(20000), fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const url = prefix + "x".repeat(20000), fs = createMemoryFuseFileSystem();
   const input = {bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Image", c: [["", [], []], [], [url, ""]]}]}]}))};
   const options = {from: "json", to: "json", filters: [{kind: "json" as const, path: "/filter"}]};
   const filters = createJsonFilterCapability({async runStream({stdin, stdout}) {for await (const chunk of stdin) await stdout.write(chunk); return 0;}});
@@ -27,11 +27,11 @@ it.each(["data:", "custom:", "custom: ", "relative-", "https://example.test/", "
     return native(value, base);
   });
   try {
-    const result = await convertToOutput([input], options, {filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => error);
+    const result = await convertToOutput([input], options, {filters, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => error);
     if (prefix.startsWith("relative")) expect(result).toMatchObject({code: "E_UNSUPPORTED_FEATURE", message: "JSON filters cannot preserve relative image source directories"});
     else expect(result).not.toBeInstanceOf(Error);
   } finally {parse.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("matches native URL admission across preprocessing, schemes, authorities and chunk boundaries", async () => {

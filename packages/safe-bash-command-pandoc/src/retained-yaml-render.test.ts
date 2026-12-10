@@ -1,7 +1,7 @@
 import {createRequire} from "node:module";
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlValues} from "./retained-yaml-value.js";
@@ -10,7 +10,7 @@ import {renderRetainedYamlKey} from "./retained-yaml-render.js";
 const require = createRequire(import.meta.url);
 const {createStringifyContext} = require(require.resolve("yaml/package.json").slice(0, -"package.json".length) + "dist/stringify/stringify.js");
 async function compare(text: string) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   const graph = new RetainedYamlValues(storage, async () => {});
   let maximum = 0;
@@ -26,7 +26,7 @@ async function compare(text: string) {
     const rendered = await renderRetainedYamlKey(graph, source, root, storage, async () => {});
     let actual = ""; for await (const chunk of graph.text.chunks(rendered)) actual += chunk;
     expect(actual).toBe(expected);
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
 }
 it.each([
   "[]", "{}", "[one, two]", "{a: one, b: two}", "{one, two}", "{one: null, two:}",
@@ -69,7 +69,7 @@ it("renders large and deeply nested keys through bounded backing transfers", asy
 });
 it("propagates cancellation, source and output errors without losing identity", async () => {
   for (const at of ["cancel", "read", "write", "source-read", "source-append"]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const graph = new RetainedYamlValues(storage, async () => {}), failure = new Error(at);
     try {
@@ -80,6 +80,6 @@ it("propagates cancellation, source and output errors without losing identity", 
       if (at === "source-read") source.unit = async () => {throw failure;};
       if (at === "source-append") source.append = async () => {throw failure;};
       await expect(renderRetainedYamlKey(graph, source, root, storage, async () => {if (at === "cancel") throw failure;})).rejects.toBe(failure);
-    } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });

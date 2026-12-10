@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 
@@ -25,16 +25,16 @@ it.each(["empty", "text", "unicode", "long", "invalid"].flatMap(kind => ["json",
     const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
     const expected = await convert([input], options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
     if (retainedBytes === 2000000 && kind !== "invalid") expect(expected).not.toBeInstanceOf(Error);
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       expect(acquire.mock.calls.length, String(retainedBytes)).toBe(0);
       if (expected instanceof Error) expect(actual, String(retainedBytes)).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else {expect(actual, String(retainedBytes)).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}
       expect(actualBytes, String(retainedBytes)).toEqual(expectedBytes);
     } finally {acquire.mockRestore();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });
 
@@ -42,17 +42,17 @@ it.each([0, 20, 4096, 10000].flatMap(inputBytes => [0, 40, 10000].flatMap(refere
   const bytes = new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Str", c: "é".repeat(2200)}]}]}));
   const input = {source: "/input.json", chunks: [bytes.subarray(0, 100), bytes.subarray(100)]}, options = {from: "json", to: "json", eol: "crlf" as const};
   for (const retainedBytes of [0, 4096, 10000, 100000]) {
-    const expectedBytes: number[] = [], actualBytes: number[] = [], fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const expectedBytes: number[] = [], actualBytes: number[] = [], fs = createMemoryFuseFileSystem();
     const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
     const expected = await convert([input], options, {limits: {...limits, retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits: {...limits, retainedBytes}, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput([input], options, {limits: {...limits, retainedBytes}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       expect(acquire.mock.calls.length).toBe(0);
       if (expected instanceof Error) expect(actual).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else expect(actual).not.toBeInstanceOf(Error);
       expect(actualBytes).toEqual(expectedBytes);
     } finally {acquire.mockRestore();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });

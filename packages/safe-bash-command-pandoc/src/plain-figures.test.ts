@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 
 it.each([
@@ -13,13 +13,13 @@ it.each([
   const input = {bytes: new TextEncoder().encode(html)};
   const options = {from: "html", to: "plain"};
   expect(await convert([input], options, {})).toMatchObject({text: expected, diagnostics: []});
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   let text = "";
   const result = await convertToOutput([input], options, {
-    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(text).toBe(expected);
   expect(result.diagnostics).toEqual([]);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

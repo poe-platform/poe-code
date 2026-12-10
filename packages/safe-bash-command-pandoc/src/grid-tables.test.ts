@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {expect, it} from "vitest";
 import {convert, inspectFormats} from "./index.js";
 
@@ -50,7 +51,7 @@ it("reads grids within block quotes and leaves fenced grids literal", async () =
 });
 
 it.each([source, source.replace("+========+=======+", "+--------+-------+"), source + "after"])("matches the retained reader for %j", async text => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {PagedStorage} = await import("safe-bash-io-engine/storage");
   const {ExecutionContext} = await import("./execution.js");
   const {RetainedSourceText} = await import("./retained-source-text.js");
@@ -58,8 +59,8 @@ it.each([source, source.replace("+========+=======+", "+--------+-------+"), sou
   const {RetainedRtfAst} = await import("./retained-rtf-ast.js");
   const {BackedJson} = await import("./backed-json.js");
   const {assembleRetainedCommonMark} = await import("./retained-commonmark-document.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: InstanceType<typeof PagedStorage>[] = [];
-  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {}), stores: InstanceType<typeof PagedStorage>[] = [];
+  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const input = new RetainedSourceText(store(), units => context.cooperate(units)); await input.append([text]);
     const extensions = {grid_tables: true};
@@ -69,7 +70,7 @@ it.each([source, source.replace("+========+=======+", "+--------+-------+"), sou
     const wire = new BackedJson(store(), units => context.cooperate(units)); await ast.write(blocks, wire);
     let actual = ""; for await (const bytes of wire.chunks()) actual += new TextDecoder().decode(bytes);
     expect(JSON.parse(actual)).toEqual(await output(text));
-  } finally {for (const store of stores) await store.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {for (const store of stores) await store.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
 
 it("accounts grid cells against the conversion quota", async () => {

@@ -1,13 +1,13 @@
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlValues} from "./retained-yaml-value.js";
 import {renderRetainedYamlKey} from "./retained-yaml-render.js";
 
 async function compare(text: string, prefix = "") {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   await source.append([prefix, text, "outside"]);
   let maximum = 0;
@@ -48,7 +48,7 @@ async function compare(text: string, prefix = "") {
     const action = graph.compose(source, {start: prefix.length, end: prefix.length + text.length}).then(root => graph.convert(root, ref => renderRetainedYamlKey(graph, source, ref, storage, async () => {})));
     if (failed) await expect(action).rejects.toThrow();
     else {const actual = await read(await action); expect(actual).toEqual(expected); return actual;}
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
 }
 it.each([
   "base: &base {x: first, y: old}\nvalue: { !!merge <<: *base, y: new }\n",
@@ -99,14 +99,14 @@ it("composes broad collections with fixed-size record transfers", async () => {
 });
 it("propagates caller storage and cancellation errors unchanged", async () => {
   for (const cancel of [false, true]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const failure = new Error(cancel ? "cancelled" : "storage unavailable");
     await source.append(["a: [one, two]\n"]);
     const graph = new RetainedYamlValues(storage, async () => {if (cancel) throw failure;});
     if (!cancel) storage.read = async () => {throw failure;};
     try {await expect(graph.compose(source, {start: 0, end: source.length})).rejects.toBe(failure);}
-    finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+    finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });
 
@@ -142,7 +142,7 @@ it("preserves shared and cyclic identities after conversion", async () => {
 });
 it("propagates conversion failures without turning them into YAML errors", async () => {
   for (const failureAt of ["read", "cooperate", "render"] as const) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const failure = new Error(failureAt); let armed = false;
     await source.append(["a: {? [one, two]: value}\n"]);
@@ -151,7 +151,7 @@ it("propagates conversion failures without turning them into YAML errors", async
       const root = await graph.compose(source, {start: 0, end: source.length}); armed = true;
       if (failureAt === "read") storage.read = async () => {throw failure;};
       await expect(graph.convert(root, async () => {throw failure;})).rejects.toBe(failure);
-    } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });
 

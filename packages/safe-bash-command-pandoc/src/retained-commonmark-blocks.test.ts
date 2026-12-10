@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedSourceText} from "./retained-source-text.js";
@@ -20,8 +20,8 @@ const samples = [
   "[^note]: body\n    continuation\n\nparagraph", "\t".repeat(2048) + "x", "-\n\n  para\n", "a\n- b\n",
 ];
 async function compare(text: string, extensions: Record<string, boolean> = {pipe_tables: true, raw_html: true, footnotes: true}) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const parser = new RetainedCommonMarkBlocks(source, store(), context, "input.md", extensions);
@@ -60,7 +60,7 @@ async function compare(text: string, extensions: Record<string, boolean> = {pipe
     };
     const definitions = []; for await (const value of parser.definitions()) definitions.push({label: await literal(value.label), destination: await literal(value.destination), title: await literal(value.title), source: {source: "input.md", start: {line: value.startLine, column: value.startColumn}, end: {line: value.endLine, column: value.endColumn}}});
     expect({blocks: await blocks(parser.root), definitions}, text).toEqual(expected);
-  } finally {for (const store of stores) await store.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {for (const store of stores) await store.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each(samples.map((text, index) => ({text, index})))("retains CommonMark block grammar $index", async ({text}) => {await compare(text);});
 
@@ -77,23 +77,23 @@ it("matches mixed block and container boundaries", async () => {
 it.each(["retainedBytes", "references", "nodes", "text", "depth", "tableCells"] as const)("preserves block %s failures", async budget => {
   const text = "# head\n\n- a\n  - b\n\n<div>x</div>\n\n    code\n\n[a]: target 'title'\n\nx|y\n--|--\na|b\n";
   for (const limit of [0, 1, 8, 32, 64, 128, 300, 350, 400, 450, 500, 512, 1024, 2048, 4096, 8192]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, expectedContext = new ExecutionContext("convert", {limits: {[budget]: limit}}), context = new ExecutionContext("convert", {limits: {[budget]: limit}});
-    const owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
+    const fs = createMemoryFuseFileSystem(), expectedContext = new ExecutionContext("convert", {limits: {[budget]: limit}}), context = new ExecutionContext("convert", {limits: {[budget]: limit}});
+    const owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
     try {
       const source = new RetainedSourceText(sourceStore, units => context.cooperate(units)); await source.append([text]);
       const expected = await parseCommonMarkBlocks(text, expectedContext, "input.md", {pipe_tables: true, raw_html: true}).then(() => undefined, error => error);
       const parser = new RetainedCommonMarkBlocks(source, tape, context, "input.md", {pipe_tables: true, raw_html: true});
       const actual = await parser.parse({start: 0, end: text.length}).then(() => undefined, error => error);
       if (expected) expect(actual, `${budget}=${limit}`).toMatchObject({code: expected.code, message: expected.message}); else expect(actual).toBeUndefined();
-    } finally {await sourceStore.close(); await tape.close(); await context.close(); await expectedContext.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await sourceStore.close(); await tape.close(); await context.close(); await expectedContext.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });
 
 it.each(["cancel", "storage"])("releases caller scratch after %s during block parsing", async mode => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(); let parsing = false;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(); let parsing = false;
   const context = new ExecutionContext("convert", {signal: controller.signal, async yield() {if (parsing && mode === "cancel") controller.abort();}});
-  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
-  const open = vi.spyOn(nativeFs, "createAnonymous");
+  const owner = {fs, cwd: "/", env: {}, signal: controller.signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
+  const open = vi.spyOn(fs, "createAnonymous");
   try {
     const source = new RetainedSourceText(sourceStore, units => context.cooperate(units)), text = "body\n\n".repeat(300); await source.append([text]);
     const write = tape.write.bind(tape); let writes = 0;
@@ -102,5 +102,5 @@ it.each(["cancel", "storage"])("releases caller scratch after %s during block pa
     const parser = new RetainedCommonMarkBlocks(source, tape, context);
     await expect(parser.parse({start: 0, end: text.length})).rejects.toThrow(mode === "cancel" ? "Conversion cancelled" : "Storage failed");
     if (mode === "storage") expect(open).toHaveBeenCalled();
-  } finally {await sourceStore.close(); await tape.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await sourceStore.close(); await tape.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });

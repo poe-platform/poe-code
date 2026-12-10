@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createPandocCommand} from "./command.js";
 
@@ -16,7 +16,7 @@ for (const retained of [false, true]) it(`parses YAML strings as Markdown inline
   const inputs = [{bytes: new TextEncoder().encode(markdown)}];
   let output = "";
   if (retained) await convertToOutput(inputs, {from: "markdown", to: "json"}, {
-    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   else {
@@ -29,7 +29,7 @@ for (const retained of [false, true]) it(`parses YAML strings as Markdown inline
 it("parses YAML formatting through the public command", async () => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     args: ["-f", "markdown", "-t", "json"], stdin: (async function* () {yield new TextEncoder().encode(markdown);})(),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},

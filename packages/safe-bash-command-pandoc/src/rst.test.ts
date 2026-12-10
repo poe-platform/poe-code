@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { convert, readDocument } from "./engine.js";
 import { createStandalonePandocCommand } from "./safe-bash.js";
 import type { ConversionContext } from "./types.js";
@@ -323,14 +323,14 @@ it("bounds substitution expansion before AST completion", async () => {
   await expect(read("|x|\n\n.. |x| replace:: long replacement", {limits: {expandedBytes: 3}})).rejects.toMatchObject({code: "E_LIMIT"});
 });
 it("converts RST in the thin byte adapter with memfs include and no partial output", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/book"); await fs.writeFile("/book/part.rst", bytes("**Included**"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/book"); await writeFuseFile(fs, "/book/part.rst", bytes("**Included**"));
   const stdout = vi.fn(async (_b: Uint8Array) => {}), stderr = vi.fn(async (_b: Uint8Array) => {});
-  const ctx = {args: ["-f", "rst", "-t", "html"], stdin: [bytes(".. include:: part.rst")], cwd: "/book", fs: fs.fuse!, stdout: {write: stdout}, stderr: {write: stderr}, signal: new AbortController().signal};
+  const ctx = {args: ["-f", "rst", "-t", "html"], stdin: [bytes(".. include:: part.rst")], cwd: "/book", fs, stdout: {write: stdout}, stderr: {write: stderr}, signal: new AbortController().signal};
   expect(await createStandalonePandocCommand().execute(ctx)).toEqual({exitCode: 0});
   expect(new TextDecoder().decode(stdout.mock.calls[0]?.[0])).toBe("<p><strong>Included</strong></p>\n");
   stdout.mockClear();
   expect(await createStandalonePandocCommand().execute({...ctx, args: [...ctx.args, "-o", "failed.html"], stdin: [bytes(".. include:: missing.rst")]})).toEqual({exitCode: 9});
-  await expect(fs.stat("/book/failed.html")).rejects.toMatchObject({code: "ENOENT"});
+  await expect(statFusePath(fs, "/book/failed.html")).rejects.toMatchObject({code: "ENOENT"});
   expect(stdout).not.toHaveBeenCalled();
 });

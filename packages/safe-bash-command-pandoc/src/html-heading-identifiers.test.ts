@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {convert} from "./engine.js";
 import {createPandocCommand} from "./command.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 
 it.each([
   ["<h2>Hello World</h2>", [["hello-world", [], []]]],
@@ -19,7 +19,7 @@ it.each([
 it("exposes HTML heading identifiers through the public command", async () => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     args: ["-f", "html", "-t", "json"], stdin: (async function* () {yield new TextEncoder().encode("<h2>Hello World</h2>");})(),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},

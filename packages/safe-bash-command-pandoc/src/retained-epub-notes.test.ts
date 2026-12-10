@@ -1,5 +1,6 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import type {Limits} from "./types.js";
 import {ExecutionContext} from "./execution.js";
@@ -7,11 +8,13 @@ import {BackedJson} from "./backed-json.js";
 import {RetainedRtfAst, type RtfValue} from "./retained-rtf-ast.js";
 import {RetainedEpubNotes} from "./retained-epub-notes.js";
 
+afterEach(() => vi.restoreAllMocks());
+
 async function fixture(run: (ast: RetainedRtfAst, notes: RetainedEpubNotes, render: (root: RtfValue) => Promise<unknown>) => Promise<void>, limits: Partial<Limits> = {}) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), wire = new PagedStorage(owner, 1);
   const ctx = new ExecutionContext("read", {limits, yield: async () => {}});
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole reads forbidden"));
   const ast = new RetainedRtfAst(storage, units => ctx.cooperate(units));
   try {
     await run(ast, new RetainedEpubNotes(ast, storage, ctx), async root => {
@@ -21,7 +24,7 @@ async function fixture(run: (ast: RetainedRtfAst, notes: RetainedEpubNotes, rend
       return JSON.parse(text);
     });
   } finally {await storage.close(); await wire.close(); await ctx.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 const reference = async (ast: RetainedRtfAst, key: string) => ast.tag("Link", await ast.value([["", [], [["data-epub-type", "noteref"]]], [await ast.tag("Str", await ast.value("1"))], ["#" + encodeURI(key), ""]]));
 

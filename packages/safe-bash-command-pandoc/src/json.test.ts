@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { convertToOutput, convert, readDocument, writeDocument } from "./index.js";
 import type { Document } from "./types.js";
 
@@ -519,11 +519,11 @@ it.each([
   const source = input(value);
   const expected = await convert([source], {from: "json", to: "json"}, {});
   let text = "";
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   await convertToOutput([source], {from: "json", to: "json"}, {
-    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(expected).toMatchObject({text});
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

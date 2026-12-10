@@ -1,12 +1,12 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import type {ResourceFileSystem} from "./types.js";
 
 it.each(["rtf", "odt", "extract"].flatMap(to =>
   ["factory-cancel", "pending-cancel", "factory-throw"].map(mode => ({to, mode}))))(
   "owns filesystem image streams for $to during $mode", async ({to, mode}) => {
-    const backing = new MemoryFileSystem(), controller = new AbortController();
+    const backing = createMemoryFuseFileSystem(), controller = new AbortController();
     let releasePull: ((part: IteratorResult<Uint8Array>) => void) | undefined;
     const next = vi.fn(() => {
       controller.abort();
@@ -38,7 +38,7 @@ it.each(["rtf", "odt", "extract"].flatMap(to =>
     }))};
     const context = {
       signal: controller.signal, resourceFiles: fs,
-      workingFiles: {fs: backing.fuse!, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: backing, directory: "/", cacheBytes: 16384},
       output: {write, close, async abort() {}}
     };
     const pending = to === "extract"
@@ -52,6 +52,6 @@ it.each(["rtf", "odt", "extract"].flatMap(to =>
     expect(write).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
     expect(writeStream).not.toHaveBeenCalled();
-    expect(await backing.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing, "/")).toEqual([]);
   }
 );

@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {readDocument, writeDocument, convert, convertToOutput} from "./engine.js";
 import {normalizeDocument} from "./ast.js";
 import type {Document} from "./types.js";
@@ -21,9 +21,9 @@ it.each(["plain", "html", "commonmark", "rst", "latex", "rtf", "odt"])("rejects 
   await expect(writeDocument(document, {to}, {})).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE", message: expect.stringContaining("Vector requires JSON, DOCX, or PDF output")});
 });
 it("retains Vector JSON in the storage-backed conversion path", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const chunks: Uint8Array[] = [];
-  await convertToOutput([input], {from: "json", to: "json"}, {workingFiles: {fs: nativeFs, directory: "/"}, output: {write: async bytes => {chunks.push(bytes);}, async close() {}, async abort() {}}});
+  await convertToOutput([input], {from: "json", to: "json"}, {workingFiles: {fs, directory: "/"}, output: {write: async bytes => {chunks.push(bytes);}, async close() {}, async abort() {}}});
   expect(JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))).toEqual(wire);
 });
 it.each(["docx", "pdf"])("defers detailed Vector geometry validation to the shared Rust %s exporter", async to => {
@@ -32,14 +32,14 @@ it.each(["docx", "pdf"])("defers detailed Vector geometry validation to the shar
   await expect(writeDocument(invalid, {to}, {})).rejects.toMatchObject({code: "E_AST"});
 });
 it("rejects Vector for storage-backed text output before publishing", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   let writes = 0;
   await expect(convertToOutput([input], {from: "json", to: "plain"}, {
-    workingFiles: {fs: nativeFs, directory: "/"},
+    workingFiles: {fs, directory: "/"},
     output: {async write() {writes++;}, async close() {}, async abort() {}},
   })).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE", message: expect.stringContaining("Vector requires JSON, DOCX, or PDF output")});
   expect(writes).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 it.each(["docx", "pdf"])("passes valid custom scenes through the legacy %s writer", async to => {
   const output = await writeDocument(document, {to}, {});

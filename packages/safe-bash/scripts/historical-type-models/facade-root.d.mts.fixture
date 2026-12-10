@@ -1,0 +1,5 @@
+// Compile-only transitional pathname constructors for dated standalone drivers.
+export * from "../../src/index.js";
+export { MemoryFileSystem, type FileSystem, type FileStat } from "./memory-filesystem.mjs";
+import type { MemoryFileSystem } from "./memory-filesystem.mjs";
+export declare function createMemoryFileSystem(): MemoryFileSystem;

@@ -1,7 +1,10 @@
-// Historical facade constructor only; this declaration has no runtime implementation.
+// Compile-only retired constructors and helper signatures; no runtime qualification.
 export * from "../../src/index.js";
+export { MemoryFileSystem, RealFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, S3FileSystem, WebDavFileSystem, type FileSystem, type FileStat } from "./memory-filesystem.mjs";
+import type { FileSystem } from "./memory-filesystem.mjs";
 import type { Shell as CurrentShell, ShellOptions } from "../../src/shell/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-export type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { instrument as currentInstrument, invoke as currentInvoke } from "../../tests/commands/diff-patch-stress/safety/helpers.js";
 export type Shell = CurrentShell;
-export declare const Shell: new (options: Omit<ShellOptions, "fs"> & { readonly fs: FileSystem }) => CurrentShell;
+export declare const Shell: new(options: Omit<ShellOptions, "fs"> & { readonly fs: FileSystem | ShellOptions["fs"] }) => CurrentShell;
+export declare function instrument(backing: FileSystem, hooks?: Parameters<typeof currentInstrument>[1]): Omit<ReturnType<typeof currentInstrument>, "fs"> & { fs: FileSystem };
+export declare function invoke(fs: FileSystem, tool: "diff" | "patch", invocation?: Parameters<typeof currentInvoke>[2]): ReturnType<typeof currentInvoke>;

@@ -1,1 +1,1 @@
-export type { FileSystem, FsOptions, ReadOnlyFileSystem, WebDavFetch, WebDavFileSystem, WebDavFileSystemOptions } from "@poe-code/safe-fs";
+export type { FileSystem, FsOptions, ReadOnlyFileSystem, WebDavFetch, WebDavFileSystem, WebDavFileSystemOptions } from "./memory-filesystem.mjs";

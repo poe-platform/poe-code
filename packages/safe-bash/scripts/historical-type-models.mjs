@@ -76,8 +76,8 @@ export const historicalTypeModelDefinitions = Object.freeze([
 
 export const historicalMemoryTypeModelDefinition = Object.freeze({
   path: "scripts/historical-type-models/memory-filesystem.d.mts.fixture",
-  bytes: 348,
-  sha256: "61f69dedb613ca7fd9980ba03ce6dc2fc71a7ae42ef50fbb7c2efe45d53fb522",
+  bytes: 3789,
+  sha256: "145bfd20db3d222130c65299d12a5784980dc1daed6b0ec9c7a350ae00532cc6",
   caller: "tests/commands/diff-patch-stress/gnu-revised-acceptance/lab.ts",
   specifier: "../../../../src/fs/memory/index.js",
   resolvedPath: "src/fs/memory/index.ts",
@@ -90,14 +90,17 @@ export const historicalMemoryTypeModelDefinition = Object.freeze({
 
 export const historicalPruningTypeModelDefinition = Object.freeze({
   "path": "scripts/historical-type-models/pruning-root.d.mts.fixture",
-  "bytes": 489,
-  "sha256": "c7ae8ef5aae4c8cc83c0e5427b2040d055c9c5784265a35bc77f1bfe28ede1ee",
+  "bytes": 1102,
+  "sha256": "f887abec1225a4dfb6bd5d011df3e6718b725246cd7443b400cf7b875afead71",
   "originalHarnessSha256": "732f2187542b6ff5cf157b2f9ee63ca56e48e656cfe9115e5293c0f1e5177c7b",
   "qualification": "Compile-only retired facade API. Imported harness bytes already differ from the original seal; no original-evidence or current-runtime qualification.",
   "inputs": [
     {
       "path": "tests/commands/diff-patch-stress/pruning-adversarial/harness.ts",
-      "specifier": "../../../../src/index.js",
+      "imports": [
+        { "specifier": "../../../../src/index.js", "resolvedPath": "src/index.ts" },
+        { "specifier": "../../../../src/fs/real/index.js", "resolvedPath": "src/fs/real/index.ts" }
+      ],
       "bytes": 11349,
       "sha256": "ccf98d2edf1079a6eb8f272b2d45349fb4a18ddfc8aca816b5d57e07a95a894d"
     },
@@ -108,6 +111,17 @@ export const historicalPruningTypeModelDefinition = Object.freeze({
       "sha256": "8356af070de69ed3c87cdf400a936192171cfb53b928ccacb5de7983092148f4"
     },
     {
+      "path": "tests/commands/diff-patch-stress/gnu-revised-acceptance/lab.ts",
+      "bytes": 5448,
+      "sha256": "a62e60c75c7fe51acfc4f830c95e2656ca0cbe93b60d66e6c4ce7e9fa6085fdf",
+      "imports": [
+    {
+      "specifier": "../safety/helpers.js",
+      "resolvedPath": "tests/commands/diff-patch-stress/safety/helpers.ts"
+    }
+  ]
+},
+    {
       "path": "tests/commands/diff-patch-stress/pruning-adversarial/run.ts",
       "bytes": 4957,
       "sha256": "415af2fc6e4adb7bddd2400c727b77e418390ff9fc43bcef6e168a48b3c2c6ab"
@@ -117,8 +131,8 @@ export const historicalPruningTypeModelDefinition = Object.freeze({
 
 export const historicalWebDavTypeModelDefinition = Object.freeze({
   "path": "scripts/historical-type-models/webdav-filesystem.d.mts.fixture",
-  "bytes": 140,
-  "sha256": "cdb81cd8bb890bbe7e0788764f229ddc783f7c89f41528a7d9870302e8faca40",
+  "bytes": 146,
+  "sha256": "d848b6231341ef8d18a376d620bb59a22a9c89c6a92afbeadb8305a3543d2276",
   "qualification": "Compile-only historical public filesystem type import; no runtime qualification.",
   "inputs": [
     {
@@ -132,8 +146,8 @@ export const historicalWebDavTypeModelDefinition = Object.freeze({
 
 export const historicalPruningConsumerTypeModelDefinition = Object.freeze({
   path: "scripts/historical-type-models/pruning-consumer.d.mts.fixture",
-  bytes: 518,
-  sha256: "fe33bff166d865173edc81ccb65fea00a0d234bd76a51f8517219e6275270676",
+  bytes: 1106,
+  sha256: "eb852f182cee988db4e825374da24dc88246e3f2229a4cc644c40b5d6fa3b701",
   originalHarnessSha256: "2a60f66ed9684b715ed3b9bccbc88566853f0a89fb238dc0a732c1dff12594a2",
   qualification: "Compile-only retired pruning internals. Imported consumer bytes already differ from the original seal; no original-evidence or current-runtime qualification.",
   inputs: [
@@ -144,6 +158,19 @@ export const historicalPruningConsumerTypeModelDefinition = Object.freeze({
       imports: [
         { specifier: "../../../../src/commands/diff-patch/shared.js", resolvedPath: "src/commands/diff-patch/shared.ts" },
         { specifier: "../../../../src/commands/diff-patch/patch-gnu-paths.js", resolvedPath: "src/commands/diff-patch/patch-gnu-paths.ts" },
+        { specifier: "../../../../src/fs/memory/index.js", resolvedPath: "src/fs/memory/index.ts" },
+        { specifier: "../helpers.js", resolvedPath: "tests/commands/diff-patch/helpers.ts" },
+        { specifier: "@poe-code/safe-fs/runtime-core", resolvedPath: "../safe-fs/src/runtime-core.ts", additionalResolvedPaths: ["../safe-fs/dist/runtime-core.d.ts"] },
+      ],
+    },
+    {
+      path: "tests/commands/diff-patch-stress/gnu-target-classification/probe.ts",
+      bytes: 21907,
+      sha256: "8bc4c13bc1fc064e27bcecae616bfbdaa84c0c0a279ccaf7d35ee96e03acf0de",
+      qualification: "Frozen b92841a8 native comparison driver; REPORT.md and evidence.test.ts preserve its historical calibration. Compile-only current pathname import slice, no runtime qualification.",
+      imports: [
+        { specifier: "../../../../src/fs/memory/index.js", resolvedPath: "src/fs/memory/index.ts" },
+        { specifier: "../formats/helpers.js", resolvedPath: "tests/commands/diff-patch-stress/formats/helpers.ts" },
       ],
     },
     {
@@ -152,6 +179,120 @@ export const historicalPruningConsumerTypeModelDefinition = Object.freeze({
       sha256: "060212b2fe6bb63cc65eb84d0e1012c459ff0126fd38afd1e204af476f6ed741",
     },
   ],
+});
+
+export const historicalFacadeTypeModelDefinition = Object.freeze({
+  path: "scripts/historical-type-models/facade-root.d.mts.fixture",
+  bytes: 342,
+  sha256: "bc84a9505f5afdffa911be87991287847930cddd749bbbaed9dee3cc060ab402",
+  qualification: "Compile-only pathname API for dated network source-gated drivers, the source-pinned jq legacy proof and retired du old-stat type input. Imported bytes include earlier migrations; no original-evidence or current-runtime qualification.",
+  inputs: [
+  {
+    "path": "tests/commands/network-stress/product.ts",
+    "bytes": 11942,
+    "sha256": "e0872ca2b2ad4112ac3ed1b31fe0aa405d373040dfc79979bf4b7cba675ea7d0",
+    "imports": [
+      {
+        "specifier": "@poe-code/safe-fs/runtime-core",
+        "resolvedPath": "../safe-fs/src/runtime-core.ts",
+        "additionalResolvedPaths": [
+          "../safe-fs/dist/runtime-core.d.ts"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/network-stress/retry-lifecycle.ts",
+    "bytes": 9700,
+    "sha256": "dd243687ac26571b08a83dcc1810af9ef13085ec9bae414d68b6032ce37a8573",
+    "imports": [
+      {
+        "specifier": "@poe-code/safe-fs/runtime-core",
+        "resolvedPath": "../safe-fs/src/runtime-core.ts",
+        "additionalResolvedPaths": [
+          "../safe-fs/dist/runtime-core.d.ts"
+        ]
+      },
+      {
+        "specifier": "../../../src/index.js",
+        "resolvedPath": "src/index.ts"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/network-stress/retry-lifecycle-v2.ts",
+    "bytes": 9841,
+    "sha256": "08bffb1817d56c08d45beb03e6994c681b861243267d05886162fd237970a818",
+    "imports": [
+      {
+        "specifier": "@poe-code/safe-fs/runtime-core",
+        "resolvedPath": "../safe-fs/src/runtime-core.ts",
+        "additionalResolvedPaths": [
+          "../safe-fs/dist/runtime-core.d.ts"
+        ]
+      },
+      {
+        "specifier": "../../../src/index.js",
+        "resolvedPath": "src/index.ts"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/network-stress/supplement.ts",
+    "bytes": 14274,
+    "sha256": "1270ae3db6c79e5521d8999e7f9121aaa15e98bcabe29a4810b988e52822401e",
+    "imports": [
+      {
+        "specifier": "@poe-code/safe-fs/runtime-core",
+        "resolvedPath": "../safe-fs/src/runtime-core.ts",
+        "additionalResolvedPaths": [
+          "../safe-fs/dist/runtime-core.d.ts"
+        ]
+      },
+      {
+        "specifier": "../../../src/index.js",
+        "resolvedPath": "src/index.ts",
+        "occurrences": 2
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/network-stress/final-verification/independent.ts",
+    "bytes": 10473,
+    "sha256": "c03f1a8d6be62fbaa4938c0a8b2cb4f1814177411f441e6dc7d5782421e40604",
+    "imports": [
+      {
+        "specifier": "../../../../src/index.js",
+        "resolvedPath": "src/index.ts"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/structured-stress/jq-42-independent-review/legacy-proof.ts",
+    "bytes": 10750,
+    "sha256": "7cb519fcca94f648e6073b0dc2a2105739bd7e15f0d31864fa777c5951c329b6",
+    "imports": [
+      {
+        "specifier": "../../../../src/index.js",
+        "resolvedPath": "src/index.ts"
+      }
+    ]
+  },
+  {
+    "path": "tests/commands/du/independent/typed-oldstats.ts",
+    "bytes": 190,
+    "sha256": "e39bdbfa472c67dca513252fe855b3a8d6e444ee4bdecf8e7a101e8cd0df2338",
+    "imports": [
+      {
+        "specifier": "@poe-code/safe-fs/runtime-core",
+        "resolvedPath": "../safe-fs/src/runtime-core.ts",
+        "additionalResolvedPaths": [
+          "../safe-fs/dist/runtime-core.d.ts"
+        ]
+      }
+    ]
+  }
+],
 });
 
 function assertAbsentInput(root, path, fileSystem, boundaries) {
@@ -240,6 +381,12 @@ export function createHistoricalCompilerHost(options, admission, baseHost = ts.c
             resolutionCaches.set(compilerOptions, cache);
           }
         }
+        // Authenticated declaration models may share another admitted declaration.
+        if (admission.models.has(containingFile) && literal.text.startsWith(".") && literal.text.endsWith(".mjs")) {
+          const model = resolve(dirname(containingFile), literal.text.slice(0, -4) + ".d.mts");
+          assert.ok(admission.models.has(model), `historical model dependency must be admitted: ${containingFile} -> ${literal.text}`);
+          return { resolvedModule: { resolvedFileName: model, extension: ts.Extension.Dmts, isExternalLibraryImport: false } };
+        }
         const resolution = ts.resolveModuleName(literal.text, containingFile, compilerOptions, caller ? baseHost : resolutionHost, cache, redirectedReference, ts.getModeForUsageLocation(containingSourceFile, literal, compilerOptions));
         if (caller?.memory && literal.text === caller.memory.specifier) {
           assert.equal(containingSourceFile.text, caller.text, `historical compiler caller changed: ${containingFile}`);
@@ -273,7 +420,7 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
   });
   if (!parsed) return { status: 1, diagnostics: configDiagnostics };
   assert.equal(parsed.options.strict, true, "historical source typecheck requires existing strict configuration");
-  for (const definition of [historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition]) {
+  for (const definition of [historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition, historicalFacadeTypeModelDefinition]) {
     if (!definition.inputs.some(input => parsed.fileNames.includes(join(root, input.path)))) continue;
     const modelFileName = join(root, definition.path.slice(0, -".fixture".length));
     for (const extension of [".d.mts", ".mts", ".mjs"]) assertAbsentInput(root, definition.path.replace(".d.mts.fixture", extension), fileSystem, boundaries);
@@ -284,13 +431,23 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
       if (!edges.length) continue;
       const source = ts.createSourceFile(input.path, text, ts.ScriptTarget.Latest, true);
       const imports = new Map();
-      for (const { specifier, resolvedPath } of edges) {
-        assert.equal(source.statements.filter(statement => ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === specifier).length, 1, `historical import edge changed: ${input.path}`);
-        const resolvedPaths = [join(root, resolvedPath)];
+      for (const { specifier, resolvedPath, additionalResolvedPaths = [], occurrences = 1 } of edges) {
+        let count = 0;
+        const inspect = node => {
+          const literal = ts.isImportDeclaration(node) ? node.moduleSpecifier
+            : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0]
+            : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
+          if (literal && ts.isStringLiteral(literal) && literal.text === specifier) count++;
+          ts.forEachChild(node, inspect);
+        };
+        inspect(source);
+        assert.equal(count, occurrences, `historical import edge changed: ${input.path}`);
+        const resolvedPaths = [resolvedPath, ...additionalResolvedPaths].map(path => resolve(root, path));
         if (specifier === "virtual-bash") resolvedPaths.push(join(root, "dist/index.d.ts"));
         imports.set(specifier, { text, specifier, modelFileName, resolvedPaths });
       }
-      admission.callers.set(join(root, input.path), { text, imports });
+      const previous = admission.callers.get(join(root, input.path));
+      admission.callers.set(join(root, input.path), { ...previous, text, imports: new Map([...(previous?.imports ?? []), ...imports]) });
     }
   }
   for (const path of parsed.fileNames) assert.ok(!admission.models.has(resolve(path)), `historical model cannot be a source root: ${path}`);

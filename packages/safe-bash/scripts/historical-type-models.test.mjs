@@ -8,7 +8,7 @@ import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";
 import { loadBoundaries } from "./integration-inputs.mjs";
 import { readRegularInput } from "./typecheck-integration-inputs.mjs";
-import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
+import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition, historicalFacadeTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
 import { currentProfile } from "../tests/plugins/stream-five-public/current-profile.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -32,6 +32,10 @@ function fixture() {
   }
   const model = historicalMemoryTypeModelDefinition;
   files[join(root, model.path)] = readRegularInput(packageRoot, model.path, model.bytes, fs, actualBoundaries);
+  for (const definition of [historicalPruningTypeModelDefinition, historicalPruningConsumerTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalFacadeTypeModelDefinition]) {
+    for (const input of [definition, ...definition.inputs]) files[join(root, input.path)] = readRegularInput(packageRoot, input.path, input.bytes, fs, actualBoundaries);
+    for (const input of definition.inputs) for (const edge of input.imports ?? []) files[join(root, edge.resolvedPath)] ??= "export {};\n";
+  }
   const fileSystem = createFsFromVolume(Volume.fromJSON(files));
   const system = {
     ...ts.sys,
@@ -136,6 +140,12 @@ test("selected historical pruning callers use a hashed declaration without quali
     specimen.fileSystem.writeFileSync(join(root, input.path), readRegularInput(packageRoot, input.path, input.bytes));
   }
   specimen.fileSystem.writeFileSync(join(root, "src/index.ts"), 'export class Shell {}\n');
+  for (const input of definition.inputs) for (const edge of input.imports ?? []) {
+    const path = join(root, edge.resolvedPath);
+    if (specimen.fileSystem.existsSync(path)) continue;
+    specimen.fileSystem.mkdirSync(dirname(path), { recursive: true });
+    specimen.fileSystem.writeFileSync(path, "export {};\n");
+  }
   specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
     compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true },
     files: definition.inputs.map(input => input.path),
@@ -149,8 +159,10 @@ test("selected historical pruning callers use a hashed declaration without quali
   for (const input of definition.inputs) {
     const path = join(root, input.path), original = specimen.fileSystem.readFileSync(path);
     assert.equal(result.program.getSourceFile(path).text, original.toString());
-    specimen.fileSystem.appendFileSync(path, "\n");
-    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input (size|hash) changed|unadmitted type-input/);
+    const changed = Buffer.from(original);
+    changed[0] ^= 1;
+    specimen.fileSystem.writeFileSync(path, changed);
+    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input hash changed/);
     specimen.fileSystem.writeFileSync(path, original);
   }
   specimen.fileSystem.writeFileSync(model, "export {};\n");
@@ -204,7 +216,8 @@ test("dated pruning consumer authenticates both retired internal imports without
     specimen.fileSystem.writeFileSync(join(root, edge.resolvedPath), "export {};\n");
   }
   specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
-    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true }, files: [input.path],
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true,
+      paths: { "@poe-code/safe-fs/runtime-core": ["../safe-fs/src/runtime-core.ts"] } }, files: [input.path],
   }));
   const result = checkHistoricalSources(root, { ...specimen, boundaries });
   const model = join(root, definition.path.slice(0, -".fixture".length));
@@ -220,12 +233,70 @@ test("dated pruning consumer authenticates both retired internal imports without
   assert.equal(source.text, specimen.fileSystem.readFileSync(path, "utf8"));
   for (const input of definition.inputs) {
     const path = join(root, input.path), original = specimen.fileSystem.readFileSync(path);
-    specimen.fileSystem.appendFileSync(path, "\n");
-    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input (size|hash) changed|unadmitted type-input/);
+    const changed = Buffer.from(original);
+    changed[0] ^= 1;
+    specimen.fileSystem.writeFileSync(path, changed);
+    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input hash changed/);
     specimen.fileSystem.writeFileSync(path, original);
   }
   specimen.fileSystem.writeFileSync(model, "export {};\n");
   assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical runtime\/model path must remain absent/);
+});
+
+test("dated network, jq and du imports use only their authenticated compile-only pathname model", () => {
+  const specimen = fixture(), definition = historicalFacadeTypeModelDefinition;
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true,
+      paths: { "@poe-code/safe-fs/runtime-core": ["../safe-fs/src/runtime-core.ts"] } },
+    files: definition.inputs.map(input => input.path),
+  }));
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  const model = join(root, definition.path.slice(0, -".fixture".length));
+  assert.ok(result.program.getSourceFile(model).isDeclarationFile);
+  assert.ok(result.program.getSourceFile(join(root, "scripts/historical-type-models/memory-filesystem.d.mts")).isDeclarationFile);
+  for (const input of definition.inputs) {
+    const path = join(root, input.path), original = specimen.fileSystem.readFileSync(path);
+    const source = result.program.getSourceFile(path);
+    assert.equal(source.text, original.toString());
+    const literals = [];
+    const inspect = node => {
+      if (ts.isImportDeclaration(node)) literals.push(node.moduleSpecifier);
+      else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) literals.push(node.arguments[0]);
+      else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) literals.push(node.argument.literal);
+      ts.forEachChild(node, inspect);
+    };
+    inspect(source);
+    for (const edge of input.imports) {
+      const matches = literals.filter(literal => ts.isStringLiteral(literal) && literal.text === edge.specifier);
+      assert.equal(matches.length, edge.occurrences ?? 1);
+      for (const literal of matches) assert.equal(result.program.getResolvedModuleFromModuleSpecifier(literal, source).resolvedModule.resolvedFileName, model);
+    }
+    const changed = Buffer.from(original);
+    changed[0] ^= 1;
+    specimen.fileSystem.writeFileSync(path, changed);
+    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input hash changed/);
+    specimen.fileSystem.writeFileSync(path, original);
+  }
+  specimen.fileSystem.writeFileSync(model, "export {};\n");
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical runtime\/model path must remain absent/);
+});
+
+for (const target of ["../safe-fs/src/runtime-core.ts", "../safe-fs/dist/runtime-core.d.ts"]) test(`historical runtime-core import admits exactly the selected source or declaration route: ${target}`, () => {
+  const specimen = fixture();
+  const input = historicalFacadeTypeModelDefinition.inputs.find(input => input.path.endsWith("/typed-oldstats.ts"));
+  specimen.fileSystem.mkdirSync(dirname(join(root, target)), { recursive: true });
+  specimen.fileSystem.writeFileSync(join(root, target), "export {};\n");
+  const config = { compilerOptions: { strict: true, module: "NodeNext", types: [], noLib: true,
+    paths: { "@poe-code/safe-fs/runtime-core": [target] } }, files: [input.path] };
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify(config));
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  const source = result.program.getSourceFile(join(root, input.path));
+  const literal = source.statements[0].moduleSpecifier;
+  assert.equal(result.program.getResolvedModuleFromModuleSpecifier(literal, source).resolvedModule.resolvedFileName,
+    join(root, historicalFacadeTypeModelDefinition.path.slice(0, -".fixture".length)));
+  config.compilerOptions.paths["@poe-code/safe-fs/runtime-core"] = ["./tests/normal.ts"];
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify(config));
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical import resolution changed/);
 });
 
 function resolveImport(host, path, specifier, compilerOptions = options) {
@@ -362,7 +433,25 @@ test("only the authenticated lab memory import uses the compile-only raw-memory 
   assert.equal(resolveImport(host, model, "../../src/fs/memory/index.js").resolvedFileName, original);
 });
 
-test("raw-memory lstat narrowing retains private lineage and leaves current filesystem/device character types intact", () => {
+test("historical pathname methods do not inherit from the removed current constructor", () => {
+  const specimen = fixture();
+  specimen.fileSystem.writeFileSync(join(root, "src/fs/memory/index.ts"), "export declare function createMemoryFuseFileSystem(): { root: object };\n");
+  const admission = admitHistoricalTypeModels(root, specimen.fileSystem, boundaries);
+  addStandardLibrary(specimen.fileSystem);
+  const compilerOptions = { ...options, target: ts.ScriptTarget.ES5, noLib: false };
+  const program = ts.createProgram({ rootNames: [join(root, historicalMemoryTypeModelDefinition.caller)], options: compilerOptions,
+    host: createHistoricalCompilerHost(compilerOptions, admission, specimen.baseHost) });
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(join(root, "scripts/historical-type-models/memory-filesystem.d.mts"));
+  const symbol = checker.getExportsOfModule(checker.getSymbolAtLocation(source)).find(symbol => symbol.name === "MemoryFileSystem");
+  const memory = checker.getDeclaredTypeOfSymbol(symbol);
+  for (const method of ["lstat", "readFile", "writeFile", "readdir", "mkdir", "symlink", "readlink"]) {
+    assert.ok(memory.getProperty(method), `retired pathname method ${method} must not depend on current exports`);
+  }
+  assert.equal(memory.getProperty("root"), undefined, "historical model must not pretend to be current FUSE");
+});
+
+test("historical raw-memory lstat narrows numeric metadata without claiming current private lineage", () => {
   const specimen = admittedFixture();
   addStandardLibrary(specimen.fileSystem);
   const lab = join(root, historicalMemoryTypeModelDefinition.caller);
@@ -385,9 +474,9 @@ test("raw-memory lstat narrowing retains private lineage and leaves current file
   assert.deepEqual(nodeKinds(resultType(filesystem, "lstat")), ["character", "directory", "file", "symlink"]);
   const device = checker.getReturnTypeOfSignature(checker.getTypeOfSymbolAtLocation(currentExports.get("createDeviceFileSystem"), program.getSourceFile(current)).getCallSignatures()[0]);
   assert.deepEqual(nodeKinds(resultType(device, "lstat")), ["character", "directory", "file", "symlink"]);
-  assert.equal(checker.isTypeAssignableTo(modeled, ordinary), true);
+  assert.equal(checker.isTypeAssignableTo(modeled, ordinary), false, "retired structural types must not claim current private lineage");
   assert.equal(checker.isTypeAssignableTo(ordinary, modeled), false);
-  assert.equal(modeled.getProperty("identity"), ordinary.getProperty("identity"));
+  assert.equal(modeled.getProperty("identity"), undefined);
   assert.equal(checker.typeToString(checker.getTypeOfSymbolAtLocation(resultType(modeled, "lstat").getProperty("mode"), program.getSourceFile(current))), "number");
   assert.deepEqual(checker.getDeclaredTypeOfSymbol(currentExports.get("FileType")).types.map(type => type.value).sort(), ["character", "directory", "file", "symlink"]);
 });
@@ -443,29 +532,51 @@ test("current imports cannot borrow the warmed raw-memory compatibility declarat
   }
 });
 
-test("models contain only exported declarations, with no ambient modules, any types or implementations", () => {
-  const { admission, host } = admittedFixture();
-  for (const path of admission.models.keys()) {
-    const source = host.getSourceFile(path, ts.ScriptTarget.ES2023);
+test("all historical models contain only exported declarations and admitted type imports", () => {
+  const { fileSystem } = fixture();
+  const definitions = [...historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition,
+    historicalPruningConsumerTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalFacadeTypeModelDefinition];
+  const typeImports = new Set(["@poe-code/safe-fs/runtime-core", "../../src/fs/memory/index.js", "../../src/fs/s3/index.js",
+    "../../src/fs/webdav/index.js", "./memory-filesystem.mjs", "../../src/shell/index.js", "../../src/contracts/index.js",
+    "../../src/commands/diff-patch/shared.js", "../../tests/commands/diff-patch/helpers.js", "../../tests/commands/diff-patch-stress/safety/helpers.js"]);
+  for (const definition of definitions) {
+    const path = join(root, definition.path);
+    const source = ts.createSourceFile(path.slice(0, -".fixture".length), fileSystem.readFileSync(path, "utf8"), ts.ScriptTarget.ES2023, true);
+    assert.equal(source.isDeclarationFile, true);
     assert.deepEqual(source.parseDiagnostics, []);
     for (const statement of source.statements) {
       if (ts.isImportDeclaration(statement)) {
-        assert.equal(path, join(root, "scripts/historical-type-models/memory-filesystem.d.mts"));
-        assert.equal(statement.moduleSpecifier.text, "../../src/fs/memory/index.js");
+        assert.equal(statement.importClause.isTypeOnly, true);
+        assert.ok(typeImports.has(statement.moduleSpecifier.text));
         continue;
       }
-      assert.ok(ts.isFunctionDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isClassDeclaration(statement));
+      if (ts.isExportDeclaration(statement)) {
+        if (statement.moduleSpecifier) assert.ok(["./memory-filesystem.mjs", "../../src/index.js"].includes(statement.moduleSpecifier.text));
+        else assert.equal(statement.isTypeOnly, true);
+        continue;
+      }
+      assert.ok(ts.isFunctionDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isTypeAliasDeclaration(statement) || ts.isVariableStatement(statement));
       assert.ok(statement.modifiers.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword));
     }
     const inspect = node => {
       assert.notEqual(node.kind, ts.SyntaxKind.AnyKeyword);
       assert.equal(ts.isModuleDeclaration(node), false);
       if (ts.isFunctionDeclaration(node) || ts.isConstructorDeclaration(node)) assert.equal(node.body, undefined);
-      if (ts.isPropertyDeclaration(node)) assert.equal(node.initializer, undefined);
+      if (ts.isPropertyDeclaration(node) || ts.isVariableDeclaration(node)) assert.equal(node.initializer, undefined);
       ts.forEachChild(node, inspect);
     };
     inspect(source);
   }
+});
+
+test("historical model dependencies fail closed instead of resolving a missing declaration as any", () => {
+  const { admission, host } = admittedFixture();
+  const path = join(root, historicalPruningTypeModelDefinition.path.slice(0, -".fixture".length));
+  admission.models.set(path, readRegularInput(packageRoot, historicalPruningTypeModelDefinition.path, historicalPruningTypeModelDefinition.bytes).toString());
+  const memory = join(root, historicalMemoryTypeModelDefinition.path.slice(0, -".fixture".length));
+  assert.equal(resolveImport(host, path, "./memory-filesystem.mjs").resolvedFileName, memory);
+  admission.models.delete(memory);
+  assert.throws(() => resolveImport(host, path, "./memory-filesystem.mjs"), /historical model dependency must be admitted/);
 });
 
 test("admission uses the existing guarded read capability with exact per-input bounds", () => {

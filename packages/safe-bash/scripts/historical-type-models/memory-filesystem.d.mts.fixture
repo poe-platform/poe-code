@@ -1,7 +1,59 @@
-import { MemoryFileSystem as CurrentMemoryFileSystem } from "../../src/fs/memory/index.js";
+// Compile-only pathname API for authenticated historical callers; no runtime facade.
+import type { FuseFileSystem, ByteSource, FsOptions, ReadFileOptions, ReadDirectoryOptions, WriteFileOptions, MkdirOptions, RemoveOptions, ReadStreamOptions } from "@poe-code/safe-fs/runtime-core";
+import type { MemoryFileSystemOptions } from "../../src/fs/memory/index.js";
+import type { S3FuseOptions } from "../../src/fs/s3/index.js";
+import type { WebDavFuseOptions, WebDavFetch } from "../../src/fs/webdav/index.js";
+export type { FsOptions, WebDavFetch };
 
-export declare class MemoryFileSystem extends CurrentMemoryFileSystem {
-  lstat(...args: Parameters<CurrentMemoryFileSystem["lstat"]>): Promise<
-    Awaited<ReturnType<CurrentMemoryFileSystem["lstat"]>> & { type: "file" | "directory" | "symlink" }
-  >;
+export interface FileStat {
+  readonly type: "file" | "directory" | "symlink" | "character";
+  readonly size: number;
+  readonly mode: number;
+  readonly ino?: number;
+  readonly dev?: number;
+  readonly nlink?: number;
+  readonly atimeMs: number;
+  readonly mtimeMs: number;
+  readonly ctimeMs: number;
 }
+export interface FileSystem {
+  readonly fuse?: FuseFileSystem;
+  readonly capabilities: { readonly permissions: boolean; readonly readOnly?: boolean; readonly snapshotRmdir?: boolean };
+  readFile(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
+  writeFile(path: string, bytes: Uint8Array, options?: WriteFileOptions): Promise<void>;
+  appendFile(path: string, bytes: Uint8Array, options?: WriteFileOptions): Promise<void>;
+  stat(path: string, options?: FsOptions): Promise<FileStat>;
+  lstat(path: string, options?: FsOptions): Promise<FileStat>;
+  readdir(path: string, options?: ReadDirectoryOptions): Promise<{ name: string; type: FileStat["type"] }[]>;
+  mkdir(path: string, options?: MkdirOptions): Promise<void>;
+  rm(path: string, options?: RemoveOptions): Promise<void>;
+  rmdir?(path: string, options?: FsOptions): Promise<void>;
+  rename(source: string, destination: string, options?: FsOptions): Promise<void>;
+  copyFile(source: string, destination: string, options?: FsOptions): Promise<void>;
+  realpath(path: string, options?: FsOptions): Promise<string>;
+  access(path: string, mode?: number, options?: FsOptions): Promise<void>;
+  readlink?(path: string, options?: FsOptions): Promise<string>;
+  symlink?(target: string, path: string, options?: FsOptions): Promise<void>;
+  link?(source: string, destination: string, options?: FsOptions): Promise<void>;
+  chmod?(path: string, mode: number, options?: FsOptions): Promise<void>;
+  utimes?(path: string, atime: number, mtime: number, options?: FsOptions): Promise<void>;
+  truncate?(path: string, size?: number, options?: FsOptions): Promise<void>;
+  readStream?(path: string, options?: ReadStreamOptions): ByteSource;
+  writeStream?(path: string, source: ByteSource, options?: WriteFileOptions): Promise<void>;
+}
+export interface MemoryFileSystem extends Required<FileSystem> {
+  lstat(path: string, options?: FsOptions): Promise<FileStat & { readonly type: "file" | "directory" | "symlink" }>;
+}
+export declare const MemoryFileSystem: new(options?: MemoryFileSystemOptions) => MemoryFileSystem;
+export type RealFileSystem = Required<FileSystem>;
+export declare const RealFileSystem: new(root: string) => RealFileSystem;
+export declare const MountFileSystem: new(options: { root: FileSystem; mounts: Readonly<Record<string, FileSystem>> }) => FileSystem;
+export declare const OverlayFileSystem: new(options: { upper: FileSystem; lower: FileSystem }) => FileSystem;
+export type ReadOnlyFileSystem = FileSystem;
+export declare const ReadOnlyFileSystem: new(filesystem: FileSystem) => ReadOnlyFileSystem;
+export declare const S3FileSystem: new(options: S3FuseOptions) => FileSystem;
+export type WebDavFileSystemOptions = WebDavFuseOptions;
+export interface WebDavFileSystem extends FileSystem {
+  readonly capabilities: { readonly permissions: false };
+}
+export declare const WebDavFileSystem: new(options: WebDavFileSystemOptions) => WebDavFileSystem;

@@ -1,7 +1,11 @@
+// Compile-only retired pruning caller API; no runtime implementation.
+export { MemoryFileSystem, type FileSystem } from "./memory-filesystem.mjs";
+import type { FileSystem, MemoryFileSystem } from "./memory-filesystem.mjs";
 import type { CommandContext } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { Budget as CurrentBudget, DiffPatchOptions } from "../../src/commands/diff-patch/shared.js";
-
+import type { run as currentRun, Files } from "../../tests/commands/diff-patch/helpers.js";
 export type Budget = CurrentBudget;
 export declare const Budget: new(context: Omit<CommandContext, "fs"> & { readonly fs: FileSystem }, options: DiffPatchOptions) => Budget;
 export declare function pruneDirectories(parents: ReadonlySet<string>, budget: Budget): Promise<void>;
+export declare function filesystem(files?: Files): Promise<MemoryFileSystem>;
+export declare function run(tool: "diff" | "patch", args: readonly string[], options?: Omit<NonNullable<Parameters<typeof currentRun>[2]>, "fs"> & { readonly fs?: FileSystem }): Promise<Omit<Awaited<ReturnType<typeof currentRun>>, "fs"> & { fs: FileSystem }>;

@@ -83,16 +83,19 @@ it("never replays an emitted prefix after a native source failure", async () => 
   } finally { await fs.destroy(); }
 });
 
-it("closes a retained handle acquired after cancellation", async () => {
+it.each(["open", "openSnapshot"] as const)("closes a retained handle acquired after cancellation during %s", async phase => {
   const storage = await generated(0), controller = new AbortController();
-  const fs = { ...storage.fs, async open(...args: Parameters<FuseFileSystem["open"]>) {
-    const handle = await storage.fs.open(...args);
+  const fs: FuseFileSystem = { ...storage.fs };
+  if (phase === "open") delete fs.openSnapshot;
+  fs[phase] = async (ino, options) => {
+    const handle = await storage.fs[phase]!(ino, options);
     controller.abort(false);
     return handle;
-  } };
+  };
   try {
-    await expect(readFuseFileStream(fs, "/input", { signal: controller.signal }).next()).rejects.toBe(false);
-    expect(storage.state().closes).toBe(1);
+    await expect(readFuseFileStream(fs, "/input", { chunkSize: 4096, signal: controller.signal }).next()).rejects.toBe(false);
+    expect(controller.signal.aborted).toBe(true);
+    expect(storage.state()).toMatchObject({ closes: 1, reads: 0 });
   } finally { await fs.destroy(); }
 });
 
@@ -150,38 +153,43 @@ it.each([false, true])("return interrupts a pending native read and settles clea
   }
 });
 
-it.each(["lookup", "open"] as const)("return releases authority acquired after interruption during %s", async phase => {
+it.each(["lookup", "open", "openSnapshot"] as const)("return releases authority acquired after interruption during %s", async phase => {
   const storage = await generated(0);
   let entered!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
   let retained = 0;
+  let aborted = false;
+  let acquired = 0;
   const fs: FuseFileSystem = { ...storage.fs,
     async lookup(...args) {
       if (phase === "lookup") {
         entered();
-        await new Promise<void>(resolve => args[2]?.signal?.addEventListener("abort", () => resolve(), { once: true }));
+        await new Promise<void>(resolve => args[2]?.signal?.addEventListener("abort", () => { aborted = true; resolve(); }, { once: true }));
       }
       const entry = await storage.fs.lookup(args[0], args[1]);
       retained++;
       return entry;
     },
     async forget(...args) { retained -= args[1]; await storage.fs.forget(...args); },
-    async open(...args) {
-      if (phase === "open") {
-        entered();
-        await new Promise<void>(resolve => args[1]?.signal?.addEventListener("abort", () => resolve(), { once: true }));
-      }
-      return storage.fs.open(args[0]);
-    },
   };
-  const iterator = readFuseFileStream(fs, "/input");
+  if (phase === "open") delete fs.openSnapshot;
+  if (phase !== "lookup") fs[phase] = async (ino, options) => {
+    entered();
+    await new Promise<void>(resolve => options?.signal?.addEventListener("abort", () => { aborted = true; resolve(); }, { once: true }));
+    const handle = await storage.fs[phase]!(ino);
+    acquired++;
+    return handle;
+  };
+  const iterator = readFuseFileStream(fs, "/input", { chunkSize: 4096 });
   const next = iterator.next();
   await ready;
   try {
-    await iterator.return(undefined);
+    await expect(iterator.return(undefined)).resolves.toEqual({ done: true, value: undefined });
     await expect(next).resolves.toEqual({ done: true, value: undefined });
+    expect(aborted).toBe(true);
     expect(retained).toBe(0);
-    expect(storage.state().closes).toBe(phase === "open" ? 1 : 0);
+    expect(acquired).toBe(phase === "lookup" ? 0 : 1);
+    expect(storage.state()).toMatchObject({ closes: acquired, reads: 0 });
   } finally { await fs.destroy(); }
 });
 

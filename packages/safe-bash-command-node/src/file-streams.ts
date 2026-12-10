@@ -1,9 +1,8 @@
 /** File handles stay on the host; stream state and data buffers belong to the guest. */
 export const fileStreamsSource = String.raw`
-const fileStreamOptions = (path, options, writable) => {
-  if (typeof path !== 'string' || path.includes('\0')) throw new TypeError('Expected a virtual path');
+const fileStreamOptions = (options, writable) => {
   if (typeof options === 'string') options = {encoding:options};
-  if (options === undefined) options = {};
+  if (options == null) options = {};
   if (options === null || typeof options !== 'object') throw new TypeError('Expected file stream options');
   for (const key of Object.keys(options)) if (!['flags','encoding','mode','start','end','highWaterMark','signal','autoClose','emitClose'].includes(key) && !(writable && key === 'defaultEncoding')) throw new TypeError('Unsupported file stream option: ' + key);
   if (options.autoClose !== undefined && options.autoClose !== true) throw new TypeError('File streams require autoClose');
@@ -19,7 +18,8 @@ const fileStreamOptions = (path, options, writable) => {
 };
 function ReadStream(path, options) {
   if (!(this instanceof ReadStream)) return new ReadStream(path, options);
-  options = fileStreamOptions(path, options, false);
+  path = filePath(path);
+  options = fileStreamOptions(options, false);
   builtins.stream.Readable.call(this, options);
   this.path = path; this.flags = options.flags; this.mode = options.mode;
   this.start = options.start; this.end = options.end; this.pos = this.start;
@@ -61,7 +61,8 @@ Object.assign(ReadStream.prototype, {
 });
 function WriteStream(path, options) {
   if (!(this instanceof WriteStream)) return new WriteStream(path, options);
-  options = fileStreamOptions(path, options, true);
+  path = filePath(path);
+  options = fileStreamOptions(options, true);
   builtins.stream.Writable.call(this, {...options,defaultEncoding:options.encoding ?? options.defaultEncoding ?? 'utf8'});
   this.path = path; this.flags = options.flags; this.mode = options.mode;
   this.start = options.start; this.pos = this.start; this.fd = null; this.bytesWritten = 0;

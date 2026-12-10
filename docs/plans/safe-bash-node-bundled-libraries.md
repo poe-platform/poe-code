@@ -798,3 +798,22 @@ support from import-only smoke tests or substitute APIs.
   baseline and optional library probes including prepared PDF.js fonts/CMaps
   (18,854,506 JavaScript bytes, 5,970,776 compressed bytes, five WASM modules).
   No npm publication or deployed-worker acceptance is claimed.
+
+- PDF.js font/CMap support is verified on remote main as a07d0bee28. Its ordinary
+  file reader reproduced URLs serialized as literal paths, null stream options
+  rejected, and readable-stream's unimplemented Readable.toWeb adapter.
+- Filesystem path APIs now decode guest file URL objects before synchronous work
+  or callback/stream scheduling. Unicode, symlinks, URL mutation, invalid schemes,
+  remote authorities and encoded slashes are covered; numeric stdio and virtual
+  descriptor behavior remains intact. No host path or network authority is added.
+- Readable.toWeb now preserves guest backpressure, cancellation and object values,
+  copies byte buffers, propagates errors and closes virtual file descriptors.
+  Tests cover zero-sized queues, invalid strategies, failure during size accounting,
+  premature close and missing paths. Other Node/Web adapters remain unavailable.
+- Actual PDF.js reads absolute/relative virtual paths and file URLs, extracts text
+  through ranged reads, rejects missing/malformed documents and recovers afterward.
+  Provider acquisition/release counts balance after cancelled and ranged streams.
+  Verification: 296 units, 58 integrations, 18 public boundaries, scoped lint/typecheck
+  and maintained workspace build pass. Workerd passes all prior library probes
+  with file-backed PDF.js (18,856,545 JS bytes, 5,971,107 compressed, five WASM modules).
+  Standalone PR 365 remains open with passing checks. No publication/deployment.

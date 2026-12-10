@@ -2,6 +2,7 @@ import { bufferSource } from './commands/node/buffer.js';
 import { bufferNumbersSource } from './buffer-numbers.js';
 import { bufferWriteSource } from './buffer-write.js';
 import { webPlatformSource } from './web-platform.js';
+import { webStreamAdaptersSource } from './web-stream-adapters.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
 import { stdioSource } from './stdio.js';
@@ -95,6 +96,20 @@ globalThis.TextDecoder = class TextDecoder {
   }
 };
 ${webPlatformSource}
+const urlError = (code, message) => Object.assign(new TypeError(message), {code});
+const fileURLToPath = value => {
+  const parsed = typeof value === 'string' ? new URL(value) : value;
+  if (!(parsed instanceof URL)) throw new TypeError('Expected a file URL');
+  if (parsed.protocol !== 'file:') throw urlError('ERR_INVALID_URL_SCHEME','The URL must be of scheme file');
+  if (parsed.hostname !== '') throw urlError('ERR_INVALID_FILE_URL_HOST','File URL host must be empty or localhost');
+  if (parsed.pathname.toLowerCase().includes('%2f')) throw urlError('ERR_INVALID_FILE_URL_PATH','Encoded slashes are not allowed');
+  return decodeURIComponent(parsed.pathname);
+};
+const filePath = value => {
+  if (value instanceof URL) value = fileURLToPath(value);
+  if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
+  return value;
+};
 const fileEncoding = (options, allowBuffer = false) => {
   if (options !== null && typeof options === 'object') {
     for (const key of Object.keys(options)) if (key !== 'encoding') throw new Error('Unsupported fs option: ' + key);
@@ -127,6 +142,7 @@ class Dirent {
 const fs = {
   Dirent,
   readdirSync(path, options) {
+    path = filePath(path);
     options = directoryOptions(options);
     const enc = options.encoding;
     return call('readdir', path).map(entry => {
@@ -137,7 +153,7 @@ const fs = {
   readdir(path, options, callback) {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
-    if (typeof path !== 'string' || path.includes('\0')) throw new TypeError('Expected a virtual path');
+    path = filePath(path);
     options = directoryOptions(options);
     setImmediate(() => {
       let entries;
@@ -147,6 +163,7 @@ const fs = {
     });
   },
   readFileSync(path, enc) {
+    if (typeof path !== 'number') path = filePath(path);
     enc = fileEncoding(enc);
     let bytes;
     if (typeof path === 'number' && path > 2) {
@@ -161,6 +178,7 @@ const fs = {
     return enc ? bytes.toString(enc) : bytes;
   },
   writeFileSync(path, data, enc) {
+    if (typeof path !== 'number') path = filePath(path);
     enc = fileEncoding(enc);
     const bytes = Buffer.from(data, typeof data === 'string' ? enc : undefined);
     if (typeof path === 'number' && path > 2) {
@@ -172,6 +190,7 @@ const fs = {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const enc = fileEncoding(options);
+    if (typeof path !== 'number') path = filePath(path);
     setImmediate(() => {
       let data;
       try { data = fs.readFileSync(path, enc); }
@@ -183,38 +202,41 @@ const fs = {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const enc = fileEncoding(options);
+    if (typeof path !== 'number') path = filePath(path);
     setImmediate(() => {
       try { fs.writeFileSync(path, data, enc); }
       catch (error) { return callback(error); }
       return callback(null);
     });
   },
-  existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
+  existsSync(path) { try { call('stat', filePath(path)); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
   accessSync(path, mode = 0) {
     if (!Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid access mode');
-    call('access', path, mode);
+    call('access', filePath(path), mode);
   },
   access(path, mode, callback) {
     if (typeof mode === 'function') { callback = mode; mode = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     if (mode !== undefined && (!Number.isInteger(mode) || mode < 0 || mode > 7)) throw new TypeError('Invalid access mode');
+    path = filePath(path);
     setImmediate(() => {
       try { fs.accessSync(path, mode); } catch (error) { return callback(error); }
       return callback(null);
     });
   },
   readlinkSync(path, options) {
-    const enc = fileEncoding(options, true), bytes = Buffer.from(call('readlink', path));
+    const enc = fileEncoding(options, true), bytes = Buffer.from(call('readlink', filePath(path)));
     return enc === 'buffer' ? bytes : bytes.toString(enc);
   },
-  mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
+  mkdirSync(path, options = {}) { call('mkdir', filePath(path), options.recursive === true); },
   rmdirSync(path, options = {}) {
     if (options === null || typeof options !== 'object' || Object.keys(options).length) throw new TypeError('Unsupported rmdir options');
-    call('rmdir', path);
+    call('rmdir', filePath(path));
   },
-  unlinkSync(path) { call('unlink', path); },
+  unlinkSync(path) { call('unlink', filePath(path)); },
   unlink(path, callback) {
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    path = filePath(path);
     setImmediate(() => {
       try { fs.unlinkSync(path); } catch (error) { return callback(error); }
       return callback(null);
@@ -224,15 +246,15 @@ const fs = {
 for (const native of [false, true]) {
   const realpathSync = (path, options) => {
     const enc = fileEncoding(options, true);
-    const resolved = call('realpath', path, native);
+    const resolved = call('realpath', filePath(path), native);
     return enc === 'buffer' ? Buffer.from(resolved) : enc ? Buffer.from(resolved).toString(enc) : resolved;
   };
   const realpath = (path, options, callback) => {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const enc = fileEncoding(options, true);
+    path = filePath(path);
     if (!native) {
-      if (typeof path !== 'string' || path.includes('\0')) throw new TypeError('Expected a virtual path');
       path = call('resolve', process.cwd(), path);
     }
     setImmediate(() => {
@@ -316,6 +338,7 @@ function __setup(config, platformSource) {
   Object.assign(builtins, platform.exports);
   Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);
   builtins.events.EventEmitter.call(process);
+  ${webStreamAdaptersSource}
   ${stdioSource}
   ${fileDescriptorsSource}
   ${fileStreamsSource}

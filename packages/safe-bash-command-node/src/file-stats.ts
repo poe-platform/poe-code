@@ -22,7 +22,7 @@ for (const name of ['stat','lstat']) {
   fs[name + 'Sync'] = (path, options) => {
     options = statOptions(options, true);
     let stat;
-    try { stat = call(name, path); }
+    try { stat = call(name, filePath(path)); }
     catch (error) {
       if (options.throwIfNoEntry === false && ['ENOENT','ENOTDIR'].includes(error.code)) return;
       throw error;
@@ -35,7 +35,7 @@ for (const name of ['stat','lstat']) {
   fs[name] = (path, options, callback) => {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
-    if (typeof path !== 'string' || path.includes('\0')) throw new TypeError('Expected a virtual path');
+    path = filePath(path);
     statOptions(options, false);
     setImmediate(() => {
       let stat;

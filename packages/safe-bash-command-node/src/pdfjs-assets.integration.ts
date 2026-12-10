@@ -77,3 +77,56 @@ test('PDF.js decodes Japanese CID text using prepared binary CMaps',async()=>{
     assert.doesNotMatch(stderr,/Unable to load CMap|cMapUrl/);
   } finally {await memory.destroy();}
 });
+
+test('PDF.js reads a virtual file URL through its ordinary Node stream reader',async()=>{
+  const fs=createMemoryFuseFileSystem();let stdout='',stderr='';
+  try {
+    const result=await createNodeCommand({libraries:baseline}).execute({
+      command:'node',args:['--input-type=module','-e',`
+        const {PDFDocument}=require('pdf-lib'),{getDocument}=require('pdfjs-dist'),fs=require('fs');
+        const pdf=await PDFDocument.create();pdf.addPage([300,200]).drawText('PDF.js virtual file',{x:20,y:100});
+        fs.writeFileSync('/café #.pdf',await pdf.save());
+        for(const url of [new URL('file:///caf%C3%A9%20%23.pdf'),'/café #.pdf','./café #.pdf']){
+          const task=getDocument({url});const document=await task.promise;
+          console.log((await (await document.getPage(1)).getTextContent()).items.map(item=>item.str).join(' '));
+          await task.destroy();
+        }
+      `],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),
+      stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
+    });
+    assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'PDF.js virtual file\n'.repeat(3));
+  } finally {await fs.destroy();}
+});
+
+test('PDF.js ranged file reading closes cancelled streams and reports invalid virtual documents',async()=>{
+  const memory=createMemoryFuseFileSystem();let stdout='',stderr='',released=0,opened=0;
+  const fs=new Proxy(memory,{get(target,key){
+    if(key==='open')return async(...args:Parameters<FuseFileSystem['open']>)=>{const handle=await target.open(...args);opened++;return handle;};
+    if(key==='create')return async(...args:Parameters<NonNullable<FuseFileSystem['create']>>)=>{const entry=await target.create!(...args);opened++;return entry;};
+    if(key==='release')return async(...args:Parameters<FuseFileSystem['release']>)=>{released++;return target.release(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  try {
+    const result=await createNodeCommand({libraries:baseline,limits:{operations:30000}}).execute({
+      command:'node',args:['--input-type=module','-e',`
+        const {PDFDocument}=require('pdf-lib'),{getDocument}=require('pdfjs-dist'),fs=require('fs');
+        const pdf=await PDFDocument.create();for(let i=0;i<20;i++)pdf.addPage([300,200]).drawText('Ranged page '+i,{x:20,y:100});
+        fs.writeFileSync('/ranged.pdf',await pdf.save({useObjectStreams:false}));
+        const task=getDocument({url:'/ranged.pdf',rangeChunkSize:1024,disableStream:true,disableAutoFetch:true});
+        const document=await task.promise;
+        console.log(document.numPages,(await (await document.getPage(20)).getTextContent()).items.map(item=>item.str).join(' '));
+        await task.destroy();
+        fs.writeFileSync('/invalid.pdf','invalid PDF bytes');
+        for(const [url,name]of [['/missing.pdf','ResponseException'],['/invalid.pdf','InvalidPDFException']]){
+          const invalid=getDocument({url});
+          try{await invalid.promise;throw new Error('accepted invalid document');}catch(error){if(error.name!==name)throw error;console.log(error.name);}
+          finally{await invalid.destroy();}
+        }
+        const recovered=getDocument({url:'/ranged.pdf'});console.log((await recovered.promise).numPages);await recovered.destroy();
+      `],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),
+      stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
+    });
+    assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'20 Ranged page 19\nResponseException\nInvalidPDFException\n20\n');
+    assert.ok(opened>4,'Expected multiple ranged streams, opened '+opened);assert.equal(released,opened);
+  } finally {await memory.destroy();}
+});

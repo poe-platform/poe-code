@@ -41,6 +41,7 @@ Object.assign(fs, {
     if (arguments.length < 3) { callback = flags; flags = 'r'; mode = undefined; }
     else if (typeof mode === 'function') { callback = mode; mode = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    path = filePath(path);
     flags = fileFlags(flags === undefined ? 'r' : flags);
     if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
     setImmediate(() => {
@@ -52,7 +53,7 @@ Object.assign(fs, {
   openSync(path, flags = 'r', mode) {
     flags = fileFlags(flags);
     if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
-    return call('fileOpen', path, flags, flags !== 'r', 0, mode);
+    return call('fileOpen', filePath(path), flags, flags !== 'r', 0, mode);
   },
   closeSync(fd) { descriptor(fd); call('fileClose', fd, false); },
   close(fd, callback = error => { if (error) throw error; }) {

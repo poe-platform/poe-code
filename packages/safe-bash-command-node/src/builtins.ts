@@ -125,17 +125,9 @@ const util = {
     return output + args.slice(index).map(value => ' ' + inspect(value)).join('');
   },
 };
-const urlError = (code, message) => Object.assign(new TypeError(message), {code});
 const url = {
   get URL() { return globalThis.URL; }, get URLSearchParams() { return globalThis.URLSearchParams; },
-  fileURLToPath(value) {
-    const parsed = typeof value === 'string' ? new URL(value) : value;
-    if (!(parsed instanceof URL)) throw new TypeError('Expected a file URL');
-    if (parsed.protocol !== 'file:') throw urlError('ERR_INVALID_URL_SCHEME','The URL must be of scheme file');
-    if (parsed.hostname !== '') throw urlError('ERR_INVALID_FILE_URL_HOST','File URL host must be empty or localhost');
-    if (parsed.pathname.toLowerCase().includes('%2f')) throw urlError('ERR_INVALID_FILE_URL_PATH','Encoded slashes are not allowed');
-    return decodeURIComponent(parsed.pathname);
-  },
+  fileURLToPath,
   pathToFileURL(value) { return new URL('file://' + path.resolve(value).split('/').map(encodeURIComponent).join('/')); },
 };
 const deepEqual = (left, right, strict, seen = new Map()) => {

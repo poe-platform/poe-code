@@ -284,7 +284,7 @@ fn real_zip_retains_sources_and_archive_inputs() {
     let budget = crate::ExecutionBudget::default();
     let created = cmd_zip(&args(&["-q", "-", "input"]), CommandInput {
         text: &mut String::new(), file: None,
-    }, "/", &fs, &budget, false, &mut capture_write, &mut |_| unreachable!());
+    }, "/", &fs, &budget, false, &mut capture_write, &mut |_, _, _, _| unreachable!());
     assert_eq!(created.exit_code, 0, "{}", created.stderr);
     std::fs::write(tree.0.join("archive.zip"), crate::vfs::stream_string_to_bytes(&created.stdout)).unwrap();
     let extracted = try_run_archive_command("unzip", &args(&["-p", "archive.zip", "input"]), "", "/", &Default::default(), &fs, &budget).unwrap();
@@ -292,12 +292,12 @@ fn real_zip_retains_sources_and_archive_inputs() {
     assert_eq!(extracted.stdout, "source bytes\n");
     let listed = cmd_zip(&args(&["-sf", "archive.zip"]), CommandInput {
         text: &mut String::new(), file: None,
-    }, "/", &fs, &budget, false, &mut capture_write, &mut |_| unreachable!());
+    }, "/", &fs, &budget, false, &mut capture_write, &mut |_, _, _, _| unreachable!());
     assert_eq!(listed.exit_code, 0, "{}", listed.stderr);
     assert!(listed.stdout.contains("input"));
     let moved = cmd_zip(&args(&["-m", "moved.zip", "input"]), CommandInput {
         text: &mut String::new(), file: None,
-    }, "/", &fs, &budget, false, &mut capture_write, &mut |_| unreachable!());
+    }, "/", &fs, &budget, false, &mut capture_write, &mut |_, _, _, _| unreachable!());
     assert_ne!(moved.exit_code, 0);
     assert!(moved.stderr.contains("ENOTSUP: file publication unavailable"), "{}", moved.stderr);
     assert_eq!(std::fs::read(tree.0.join("input")).unwrap(), b"source bytes\n");

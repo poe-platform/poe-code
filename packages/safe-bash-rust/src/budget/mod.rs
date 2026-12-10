@@ -309,7 +309,7 @@ impl ExecutionBudget {
         Ok(())
     }
 
-    pub(crate) fn remaining_output_bytes(&self) -> usize {
+    pub fn remaining_output_bytes(&self) -> usize {
         self.limits
             .max_output_bytes
             .saturating_sub(self.output_bytes.load(Ordering::Relaxed))

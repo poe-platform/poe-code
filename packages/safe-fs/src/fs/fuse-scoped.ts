@@ -148,35 +148,39 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
   const invoke = async <Value>(settings: FuseMutationOptions | undefined,
     operation: (controls: FsOptions) => Promise<Value>, cleanup?: (value: Value) => Promise<void>, preserveReceipt = false): Promise<Value> => {
     if (closed) throw new FsError("EBADF");
-    const effective = settings?.signal && settings.signal !== signal ? AbortSignal.any([signal, settings.signal]) : signal;
-    const controls = { ...settings, signal: effective };
-    controls.signal.throwIfAborted();
-    if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
-    if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");
-    for (const binding of controls.entries ?? []) assertInode(binding.parent);
-    for (const binding of controls.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
-    admit(controls);
-    assertOpen(controls);
-    return await track(async () => {
-      let acquired = false;
-      let value!: Value;
-      try {
-        assertOpen(controls);
-        value = await (hasRegisteredS3FileSystem
-          ? runScopedTransportBudget(admit, () => operation(scopeTransportOptions(controls, admit, 1)))
-          : operation(controls));
-        acquired = true;
-        if (!preserveReceipt) assertOpen(controls);
-        if (closed && cleanup) throw new FsError("EBADF");
-        return value;
-      } catch (error) {
-        if (acquired && cleanup) {
-          try { await cleanup(value); } catch (reason) { recordCleanupFailure(reason); }
+    const combined = settings?.signal && settings.signal !== signal && typeof AbortSignal.any !== "function"
+      ? composeAbortSignals([signal, settings.signal]) : undefined;
+    const effective = combined?.signal ?? (settings?.signal && settings.signal !== signal ? AbortSignal.any([signal, settings.signal]) : signal);
+    try {
+      const controls = { ...settings, signal: effective };
+      controls.signal.throwIfAborted();
+      if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
+      if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");
+      for (const binding of controls.entries ?? []) assertInode(binding.parent);
+      for (const binding of controls.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
+      admit(controls);
+      assertOpen(controls);
+      return await track(async () => {
+        let acquired = false;
+        let value!: Value;
+        try {
+          assertOpen(controls);
+          value = await (hasRegisteredS3FileSystem
+            ? runScopedTransportBudget(admit, () => operation(scopeTransportOptions(controls, admit, 1)))
+            : operation(controls));
+          acquired = true;
+          if (!preserveReceipt) assertOpen(controls);
+          if (closed && cleanup) throw new FsError("EBADF");
+          return value;
+        } catch (error) {
+          if (acquired && cleanup) {
+            try { await cleanup(value); } catch (reason) { recordCleanupFailure(reason); }
+          }
+          if (!preserveReceipt) assertOpen(controls);
+          throw error;
         }
-        if (!preserveReceipt) assertOpen(controls);
-        throw error;
-      }
-    });
+      });
+    } finally { combined?.dispose(); }
   };
   const retainEntry = <Entry extends FuseEntry>(entry: Entry): Entry => {
       lookups.set(entry.ino, (lookups.get(entry.ino) ?? 0) + 1);

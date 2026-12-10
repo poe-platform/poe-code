@@ -356,6 +356,19 @@ pub struct FusePublicationOptions<'a> {
     pub preserve_identity: bool,
 }
 
+/// One guarded regular-file replacement in an atomic batch publication.
+pub struct FuseBatchFile<'a> {
+    pub parent: FuseInode,
+    pub name: Vec<u8>,
+    pub source: Box<dyn FuseByteSource + 'a>,
+    /// None requires the name to remain absent.
+    pub expected: Option<FuseRevision>,
+    pub mode: Option<u32>,
+    pub max_bytes: Option<u64>,
+    pub atime_ns: Option<i128>,
+    pub mtime_ns: Option<i128>,
+}
+
 /// Publication polls one chunk at a time. A poll may suspend for host I/O, but
 /// must return Pending with a registered waker to wait on an in-process event.
 /// The first poll acquires the producer, after argument validation. Close
@@ -825,6 +838,17 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, FusePublishedEntry> {
         Box::pin(async { Err("ENOTSUP: file publication unavailable".into()) })
     }
+    /// Install all files under one commit. Unsupported routes and duplicate
+    /// destinations reject before polling a source. Each returned entry owns
+    /// one lookup, in the same order as the supplied files.
+    fn publish_batch<'a>(
+        &'a self,
+        _files: Vec<FuseBatchFile<'a>>,
+        _mutation: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseEntry>> {
+        Box::pin(async { Err("ENOTSUP: atomic batch publication unavailable".into()) })
+    }
+
     /// Atomically replace the observed entry with a symlink without following it.
     fn publish_symlink<'a>(
         &'a self,

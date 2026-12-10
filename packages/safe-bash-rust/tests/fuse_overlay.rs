@@ -3525,7 +3525,20 @@ fn overlay_confirms_followed_suffixes_and_keeps_raw_dangling_links() {
         let entry = block_on(upper.symlink(upper.root(), name, target, &Default::default())).unwrap();
         upper.forget(entry.ino, 1).unwrap();
     }
+    let directory = upper.lookup(upper.root(), b"dir", &Default::default()).unwrap();
+    let absolute = block_on(upper.symlink(directory.ino, b"absolute", b"/dir/shared", &Default::default())).unwrap();
+    upper.forget(absolute.ino, 1).unwrap();
+    upper.forget(directory.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower, upper).unwrap();
+    let directory = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let link = fs.lookup(directory.ino, b"absolute", &Default::default()).unwrap();
+    fs.confirm_follow(&FuseFollowConfirmation {
+        root: directory.ino, link: FuseAncestorBinding { parent: directory.ino, name: b"absolute".to_vec(), ino: link.ino },
+        operand: b"/absolute".to_vec(), canonical: b"/shared".to_vec(), confined: true,
+        follow_final: true, allow_missing: false, absolute_prefix: Some(b"/dir".to_vec()),
+    }, &Default::default()).unwrap();
+    fs.forget(link.ino, 1).unwrap();
+    fs.forget(directory.ino, 1).unwrap();
     let link = fs.lookup(fs.root(), b"dangling", &Default::default()).unwrap();
     assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"absent");
     fs.forget(link.ino, 1).unwrap();

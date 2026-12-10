@@ -11,15 +11,21 @@ import {extractPythonSourceArchive} from './source-archive.js';
 
 const python=process.env.LLM_TEST_PYTHON??'python3';
 const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ == "21.2.4"'],{timeout:5000}).status===0;
-async function fixture(names:string[],size?:number){
+async function fixture(names:string[],size?:number,modes?:number[]){
  const fs=createMemoryFuseFileSystem(),signal=new AbortController().signal;
  await mkdirFusePath(fs, '/build/source', {recursive:true});
- const entries=await Promise.all(names.map((name,i)=>makeZipEntry(name,size===undefined?new TextEncoder().encode(name.endsWith('/')?'':'payload-'+i):new Uint8Array(size),{modified:new Date(0),mode:i%2?0o755:0o644,directory:name.endsWith('/'),symlink:false},DEFAULT_ARCHIVE_LIMITS,signal)));
+ const entries=await Promise.all(names.map((name,i)=>makeZipEntry(name,size===undefined?new TextEncoder().encode(name.endsWith('/')?'':'payload-'+i):new Uint8Array(size),{modified:new Date(0),mode:modes?.[i]??(i%2?0o755:0o644),directory:name.endsWith('/'),symlink:false},DEFAULT_ARCHIVE_LIMITS,signal)));
  const bytes=await writeZipArchive({entries,comment:new Uint8Array()},DEFAULT_ARCHIVE_LIMITS,signal);
  await writeFuseFile(fs, '/input.zip', bytes);
  const context={fs:fs,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
  return {fs,bytes,context};
 }
+for(const modes of [[0o644],[0o755],[0o644,0o644],[0o644,0o755],[0o755,0o644],[0o644,0o755,0o644]])test('source ZIP retains executable mode across duplicate entries '+modes.map(mode=>mode.toString(8)).join(','),async()=>{
+ const {fs,context}=await fixture(modes.map(()=>'project/tool'),undefined,modes);
+ await extractPythonSourceArchive('/input.zip','/build/source',Infinity,context);
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs,'/build/source/tool')),'payload-'+(modes.length-1));
+ assert.equal((await statFusePath(fs,'/build/source/tool')).mode!&0o777,modes.includes(0o755)?0o755:0o644);
+});
 for(const name of ['/download','/misleading.tar.gz'])for(const trailing of [0,65536,65537])test(`source archive detection matches pinned pip; name=${name}; trailing=${trailing}`,{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},async()=>{
  const {fs,bytes,context}=await fixture(['project/','project/setup.py']);
  const archive=new Uint8Array(bytes.length+trailing);archive.set(bytes);
@@ -36,11 +42,12 @@ print(json.dumps(selected))
  assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
  const zip=JSON.parse(native.stdout)[0]==='zip';assert.equal(zip,trailing<=65536);
  await writeFuseFile(fs, name, archive);
+ const input=await statFusePath(fs,name);
  let opened=0,closed=0;
  const retained=new Proxy(context.fs,{get(target,key){
-  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
+  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{if((await target.getattr(args[0])).ino===input.ino)opened++;return target.open(...args);};
   if(key==='read')return (...args:Parameters<typeof target.read>)=>target.read(args[0],args[1],args[2],Math.min(args[3],4096),args[4]);
-  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{if((await target.getattr(args[0])).ino===input.ino)closed++;await target.release(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const extraction=extractPythonSourceArchive(name,'/build/source',Infinity,{...context,fs:retained});

@@ -51,7 +51,8 @@ export async function extractPythonSourceZipFile(input:SourceFile,directory:stri
     let finished=false;
     const observed=(async function*(){yield* bytes;finished=true;})();
     try{
-     await writePythonSourceFile(fs,root.ino,path.slice(directory.length),observed,entry.mode&0o111?0o755:0o644,signal);
+     // pip truncates existing files without changing their mode unless the member is executable.
+     await writePythonSourceFile(fs,root.ino,path.slice(directory.length),observed,entry.mode&0o111?0o755:undefined,signal);
      if(!finished)throw new Error('Source ZIP write ended before consuming its member');
     }finally{await observed.return(undefined);}
    }

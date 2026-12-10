@@ -257,7 +257,9 @@ function isBulletPrefixedLine(str: string): boolean {
     const sameKind = prevBlock.kind === lineKind && (lineKind === "paragraph"
       || (options.mode !== "raw" && lineKind === "heading" && lineFontSize === prevLine.words[0]?.fontSize));
     const belowSpanningTitle = options.mode === "logical" && prevLine.bbox[0] < displayList.width / 2 - 18 && prevLine.bbox[2] > displayList.width / 2 + 18 && line.bbox[2] <= displayList.width / 2 + 18 && vGap > 0 && vGap <= avgSize * 3;
-    if (belowSpanningTitle || (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn)) {
+    if ((belowSpanningTitle || (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn))
+      && (!options.textTransform || options.textTransform[0] === 1
+        || continuesTextFlow(prevLine.bbox, avgSize, line.bbox, lineFontSize, options.textTransform))) {
       prevBlock.lines.push(line);
       blocks[blocks.length - 1] = {
         ...prevBlock,
@@ -272,7 +274,7 @@ function isBulletPrefixedLine(str: string): boolean {
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!, previous = blocks[i - 1];
     if (previous && !continuesTextFlow(previous.lines.at(-1)!.bbox, previous.lines.at(-1)!.words[0]?.fontSize ?? 12,
-      block.bbox, block.lines[0]?.words[0]?.fontSize ?? 12)) flowIndex++;
+      block.bbox, block.lines[0]?.words[0]?.fontSize ?? 12, options.textTransform)) flowIndex++;
     blocks[i] = { ...block, flowIndex };
   }
 

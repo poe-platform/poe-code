@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createBzip2Command } from "./index.js";
 
@@ -16,7 +16,7 @@ test("bzip2 observes timer cancellation with frozen clocks and empty input chunk
   t.after(() => clearTimeout(timer));
   const result = createBzip2Command().execute({
     command: "bzip2", args: createCommandArguments([]).args, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: controller.signal,
+    fs: createMemoryFuseFileSystem(), signal: controller.signal,
     stdin: (async function* () { for (let i = 0; i < 10000; i++) yield new Uint8Array(); })(),
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });

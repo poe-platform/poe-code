@@ -1,7 +1,7 @@
 import { shellValueFromBytes } from "safe-bash-contracts/value";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createDocxCommand, createDocxCommands } from "./index.js";
 
@@ -21,7 +21,7 @@ test("docx exposes grouped factories and rejects argument overflow before invoki
   const command = createDocxCommand({ engine, limits: { maxArgumentBytes: 1 } });
   await assert.rejects(Promise.resolve(command.execute({
     command: "docx", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   })), (error: unknown) => error instanceof Error && 'code' in error && error.code === "EFBIG");
@@ -45,7 +45,7 @@ for (const maxArgumentBytes of [Infinity, 2]) test("docx preserves raw arguments
   } };
   const result = await createDocxCommand({ engine, limits: { maxArgumentBytes } }).execute({
     command: "docx", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal
   });

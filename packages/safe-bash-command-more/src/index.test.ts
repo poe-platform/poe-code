@@ -10,7 +10,7 @@ test("more has an independent command and plugin contract", () => {
   assert.doesNotThrow(() => createMoreCommand({ limits: { maxInputBytes: Infinity } }));
 });
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 
 for (const maximum of [undefined, Infinity, 3]) {
@@ -20,7 +20,7 @@ for (const maximum of [undefined, Infinity, 3]) {
     let diagnostic = "";
     const result = await createMoreCommand(maximum === undefined ? {} : { limits: { maxInputBytes: maximum } }).execute({
       command: "more", args: createCommandArguments([]).args, cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: (async function* () { yield input; })(),
       stdout: { async write(bytes) { output.push(...bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },

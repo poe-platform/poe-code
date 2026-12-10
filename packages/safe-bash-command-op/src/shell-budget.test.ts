@@ -1,17 +1,18 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readBytes, type CommandContext } from "safe-bash-contracts";
-import { FsError, createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { FsError, createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createOpCommand, createOp, type OpCommandContext } from "./index.js";
 
 async function fixture(args: string[], maximum = 3) {
   const failure = Object.assign(new Error("maxInputBytes limit exceeded"), { name: "BudgetExceededError" });
   const checks: number[] = [];
   const caps: (number | undefined)[] = [];
-  const memory = createMemoryFileSystem();
-  await memory.mkdir("/work");
-  for (const name of ["file", "one", "two", "first", "second", "large"]) await memory.writeFile(`/work/${name}`, new Uint8Array(2));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work");
+  for (const name of ["file", "one", "two", "first", "second", "large"]) await writeFuseFile(memory, `/work/${name}`, new Uint8Array(2));
+  const core = memory;
   const opened = new Set<unknown>();
   const context = {
     args, cwd: "/work", env: {}, signal: new AbortController().signal,

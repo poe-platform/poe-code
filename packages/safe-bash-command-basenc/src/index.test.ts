@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createBasencCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("basenc help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createBasencCommand().execute({
   command: "basenc", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -24,7 +24,7 @@ for (const encoding of ["base64url", "base16", "base32", "base32hex", "base2msbf
   const values = createCommandArguments([`--${encoding}`, "-di"]);
   const result = await createBasencCommand({ limits: { maxInputBytes: 2 } }).execute({
    command: "basenc", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource("~~~"),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource("~~~"),
    stdout: { async write() { assert.fail("unexpected output"); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,

@@ -5,7 +5,7 @@ import { Budget } from "./internal.js";
 import { parseOptions, suffixFormatter } from "./options.js";
 import { createCsplitCommand } from "./index.js";
 import { toByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 
 test("csplit omitted quotas stay unlimited with an independent explicit limit", () => {
   const limits = settings({ limits: { maxFiles: 2 } });
@@ -18,7 +18,7 @@ test("csplit omitted quotas stay unlimited with an independent explicit limit", 
 
 test("csplit admits suffixes above the former path quota and preserves explicit quota", () => {
   const context = {
-    command: "csplit", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "csplit", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -31,10 +31,10 @@ test("csplit admits suffixes above the former path quota and preserves explicit 
 });
 
 test("csplit output file quota remains independent and enforced", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const errors: Uint8Array[] = [];
   const result = await createCsplitCommand({ limits: { maxFiles: 1 } }).execute({
-    command: "csplit", args: ["-", "2"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "csplit", args: ["-", "2"], cwd: "/", env: {}, fs: fs,
     stdin: toByteSource("a\nb\n"), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write(value) { errors.push(value.slice()); } },
   });

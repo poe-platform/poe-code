@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { chunks, run } from './helpers.js';
 
 for (const mode of ['-dk', '-dc', '-t']) {
@@ -9,16 +10,16 @@ for (const mode of ['-dk', '-dc', '-t']) {
     const encoded = await run('bzip2', ['-c'], chunks(input));
     assert.equal(encoded.exitCode, 0, encoded.stderr);
     for (const tail of ['trailing data', 'BZh0']) {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const archive = Buffer.concat([encoded.stdout, Buffer.from(tail)]);
-      await fs.writeFile('/tail.bz2', archive);
-      const result = await run('bzip2', [mode, '/tail.bz2'], chunks(), { fs: fs.fuse! });
+      await writeFuseFile(fs, '/tail.bz2', archive);
+      const result = await run('bzip2', [mode, '/tail.bz2'], chunks(), { fs: fs });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.match(result.stderr, /trailing garbage/);
       assert.deepEqual(result.stdout, mode === '-dc' ? input : Buffer.alloc(0));
-      if (mode === '-dk') assert.deepEqual(Buffer.from(await fs.readFile('/tail')), input);
-      else await assert.rejects(fs.stat('/tail'));
-      assert.deepEqual(Buffer.from(await fs.readFile('/tail.bz2')), archive);
+      if (mode === '-dk') assert.deepEqual(Buffer.from(await readFuseFile(fs, '/tail')), input);
+      else await assert.rejects(statFusePath(fs, '/tail'));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, '/tail.bz2')), archive);
     }
   });
 }

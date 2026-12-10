@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { builtInDirectContextExecutors, createBytePipe, createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createBzip2Command, createBunzip2Command, createBzcatCommand, createBzip2Commands, bzip2Commands } from "./index.js";
 
@@ -8,8 +9,8 @@ test("bzip2 command roundtrips data through compress and decompress", async () =
   assert.equal(createBzip2Commands().length, 3);
   assert.equal(bzip2Commands().name, "bzip2-commands");
 
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/hello.txt", new TextEncoder().encode("hello bzip2 world\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/hello.txt", new TextEncoder().encode("hello bzip2 world\n"));
 
   const compressCmd = createBzip2Command();
   const res1 = await compressCmd.execute({
@@ -17,7 +18,7 @@ test("bzip2 command roundtrips data through compress and decompress", async () =
     args: createCommandArguments(["-k", "/hello.txt"]).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable,
     stderr: createBytePipe().writable,
@@ -32,7 +33,7 @@ test("bzip2 command roundtrips data through compress and decompress", async () =
     args: createCommandArguments(["/hello.txt.bz2"]).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: bzcatOut.writable,
     stderr: createBytePipe().writable,
@@ -47,12 +48,12 @@ test("bzip2 command roundtrips data through compress and decompress", async () =
 });
 
 test("bunzip2 preserves corruption status across later operand errors", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/broken.bz2", new TextEncoder().encode("BZh9broken"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/broken.bz2", new TextEncoder().encode("BZh9broken"));
   const values = createCommandArguments(["-c", "/broken.bz2", "/missing.bz2"]);
   const result = await createBunzip2Command().execute({
     command: "bunzip2", args: values.args, argumentValues: values,
-    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: fs, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   });

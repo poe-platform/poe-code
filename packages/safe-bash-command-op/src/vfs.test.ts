@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
@@ -8,10 +9,10 @@ test("standalone commands acquire template bytes from the supplied VFS", async (
   const output: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   let reads = 0;
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/work");
-  await backing.writeFile("/work/template", new TextEncoder().encode("TOKEN={{ op://Team/Login/password }}"));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
+  await writeFuseFile(backing, "/work/template", new TextEncoder().encode("TOKEN={{ op://Team/Login/password }}"));
+  const core = backing;
   const context = {
     args: ["inject", "-i", "template"], cwd: "/work", env: {},
     signal: new AbortController().signal,

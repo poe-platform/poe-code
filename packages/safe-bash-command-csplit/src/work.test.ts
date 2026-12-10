@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type FuseFileSystem, type CommandContext } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { Budget, settings } from "./internal.js";
@@ -16,8 +17,8 @@ function context(fs: FuseFileSystem, args: string[], input: string): CommandCont
 }
 
 test("a large producer chunk yields repeatedly during line scanning", async () => {
-  const fs = new MemoryFileSystem();
-  const invocation = context(fs.fuse!, ["-", "1"], "a\n".repeat(32_768));
+  const fs = createMemoryFuseFileSystem();
+  const invocation = context(fs, ["-", "1"], "a\n".repeat(32_768));
   let checkpoints = 0;
   registerYieldCheckpoint(invocation.signal, () => { checkpoints++; });
   const lifecycle = new Lifecycle(new Budget(invocation, settings({})));
@@ -27,7 +28,7 @@ test("a large producer chunk yields repeatedly during line scanning", async () =
 });
 
 for (const maximum of [5000, 67_108_864]) test(`BRE requests share command work under ${maximum}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const requests: RegexWorkerRequest[] = [];
   const provider = createBoundedRegexProvider();
   const observed: BoundedRegexProvider = { createWorker(options) {
@@ -38,7 +39,7 @@ for (const maximum of [5000, 67_108_864]) test(`BRE requests share command work 
       return typeof value === "function" ? value.bind(target) : value;
     } });
   } };
-  const result = await createCsplitCommand({ regexExecutor: observed, limits: { maxWork: maximum } }).execute(context(fs.fuse!, ["-", "/a/", "{*}"], "a\n".repeat(8)));
+  const result = await createCsplitCommand({ regexExecutor: observed, limits: { maxWork: maximum } }).execute(context(fs, ["-", "/a/", "{*}"], "a\n".repeat(8)));
   assert.equal(result.exitCode, 0);
   assert.ok(requests.length >= 9);
   let previous = maximum + 1;
@@ -53,9 +54,9 @@ for (const maximum of [5000, 67_108_864]) test(`BRE requests share command work 
 });
 
 test("late malformed BRE is compiled before any output acquisition", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let writes = 0;
-  const view = new Proxy(fs.fuse!, { get(target, key, receiver) {
+  const view = new Proxy(fs, { get(target, key, receiver) {
     if (key === "create") return async () => { writes++; throw new Error("unexpected write"); };
     const value: unknown = Reflect.get(target, key, receiver);
     return typeof value === "function" ? value.bind(target) : value;
@@ -65,14 +66,16 @@ test("late malformed BRE is compiled before any output acquisition", async () =>
 });
 
 test("native input uses intrinsic byte extent and ignores producer iterators", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a\nb\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\nb\n"));
   const chunk = Uint8Array.of(97, 10, 98, 10);
   Object.defineProperty(chunk, "length", { value: 0 });
   Object.defineProperty(chunk, Symbol.iterator, { value() { assert.fail("input iterator must not determine byte identity"); } });
-  fs.fuse!.read = async (_ino, _fh, position) => position === 0n ? chunk : new Uint8Array();
-  const result = await createCsplitCommand().execute(context(fs.fuse!, ["/input", "2"], ""));
+  const read = fs.read;
+  fs.read = async (_ino, _fh, position) => position === 0n ? chunk : new Uint8Array();
+  const result = await createCsplitCommand().execute(context(fs, ["/input", "2"], ""));
+  fs.read = read;
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/xx00"), Uint8Array.of(97, 10));
-  assert.deepEqual(await fs.readFile("/xx01"), Uint8Array.of(98, 10));
+  assert.deepEqual(await readFuseFile(fs, "/xx00"), Uint8Array.of(97, 10));
+  assert.deepEqual(await readFuseFile(fs, "/xx01"), Uint8Array.of(98, 10));
 });

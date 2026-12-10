@@ -1,11 +1,12 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import type { FileStat, FileSystem } from "virtual-bash";
+import { FsError, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, statFusePath, setattrFusePath, resolveFusePath, type FuseStat, type FuseFileSystem, type FsOptions } from "@poe-platform/safe-bash";
+import { resolveFuseIdentity } from "@poe-platform/safe-fs/core";
 
 const xml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const timestampNamespace = "urn:virtual-bash:metadata";
-const stamp = (stat: FileStat) => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+const stamp = (stat: FuseStat) => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}`;
 
 function xmlText(value: string): string {
   return value.replace(/&([^;]*);|&/gu, (_match, entity: string | undefined) => {
@@ -56,21 +57,30 @@ function timestampUpdate(input: string): { text: string; value: unknown } {
   return { text, value: JSON.parse(text) };
 }
 
-export async function withBackingDav(backing: FileSystem, operation: (baseUrl: string, requests: string[]) => Promise<void>): Promise<void> {
+export async function withBackingDav(backing: FuseFileSystem, operation: (baseUrl: string, requests: string[], resolveBacking: (resource: object | string, options: FsOptions) => ReturnType<typeof resolveFuseIdentity>) => Promise<void>): Promise<void> {
   const requests: string[] = [];
-  const resources = new Map<object | symbol | undefined, Map<string, string>>();
+  const resources = new Map<object, Map<object | string, string>>();
   const versions = new Map<string, { stamp: string; version: number }>();
   const timestamps = new Map<string, string>();
+  const retained = new Map<string, Awaited<ReturnType<typeof resolveFusePath>>>();
   let nextVersion = 0;
-  const identifier = (stat: FileStat) => {
-    let scope = resources.get(stat.identityScope);
-    if (!scope) { scope = new Map(); resources.set(stat.identityScope, scope); }
-    const key = `${stat.dev}:${stat.ino}`;
-    let value = scope.get(key);
-    if (!value) { value = `urn:uuid:${randomUUID()}`; scope.set(key, value); }
-    return value;
+  const identifier = async (path: string) => {
+    const entry = await resolveFusePath(backing, path);
+    let transferred = false;
+    try {
+      const identity = await resolveFuseIdentity(backing, entry.ino, {});
+      if (!identity) throw new FsError("ENOTSUP");
+      let scope = resources.get(identity.domain);
+      if (!scope) { scope = new Map(); resources.set(identity.domain, scope); }
+      let value = scope.get(identity.node);
+      if (!value) {
+        value = `urn:uuid:${randomUUID()}`; scope.set(identity.node, value);
+        retained.set(value, entry); transferred = true;
+      }
+      return value;
+    } finally { if (!transferred) await entry.forget(); }
   };
-  const etag = (path: string, stat: FileStat) => {
+  const etag = (path: string, stat: FuseStat) => {
     const currentStamp = stamp(stat);
     let version = versions.get(path);
     if (!version || version.stamp !== currentStamp) {
@@ -96,8 +106,8 @@ export async function withBackingDav(backing: FileSystem, operation: (baseUrl: s
         chunks.push(Buffer.from(chunk));
       }
       const body = Buffer.concat(chunks);
-      let stat: FileStat | undefined;
-      try { stat = await backing.stat(requestedPath); }
+      let stat: FuseStat | undefined;
+      try { stat = await statFusePath(backing, requestedPath); }
       catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
       const validator = stat && etag(path, stat);
       if (request.headers["if-match"] && request.headers["if-match"] !== validator) { response.writeHead(412); response.end(); return; }
@@ -106,18 +116,18 @@ export async function withBackingDav(backing: FileSystem, operation: (baseUrl: s
         if (!stat) { response.writeHead(404); response.end(); return; }
         const paths = [path];
         if (request.headers.depth === "1" && stat.type === "directory") {
-          for (const entry of await backing.readdir(path)) paths.push(`${path === "/" ? "" : path}/${entry.name}`);
+          for (const entry of await readFuseDirectory(backing, path)) paths.push(`${path === "/" ? "" : path}/${new TextDecoder().decode(entry.name)}`);
         }
         const entries: string[] = [];
         for (const entryPath of paths) {
-          const entry = await backing.stat(entryPath);
+          const entry = await statFusePath(backing, entryPath);
           const href = `/dav${entryPath.split("/").map(encodeURIComponent).join("/")}`;
           entries.push(`<d:response><d:href>${xml(href)}</d:href><d:propstat><d:prop>`
             + `<d:resourcetype>${entry.type === "directory" ? "<d:collection/>" : ""}</d:resourcetype>`
             + `<d:getcontentlength>${entry.size}</d:getcontentlength><d:getetag>${xml(etag(entryPath, entry))}</d:getetag>`
-            + `<d:getlastmodified>${new Date(entry.mtimeMs).toUTCString()}</d:getlastmodified>`
+            + `<d:getlastmodified>${new Date(Number(entry.mtimeNs! / 1_000_000n)).toUTCString()}</d:getlastmodified>`
             + (timestamps.has(entryPath) ? `<v:timestamps xmlns:v="${timestampNamespace}">${xml(timestamps.get(entryPath)!)}</v:timestamps>` : "")
-            + (body.toString().includes("resource-id") ? `<d:resource-id><d:href>${identifier(entry)}</d:href></d:resource-id>` : "")
+            + (body.toString().includes("resource-id") ? `<d:resource-id><d:href>${await identifier(entryPath)}</d:href></d:resource-id>` : "")
             + `</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`);
         }
         const content = Buffer.from(`<d:multistatus xmlns:d="DAV:">${entries.join("")}</d:multistatus>`);
@@ -125,16 +135,16 @@ export async function withBackingDav(backing: FileSystem, operation: (baseUrl: s
         response.end(content);
       } else if (method === "GET") {
         if (!stat) { response.writeHead(404); response.end(); return; }
-        const content = await backing.readFile(path);
+        const content = await readFuseFile(backing, path);
         response.writeHead(200, { ETag: validator!, "Content-Length": content.byteLength });
         response.end(content);
       } else if (method === "PUT") {
-        await backing.writeFile(requestedPath, new Uint8Array(body));
+        await writeFuseFile(backing, requestedPath, new Uint8Array(body));
         versions.delete(path);
         timestamps.delete(path);
-        response.writeHead(stat ? 204 : 201); response.end();
+        response.writeHead(stat ? 204 : 201, { ETag: etag(path, await statFusePath(backing, requestedPath)) }); response.end();
       } else if (method === "DELETE") {
-        await backing.rm(requestedPath);
+        await removeFusePath(backing, requestedPath);
         versions.delete(path);
         timestamps.delete(path);
         response.writeHead(204); response.end();
@@ -151,12 +161,12 @@ export async function withBackingDav(backing: FileSystem, operation: (baseUrl: s
           response.writeHead(400); response.end(); return;
         }
         if (value.etag !== validator) { response.writeHead(412); response.end(); return; }
-        if (!backing.utimes) { response.writeHead(501); response.end(); return; }
+        if (!backing.setattr) { response.writeHead(501); response.end(); return; }
         const version = versions.get(path)!;
-        await backing.utimes(path, value.atimeMs, value.mtimeMs);
-        const updated = await backing.stat(path);
+        await setattrFusePath(backing, path, { atimeNs: BigInt(Math.round(value.atimeMs * 1_000_000)), mtimeNs: BigInt(Math.round(value.mtimeMs * 1_000_000)) });
+        const updated = await statFusePath(backing, path);
         if (updated.type !== stat.type || updated.dev !== stat.dev || updated.ino !== stat.ino || updated.size !== stat.size
-          || updated.atimeMs !== value.atimeMs || updated.mtimeMs !== value.mtimeMs) {
+          || updated.atimeNs !== BigInt(Math.round(value.atimeMs * 1_000_000)) || updated.mtimeNs !== BigInt(Math.round(value.mtimeMs * 1_000_000))) {
           response.writeHead(409); response.end(); return;
         }
         versions.set(path, { stamp: stamp(updated), version: version.version });
@@ -178,9 +188,14 @@ export async function withBackingDav(backing: FileSystem, operation: (baseUrl: s
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing loopback address");
-    await operation(`http://127.0.0.1:${address.port}/dav/`, requests);
+    await operation(`http://127.0.0.1:${address.port}/dav/`, requests, async (resource, options) => {
+      options.signal?.throwIfAborted();
+      const entry = typeof resource === "string" ? retained.get(resource) : undefined;
+      return entry ? resolveFuseIdentity(backing, entry.ino, options) : undefined;
+    });
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    try { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+    finally { await Promise.all([...retained.values()].map(entry => entry.forget())); }
   }
 }

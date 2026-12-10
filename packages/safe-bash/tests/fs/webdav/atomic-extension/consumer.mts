@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile, mkdir, lstat, readdir, readlink, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { FsError, WebDavFileSystem as RootWebDav, createReadOnlyFileSystem } from "virtual-bash";
-import { WebDavFileSystem } from "virtual-bash/fs/webdav";
+import { rmdirFusePath, FsError, createWebDavFuseFileSystem as RootWebDav, createReadOnlyFuseFileSystem } from "@poe-platform/safe-bash";
+import { createWebDavFuseFileSystem } from "@poe-platform/safe-bash/fs/webdav";
 import { createApplication, createAtomicBinding, operation, type LiteralConfiguration } from "./example.mjs";
 import type { WireObservation } from "./https.mjs";
 
@@ -10,7 +10,7 @@ const config: LiteralConfiguration = JSON.parse(await readFile(process.argv[2]!,
 const output = process.argv[3]!;
 const events: WireObservation[] = [];
 const app = await createApplication(config, events);
-assert.equal(RootWebDav, WebDavFileSystem);
+assert.equal(RootWebDav, createWebDavFuseFileSystem);
 const binary = Buffer.from([0, 255, 128, 65, 13, 10]);
 const native = (path: string) => join(config.serverRoot, "extension", path.replace(/^\//u, ""));
 const rows: Record<string, unknown>[] = [];
@@ -80,12 +80,12 @@ async function discovery(path: string) {
 try {
   await mkdir(native("empty"));
   await row("configured public atomic empty removal", "positive", [native("empty")], async () => {
-    await app.dav.rmdir("/empty");
+    await rmdirFusePath(app.dav, "/empty");
     assert.equal(await exists(native("empty")), false);
   });
   await mkdir(native("雪 % space"));
   await row("UTF8 percent and space target", "positive", [native("雪 % space")], async () => {
-    await app.dav.rmdir("/雪 % space/");
+    await rmdirFusePath(app.dav, "/雪 % space/");
     assert.equal(await exists(native("雪 % space")), false);
   });
   await row("actual Shell pipeline and mounted strict cleanup", "positive", [native("shell-dir"), native("shell-bytes")], async () => {
@@ -98,12 +98,12 @@ try {
   await mkdir(native("nonempty"));
   await writeFile(native("nonempty/child"), binary);
   await row("existing child rejected by native operation", "guard", [native("nonempty"), native("nonempty/child")], async () => {
-    await assert.rejects(app.dav.rmdir("/nonempty"), expected("ENOTEMPTY"));
+    await assert.rejects(rmdirFusePath(app.dav, "/nonempty"), expected("ENOTEMPTY"));
     assert.deepEqual(await readFile(native("nonempty/child")), binary);
   });
   await mkdir(native("late-child"));
   await row("external native child after provider checks survives", "guard", [native("late-child"), native("late-child/child")], async () => {
-    const pending = assert.rejects(app.dav.rmdir("/late-child"), expected("ENOTEMPTY"));
+    const pending = assert.rejects(rmdirFusePath(app.dav, "/late-child"), expected("ENOTEMPTY"));
     const deadline = Date.now() + 4000;
     while (!await exists(join(config.controlRoot, "entered-native-gate"))) {
       if (Date.now() > deadline) throw new Error("provider gate not entered");
@@ -137,10 +137,10 @@ try {
     assert.equal(await exists(native("control")), true);
   });
   await row("public preabort root missing and file controls", "guard", [native("control"), native("shell-bytes")], async () => {
-    await assert.rejects(app.dav.rmdir("/control", { signal: AbortSignal.abort() }), expected("ECANCELED"));
-    await assert.rejects(app.dav.rmdir("/"), expected("EBUSY"));
-    await assert.rejects(app.dav.rmdir("/absent"), expected("ENOENT"));
-    await assert.rejects(app.dav.rmdir("/shell-bytes"), expected("ENOTDIR"));
+    await assert.rejects(rmdirFusePath(app.dav, "/control", { signal: AbortSignal.abort(new FsError("ECANCELED")) }), expected("ECANCELED"));
+    await assert.rejects(rmdirFusePath(app.dav, "/"), expected("EBUSY"));
+    await assert.rejects(rmdirFusePath(app.dav, "/absent"), expected("ENOENT"));
+    await assert.rejects(rmdirFusePath(app.dav, "/shell-bytes"), expected("ENOTDIR"));
     assert.equal(await exists(native("control")), true);
   });
   await symlink("nonempty", native("final-link"));
@@ -155,7 +155,7 @@ try {
   await row("real target lock blocks public callback", "guard", [native("lock-target")], async () => {
     await lock("/lock-target");
     try {
-      await assert.rejects(app.dav.rmdir("/lock-target"), expected("EBUSY"));
+      await assert.rejects(rmdirFusePath(app.dav, "/lock-target"), expected("EBUSY"));
       assert.match((await discovery("/lock-target")).text, /activelock/u);
       assert.equal(await exists(native("lock-target")), true);
     } finally { await unlock("/lock-target"); }
@@ -189,21 +189,21 @@ try {
   await mkdir(join(config.serverRoot, "stock", "empty"));
   await row("actual stock default retains ENOTSUP", "refusal", [join(config.serverRoot, "stock", "empty")], async () => {
     const start = events.length;
-    await assert.rejects(app.stock.rmdir("/empty"), expected("ENOTSUP"));
+    await assert.rejects(rmdirFusePath(app.stock, "/empty"), expected("ENOTSUP"));
     assert.ok(events.slice(start).every((event) => event.method === "PROPFIND"));
     assert.equal(await exists(join(config.serverRoot, "stock", "empty")), true);
   });
   await row("unregistered stock extension refused by OPTIONS before DELETE", "refusal", [join(config.serverRoot, "stock", "empty")], async () => {
-    const fs = new WebDavFileSystem({ baseUrl: config.stockUrl, fetch: app.fetch, headers: { Authorization: config.authorization },
+    const fs = createWebDavFuseFileSystem({ baseUrl: config.stockUrl, fetch: app.fetch, headers: { Authorization: config.authorization },
       atomicEmptyDirectory: createAtomicBinding(config.stockUrl, app.fetch, config.authorization) });
     const start = events.length;
-    await assert.rejects(fs.rmdir("/empty"), expected("ENOTSUP"));
+    await assert.rejects(rmdirFusePath(fs, "/empty"), expected("ENOTSUP"));
     assert.ok(events.slice(start).every((event) => event.method !== "DELETE"));
     assert.equal(await exists(join(config.serverRoot, "stock", "empty")), true);
   });
   await row("read-only wrapper and mount root stay protected", "guard", [native("control")], async () => {
-    await assert.rejects(createReadOnlyFileSystem(app.dav).rmdir!("/control"), expected("EROFS"));
-    await assert.rejects(app.mounted.rmdir!("/dav"), expected("EBUSY"));
+    await assert.rejects(rmdirFusePath(createReadOnlyFuseFileSystem(app.dav), "/control"), expected("EROFS"));
+    await assert.rejects(rmdirFusePath(app.mounted, "/dav"), expected("EBUSY"));
     assert.equal(await exists(native("control")), true);
   });
 } finally {
@@ -214,7 +214,7 @@ try {
     fail: rows.filter((row) => row.kind === kind && row.result === "fail").length,
   }]));
   await writeFile(join(output, "summary.json"), JSON.stringify({ totals, rows: rows.length, retainedLocks: tokens.size,
-    rootResolution: import.meta.resolve("virtual-bash"), subpathResolution: import.meta.resolve("virtual-bash/fs/webdav") }, null, 2));
+    rootResolution: import.meta.resolve("@poe-platform/safe-bash"), subpathResolution: import.meta.resolve("@poe-platform/safe-bash/fs/webdav") }, null, 2));
   console.log(totals);
   if (rows.some((row) => row.result === "fail")) process.exitCode = 1;
 }

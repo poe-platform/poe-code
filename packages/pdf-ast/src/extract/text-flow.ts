@@ -4,6 +4,12 @@ import type { PdfRect } from "../ast.js";
  * columns, upward jumps, larger headings and gaps over 2.5 em separate. */
 export function continuesTextFlow(previous: PdfRect, previousFontSize: number, next: PdfRect, nextFontSize: number,
   transform?: readonly [number, number, number, number, number, number]): boolean {
+  const continues = () => nextFontSize <= previousFontSize
+    && next[3] < previous[3]
+    && previous[1] - next[3] <= 2.5 * previousFontSize
+    && next[0] <= previous[2] && next[2] >= previous[0];
+  // The text transform may cancel content rotation, leaving upright displayed boxes.
+  if (continues()) return true;
   if (transform && transform[0] !== 1) {
     // Undo the page quarter-turn, preserving text's own rotation. Translation
     // cancels when comparing the two rectangles.
@@ -16,8 +22,5 @@ export function continuesTextFlow(previous: PdfRect, previousFontSize: number, n
     ];
     previous = unrotate(previous); next = unrotate(next);
   }
-  return nextFontSize <= previousFontSize
-    && next[3] < previous[3]
-    && previous[1] - next[3] <= 2.5 * previousFontSize
-    && next[0] <= previous[2] && next[2] >= previous[0];
+  return continues();
 }

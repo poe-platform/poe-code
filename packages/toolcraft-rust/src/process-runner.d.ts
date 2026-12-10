@@ -5,9 +5,9 @@ export {
   createMockRunner, createMockRunnerByCommand, downloadWorkspace, uploadWorkspace
 } from '@poe-code/process-runner-rust';
 export type {
-  DockerBuildContextFile, WorkspaceDownloadOptions, WorkspaceTransferDirent,
-  WorkspaceTransferEnv, WorkspaceTransferFileSystem, WorkspaceTransferOptions,
-  WorkspaceTransferRunnerOptions, WorkspaceTransferStats, DownloadResult,
+  DockerBuildContextFile, WorkspaceDownloadOptions,
+  WorkspaceTransferEnv, WorkspaceTransferOptions,
+  WorkspaceTransferRunnerOptions, DownloadResult,
   DockerMount, DockerPortMapping, DockerRunArgs, DockerRunnerOptions, Engine,
   ExecutionState, ExecutionEnvFactory, ExecutionEnvType, HostRunnerOptions,
   JobHandle, JobStatus, LogChunk, MockRunBehavior, OpenedEnv, OpenSpec, RunHandle,

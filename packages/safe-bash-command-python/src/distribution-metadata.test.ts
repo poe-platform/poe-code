@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 
-for(const adapted of [false,true])for(const mode of ['large','fallback','missing','malformed','permission','decode-error','close-error','custom','custom-instance','storage-error','legacy','long-line','custom-path','nested','delivery-status','header-storage-error','header-parse-error','header-init-error','parsed-header-storage-error','scope-lifetime','scope-error','repair-storage-error','interleaved-read','interleaved-append','sequential-io'])test('native distribution metadata stages text before parsing with bounded reads: '+mode+'; adapted='+adapted,()=>{
+for(const adapted of [false,true])for(const mode of ['large','fallback','missing','malformed','permission','decode-error','close-error','custom','custom-instance','storage-error','legacy','long-line','custom-path','nested','delivery-status','header-storage-error','header-parse-error','header-init-error','parsed-header-storage-error','scope-lifetime','scope-error','repair-storage-error','interleaved-read','interleaved-append','sequential-io','text-interleaved','text-spool-read-error'])test('native distribution metadata stages text before parsing with bounded reads: '+mode+'; adapted='+adapted,()=>{
  const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
 import ast,io,json,pathlib,sys,email.parser,email.feedparser,importlib.metadata as metadata
 from unittest.mock import patch
@@ -18,17 +18,7 @@ if adapted:
  native['_adapters']=types.SimpleNamespace(Message=native['Message'])
  metadata._adapters=native['_adapters']
  metadata.Distribution.metadata=property(native['metadata'])
-tracking=False;opened=[];stores=[]
-class Values:
- def __init__(self):
-  self.values={};self.closed=False;stores.append(self)
- def put(self,key,value):
-  if mode=='storage-error':raise OSError('storage denied')
-  assert len(value)<=8192
-  self.values[key]=value
- def get(self,key,default=None):return self.values.get(key,default)
- def __len__(self):return len(self.values)
- def close(self):self.closed=True
+tracking=False;opened=[]
 class File(io.StringIO):
  def __init__(self,text,path):super().__init__(text,newline=None);self.path=path;opened.append(self)
  def read(self,size=-1):
@@ -62,7 +52,7 @@ class CustomPath:
 dist=Custom(root) if mode=='custom' else metadata.PathDistribution(CustomPath() if mode=='custom-path' else root)
 if mode=='custom-instance':dist.read_text=lambda name:'Name: instance\n'
 from functools import cache
-namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata,'_SafeValues':Values}
+namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata}
 tree=ast.parse(source)
 selected=[node for node in tree.body if isinstance(node,(ast.FunctionDef,ast.ClassDef)) and node.name in ('_safe_metadata_adapter_code','_safe_distribution_metadata','_SafeMetadataText','_safe_read_metadata_text','_SafeMetadataLines','_SafeMetadataHeaders','_safe_metadata_header_code','_safe_parse_metadata')]
 exec(compile(ast.Module(body=selected,type_ignores=[]),'<metadata>','exec'),namespace)
@@ -91,20 +81,24 @@ def parse(self,*args,**kwargs):
 header_files=[]
 seeks=0
 class HeaderFile(io.StringIO):
+ def readline(self,*args):
+  if mode=='text-spool-read-error' and self is header_files[0]:raise OSError('text spool read denied')
+  return super().readline(*args)
  def seek(self,*args):
   global seeks
   seeks+=1
   return super().seek(*args)
  def write(self,value):
   assert len(value)<=98307
-  if mode=='header-storage-error':raise OSError('header storage denied')
-  if mode=='parsed-header-storage-error' and self is header_files[0]:raise OSError('parsed header storage denied')
-  target=2 if adapted else 0
+  if mode=='storage-error' and self is header_files[0]:raise OSError('storage denied')
+  if mode=='header-storage-error' and self is not header_files[0]:raise OSError('header storage denied')
+  if mode=='parsed-header-storage-error' and len(header_files)>1 and self is header_files[1]:raise OSError('parsed header storage denied')
+  target=3 if adapted else 1
   if mode=='repair-storage-error' and len(header_files)>target and self is header_files[target]:raise OSError('repair storage denied')
   return super().write(value)
 def header_file(**kwargs):
  assert kwargs['dir']=='/caller'
- if mode=='header-init-error':raise OSError('header initialization denied')
+ if mode=='header-init-error' and header_files:raise OSError('header initialization denied')
  value=HeaderFile();header_files.append(value);return value
 native_close=email.feedparser.FeedParser.close
 def close_parser(self):
@@ -119,6 +113,25 @@ def parse_headers(self,lines):
  assert all(file.closed for file in opened),'parser started before source closure'
  return native_headers(self,lines)
 with patch.object(tempfile,'TemporaryFile',header_file),patch.object(pathlib.Path,'open',open_file),patch.object(email.parser.Parser,'parse',parse),patch.object(email.feedparser.FeedParser,'_parse_headers',parse_headers),patch.object(email.feedparser.FeedParser,'close',close_parser):
+ if mode=='text-interleaved':
+  tracking=True
+  from contextlib import ExitStack
+  with ExitStack() as lifetime:
+   staged=namespace['_safe_read_metadata_text'](dist,'METADATA',lifetime)
+   first=staged.read(17)
+   lines=staged.splitlines()
+   assert next(lines)=='Name: fixture'
+   chunks=[first]
+   while True:
+    chunk=staged.read(3000)
+    if not chunk:break
+    chunks.append(chunk)
+   expected_text=files[str(root/'METADATA')].replace('\r\n','\n')
+   assert ''.join(chunks)==expected_text
+   assert ['Name: fixture',*lines]==expected_text.splitlines()
+   assert len(header_files)==1,'metadata chunks need one sequential spool'
+  assert all(value.closed for value in opened+header_files)
+  sys.exit(0)
  failure=None
  try:expected=describe(dist.metadata)
  except Exception as error:failure=(type(error),str(error))
@@ -132,18 +145,17 @@ with patch.object(tempfile,'TemporaryFile',header_file),patch.object(pathlib.Pat
     if mode=='scope-error':raise OSError('consumer stopped')
    actual=describe(value)
  except Exception as error:
-  if mode in ('storage-error','header-storage-error','header-parse-error','header-init-error','parsed-header-storage-error','scope-error','repair-storage-error'):
-   expected_error={'storage-error':'storage denied','header-storage-error':'header storage denied','header-parse-error':'header parse denied','header-init-error':'header initialization denied','parsed-header-storage-error':'parsed header storage denied','scope-error':'consumer stopped','repair-storage-error':'repair storage denied'}[mode]
+  if mode in ('storage-error','text-spool-read-error','header-storage-error','header-parse-error','header-init-error','parsed-header-storage-error','scope-error','repair-storage-error'):
+   expected_error={'storage-error':'storage denied','text-spool-read-error':'text spool read denied','header-storage-error':'header storage denied','header-parse-error':'header parse denied','header-init-error':'header initialization denied','parsed-header-storage-error':'parsed header storage denied','scope-error':'consumer stopped','repair-storage-error':'repair storage denied'}[mode]
    assert (type(error),str(error))==(OSError,expected_error)
   else:assert failure==(type(error),str(error)),(failure,type(error),str(error))
  else:
   assert failure is None
   assert actual==expected
-  assert mode not in ('storage-error','header-storage-error','header-parse-error','header-init-error','parsed-header-storage-error','scope-error','repair-storage-error'),'caller storage was bypassed'
+  assert mode not in ('storage-error','text-spool-read-error','header-storage-error','header-parse-error','header-init-error','parsed-header-storage-error','scope-error','repair-storage-error'),'caller storage was bypassed'
 if mode=='sequential-io':assert seeks<200,('sequential metadata performs per-header seeks',seeks)
 assert all(file.closed for file in opened+header_files)
-assert all(store.closed for store in stores)
-if mode in ('large','fallback','malformed'):assert stores
+if mode in ('large','fallback','malformed'):assert header_files
 `],{input:JSON.stringify([readFileSync(new URL('./package-program.py',import.meta.url),'utf8'),mode,adapted,readFileSync(new URL('./fixtures/pinned-metadata-message.py',import.meta.url),'utf8')]),encoding:'utf8',timeout:5000});
  assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
 });

@@ -10,15 +10,6 @@ from unittest.mock import patch
 import tempfile
 source,mode=json.load(sys.stdin)
 tracking=False;opened=[];stores=[]
-class Values:
- def __init__(self):self.values={};self.closed=False;stores.append(self)
- def put(self,key,value):
-  assert len(value)<=8192
-  if mode=='storage-error':raise OSError('storage denied')
-  self.values[key]=value
- def get(self,key,default=None):return self.values.get(key,default)
- def __len__(self):return len(self.values)
- def close(self):self.closed=True
 class File(io.StringIO):
  def read(self,size=-1):
   if tracking:assert 0<size<=8192,('unbounded version metadata read',size)
@@ -38,7 +29,7 @@ class Custom(metadata.PathDistribution):
 dist=(Custom if mode=='custom-version' else metadata.PathDistribution)(pathlib.Path('/fixture.dist-info'))
 if mode=='custom-read':dist.read_text=lambda name:'Version: instance\n'
 from functools import cache
-namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata,'_SafeValues':Values}
+namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata}
 tree=ast.parse(source)
 selected=[node for node in tree.body if isinstance(node,(ast.FunctionDef,ast.ClassDef)) and node.name in ('_safe_distribution_version','_safe_metadata_adapter_code','_safe_distribution_metadata','_SafeMetadataText','_safe_read_metadata_text','_SafeMetadataLines','_SafeMetadataHeaders','_safe_metadata_header_code','_safe_parse_metadata')]
 exec(compile(ast.Module(body=selected,type_ignores=[]),'<version>','exec'),namespace)
@@ -48,9 +39,14 @@ def capture(read):
   try:result=('value',read())
   except Exception as error:result=('error',type(error),str(error))
   return result,[(message.category,str(message.message)) for message in messages]
+class Spool(io.StringIO):
+ def write(self,value):
+  assert len(value)<=98307,('unbounded spool write',len(value))
+  if mode=='storage-error':raise OSError('storage denied')
+  return super().write(value)
 def header_file(**kwargs):
  assert kwargs['dir']=='/caller'
- value=io.StringIO();stores.append(value);return value
+ value=Spool();stores.append(value);return value
 with patch.object(tempfile,'TemporaryFile',header_file),patch.object(pathlib.Path,'open',open_file):
  expected=capture(lambda:dist.version)
  tracking=True

@@ -112,15 +112,6 @@ end=next(i for i,node in enumerate(tree.body) if isinstance(node,ast.Assign) and
 names=('_SafeMetadataText','_safe_read_metadata_text','_SafeMetadataLines','_SafeMetadataHeaders','_safe_metadata_header_code','_safe_parse_metadata','_safe_metadata_adapter_code','_safe_distribution_metadata','_SafePreloaded')
 body=[node for node in tree.body[:end+1] if isinstance(node,(ast.FunctionDef,ast.ClassDef)) and node.name in names or node is tree.body[end]]
 stores=[];opened=[];events=[]
-class Values:
- def __init__(self):self.values={};self.closed=False;stores.append(self)
- def put(self,key,value):
-  assert len(value)<=8192
-  if mode=='storage-error':raise OSError('storage denied')
-  self.values[key]=value
- def get(self,key,default=None):return self.values.get(key,default)
- def __len__(self):return len(self.values)
- def close(self):self.closed=True
 class File(io.StringIO):
  def read(self,size=-1):
   assert 0<size<=8192,('unbounded bootstrap metadata read',size)
@@ -135,11 +126,16 @@ async def snapshot(operation,name=None):
  assert all(value.closed for value in stores)
  events.append((operation,name))
 from functools import cache
-namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata,'_SafeValues':Values,'_safe_name':lambda name:name.lower().replace('_','-'),'_safe_package_preloaded':snapshot}
+namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata,'_safe_name':lambda name:name.lower().replace('_','-'),'_safe_package_preloaded':snapshot}
 code=compile(ast.Module(body=body,type_ignores=[]),'<bootstrap>','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+class Spool(io.StringIO):
+ def write(self,value):
+  assert len(value)<=98307,('unbounded spool write',len(value))
+  if mode=='storage-error':raise OSError('storage denied')
+  return super().write(value)
 def header_file(**kwargs):
  assert kwargs['dir']=='/caller'
- value=io.StringIO();stores.append(value);return value
+ value=Spool();stores.append(value);return value
 with patch.object(tempfile,'TemporaryFile',header_file),patch.object(pathlib.Path,'open',open_file),patch.object(metadata,'distributions',lambda:iter([metadata.PathDistribution(pathlib.Path('/host.dist-info'))])):
  try:asyncio.run(eval(code,namespace))
  except (UnicodeDecodeError,OSError) as error:

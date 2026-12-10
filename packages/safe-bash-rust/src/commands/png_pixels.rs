@@ -218,7 +218,7 @@ impl Raster {
         if path == "-" {
             return super::ok_out(&crate::vfs::bytes_to_stream_string(bytes));
         }
-        match super::publish_media_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, path), bytes, false) {
+        match super::publish_magick_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, path), bytes) {
             Ok(()) => super::ok_out(""),
             Err(e) => super::err_out(&format!("shell: line 1: {e}\n"), 1),
         }

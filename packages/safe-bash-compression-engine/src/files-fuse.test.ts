@@ -1,8 +1,8 @@
+import { writeFuseFile, readFuseFile, renameFusePath, statFusePath, linkFusePath } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { readFuseFile, writeFuseFile, renameFusePath, statFusePath, linkFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandContext, FuseFileSystem } from "safe-bash-contracts";
 import { planOperands } from "./files.js";
 import { runOperand } from "./operand.js";

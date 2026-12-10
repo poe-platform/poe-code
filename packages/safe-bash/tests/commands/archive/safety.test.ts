@@ -1,3 +1,5 @@
+import { rmdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, mkdirFusePath, symlinkFusePath, removeFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
@@ -60,7 +62,7 @@ for (const name of ["../escape", "a/../../escape", "/../escape", "a/../safe"]) t
       const result = await shell.exec(`tar xf - -C /out ${flags}`, { stdin: archive(member(name, binary)) });
       assert.equal(result.exitCode, 2, result.stderr);
       assert.match(result.stderr, /parent component/u);
-      assert.equal((await fs.readdir("/out")).length, 0);
+      assert.equal((await readFuseDirectory(fs, "/out")).length, 0);
     }
   } finally { await shell.dispose(); }
 });
@@ -72,8 +74,8 @@ test("absolute member stripping, ./ roots, and safe nested relative symlinks", a
     const result = await shell.exec("tar xf - -C /out", { stdin: bytes });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.match(result.stderr, /leading/u);
-    assert.deepEqual(await fs.readFile("/out/absolute"), binary);
-    assert.deepEqual(await fs.readFile("/out/nested/link"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/absolute"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/nested/link"), binary);
   } finally { await shell.dispose(); }
 });
 
@@ -83,38 +85,38 @@ for (const target of ["/work/outside", "../../work/outside"]) test(`escaping sym
     const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("link", new Uint8Array(), "2", target)) });
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /escapes extraction/u);
-    assert.equal((await fs.readdir("/out")).length, 0);
+    assert.equal((await readFuseDirectory(fs, "/out")).length, 0);
   } finally { await shell.dispose(); }
 });
 
 test("preexisting and newly-created symlink ancestors never receive payload writes", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.mkdir("/work/outside");
-    await fs.mkdir("/out/safe");
+    await mkdirFusePath(fs, "/work/outside");
+    await mkdirFusePath(fs, "/out/safe");
     for (const target of ["/work/outside", "safe"]) {
-      await fs.symlink!(target, "/out/link");
+      await symlinkFusePath(fs, target, "/out/link");
       const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("link/file", binary)) });
       assert.equal(result.exitCode, 2, result.stderr);
-      await fs.rm("/out/link");
+      await removeFusePath(fs, "/out/link");
     }
     const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("link", new Uint8Array(), "2", "safe"), member("link/file", binary)) });
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.equal((await fs.readdir("/work/outside")).length, 0);
-    assert.equal((await fs.readdir("/out/safe")).length, 0);
+    assert.equal((await readFuseDirectory(fs, "/work/outside")).length, 0);
+    assert.equal((await readFuseDirectory(fs, "/out/safe")).length, 0);
   } finally { await shell.dispose(); }
 });
 
 test("symlink target chains cannot hide a preexisting escape or symlink-before-dotdot", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.symlink!("/work", "/out/escape");
-    await fs.symlink!("escape", "/out/chain");
+    await symlinkFusePath(fs, "/work", "/out/escape");
+    await symlinkFusePath(fs, "escape", "/out/chain");
     for (const target of ["escape/file", "chain/file", "chain/../file"]) {
       const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("new", new Uint8Array(), "2", target)) });
       assert.equal(result.exitCode, 2, result.stderr);
       assert.match(result.stderr, /escapes extraction|non-leading/u);
-      await assert.rejects(fs.lstat("/out/new"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/out/new", { followFinal: false }), { code: "ENOENT" });
     }
   } finally { await shell.dispose(); }
 });
@@ -124,22 +126,22 @@ test("safe nested symlink chains remain actual symlinks", async () => {
   try {
     const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("file", binary), member("link", new Uint8Array(), "2", "file"), member("nested/link", new Uint8Array(), "2", "../link")) });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.lstat("/out/nested/link")).type, "symlink");
-    assert.deepEqual(await fs.readFile("/out/nested/link"), binary);
+    assert.equal((await statFusePath(fs, "/out/nested/link", { followFinal: false })).type, "symlink");
+    assert.deepEqual(await readFuseFile(fs, "/out/nested/link"), binary);
   } finally { await shell.dispose(); }
 });
 
 test("explicit -C resolves its directory; unsafe hardlinks fail honestly", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.symlink!("/out", "/work/rootlink");
+    await symlinkFusePath(fs, "/out", "/work/rootlink");
     assert.equal((await shell.exec("tar xf - -C rootlink", { stdin: archive(member("file", binary)) })).exitCode, 0);
-    assert.deepEqual(await fs.readFile("/out/file"), binary);
-    await fs.rm("/out/file");
+    assert.deepEqual(await readFuseFile(fs, "/out/file"), binary);
+    await removeFusePath(fs, "/out/file");
     for (const target of ["../outside", "later", "hard"]) {
       const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("hard", new Uint8Array(), "1", target), member("later", binary)) });
       assert.equal(result.exitCode, 2, result.stderr);
-      assert.equal((await fs.readdir("/out")).length, 0);
+      assert.equal((await readFuseDirectory(fs, "/out")).length, 0);
     }
   } finally { await shell.dispose(); }
 });
@@ -151,7 +153,7 @@ test("hardlink-only selection and stripped-away targets are not silently copied"
     for (const flags of ["dir/hard", "--strip-components=1"]) {
       const result = await shell.exec(`tar xf - -C /out ${flags}`, { stdin: bytes });
       assert.equal(result.exitCode, 2, result.stderr);
-      assert.equal((await fs.readdir("/out")).length, 0);
+      assert.equal((await readFuseDirectory(fs, "/out")).length, 0);
     }
   } finally { await shell.dispose(); }
 });
@@ -159,11 +161,11 @@ test("hardlink-only selection and stripped-away targets are not silently copied"
 test("nonempty directory replacement fails without deleting children", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.mkdir("/out/dir");
-    await fs.writeFile("/out/dir/keep", binary);
+    await mkdirFusePath(fs, "/out/dir");
+    await writeFuseFile(fs, "/out/dir/keep", binary);
     const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("dir", Buffer.from("wrong"))) });
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await fs.readFile("/out/dir/keep"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/dir/keep"), binary);
   } finally { await shell.dispose(); }
 });
 
@@ -173,7 +175,7 @@ test("late corruption returns failure but does not promise rollback", async () =
     const bad = header("bad"); bad[148] = 55;
     const result = await shell.exec("tar xf - -C /out", { stdin: Buffer.concat([member("accepted", binary), bad]) });
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await fs.readFile("/out/accepted"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/accepted"), binary);
   } finally { await shell.dispose(); }
 });
 
@@ -210,7 +212,7 @@ for (const kind of ["trailer", "truncated", "bomb", "wrong format"]) test(`gzip 
 test("source short/long reads and post-read replacement cannot silently succeed", async () => {
   const { fs, shell } = await fixture();
   await shell.dispose();
-  await fs.writeFile("/work/file", binary);
+  await writeFuseFile(fs, "/work/file", binary);
   for (const bytes of [binary.subarray(0, -1), Buffer.concat([binary, Uint8Array.of(1)])]) {
     const adapter = wrapped(fs, { async read(_ino, _fh, offset, size) {
       return bytes.subarray(Number(offset), Number(offset) + size);
@@ -220,8 +222,8 @@ test("source short/long reads and post-read replacement cannot silently succeed"
     assert.match(result.stderr, /source (grew|shrank)/u);
   }
   const adapter = wrapped(fs, { async read(ino, fh, offset, size, options) {
-    const bytes = await fs.fuse!.read(ino, fh, offset, size, options);
-    if (!bytes.length) { await fs.rm("/work/file"); await fs.writeFile("/work/file", binary); }
+    const bytes = await fs.read(ino, fh, offset, size, options);
+    if (!bytes.length) { await removeFusePath(fs, "/work/file"); await writeFuseFile(fs, "/work/file", binary); }
     return bytes;
   } });
   assert.equal((await direct(["cf", "-", "file"], adapter)).exitCode, 2);
@@ -231,49 +233,49 @@ test("input archive pathname and inode aliases cannot be overwritten during extr
   const { fs, shell } = await fixture();
   try {
     const bytes = archive(member("archive", binary));
-    await fs.writeFile("/out/archive", bytes);
+    await writeFuseFile(fs, "/out/archive", bytes);
     const result = await shell.exec("tar xf /out/archive -C /out");
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await fs.readFile("/out/archive"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(fs, "/out/archive"), new Uint8Array(bytes));
   } finally { await shell.dispose(); }
 });
 
 test("concurrent parent symlink swap cannot redirect extraction", async () => {
   const { fs, shell } = await fixture();
   await shell.dispose();
-  await fs.mkdir("/out/sub");
-  await fs.mkdir("/private");
+  await mkdirFusePath(fs, "/out/sub");
+  await mkdirFusePath(fs, "/private");
   let swapped = false;
-  const originalLstat = fs.fuse!.lookup.bind(fs.fuse!);
-  fs.fuse!.lookup = async (parent, name, options) => {
+  const originalLstat = fs.lookup.bind(fs);
+  fs.lookup = async (parent, name, options) => {
     const stat = await originalLstat(parent, name, options);
     if (new TextDecoder().decode(name) === "sub" && !swapped) {
       swapped = true;
-      await fs.rmdir!("/out/sub");
-      await fs.symlink!("../private", "/out/sub");
+      await rmdirFusePath(fs, "/out/sub");
+      await symlinkFusePath(fs, "../private", "/out/sub");
     }
     return stat;
   };
   const result = await direct(["xf", "-", "-C", "/out"], fs, { stdin: source(archive(member("sub/file", binary))) });
   assert.equal(swapped, true);
   assert.equal(result.exitCode, 2, result.stderr);
-  assert.deepEqual(await fs.readdir("/private"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/private"), []);
 });
 
 for (const [name, type, target] of [["directory", "5", ""], ["symlink", "2", "../file"], ["hardlink", "1", "file"]]) {
   test(`concurrent parent swap cannot redirect ${name} extraction`, async () => {
     const { fs, shell } = await fixture();
     await shell.dispose();
-    await fs.mkdir("/out/sub");
-    await fs.mkdir("/private");
-    const original = fs.fuse!.lookup.bind(fs.fuse!);
+    await mkdirFusePath(fs, "/out/sub");
+    await mkdirFusePath(fs, "/private");
+    const original = fs.lookup.bind(fs);
     let swapped = false;
-    fs.fuse!.lookup = async (parent, name, options) => {
+    fs.lookup = async (parent, name, options) => {
       const stat = await original(parent, name, options);
       if (new TextDecoder().decode(name) === "sub" && !swapped) {
         swapped = true;
-        await fs.rmdir!("/out/sub");
-        await fs.symlink!("../private", "/out/sub");
+        await rmdirFusePath(fs, "/out/sub");
+        await symlinkFusePath(fs, "../private", "/out/sub");
       }
       return stat;
     };
@@ -282,23 +284,23 @@ for (const [name, type, target] of [["directory", "5", ""], ["symlink", "2", "..
     });
     assert.equal(swapped, true);
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await fs.readdir("/private"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/private"), []);
   });
 }
 
 test("staged publication refuses a final symlink swapped before publication", async () => {
   const { fs, shell } = await fixture();
   await shell.dispose();
-  await fs.writeFile("/private", binary, { mode: 0o600 });
+  await writeFuseFile(fs, "/private", binary, { mode: 0o600 });
   const view = wrapped(fs, { async publish(parent, name, input, options) {
-    await fs.fuse!.symlink!(parent, name, new TextEncoder().encode("/private"));
-    return fs.fuse!.publish!(parent, name, input, options);
+    await fs.symlink!(parent, name, new TextEncoder().encode("/private"));
+    return fs.publish!(parent, name, input, options);
   } });
   const input = source(archive(member("file", binary)));
-  const before = await fs.stat("/private");
+  const before = await statFusePath(fs, "/private");
   const result = await direct(["xf", "-", "-C", "/out"], view, { stdin: input });
   assert.equal(result.exitCode, 2, result.stderr);
-  const after = await fs.stat("/private");
+  const after = await statFusePath(fs, "/private");
   assert.equal(after.mode, before.mode);
-  assert.equal(after.mtimeMs, before.mtimeMs);
+  assert.equal(after.mtimeNs, before.mtimeNs);
 });

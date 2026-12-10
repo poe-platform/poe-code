@@ -1,7 +1,8 @@
+import { readFuseFile, statFusePath, writeFuseFile, setattrFusePath, linkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { S3FileSystem, MockS3Client } from "../../../src/fs/s3/index.js";
+import { createS3FuseFileSystem, MockS3Client } from "../../../src/fs/s3/index.js";
 import { archive, binary, checksum, direct, fixture, member, record, source, wrapped } from "./helpers.js";
 
 for (const size of [0, 1, 511, 512, 513, 65537]) for (const gzip of [false, true]) test(`record boundary ${size}, ${gzip ? "gzip" : "plain"}, one-byte input fragments`, async () => {
@@ -11,8 +12,8 @@ for (const size of [0, 1, 511, 512, 513, 65537]) for (const gzip of [false, true
     const plain = archive(member("first", payload), member("second", binary));
     const result = await shell.exec(`tar x${gzip ? "z" : ""}f - -C /out`, { stdin: source(gzip ? gzipSync(plain) : plain, 1) });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/out/first"), payload);
-    assert.deepEqual(await fs.readFile("/out/second"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/first"), payload);
+    assert.deepEqual(await readFuseFile(fs, "/out/second"), binary);
   } finally { await shell.dispose(); }
 });
 
@@ -24,8 +25,8 @@ test("positive base-256 sizes and negative base-256 timestamps are parsed exactl
     bytes.fill(255, 136, 148); checksum(bytes);
     const result = await shell.exec("tar xf - -C /out", { stdin: bytes });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/out/file"), Uint8Array.of(9));
-    assert.equal((await fs.stat("/out/file")).mtimeMs, -1000);
+    assert.deepEqual(await readFuseFile(fs, "/out/file"), Uint8Array.of(9));
+    assert.equal((await statFusePath(fs, "/out/file")).mtimeNs, BigInt(-1000) * 1000000n);
   } finally { await shell.dispose(); }
 });
 
@@ -35,8 +36,8 @@ test("a leading UTF-8 BOM is filename data, not silently discarded", async () =>
     const name = "\ufefffile";
     const result = await shell.exec("tar xf - -C /out", { stdin: archive(member(name, binary)) });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile(`/out/${name}`), binary);
-    await fs.writeFile(`/work/${name}`, binary);
+    assert.deepEqual(await readFuseFile(fs, `/out/${name}`), binary);
+    await writeFuseFile(fs, `/work/${name}`, binary);
     const created = await shell.exec("tar cf - -T -", { stdin: `${name}\n` });
     assert.equal(created.exitCode, 0, created.stderr);
     assert.deepEqual((await shell.exec("tar tf -", { stdin: created.stdoutBytes })).stdoutBytes, new Uint8Array(Buffer.from(`${name}\n`)));
@@ -50,33 +51,33 @@ test("PAX size overrides the USTAR field without losing following record alignme
     const bytes = archive(member("pax", record("size", String(binary.length)), "x"), data, member("next", Uint8Array.of(9)));
     const result = await shell.exec("tar xf - -C /out", { stdin: bytes });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/out/file"), binary);
-    assert.deepEqual(await fs.readFile("/out/next"), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(fs, "/out/file"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/next"), Uint8Array.of(9));
   } finally { await shell.dispose(); }
 });
 
 test("special permission bits are recorded but not restored, including verbose visibility", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.writeFile("/work/file", binary); await fs.chmod!("/work/file", 0o4755);
+    await writeFuseFile(fs, "/work/file", binary); await setattrFusePath(fs, "/work/file", { mode: 0o4755 });
     const result = await shell.exec("tar cf archive file; tar xf archive -C /out");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.stat("/out/file")).mode & 0o7777, 0o755);
+    assert.equal((await statFusePath(fs, "/out/file")).mode! & 0o7777, 0o755);
     assert.match((await shell.exec("tar tvf archive")).stdout, /^-rwsr-xr-x/u);
   } finally { await shell.dispose(); }
 });
 
 test("native hardlink identity survives absent display metadata and unsupported publication refuses", async () => {
   const { fs, shell } = await fixture(); await shell.dispose();
-  await fs.writeFile("/work/file", binary); await fs.link!("/work/file", "/work/hard");
+  await writeFuseFile(fs, "/work/file", binary); await linkFusePath(fs, "/work/file", "/work/hard");
   const unknown = wrapped(fs, {
     async lookup(...args) {
-      const entry = await fs.fuse!.lookup(...args);
+      const entry = await fs.lookup(...args);
       const { identityDomain: ignoredDomain, ino: ignoredIno, dev: ignoredDev, ...attr } = entry.attr;
       return { ...entry, attr };
     },
     async getattr(...args) {
-      const { identityDomain: ignoredDomain, ino: ignoredIno, dev: ignoredDev, ...attr } = await fs.fuse!.getattr(...args);
+      const { identityDomain: ignoredDomain, ino: ignoredIno, dev: ignoredDev, ...attr } = await fs.getattr(...args);
       return attr;
     },
   });
@@ -86,32 +87,32 @@ test("native hardlink identity survives absent display metadata and unsupported 
   const noLinks = wrapped(fs, { link: undefined });
   const extracted = await direct(["xf", "-", "-C", "/out"], noLinks, { stdin: source(archive(member("file", binary), member("hard", new Uint8Array(), "1", "file"))) });
   assert.equal(extracted.exitCode, 2, extracted.stderr);
-  await assert.rejects(fs.lstat("/out/hard"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/out/hard", { followFinal: false }), { code: "ENOENT" });
 });
 
 test("missing native revision cannot justify replacing an existing archive or named-input destination", async () => {
   const { fs, shell } = await fixture(); await shell.dispose();
-  await fs.writeFile("/work/file", binary);
-  await fs.writeFile("/work/existing", Buffer.from("preserve"));
-  await fs.writeFile("/work/input", archive(member("file", binary)));
-  await fs.writeFile("/out/file", Buffer.from("preserve"));
+  await writeFuseFile(fs, "/work/file", binary);
+  await writeFuseFile(fs, "/work/existing", Buffer.from("preserve"));
+  await writeFuseFile(fs, "/work/input", archive(member("file", binary)));
+  await writeFuseFile(fs, "/out/file", Buffer.from("preserve"));
   const unknown = wrapped(fs, {
     async lookup(...args) {
-      const entry = await fs.fuse!.lookup(...args);
+      const entry = await fs.lookup(...args);
       const { revision: ignoredRevision, ...attr } = entry.attr;
       return { ...entry, attr };
     },
     async getattr(...args) {
-      const { revision: ignoredRevision, ...attr } = await fs.fuse!.getattr(...args);
+      const { revision: ignoredRevision, ...attr } = await fs.getattr(...args);
       return attr;
     },
   });
   const created = await direct(["cf", "existing", "file"], unknown);
   assert.equal(created.exitCode, 2, created.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/work/existing")).toString(), "preserve");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/existing")).toString(), "preserve");
   const extracted = await direct(["xf", "input", "-C", "/out"], unknown);
   assert.equal(extracted.exitCode, 2, extracted.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/out/file")).toString(), "preserve");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/out/file")).toString(), "preserve");
 });
 
 test("link targets with internal parents cannot be activated by a later symlink replacement", async () => {
@@ -121,7 +122,7 @@ test("link targets with internal parents cannot be activated by a later symlink 
     const result = await shell.exec("tar xf - -C /out", { stdin: bytes });
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /non-leading/u);
-    assert.equal((await fs.readdir("/out")).length, 0);
+    assert.equal((await readFuseDirectory(fs, "/out")).length, 0);
   } finally { await shell.dispose(); }
 });
 
@@ -131,7 +132,7 @@ test("truncated extraction publishes no partial payload and fails", async () => 
     const bytes = member("partial", binary).subarray(0, 512 + 77);
     const result = await shell.exec("tar xf - -C /out", { stdin: bytes });
     assert.equal(result.exitCode, 2, result.stderr);
-    await assert.rejects(fs.lstat("/out/partial"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/out/partial", { followFinal: false }), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
@@ -148,16 +149,16 @@ test("file-list, argument and pattern work budgets fail explicitly", async () =>
 });
 
 test("S3 supports archive creation but refuses extraction without atomic confinement", async () => {
-  const fs = new S3FileSystem({ bucket: "bucket", transport: new MockS3Client({ buckets: ["bucket"] }) });
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: new MockS3Client({ buckets: ["bucket"] }) });
   const { shell } = await fixture({}, fs);
   try {
-    await fs.writeFile("/work/file", binary);
+    await writeFuseFile(fs, "/work/file", binary);
     const created = await shell.exec("tar czf archive file");
     assert.equal(created.exitCode, 0, created.stderr);
     const result = await shell.exec("tar xzf archive -C /out");
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /not supported|race-safe archive extraction/u);
-    await assert.rejects(fs.stat("/out/file"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/out/file"), { code: "ENOENT" });
     const stdout = await shell.exec("tar xzf archive -O");
     assert.equal(stdout.exitCode, 0, stdout.stderr);
     assert.deepEqual(stdout.stdoutBytes, binary);

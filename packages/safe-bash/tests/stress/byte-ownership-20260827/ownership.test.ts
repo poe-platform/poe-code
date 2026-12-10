@@ -54,12 +54,12 @@ function shellFor(context: TestContext, fs: FuseFileSystem = createMemoryFuseFil
   return shell;
 }
 
-async function named(kind: "Buffer" | "Uint8Array", events: string[]): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+async function named(context: TestContext, kind: "Buffer" | "Uint8Array", events: string[]): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input", Buffer.from(vectors.whole, "hex"));
   const native = fs;
   const input = await resolveFusePath(fs, "/input");
-  await input.forget();
+  context.after(() => input.forget());
   const open = native.open.bind(native), read = native.read.bind(native), release = native.release.bind(native);
   const readers = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array | undefined }>();
   native.open = async (ino, options) => {
@@ -120,7 +120,7 @@ for (const [id, kind, command, expected] of [
 ] as const) {
   test(`${id} public named VFS ${command} ${kind}`, timeout, async context => {
     const events: string[] = [];
-    const result = await shellFor(context, (await named(kind, events))).exec(command);
+    const result = await shellFor(context, (await named(context, kind, events))).exec(command);
     assert.deepEqual(events, vectors.events);
     report(id, resultBytes(result), success(expected), events);
   });
@@ -189,21 +189,21 @@ test("10 byte pipe awaited write reuse with acceptance handshake", timeout, asyn
 
 test("11 public named cat consumes before next-read reuse", timeout, async context => {
   const events: string[] = [];
-  const result = await shellFor(context, (await named("Buffer", events))).exec("cat /input");
+  const result = await shellFor(context, (await named(context, "Buffer", events))).exec("cat /input");
   assert.deepEqual(events, vectors.events);
   report("11", resultBytes(result), success(vectors.whole), events);
 });
 
 test("12 public named head captures before early finalizer zero", timeout, async context => {
   const events: string[] = [];
-  const result = await shellFor(context, (await named("Buffer", events))).exec("head -c 2 /input");
+  const result = await shellFor(context, (await named(context, "Buffer", events))).exec("head -c 2 /input");
   assert.deepEqual(events, ["yield:0:00ffc3", "finally:zero"]);
   report("12", resultBytes(result), success(vectors.prefix2), events);
 });
 
 test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, async context => {
   const events: string[] = [];
-  const fs = await named("Buffer", events);
+  const fs = await named(context, "Buffer", events);
   const result = await shellFor(context, fs).exec("cat /input | tee /out | base64 -w 0");
   assert.deepEqual(events, vectors.events);
   const actual = { ...resultBytes(result), file: hex(await readFuseFile(fs, "/out")) };
@@ -212,7 +212,7 @@ test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, a
 
 test("14 readonly named-stream copy isolates shared line collector", timeout, async context => {
   const events: string[] = [];
-  const fs = createReadOnlyFuseFileSystem(await named("Buffer", events));
+  const fs = createReadOnlyFuseFileSystem(await named(context, "Buffer", events));
   const result = await shellFor(context, fs).exec("tail -n 1 /input");
   assert.deepEqual(events, vectors.events);
   report("14", resultBytes(result), success(vectors.whole), events);
@@ -332,7 +332,7 @@ test("20 public sink acceptance barrier and cancellation finalize named source",
   const entered = deferred();
   const released = deferred();
   context.after(() => { released.resolve(); });
-  const shell = shellFor(context, (await named("Buffer", events)));
+  const shell = shellFor(context, (await named(context, "Buffer", events)));
   const execution = shell.exec("cat /input", { signal: controller.signal, stdout: { async write(bytes) {
     assert.equal(hex(bytes), vectors.chunks[0]);
     entered.resolve();

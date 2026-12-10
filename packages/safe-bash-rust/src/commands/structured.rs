@@ -42038,7 +42038,7 @@ fn write_workbook_to_file(
             "fd://1" => result.stdout = crate::vfs::bytes_to_stream_string(bytes),
             "fd://2" => result.stderr = crate::vfs::bytes_to_stream_string(bytes),
             _ => budget.fuse_path_options(&full).and_then(|resolution| {
-                run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
+                crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
                     fs, &crate::vfs::stream_string_to_bytes(&full), bytes,
                     &crate::vfs::fuse_runtime::OpenFuseOutputOptions { resolution, ..Default::default() },
                 ))

@@ -352,6 +352,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
             case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size) }; break; }
+            case 'realpath': {
+              const [name, native] = values;
+              if (typeof name !== 'string' || name.includes('\0')) throw new TypeError('Expected a virtual path');
+              if (native && !name) throw Object.assign(new Error('No such path'), { code: 'ENOENT' });
+              const target = native ? name.startsWith('/') ? name : cwd + '/' + name : resolvePath(cwd, name);
+              value = await realpathFusePath(fs, target, { signal }); break;
+            }
             case 'chdir': {
               const directory = values[0];
               if (typeof directory !== 'string' || directory.includes('\0')) throw new TypeError('Expected a virtual path');

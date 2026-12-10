@@ -84,12 +84,12 @@ globalThis.TextDecoder = class TextDecoder {
   }
 };
 ${webPlatformSource}
-const fileEncoding = options => {
+const fileEncoding = (options, allowBuffer = false) => {
   if (options !== null && typeof options === 'object') {
     for (const key of Object.keys(options)) if (key !== 'encoding') throw new Error('Unsupported fs option: ' + key);
     options = options.encoding;
   }
-  return encoding(options);
+  return allowBuffer && options === 'buffer' ? options : encoding(options);
 };
 const fs = {
   readFileSync(path, enc) { enc = fileEncoding(enc); const bytes = Buffer.from(call('read', path)); return enc ? bytes.toString(enc) : bytes; },
@@ -119,6 +119,15 @@ const fs = {
   statSync(path) { const stat = call('stat', path); return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'}; },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
 };
+for (const native of [false, true]) {
+  const realpathSync = (path, options) => {
+    const enc = fileEncoding(options, true);
+    const resolved = call('realpath', path, native);
+    return enc === 'buffer' ? Buffer.from(resolved) : enc ? Buffer.from(resolved).toString(enc) : resolved;
+  };
+  if (native) fs.realpathSync.native = realpathSync;
+  else fs.realpathSync = realpathSync;
+}
 fs.promises = {
   async readFile(path, encoding) { return fs.readFileSync(path, encoding); },
   async writeFile(path, data, encoding) { fs.writeFileSync(path, data, encoding); },

@@ -409,3 +409,21 @@ support from import-only smoke tests or substitute APIs.
   integrations, 14 public boundary cases, scoped lint/typecheck/build and local
   workerd, including an explicit ESM tick-order assertion. The previous library
   stream CI run was canceled by newer main activity.
+- nextTick is verified on remote main as `2ced252599`; Package CI was pending.
+  Selected worker bundle with explicit tick-order verification: 2,879,426
+  compressed bytes, five WASM modules.
+- Further Node-entry probes: ProtobufJS passes a Unicode/binary roundtrip;
+  ExcelJS stops at missing constants, PDFKit at missing module, and TypeScript
+  5.9.3 at missing fs.realpathSync. Browser-entry successes remain distinct.
+- Added virtual realpathSync and its native method. Native Node comparisons
+  verified their different symlink/dotdot order and empty-path handling. Tests
+  cover relative paths/cwd, Unicode and Buffer encodings, missing and broken
+  links, cycles, invalid arguments and parent cancellation. TypeScript's Node
+  entry now reads a virtual source via a symlink, transpiles it, emits a source
+  map, and executes the generated ES module. Its sys.writeFile still requires
+  openSync/writeSync/closeSync; full compiler/watch workflows are not claimed.
+- Realpath verification passes 145 Node unit tests, 36 integrations, scoped
+  lint/typecheck/build, and local workerd running both the document bundle and
+  a separate TypeScript transpilation invocation. Adding the optional prepared
+  TypeScript bundle brings this worker to 3,905,055 compressed bytes with five
+  WASM modules. The prior nextTick CI run was superseded/canceled.

@@ -18,7 +18,7 @@ console.log(result.stdout); // 42
 | JavaScript | QuickJS-NG ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
 | Modules | CommonJS `require`, ES modules in `.mjs` files or `--input-type=module`, dynamic imports and top-level `await`; explicit virtual filenames and bundled package names |
 | Libraries | Consumer-selected guest bundles; ordinary `import ... from 'package'` and `require('package')`; no runtime installation |
-| Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`; callback-based and promise-based `readFile`/`writeFile`; `createReadStream`/`createWriteStream`; `node:` aliases |
+| Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`, `realpathSync`; callback-based and promise-based `readFile`/`writeFile`; `createReadStream`/`createWriteStream`; `node:` aliases |
 | Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding`, `input`, `cwd`, and `env` options |
 | Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
 | Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`; `node:path` alias |
@@ -44,6 +44,8 @@ With the corresponding libraries selected, PptxGenJS can write decks and read lo
 PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
 
 CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
+
+`fs.realpathSync` resolves virtual paths and symlinks, with string or Buffer output encodings. Like Node, it normalizes `..` before following links; `fs.realpathSync.native` follows links before traversing `..`. Both use the configured virtual filesystem and never access host paths.
 
 Node streams run inside the guest using the pure JavaScript `readable-stream` implementation. Pipelines support cancellation and propagate stream errors. `process.nextTick` and stream callbacks share an invocation-owned queue. CommonJS drains ticks before Promise jobs; ESM entry runs within the microtask phase. Ticks scheduled by Promise jobs wait for that phase to finish. Preloads follow the corresponding startup order, and recursive ticks remain subject to operation, memory and time limits. Buffer copies support overlapping views; `allocUnsafe` and `allocUnsafeSlow` allocate zero-filled guest memory.
 

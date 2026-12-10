@@ -638,7 +638,9 @@ see the [filesystem guide](../safe-fs/README.md). The root export includes
 
 `nodeCommands()` runs QuickJS-NG 0.18.0 with the shell's virtual filesystem and command
 registry. Select bundled libraries when constructing the command; guest scripts
-use ordinary npm import names without installing packages.
+use ordinary npm import names without installing packages. Execution has no default
+wall-clock deadline; set `nodeCommands({ limits: { timeoutMs: 30000 } })` to opt in.
+Caller cancellation and the memory, source, output, file and operation limits still apply.
 
 ```ts
 import { Shell, createMemoryFuseFileSystem, nodeCommands } from "@poe-platform/safe-bash";

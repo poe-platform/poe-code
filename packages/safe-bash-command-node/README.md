@@ -111,8 +111,10 @@ Configure execution limits through `nodeCommands({ limits })`:
 | `fileBytes` | 4 MiB |
 | `outputBytes` | 1 MiB |
 | `operations` | 1,000 |
-| `timeoutMs` | 5,000 ms |
+| `timeoutMs` | No deadline |
 
+Set `timeoutMs` to a positive integer to opt into a wall-clock deadline. Caller
+cancellation still applies when no timeout is set.
 Larger documents may need higher limits. Each invocation gets fresh JavaScript
 state; files persist in the shell's filesystem.
 

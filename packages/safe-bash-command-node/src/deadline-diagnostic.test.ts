@@ -17,7 +17,7 @@ for(const source of [
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
   try{
-    const result=await createNodeCommand().execute({command:'node',args:['-e',`require('fs').openSync('/retained','w');${source}`],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),
+    const result=await createNodeCommand({limits:{timeoutMs:5000}}).execute({command:'node',args:['-e',`require('fs').openSync('/retained','w');${source}`],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),
       stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);armed=true;}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
     });
     assert.equal(result.exitCode,1);assert.equal(stdout,'armed\n');assert.equal(stderr,'node: Node execution deadline exceeded\n');assert.equal(opened,1);assert.equal(released,opened);

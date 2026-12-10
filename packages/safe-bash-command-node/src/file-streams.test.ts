@@ -367,7 +367,7 @@ test('the invocation deadline remains active while an unclosed output stream flu
     const value=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;
   }});
   try {
-    await assert.rejects(run(fs, `require('fs').createWriteStream('/output').write('data');`),/Node execution deadline exceeded/);
+    await assert.rejects(run(fs, `require('fs').createWriteStream('/output').write('data');`, {limits:{timeoutMs:5000}}),/Node execution deadline exceeded/);
     assert.equal(flushed,true);
   }finally{context.mock.restoreAll();await memory.destroy();}
 });

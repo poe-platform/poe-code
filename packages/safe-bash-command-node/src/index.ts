@@ -21,7 +21,8 @@ export interface NodeLimits {
   outputBytes: number;
   fileBytes: number;
   operations: number;
-  timeoutMs: number;
+  /** Optional wall-clock deadline in milliseconds. Omitted means no deadline. */
+  timeoutMs?: number;
 }
 export type NodeLibrary = Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>;
 export interface NodeCommandsOptions {
@@ -29,7 +30,7 @@ export interface NodeCommandsOptions {
   readonly replace?: boolean;
   readonly libraries?: readonly NodeLibrary[];
 }
-const defaults: NodeLimits = { memoryBytes: 64 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
+const defaults: NodeLimits = { memoryBytes: 64 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000 };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -49,13 +50,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   }
   const limits = { ...defaults, ...options.limits };
   for (const [key, value] of Object.entries(limits)) {
-    if (!Object.hasOwn(defaults, key) || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
+    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
   }
   return { name: 'node', description: 'Execute JavaScript in QuickJS-NG with safe-fs and safe-bash', async execute(context) {
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
-    const timeout = setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
-    const deadline = Date.now() + limits.timeoutMs;
+    const timeout = limits.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
+    const deadline = limits.timeoutMs === undefined ? undefined : Date.now() + limits.timeoutMs;
     let closeRequested = false;
     let completed!: () => void;
     const completion = new Promise<void>(resolve => { completed = resolve; });
@@ -104,7 +105,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       loadedLibraries.set(name, library);
       return library;
     };
-    const check = () => { signal.throwIfAborted(); if (closeRequested || Date.now() > deadline) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
+    const check = () => { signal.throwIfAborted(); if (closeRequested || (deadline !== undefined && Date.now() > deadline)) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => {
       if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
@@ -145,7 +146,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         callbackError?.dispose();
         if (vm?.alive) vm.dispose();
       } catch (error) { if (!failed) { failed = true; throw error; } }
-      finally { try { await closeResources(); } finally { clearTimeout(timeout); completed(); } }
+      finally { try { await closeResources(); } finally { if (timeout !== undefined) clearTimeout(timeout); completed(); } }
     };
     const readInputChunk = async (size: number, source = false): Promise<Uint8Array> => {
       check();
@@ -226,7 +227,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       vm = contextVm;
       vm.runtime.setMemoryLimit(limits.memoryBytes);
       vm.runtime.setMaxStackSize(512 * 1024);
-      vm.runtime.setInterruptHandler(() => signal.aborted || closeRequested || Date.now() > deadline || !!limitFailure);
+      vm.runtime.setInterruptHandler(() => signal.aborted || closeRequested || (deadline !== undefined && Date.now() > deadline) || !!limitFailure);
       const checkRejections = trackPromiseRejections(vm);
       if (selected.check) {
         // QuickJS resolves module edges while compiling. Syntax checks must not
@@ -707,7 +708,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       let error = cause;
       failed = true;
       context.signal.throwIfAborted();
-      if (!signal.aborted && !closeRequested && !limitFailure && Date.now() <= deadline) {
+      if (!signal.aborted && !closeRequested && !limitFailure && (deadline === undefined || Date.now() <= deadline)) {
         try { await emitExit(true); } catch (exitError) { error = exitError; }
       }
       try { check(); } catch (failure) { error = failure; }

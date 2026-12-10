@@ -10,7 +10,7 @@ for(const module of [false,true])for(const cause of ['caller cancellation','dead
   let enter!:()=>void,finish!:(value:{source:string;names:string[]})=>void;
   const entered=new Promise<void>(resolve=>{enter=resolve;});
   const loader=new Promise<{source:string;names:string[]}>((resolve)=>{finish=resolve;});
-  const command=createNodeCommand({libraries:[{pending:()=>{enter();return loader;}}]});
+  const command=createNodeCommand({...(deadline?{limits:{timeoutMs:5000}}:{}),libraries:[{pending:()=>{enter();return loader;}}]});
   let stderr='',cleanup:(()=>void|Promise<void>)|undefined,cleaned:Promise<void>|undefined;
   const execution=Promise.resolve(command.execute({
     registerCleanup(callback){cleanup=callback;},

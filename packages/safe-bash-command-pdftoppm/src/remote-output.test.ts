@@ -15,22 +15,22 @@ import { publish } from "./retained.js";
     async function* chunks() { yield Uint8Array.of(0, 255); yield Uint8Array.of(3, 4); }
     await publish(context, "/out/result", chunks(), signal);
     assert.deepEqual(await readFuseFile(fs, "/out/result"), Uint8Array.of(0, 255, 3, 4));
-    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), ["result"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), [new TextEncoder().encode("result")]);
 
     async function* competing() { yield Uint8Array.of(1); await writeFuseFile(fs, "/out/result", Uint8Array.of(7)); yield Uint8Array.of(2); }
     await assert.rejects(publish(context, "/out/result", competing(), signal));
     assert.deepEqual(await readFuseFile(fs, "/out/result"), Uint8Array.of(7));
-    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), ["result"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), [new TextEncoder().encode("result")]);
 
     async function* broken() { yield Uint8Array.of(1); throw Error("producer failed"); }
     await assert.rejects(publish(context, "/out/result", broken(), signal), /producer failed/);
     assert.deepEqual(await readFuseFile(fs, "/out/result"), Uint8Array.of(7));
-    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), ["result"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), [new TextEncoder().encode("result")]);
     const cancelled = new AbortController();
     async function* cancelling() { yield Uint8Array.of(1); cancelled.abort(Error("cancelled")); yield Uint8Array.of(2); }
     await assert.rejects(publish({ ...context, signal: cancelled.signal }, "/out/result", cancelling(), cancelled.signal), /cancelled/);
     assert.deepEqual(await readFuseFile(fs, "/out/result"), Uint8Array.of(7));
-    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), ["result"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(e => e.name), [new TextEncoder().encode("result")]);
     await symlinkFusePath(fs, "/out", "/alias");
     await publish(context, "/alias/result", chunks(), signal);
     assert.deepEqual(await readFuseFile(fs, "/out/result"), Uint8Array.of(0, 255, 3, 4));
@@ -48,5 +48,5 @@ import { publish } from "./retained.js";
     await assert.rejects(publish(context, "/out/result", moved(), signal));
     assert.deepEqual(await readFuseFile(fs, "/out/result"), Uint8Array.of(9));
     assert.deepEqual(await readFuseFile(fs, "/moved/result"), Uint8Array.of(7));
-    assert.deepEqual((await readFuseDirectory(fs, "/moved")).map(e => e.name).sort(), ["link", "result"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/moved")).map(e => e.name).sort(), ["link", "result"].map(name => new TextEncoder().encode(name)).sort());
   });

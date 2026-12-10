@@ -43,7 +43,7 @@ for (const cairo of [false, true]) {
           expect(stdout).toBe("");
           expect(await readFuseFile(fs, `/${output}`)).toEqual(original);
           expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
-          expect((await readFuseDirectory(fs, "/")).map(entry => entry.name).sort()).toEqual(["input.pdf", output, "scratch"].sort());
+          expect((await readFuseDirectory(fs, "/")).map(entry => entry.name).sort()).toEqual(["input.pdf", output, "scratch"].map(name => new TextEncoder().encode(name)).sort());
         } else {
           for (const run of cairo ? [runPdftocairoCli, runPdftocairoCliSync] : [runPdftoppmCli, runPdftoppmCliSync]) {
             const files = new Map([["input.pdf", input], [output, original]]);
@@ -80,7 +80,7 @@ for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(flags.includes("-f") ? 99 : 0);
-      if (flags.includes("-e") || flags.includes("-f")) expect((await readFuseDirectory(fs, "/")).map(entry => entry.name)).not.toContain("out.png");
+      if (flags.includes("-e") || flags.includes("-f")) expect((await readFuseDirectory(fs, "/")).map(entry => entry.name)).not.toContainEqual(new TextEncoder().encode("out.png"));
       else expect(decodePng(await readFuseFile(fs, "/out.png")).width).toBe(8);
       expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }

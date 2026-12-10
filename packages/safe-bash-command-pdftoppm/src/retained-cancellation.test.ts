@@ -53,7 +53,7 @@ for (const [command, create, flags, output] of [
     else assert.equal((await work).exitCode, 0);
     assert.ok(decodedReads > 0);
     assert.equal(closed, true);
-    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), [{ name: "unrelated", type: "file" }]);
+    assert.deepEqual((await readFuseDirectory(fs, "/scratch")).map(({ name, type }) => ({ name, type })), [{ name: new TextEncoder().encode("unrelated"), type: "file" }]);
     assert.deepEqual(await readFuseFile(fs, "/scratch/unrelated"), sentinel);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
     if (cancel) assert.deepEqual(await readFuseFile(fs, output), sentinel);

@@ -316,7 +316,7 @@ async function copy(
       } else await writeFuseFile(context.fs, target, new Uint8Array(), { flag: "wx", ...(creationMode === undefined ? {} : { mode: creationMode }), signal: context.signal });
     }
   } else {
-    const exclusive = removeDestination || backup !== undefined;
+    const exclusive = !targetEntry || removeDestination || backup !== undefined;
     const replace = removeDestination || flags.has("f") && targetStat !== undefined && targetStat.type !== "character";
     if (!backup || !targetStat) await admitFilesystemModes(context, "cp", ["file", ...replace ? ["replace", "exclusive"] : exclusive ? ["exclusive"] : []]);
     if (targetStat?.type === "directory") throw new FsError("EISDIR", { path: target });
@@ -343,6 +343,7 @@ async function copy(
     }
     catch (error) {
       context.signal.throwIfAborted();
+      if (!targetEntry && codeOf(error) === "EEXIST" && (flags.has("n") || settings.update === "none")) return 0;
       if (backup || removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
       const existing = await maybeStat(context, target, false);
       if (existing) {

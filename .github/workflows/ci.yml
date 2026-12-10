@@ -12,7 +12,6 @@ on:
       - packages/safe-bash-command-csvkit/**
       - packages/safe-bash-command-docx/**
       - packages/safe-bash-command-dot/**
-      - packages/safe-bash-command-exiftool/**
       - packages/safe-bash-command-ffmpeg/**
       - packages/safe-bash-command-ffprobe/**
       - packages/safe-bash-command-gh/**

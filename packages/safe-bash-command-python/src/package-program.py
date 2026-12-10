@@ -551,14 +551,10 @@ def _safe_distribution_requires(distribution):
    if any(type(value) is not str or _has_surrogates(value) for key, value in _safe_header_items(headers)):
     yield from distribution.requires or ()
     return
-   class Values(_SafeValues):
-    def __iter__(self):
-     for key in super().__iter__():yield self.get(key)
    def collect(values):
-    if isinstance(values, Values):return values
-    result = Values()
-    lifetime.callback(result.close)
-    for value in values:result.put(str(len(result)), value)
+    if isinstance(values, _SafeMetadataLines):return values
+    result = _SafeMetadataLines(lifetime)
+    for value in values:result.append(value)
     return result
    view = _safe_metadata.PathDistribution(distribution._path)
    view._read_dist_info_reqs = lambda: collect(_safe_header_values(headers, 'Requires-Dist'))

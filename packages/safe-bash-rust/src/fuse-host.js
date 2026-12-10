@@ -9,7 +9,7 @@ const unchangedArgs = new Set(["forget", "releasedir", "release", "destroy"]);
 const wireOptions = new Set(["getattr", "access", "open", "write", "append", "create", "mkdir", "setattr", "rename", "symlink", "link", "unlink", "rmdir",
   "checkEntries", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup"]);
 
-export function bindExternalFs(shell, backing, options, freeSlots, providedDevices, domains) {
+export function createExternalFsBinding(shell, backing, options, freeSlots, providedDevices, domains) {
   const x = shell.exports, driver = fuseDriver(shell);
   const devices = providedDevices ? backing : createDeviceFuseFileSystem(backing, undefined, "null");
   const fs = scopeFuseFileSystem(devices, () => {}, options.signal ?? new AbortController().signal);
@@ -101,9 +101,17 @@ export function bindExternalFs(shell, backing, options, freeSlots, providedDevic
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Invalid FUSE path limit");
       return Math.min(value, 0xffffffff);
     };
-    if (x.safe_bash_bind_fs(shell.sessionId, slot, key.scope, key.id, Number(typeof devices.fsync === "function"),
-      bound(devices.pathLimits?.maxPathBytes), bound(devices.pathLimits?.maxPathComponents),
-      Number(typeof devices.publishSymlink === "function")) !== 0) throw new Error("Could not bind the execution filesystem");
-    return release;
+    return { call:slot, scope:key.scope, rootId:key.id, fsync:Number(typeof devices.fsync === "function"),
+      maxPathBytes:bound(devices.pathLimits?.maxPathBytes), maxPathComponents:bound(devices.pathLimits?.maxPathComponents),
+      symlinkPublication:Number(typeof devices.publishSymlink === "function"), release };
   } catch (error) { void release(); throw error; }
+}
+
+export function bindExternalFs(shell, backing, options, freeSlots, providedDevices, domains) {
+  const binding = createExternalFsBinding(shell, backing, options, freeSlots, providedDevices, domains);
+  try {
+    if (shell.exports.safe_bash_bind_fs(shell.sessionId, binding.call, binding.scope, binding.rootId,
+      binding.fsync, binding.maxPathBytes, binding.maxPathComponents, binding.symlinkPublication) !== 0) throw new Error("Could not bind the execution filesystem");
+    return binding.release;
+  } catch (error) { void binding.release(); throw error; }
 }

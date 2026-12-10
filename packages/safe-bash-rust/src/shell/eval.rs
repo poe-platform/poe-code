@@ -116,6 +116,7 @@ pub(crate) trait CommandCaller {
         cwd: Option<&str>,
         env: Vec<(String, Option<String>)>,
         host_terminal: Option<(&str, &mut bool)>,
+        fs: Option<Arc<dyn FuseFileSystem>>,
     ) -> Result<BuiltinOutcome, String>;
 }
 
@@ -199,6 +200,7 @@ impl CommandCaller for DispatchFrame<'_, '_> {
         cwd: Option<&str>,
         env: Vec<(String, Option<String>)>,
         host_terminal: Option<(&str, &mut bool)>,
+        fs: Option<Arc<dyn FuseFileSystem>>,
     ) -> Result<BuiltinOutcome, String> {
         let mode = self
             .next
@@ -242,7 +244,17 @@ impl CommandCaller for DispatchFrame<'_, '_> {
             }
             saved_env.push((binding, value));
         }
+        let saved_fs = fs.map(|fs| (
+            std::mem::replace(&mut state.fs, fs),
+            std::mem::replace(&mut state.provided_devices, true),
+            state.zip_checker.take(),
+        ));
         let result = state.dispatch_terminal(words, stdin, mode, host_terminal);
+        if let Some((fs, devices, checker)) = saved_fs {
+            state.fs = fs;
+            state.provided_devices = devices;
+            state.zip_checker = checker;
+        }
         for (mut binding, value) in saved_env {
             if state.env.get(&binding.name) == value.as_ref()
                 && !state.env.contains_key(&format!("\0keys__{}", binding.name))
@@ -334,7 +346,7 @@ impl CommandContext<'_> {
                     .map(|k| (k.clone(), None)),
             )
             .collect();
-        let out = self.caller.proceed(stdin, None, cwd, env, None)?;
+        let out = self.caller.proceed(stdin, None, cwd, env, None, None)?;
         self.forwarded = (stream_byte_len(&out.stdout), stream_byte_len(&out.stderr));
         self.unread_stdin = Some(stdin.clone());
         Ok(out)
@@ -396,6 +408,17 @@ impl CommandContext<'_> {
         args: &[String],
         options: crate::InvokeOptions<'_>,
         stdin: &mut String,
+    ) -> Result<BuiltinOutcome, String> {
+        self.invoke_with_fs(name, args, options, stdin, None)
+    }
+
+    pub(crate) fn invoke_with_fs(
+        &self,
+        name: &str,
+        args: &[String],
+        options: crate::InvokeOptions<'_>,
+        stdin: &mut String,
+        fs: Option<Arc<dyn FuseFileSystem>>,
     ) -> Result<BuiltinOutcome, String> {
         if name.contains('\0')
             || args.iter().any(|s| s.contains('\0'))
@@ -465,6 +488,12 @@ impl CommandContext<'_> {
                 env.insert("\0argv0".into(), arg0.into());
             }
             let mut child = self.caller.state().make_child(&mut cwd, &mut env);
+            if let Some(fs) = &fs {
+                child.fs = fs.clone();
+                child.provided_devices = true;
+                // The external device provider now owns the admitted cursor.
+                child.zip_checker = None;
+            }
             child.exported_functions = exported_functions;
             if external {
                 child
@@ -870,7 +899,7 @@ pub struct EvalState<'a> {
     pub(crate) gh_state_owner: u32,
     pub cwd: &'a mut String,
     pub env: &'a mut BTreeMap<String, String>,
-    pub fs: &'a Arc<dyn FuseFileSystem>,
+    pub fs: Arc<dyn FuseFileSystem>,
     pub budget: &'a ExecutionBudget,
     pub custom_commands: &'a BTreeMap<String, RustCommand>,
     pub(crate) middleware: Option<&'a RustCommand>,
@@ -945,6 +974,7 @@ pub struct EvalState<'a> {
     pub allow_unported_fallback: bool,
     pub used_typescript_bridge: Arc<AtomicBool>,
     pub(crate) provided_devices: bool,
+    pub(crate) zip_checker: Option<Arc<super::zip_checker::ZipCheckerDescriptor>>,
 }
 
 pub(crate) fn initialize_shell_variables(env: &mut BTreeMap<String, String>) {
@@ -1046,7 +1076,7 @@ impl<'a> EvalState<'a> {
         let mut state = Self {
             cwd,
             env,
-            fs,
+            fs: fs.clone(),
             budget,
             custom_commands,
             middleware: None,
@@ -1118,6 +1148,7 @@ impl<'a> EvalState<'a> {
             integration_states: Default::default(),
             gh_state_owner: 0,
             provided_devices: false,
+            zip_checker: None,
         };
         state.sync_option_variables();
         state
@@ -1209,7 +1240,7 @@ impl<'a> EvalState<'a> {
         EvalState {
             cwd,
             env,
-            fs: self.fs,
+            fs: self.fs.clone(),
             budget: self.budget,
             custom_commands: self.custom_commands,
             middleware: self.middleware,
@@ -1281,6 +1312,7 @@ impl<'a> EvalState<'a> {
             integration_states: self.integration_states.clone(),
             gh_state_owner: self.gh_state_owner,
             provided_devices: self.provided_devices,
+            zip_checker: self.zip_checker.clone(),
         }
     }
 
@@ -5145,6 +5177,7 @@ impl<'a> EvalState<'a> {
         }
         let mut cwd = self.cwd.clone();
         let mut env = self.env.clone();
+        let fs = self.fs.clone();
         let mut ctx = CommandContext {
             command: &words[0],
             forwarded: (0, 0),
@@ -5179,7 +5212,7 @@ impl<'a> EvalState<'a> {
             stdin,
             cwd: &mut cwd,
             env: &mut env,
-            fs: self.fs.as_ref(),
+            fs: fs.as_ref(),
             caller: &mut DispatchFrame {
                 state: self,
                 words,
@@ -6645,7 +6678,7 @@ impl<'a> EvalState<'a> {
             }
         }
 
-        let fs_ref = self.fs;
+        let fs_ref = &self.fs;
         let budget_ref = self.budget;
         let custom_ref = self.custom_commands;
         let funcs_clone = self.functions.clone();
@@ -6757,6 +6790,14 @@ impl<'a> EvalState<'a> {
                 true
             },
             |sub_words, sub_stdin, sub_cwd, sub_env, io| {
+                let checker = if let ChildIo::ZipChecker { ino, fh, revision } = &io {
+                    match super::zip_checker::ZipCheckerDescriptor::mount(fs_ref, *ino, *fh, revision) {
+                        Ok(checker) => Some(checker),
+                        Err(error) => return Err(BuiltinOutcome { stdout: String::new(), stderr: error, exit_code: 1 }),
+                    }
+                } else { None };
+                let child_fs = checker.as_ref().map_or(fs_ref, |(fs, _)| fs);
+                let result = (|| {
                 let mut fd_table = inherited_targets.clone();
                 // op masks the child's returned output. Saved copies of a public
                 // stream must go through that boundary too.
@@ -6769,14 +6810,14 @@ impl<'a> EvalState<'a> {
                         }
                     }
                 }
-                if matches!(io, ChildIo::Capture) {
+                if matches!(io, ChildIo::Capture | ChildIo::ZipChecker { .. }) {
                     fd_table.insert(1, FdTarget::Stdout);
                     fd_table.insert(2, FdTarget::Stderr);
                 }
                 let mut sub_eval = EvalState {
                     cwd: &mut sub_cwd.clone(),
                     env: &mut sub_env.clone(),
-                    fs: fs_ref,
+                    fs: child_fs.clone(),
                     budget: budget_ref,
                     custom_commands: custom_ref,
                     middleware: self.middleware,
@@ -6848,6 +6889,7 @@ impl<'a> EvalState<'a> {
                     integration_states: integration_states.clone(),
                     gh_state_owner,
                     provided_devices,
+                    zip_checker: checker.as_ref().map(|(_, descriptor)| descriptor.clone()).or_else(|| self.zip_checker.clone()),
                 };
                 if !std::ptr::eq(inherited_stdin, sub_stdin) {
                     sub_eval.evacuate_in_fd_owner(0, &mut Vec::new());
@@ -6969,6 +7011,16 @@ impl<'a> EvalState<'a> {
                 out.stdout.insert_str(0, &prefix.stdout);
                 out.stderr.insert_str(0, &prefix.stderr);
                 Ok(out)
+                })();
+                if let Some((fs, _)) = checker
+                    && let Err(error) = run_fuse_future(fs.destroy())
+                {
+                    let mut out = result.unwrap_or_else(std::convert::identity);
+                    out.stderr.push_str(&format!("ZIP checker cleanup failed: {error}\n"));
+                    out.exit_code = 1;
+                    return Err(out);
+                }
+                result
             },
         )
         .unwrap_or_else(|error| Some(error.diagnose(&self.diag_prefix())))
@@ -11709,7 +11761,7 @@ impl<'a> EvalState<'a> {
                 opened.release(&Default::default()).map_err(error)?;
                 return Ok((unread, None));
             }
-            let file = Rc::new(ShellFile::acquire(self.fs, opened, &resolution.operation).map_err(error)?);
+            let file = Rc::new(ShellFile::acquire(&self.fs, opened, &resolution.operation).map_err(error)?);
             if writable {
                 outputs.push((self.stage_depth, file.clone()));
             }
@@ -11763,7 +11815,7 @@ impl<'a> EvalState<'a> {
                     resolution: resolution.clone(), ..Default::default()
                 }, |ino, entry| self.redirect_create_mode(ino, entry, &resolution.operation)))
             }.map_err(error)?;
-            let file = Rc::new(ShellFile::acquire(self.fs, opened, &resolution.operation).map_err(error)?);
+            let file = Rc::new(ShellFile::acquire(&self.fs, opened, &resolution.operation).map_err(error)?);
             outputs.push((self.stage_depth, file.clone()));
             Some(file)
         };
@@ -13824,7 +13876,7 @@ impl<'a> EvalState<'a> {
                     match result {
                         Ok(file) => {
                             if let Some(file) = file {
-                                let reader = ShellFile::acquire(self.fs, file, &options.resolution.operation).map_err(EvalError::Syntax)?;
+                                let reader = ShellFile::acquire(&self.fs, file, &options.resolution.operation).map_err(EvalError::Syntax)?;
                                 self.pending_out_procsubs.push((reader, sub_cmd));
                             }
                             break path;

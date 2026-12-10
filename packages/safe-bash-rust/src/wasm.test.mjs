@@ -1,3 +1,5 @@
+import "./zip-descriptor.test.mjs";
+import "./zip-descriptor.wasm.test.mjs";
 import "./cp-ordinary-output.wasm.test.mjs";
 import "./qpdf-json-trailers.wasm.test.mjs";
 import "./memory-limits.wasm.test.mjs";
@@ -8557,12 +8559,6 @@ test("zip -b tests the archive in the requested directory and cleans up without 
     const fs=supplied??sh.fs;let seen;
     sh.register({name:"verify",async execute(ctx){
       seen=ctx.args[0];
-      if(sh instanceof RustWasmBash){
-        assert.match(seen,/^\/scratch\/\.zip-[a-f0-9]{32}\.zip$/);
-        assert.equal((await statFusePath(ctx.fs,seen)).mode&0o777,0o600);
-        const magic=await readFuseFile(ctx.fs,seen);
-        return {exitCode:magic[0]===80 && magic[1]===75?0:9};
-      }
       assert.equal(seen,"/dev/fd/2147483647");
       const fd=await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
       try { const {value}=await fd.read(2,ctx.signal);return {exitCode:value[0]===80 && value[1]===75?0:9}; }
@@ -8574,7 +8570,7 @@ test("zip -b tests the archive in the requested directory and cleans up without 
         await writeFuseFile(fs, "/scratch/.zip-1",Uint8Array.of(11));await writeFuseFile(fs, "/src",Uint8Array.of(9));
         for(const flag of ["-qb alias","--temp-path=/alias -q"]){
           const r=await sh.exec("zip "+flag+" -T -TT verify work.zip src",{fs});
-          assert.equal(r.exitCode,0,r.stderr);assert.ok(seen);await assert.rejects(readFuseFile(fs,seen));
+          assert.equal(r.exitCode,0,r.stderr);assert.equal(seen,"/dev/fd/2147483647");await assert.rejects(readFuseFile(fs,seen));
           assert.deepEqual(await readFuseFile(fs, "/scratch/.zip-1"),Uint8Array.of(11));
           assert.deepEqual((await readFuseDirectory(fs, "/scratch")).map(e=>Buffer.from(e.name).toString()),[".zip-1"]);
         }
@@ -8656,15 +8652,14 @@ test("split zip tests the complete candidate beside the destination and stages e
         await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/src",new Uint8Array(160000).fill(7));await setattrFusePath(fs, "/src",{atimeNs:1700000000000000000n, mtimeNs:1700000000000000000n});
         const r=await sh.exec("zip -q0T -TT checkzip -b scratch -s64k work.zip src",{fs});
         assert.equal(r.exitCode,0,r.stderr);
-        if(sh instanceof RustWasmBash)assert.match(checked,/^\/scratch\/\.zip-[a-f0-9]{32}\.zip$/);
-        else assert.equal(checked,"/dev/fd/2147483647");
+        assert.equal(checked,"/dev/fd/2147483647");
         await assert.rejects(readFuseFile(fs,checked));
 
         assert.deepEqual(await readFuseDirectory(fs, "/scratch"),[]);
         const parts=await Promise.all(["/work.z01","/work.z02","/work.zip"].map(p=>readFuseFile(fs, p)));
         if(supplied){
           assert.ok(volumes.every(part=>part.closed));
-          assert.deepEqual(volumes.slice(-3).map(part=>part.size),parts.map(bytes=>BigInt(bytes.length)));
+          assert.deepEqual(volumes.map(part=>part.size),parts.map(bytes=>BigInt(bytes.length)));
         }
         if(baseline)assert.deepEqual(parts,baseline);else baseline=parts;
       });
@@ -8730,18 +8725,12 @@ test("zip -TT invokes the checker on a private readable archive before replacing
     const calls=[];
     sh.register({name:"checkzip",async execute(ctx){
       const path=ctx.args.at(-1);
-      let magic;
-      if(sh instanceof RustWasmBash){
-        assert.match(path,/^\/\.zip-[a-f0-9]{32}\.zip$/);
-        assert.equal((await statFusePath(ctx.fs,path)).mode&0o777,0o600);
-        magic=(await readFuseFile(ctx.fs,path)).subarray(0,4);
-      }else{
-        assert.equal(path,"/dev/fd/2147483647");
-        const reader=await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
-        try { magic=(await reader.read(4,ctx.signal)).value; }
-        finally { await reader.close(); }
-      }
-      calls.push([ctx.args.slice(0,-1).map(w=>w.replaceAll(path,"{}")),path,[...magic]]);
+      assert.equal(path,"/dev/fd/2147483647");
+      const reader=await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
+      try {
+        const {value}=await reader.read(4,ctx.signal);
+        calls.push([ctx.args.slice(0,-1).map(w=>w.replaceAll(path,"{}")),path,[...value]]);
+      } finally { await reader.close(); }
       await ctx.stdout.write(Uint8Array.of(97));await ctx.stderr.write(Uint8Array.of(98));
       return {exitCode:ctx.args[0]==="fail"?3:0};
     }});
@@ -8778,7 +8767,7 @@ test("zip tests a staged archive in overlay and mounted memory profiles",async()
 });
 
 
-test("zip -T dispatches a replacement unzip and retains competing writes",async t=>{
+test("zip -T retains competing writes and denies checker writes to private stages",async t=>{
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=createMemoryFuseFileSystem();
   for(const [sh,supplied] of [[new Shell({cwd:"/",fs:reference}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),createMemoryFuseFileSystem()]]){
@@ -8787,13 +8776,12 @@ test("zip -T dispatches a replacement unzip and retains competing writes",async 
     let target,staged;
     sh.register({name:"unzip",async execute(ctx){
       assert.equal(ctx.args[0],"-tqq");staged=ctx.args[1];
-      if(target==="stage" && !(sh instanceof RustWasmBash)){
-        assert.equal(staged,"/dev/fd/2147483647");
-        await assert.rejects(ctx.admittedHandles.acquire(2147483647,["write"],ctx.signal));
-        await assert.rejects(writeFuseFile(ctx.fs,staged,competitor));
-        return {exitCode:1};
+      assert.equal(staged,"/dev/fd/2147483647");
+      if(target==="destination") await writeFuseFile(ctx.fs,"/work.zip",competitor);
+      else {
+        await assert.rejects(ctx.admittedHandles.acquire(2147483647,["write"],ctx.signal),{code:"EBADF"});
+        await assert.rejects(readFuseFile(fs,staged),{code:"ENOENT"});
       }
-      await writeFuseFile(ctx.fs, target==="destination"?"/work.zip":staged,competitor);
       return {exitCode:0};
     }},{replace:true});
     try{
@@ -8801,16 +8789,18 @@ test("zip -T dispatches a replacement unzip and retains competing writes",async 
         for(target of ["destination","stage"]){
           await writeFuseFile(fs, "/src",Uint8Array.of(4));
           const r=await run("zip -qTm work.zip src");
-          assert.notEqual(r.exitCode,0,sh.constructor.name+" "+target+" "+staged);assert.ok(staged,sh.constructor.name+" "+r.stderr+" "+r.stdout);
-          assert.deepEqual(await readFuseFile(fs, "/src"),Uint8Array.of(4));
+          assert.ok(staged,sh.constructor.name+" "+r.stderr+" "+r.stdout);
           if(target==="destination"){
+            assert.notEqual(r.exitCode,0,sh.constructor.name+" "+target+" "+staged);
+            assert.deepEqual(await readFuseFile(fs, "/src"),Uint8Array.of(4));
             assert.deepEqual(await readFuseFile(fs, "/work.zip"),competitor);
-            await removeFusePath(fs, "/work.zip");await assert.rejects(async()=>readFuseFile(fs, staged));
+            await removeFusePath(fs, "/work.zip");
           }else{
-            await assert.rejects(readFuseFile(fs,"/work.zip"));
-            if(sh instanceof RustWasmBash)assert.deepEqual(await readFuseFile(fs,staged),competitor);
-            else await assert.rejects(readFuseFile(fs,staged));
+            assert.equal(r.exitCode,0,r.stderr+" "+r.stdout);
+            assert.deepEqual((await readFuseFile(fs,"/work.zip")).subarray(0,4),Uint8Array.of(80,75,3,4));
+            await assert.rejects(statFusePath(fs,"/src"),{code:"ENOENT"});
           }
+          await assert.rejects(readFuseFile(fs,staged),{code:"ENOENT"});
         }
       });
     }finally{await sh.dispose();}

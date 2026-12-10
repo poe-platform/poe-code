@@ -141,6 +141,7 @@ impl CancellationToken {
 }
 
 pub(crate) type SleepWait = Arc<dyn Fn(u64) -> bool + Send + Sync>;
+pub(crate) type FilesystemAdmission = Arc<dyn Fn(usize) -> Result<(), String> + Send + Sync>;
 
 pub struct ExecutionBudget {
     pub(crate) sleep_wait: Option<SleepWait>,
@@ -151,10 +152,10 @@ pub struct ExecutionBudget {
     commands: AtomicUsize,
     output_bytes: AtomicUsize,
     source_bytes: AtomicUsize,
-    fs_ops: AtomicUsize,
+    fs_ops: Arc<AtomicUsize>,
     recursion_depth: AtomicUsize,
     substitution_depth: AtomicUsize,
-    exceeded_error: Mutex<Option<String>>,
+    exceeded_error: Arc<Mutex<Option<String>>>,
     #[cfg(not(target_arch = "wasm32"))]
     deadline: Option<Instant>,
 }
@@ -185,10 +186,10 @@ impl ExecutionBudget {
             commands: AtomicUsize::new(0),
             output_bytes: AtomicUsize::new(0),
             source_bytes: AtomicUsize::new(0),
-            fs_ops: AtomicUsize::new(0),
+            fs_ops: Arc::new(AtomicUsize::new(0)),
             recursion_depth: AtomicUsize::new(0),
             substitution_depth: AtomicUsize::new(0),
-            exceeded_error: Mutex::new(None),
+            exceeded_error: Arc::new(Mutex::new(None)),
             #[cfg(not(target_arch = "wasm32"))]
             deadline,
         }
@@ -375,19 +376,93 @@ impl ExecutionBudget {
     }
 
     pub(crate) fn charge_fs_ops(&self, count: usize) -> Result<(), String> {
-        let prev = self.fs_ops.fetch_add(count, Ordering::Relaxed);
-        if count > self.limits.max_filesystem_operations.saturating_sub(prev) {
-            return Err(self.record_exceeded(format!(
-                "Execution aborted: Shell limit exceeded: maxFileSystemOperations ({})",
-                self.limits.max_filesystem_operations
-            )));
-        }
-        Ok(())
+        charge_filesystem_operations(&self.fs_ops, &self.exceeded_error, self.limits.max_filesystem_operations, count)
     }
+
+    pub(crate) fn filesystem_admission(&self) -> FilesystemAdmission {
+        let fs_ops = self.fs_ops.clone();
+        let exceeded_error = self.exceeded_error.clone();
+        let maximum = self.limits.max_filesystem_operations;
+        let cancel_token = self.cancel_token.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        let deadline = self.deadline;
+        Arc::new(move |count| {
+            if let Ok(guard) = exceeded_error.lock()
+                && let Some(message) = guard.as_ref()
+            {
+                return Err(message.clone());
+            }
+            if cancel_token.is_cancelled() {
+                return Err("Execution aborted: cancelled".into());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(deadline) = deadline
+                && Instant::now() >= deadline
+            {
+                return Err("Command timed out".into());
+            }
+            charge_filesystem_operations(&fs_ops, &exceeded_error, maximum, count)
+        })
+    }
+}
+
+fn charge_filesystem_operations(
+    fs_ops: &AtomicUsize,
+    exceeded_error: &Mutex<Option<String>>,
+    maximum: usize,
+    count: usize,
+) -> Result<(), String> {
+    let previous = fs_ops.fetch_add(count, Ordering::Relaxed);
+    if count > maximum.saturating_sub(previous) {
+        let message = ShellLimits::limit_error("maxFileSystemOperations", maximum);
+        if let Ok(mut guard) = exceeded_error.lock()
+            && guard.is_none()
+        {
+            *guard = Some(message.clone());
+        }
+        return Err(message);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn callback_filesystem_admission_shares_native_budget_and_stop_state() {
+        let budget = ExecutionBudget::new(ShellLimits {
+            max_filesystem_operations: 2,
+            ..Default::default()
+        }, None);
+        let admit = budget.filesystem_admission();
+        budget.tick_fs_op().unwrap();
+        admit(1).unwrap();
+        assert_eq!(budget.remaining_fs_ops(), 0);
+        let error = admit(1).unwrap_err();
+        assert!(error.contains("maxFileSystemOperations (2)"));
+        assert_eq!(budget.check_cancelled().unwrap_err(), error);
+        drop(budget);
+        assert_eq!(admit(0).unwrap_err(), error);
+
+        let budget = ExecutionBudget::default();
+        let admit = budget.filesystem_admission();
+        budget.cancel_token.cancel();
+        assert_eq!(admit(1).unwrap_err(), "Execution aborted: cancelled");
+        assert_eq!(budget.remaining_fs_ops(), budget.limits.max_filesystem_operations);
+
+        let budget = ExecutionBudget::default();
+        let admit = budget.filesystem_admission();
+        budget.record_exceeded("output stopped".into());
+        assert_eq!(admit(1).unwrap_err(), "output stopped");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn callback_filesystem_admission_keeps_the_native_deadline() {
+        let budget = ExecutionBudget::new(ShellLimits::default(), Some(0));
+        assert_eq!(budget.filesystem_admission()(1).unwrap_err(), "Command timed out");
+        assert_eq!(budget.remaining_fs_ops(), budget.limits.max_filesystem_operations);
+    }
+
     #[test]
     fn fuse_path_admission_charges_once_and_keeps_cancellation_live() {
         let budget = ExecutionBudget::new(ShellLimits {

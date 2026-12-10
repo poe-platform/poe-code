@@ -60,6 +60,7 @@ impl SessionView {
                 fs,
                 users: AtomicUsize::new(1),
                 parent,
+                owned: true,
             }),
             resources: Default::default(),
             teardown: Default::default(),
@@ -90,6 +91,7 @@ struct OwnedView {
     fs: Arc<dyn FuseFileSystem>,
     users: AtomicUsize,
     parent: Option<Arc<OwnedView>>,
+    owned: bool,
 }
 
 impl OwnedView {
@@ -100,7 +102,9 @@ impl OwnedView {
             if view.users.fetch_sub(1, Ordering::AcqRel) != 1 {
                 return status;
             }
-            status = crate::vfs::fuse_runtime::combine_cleanup(status, view.fs.destroy().await);
+            if view.owned {
+                status = crate::vfs::fuse_runtime::combine_cleanup(status, view.fs.destroy().await);
+            }
             match view.parent.clone() {
                 Some(parent) => view = parent,
                 None => return status,
@@ -441,6 +445,34 @@ pub extern "C" fn safe_bash_use_provided_devices(id: u32) {
             .set_devices(crate::vfs::memory::Devices::None);
         sess.shell.use_provided_devices();
     }
+}
+
+// Host commands borrow their evaluator's filesystem. Only transport resources
+// belong to this registration; retiring it must not destroy the caller's view.
+fn register_command_view(id: u32, fs: Arc<dyn FuseFileSystem>) -> Result<Option<u64>, String> {
+    let scope = fs.root().scope;
+    let mut map = sessions().lock().unwrap();
+    let slot = map.slots.get_mut(&id).ok_or("EBADF: invalid shell session")?;
+    if slot.current().closing() { return Err("EBADF: session filesystem destroyed".into()); }
+    if let Some(view) = slot.views.get(&scope) {
+        if view.closing() { return Err("EBADF: filesystem view retired".into()); }
+        return Ok(None);
+    }
+    slot.views.insert(scope, SessionView {
+        owner: Arc::new(OwnedView { fs, users: AtomicUsize::new(1), parent: None, owned: false }),
+        resources: Default::default(),
+        teardown: Default::default(),
+    });
+    Ok(Some(scope))
+}
+
+fn retire_command_view(id: u32, scope: Option<u64>) -> Result<(), String> {
+    let Some(scope) = scope else { return Ok(()); };
+    let result = destroy_filesystem(id, scope);
+    if let Some(slot) = sessions().lock().unwrap().slots.get_mut(&id) {
+        slot.views.remove(&scope);
+    }
+    result
 }
 
 fn destroy_filesystem(id: u32, scope: u64) -> Result<(), String> {

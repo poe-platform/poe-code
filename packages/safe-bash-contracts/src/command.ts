@@ -5,6 +5,7 @@ import type { ByteSink, ByteSource } from "./io.js";
 import type { ProcessSignals } from "./process.js";
 import type { AdmittedHandles } from "./descriptor-lease.js";
 export type { AdmittedHandles, DescriptorLease, DescriptorRight } from "./descriptor-lease.js";
+export { createAdmittedFuseSource } from "./descriptor-lease.js";
 import { concatShellValues, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue, type ValueAllocation, type ValueReservation } from "./value.js";
 
 export interface CommandArguments {

@@ -1288,6 +1288,7 @@ where
 
 pub(crate) enum ChildIo<'a> {
     Capture,
+    ZipChecker { ino: crate::vfs::fuse::FuseInode, fh: crate::vfs::fuse::FuseFileHandle, revision: &'a crate::vfs::fuse::FuseRevision },
     Inherit { stderr_before: &'a str },
 }
 
@@ -1568,11 +1569,6 @@ where
     ) {
         return Ok(Some(res));
     }
-    let mut exec_with_copy =
-        |words: &[String], input: &str, cwd: &mut String, env: &mut BTreeMap<String, String>| {
-            exec_sub(words, &mut input.to_owned(), cwd, env, ChildIo::Capture)
-                .unwrap_or_else(std::convert::identity)
-        };
     if cmd == "zip" {
         return Ok(Some(archive::cmd_zip(
             args,
@@ -1582,11 +1578,18 @@ where
             budget,
             seekable_stdout,
             write,
-            &mut |words| {
-                exec_with_copy(words, "", &mut cwd.clone(), &mut env.clone()).exit_code == 0
+            &mut |words, ino, fh, revision| {
+                exec_sub(words, &mut String::new(), &mut cwd.clone(), &mut env.clone(),
+                    ChildIo::ZipChecker { ino, fh, revision })
+                    .unwrap_or_else(std::convert::identity).exit_code == 0
             },
         )));
     }
+    let mut exec_with_copy =
+        |words: &[String], input: &str, cwd: &mut String, env: &mut BTreeMap<String, String>| {
+            exec_sub(words, &mut input.to_owned(), cwd, env, ChildIo::Capture)
+                .unwrap_or_else(std::convert::identity)
+        };
     if let Some(source) = file
         && let Err(error) = source.materialize(stdin)
     {

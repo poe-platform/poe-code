@@ -1236,17 +1236,10 @@ fn rest(r: &mut Input<'_>) -> Result<Vec<u8>, String> {
     Ok(std::mem::take(&mut r.0).to_vec())
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn safe_bash_bind_fs(
-    id: u32,
-    call: Callback,
-    scope: u64,
-    root_id: u64,
-    fsync: u32,
-    max_path_bytes: u32,
-    max_path_components: u32,
-    symlink_publication: u32,
-) -> i32 {
+fn bound_filesystem(
+    call: Callback, scope: u64, root_id: u64, fsync: u32,
+    max_path_bytes: u32, max_path_components: u32, symlink_publication: u32,
+) -> Arc<dyn FuseFileSystem> {
     let limit = |n: u32| {
         if n == u32::MAX {
             usize::MAX
@@ -1260,14 +1253,45 @@ pub extern "C" fn safe_bash_bind_fs(
             max_path_components: limit(max_path_components),
             max_symlinks: usize::MAX,
         });
-    let fs = Arc::new(HostFs {
+    Arc::new(HostFs {
         path_limits,
         call,
         fsync: fsync != 0,
         symlink_publication: symlink_publication != 0,
         cleanup_ids: Default::default(),
         root: FuseInode { scope, id: root_id },
-    });
+    })
+}
+
+pub(super) fn child_filesystem(
+    call: u32, scope: u64, root_id: u64, fsync: u32,
+    max_path_bytes: u32, max_path_components: u32, symlink_publication: u32,
+) -> Result<Arc<dyn FuseFileSystem>, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // The callback is a slot in the same Wasm table used by safe_bash_bind_fs.
+        let call: Callback = unsafe { std::mem::transmute(call as usize) };
+        Ok(bound_filesystem(call, scope, root_id, fsync, max_path_bytes, max_path_components, symlink_publication))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (call, scope, root_id, fsync, max_path_bytes, max_path_components, symlink_publication);
+        Err("ENOTSUP: child filesystem callbacks require Wasm".into())
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn safe_bash_bind_fs(
+    id: u32,
+    call: Callback,
+    scope: u64,
+    root_id: u64,
+    fsync: u32,
+    max_path_bytes: u32,
+    max_path_components: u32,
+    symlink_publication: u32,
+) -> i32 {
+    let fs = bound_filesystem(call, scope, root_id, fsync, max_path_bytes, max_path_components, symlink_publication);
     let previous = super::sessions().lock().unwrap().replace_fs(id, fs, false);
     let Ok(views) = previous else { return -1 };
     crate::vfs::fuse_runtime::run_fuse_future(async {

@@ -2,7 +2,50 @@ use super::{sessions, slice_from_raw};
 use crate::backend::{CommandFailure, CommandResult};
 use crate::shell::eval::MiddlewareFlow;
 use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+type FilesystemAdmissions = BTreeMap<(u32, usize), (crate::budget::FilesystemAdmission, usize)>;
+
+fn filesystem_admissions() -> &'static Mutex<FilesystemAdmissions> {
+    static ADMISSIONS: OnceLock<Mutex<FilesystemAdmissions>> = OnceLock::new();
+    ADMISSIONS.get_or_init(Default::default)
+}
+
+struct CommandFilesystemAdmission((u32, usize));
+
+impl CommandFilesystemAdmission {
+    fn new(session_id: u32, packet: *const u8, budget: &crate::budget::ExecutionBudget) -> Result<Self, String> {
+        let key = (session_id, packet as usize);
+        let mut admissions = filesystem_admissions().lock().map_err(|_| "Filesystem admission registry unavailable")?;
+        if admissions.contains_key(&key) {
+            return Err("Filesystem admission already registered".into());
+        }
+        admissions.insert(key, (budget.filesystem_admission(), budget.limits.max_filesystem_operations));
+        Ok(Self(key))
+    }
+}
+
+impl Drop for CommandFilesystemAdmission {
+    fn drop(&mut self) {
+        if let Ok(mut admissions) = filesystem_admissions().lock() {
+            admissions.remove(&self.0);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn safe_bash_command_fs_admit(session_id: u32, packet: *const u8, count: usize) -> i32 {
+    let admission = filesystem_admissions().lock().ok().and_then(|admissions| {
+        admissions.get(&(session_id, packet as usize)).cloned()
+    });
+    let Some((admit, maximum)) = admission else { return -1 };
+    match admit(count) {
+        Ok(()) => 0,
+        Err(error) if error == crate::budget::ShellLimits::limit_error("maxFileSystemOperations", maximum) => -5,
+        Err(_) => -2,
+    }
+}
 
 #[repr(C)]
 #[derive(Default)]
@@ -32,6 +75,9 @@ pub struct HostReply {
     output_credit: [usize; 2],
     max_input: usize,
     file_output: usize,
+    view_scope: u64,
+    admitted_fd: u32,
+    admitted_position: u64,
 }
 
 impl HostBuffer {
@@ -55,6 +101,12 @@ fn word(packet: &mut &[u8]) -> Result<u32, String> {
     ))
 }
 
+fn wide_word(packet: &mut &[u8]) -> Result<u64, String> {
+    Ok(u64::from_le_bytes(
+        packet.split_off(..8).ok_or("Truncated child filesystem token")?.try_into().unwrap(),
+    ))
+}
+
 fn field(packet: &mut &[u8]) -> Result<String, String> {
     let n = word(packet)? as usize;
     Ok(bytes_to_stream_string(
@@ -69,6 +121,16 @@ fn invoke_child(
     pending: &mut Option<(MiddlewareFlow, i32)>,
 ) -> Result<(i32, Vec<u8>, usize), String> {
     let flags = word(&mut request)?;
+    let fs = if flags & 512 != 0 {
+        // This fixed suffix also follows middleware's optional literal argv.
+        let start = request.len().checked_sub(36).ok_or("Truncated child filesystem binding")?;
+        let mut binding = request.split_off(start..).unwrap();
+        Some(super::host_fs::child_filesystem(
+            word(&mut binding)?, wide_word(&mut binding)?, wide_word(&mut binding)?,
+            word(&mut binding)?, word(&mut binding)?, word(&mut binding)?, word(&mut binding)?,
+        )?)
+    } else { None };
+    let flags = flags & !512;
     if flags == 132 {
         let input = middleware_input.as_mut().ok_or("No middleware input")?;
         return Ok((0, ctx.read_middleware_input(input)?, 0));
@@ -106,6 +168,7 @@ fn invoke_child(
             cwd.as_deref(),
             env,
             Some((&candidate, &mut selected)),
+            fs,
         )?;
         if selected {
             return Ok((256, Vec::new(), 0));
@@ -160,7 +223,7 @@ fn invoke_child(
     } else {
         &mut stdin
     };
-    let result = ctx.invoke(
+    let result = ctx.invoke_with_fs(
         &name,
         &args,
         crate::InvokeOptions {
@@ -174,6 +237,7 @@ fn invoke_child(
             inherit_stdin: flags & 256 != 0,
         },
         input,
+        fs,
     )?;
     Ok(child_result(result, crate::vfs::stream_byte_len(input)))
 }
@@ -220,7 +284,7 @@ pub unsafe extern "C" fn safe_bash_register_command(
     };
     session
         .shell
-        .register_command(crate::vfs::shell_text(name), host_handler(invoke, false));
+        .register_command(crate::vfs::shell_text(name), host_handler(id, invoke, false));
     0
 }
 
@@ -235,15 +299,21 @@ pub extern "C" fn safe_bash_register_middleware(
     let Some(session) = sessions.get_mut(&id) else {
         return -1;
     };
-    session.shell.set_middleware(host_handler(invoke, true));
+    session.shell.set_middleware(host_handler(id, invoke, true));
     0
 }
 
 fn host_handler(
+    session_id: u32,
     invoke: unsafe extern "C" fn(*const u8, usize, *mut HostReply) -> i32,
     middleware: bool,
 ) -> crate::backend::RustCommand {
     Arc::new(move |ctx| {
+        let fs = ctx.caller.state().fs.clone();
+        let view_scope = fs.root().scope;
+        let registered = super::register_command_view(session_id, fs)?;
+        let checker = ctx.caller.state().zip_checker.clone();
+        let result = (|| {
         let mut packet = Vec::new();
         packet.extend_from_slice(&(ctx.args.len() as u32).to_le_bytes());
         packet.extend_from_slice(&0u32.to_le_bytes());
@@ -296,7 +366,8 @@ fn host_handler(
         let mut charged = 0usize;
         let mut file_output = 0usize;
         let mut pending_flow = None;
-        let (code, reply) = loop {
+        let _admission = CommandFilesystemAdmission::new(session_id, packet.as_ptr(), ctx.budget)?;
+        let (code, reply, accounting) = loop {
             let mut reply = HostReply {
                 max_input: ctx.budget.limits.max_input_bytes,
                 child_status,
@@ -310,37 +381,40 @@ fn host_handler(
                 max_path_components: ctx.budget.limits.max_pathname_components,
                 creation_mode: 0o666 & !umask,
                 directory_mode: 0o777 & !umask,
+                view_scope,
+                admitted_fd: if checker.is_some() { crate::shell::zip_checker::ZIP_CHECKER_FD } else { u32::MAX },
+                admitted_position: checker.as_ref().map_or(0, |reader| reader.position()),
                 ..Default::default()
             };
             let code = unsafe { invoke(packet.as_ptr(), packet.len(), &mut reply) };
             // File bytes count against the script but are never credit for a forwarded stream.
             // A short counted write can settle after its callback invokes another command.
-            if reply.file_output < file_output {
-                ctx.budget
-                    .refund_file_output(file_output - reply.file_output);
+            let accounting = if reply.file_output < file_output {
+                ctx.budget.refund_file_output(file_output - reply.file_output);
+                Ok(())
             } else {
-                ctx.budget
-                    .add_output_bytes(reply.file_output - file_output)?;
-            }
+                ctx.budget.add_output_bytes(reply.file_output - file_output)
+            };
             file_output = reply.file_output;
             if code != -7 {
-                break (code, reply);
+                if let Some(reader) = &checker {
+                    reader.set_position(reply.admitted_position);
+                }
+                break (code, reply, accounting);
             }
             let request = unsafe { reply.diagnostic.take() };
             let streams = reply.streams.map(|b| unsafe { b.take() });
-            if streams.iter().any(|b| !b.is_empty()) || reply.consumed != 0 {
-                return Err(
-                    "Returning streams or consuming caller stdin requires a final host reply"
-                        .into(),
-                );
-            }
-            if child_status == -2 && ctx.budget.check_cancelled().is_err() {
-                return Err("Cannot invoke after the execution has stopped".into());
-            }
+            let ready = accounting.and_then(|()| {
+                if streams.iter().any(|b| !b.is_empty()) || reply.consumed != 0 {
+                    return Err("Returning streams or consuming caller stdin requires a final host reply".into());
+                }
+                ctx.budget.check_cancelled()
+            });
+            // Resume failed child requests so the suspended host can drain its
+            // leases before the final reply retires live filesystem admission.
             let reserved = reply.output_credit[0].saturating_add(reply.output_credit[1]);
-            (child_status, response) = match ctx
-                .budget
-                .charge_fs_ops(reply.used_fs_ops)
+            (child_status, response) = match ready
+                .and_then(|()| ctx.budget.charge_fs_ops(reply.used_fs_ops))
                 .and_then(|()| ctx.budget.add_output_bytes(reserved))
                 .and_then(|()| {
                     charged += reserved;
@@ -355,6 +429,7 @@ fn host_handler(
         };
         let [stdout, stderr] = reply.streams.map(|buf| unsafe { buf.take() });
         let diagnostic = unsafe { reply.diagnostic.take() };
+        accounting?;
         let [out, err] = reply.output_credit;
         if out > stdout.len() || err > stderr.len() || out.saturating_add(err) > charged {
             return Err("Host output credit exceeds charged bytes".into());
@@ -413,5 +488,30 @@ fn host_handler(
             cwd: ctx.cwd.clone(),
             env: ctx.env.clone(),
         })
+        })();
+        crate::vfs::fuse_runtime::combine_cleanup(
+            result, super::retire_command_view(session_id, registered),
+        )
     })
+}
+
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+
+    #[test]
+    fn callback_filesystem_admission_retires_with_its_packet() {
+        let budget = crate::budget::ExecutionBudget::new(crate::budget::ShellLimits {
+            max_filesystem_operations: 1,
+            ..Default::default()
+        }, None);
+        let packet = [0u8];
+        let admission = CommandFilesystemAdmission::new(u32::MAX, packet.as_ptr(), &budget).unwrap();
+        assert_eq!(safe_bash_command_fs_admit(u32::MAX - 1, packet.as_ptr(), 1), -1);
+        assert_eq!(safe_bash_command_fs_admit(u32::MAX, packet.as_ptr(), 1), 0);
+        assert_eq!(safe_bash_command_fs_admit(u32::MAX, packet.as_ptr(), 1), -5);
+        drop(admission);
+        assert_eq!(safe_bash_command_fs_admit(u32::MAX, packet.as_ptr(), 0), -1);
+    }
 }

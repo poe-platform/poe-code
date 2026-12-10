@@ -90,9 +90,9 @@ export async function createFuseFileSystem(request, registerSource) {
   return retainedView(request, registerSource, root, limits, false);
 }
 
-export function nativeFuseView(shell, owned, domains, stopExecutions) {
-  const root = nativeRequest(shell, encodeRequest("root", []), undefined, true);
-  const viewScope = decodeResult("root", root, { token: (_kind, scope) => scope });
+export function nativeFuseView(shell, owned, domains, stopExecutions, scope = 0n) {
+  const root = nativeRequest(shell, encodeRequest("root", []), undefined, true, undefined, scope);
+  const viewScope = scope || decodeResult("root", root, { token: (_kind, scope) => scope });
   const request = (frame, signal, sync) => nativeRequest(shell, frame, signal, sync, undefined, viewScope);
   const limits = request(encodeRequest("pathLimits", []), undefined, true);
   return retainedView((frame, { signal }) => request(frame, signal), fuseDriver(shell).source,

@@ -9,6 +9,7 @@ pub(super) struct Stage<'a> {
     file: Option<FuseCreatedEntry>,
     position: u64,
     size: u64,
+    revision: Option<FuseRevision>,
 }
 
 impl<'a> Stage<'a> {
@@ -30,6 +31,7 @@ impl<'a> Stage<'a> {
             file: Some(file),
             position: 0,
             size: bytes.len() as u64,
+            revision: None,
         };
         let file = stage.file.as_ref().unwrap();
         let mutation = FuseMutationOptions {
@@ -47,6 +49,21 @@ impl<'a> Stage<'a> {
             offset += count;
         }
         Ok(stage)
+    }
+
+    pub(super) fn checker(&mut self) -> Result<(FuseInode, FuseFileHandle, FuseRevision), String> {
+        self.budget.tick_fs_op()?;
+        let file = self.file.as_ref().ok_or("EBADF: closed ZIP stage")?;
+        let stat = self.fs.getattr(file.entry.ino, Some(file.fh), &FuseGetattrOptions {
+            operation: FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() },
+            expected: None,
+        })?;
+        if stat.metadata.kind != crate::vfs::VfsEntryKind::File || stat.metadata.size != self.size {
+            return Err("EIO: invalid ZIP stage size".into());
+        }
+        let revision = stat.revision.ok_or("ENOTSUP: ZIP stage revision unavailable")?;
+        self.revision = Some(revision.clone());
+        Ok((file.entry.ino, file.fh, revision))
     }
 
     pub(super) fn close(&mut self) -> Result<(), String> {
@@ -72,30 +89,38 @@ impl FuseByteSource for Stage<'_> {
         &mut self,
         _: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
-        if self.position == self.size {
-            return std::task::Poll::Ready(None);
-        }
         let result = (|| {
-            self.budget.tick_fs_op()?;
             let file = self.file.as_ref().ok_or("EBADF: closed ZIP stage")?;
+            let operation = FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
+            if let Some(revision) = &self.revision {
+                self.budget.tick_fs_op()?;
+                self.fs.getattr(file.entry.ino, Some(file.fh), &FuseGetattrOptions {
+                    operation: operation.clone(), expected: Some(revision.clone()),
+                })?;
+            }
+            if self.position == self.size { return Ok(None); }
+            self.budget.tick_fs_op()?;
             let maximum = (self.size - self.position).min(65536) as usize;
             let chunk = self.fs.read(
                 file.entry.ino,
                 file.fh,
                 self.position,
                 maximum,
-                &FuseOptions {
-                    cancel: Some(&self.budget.cancel_token),
-                    ..Default::default()
-                },
+                &operation,
             )?;
+            if let Some(revision) = &self.revision {
+                self.budget.tick_fs_op()?;
+                self.fs.getattr(file.entry.ino, Some(file.fh), &FuseGetattrOptions {
+                    operation, expected: Some(revision.clone()),
+                })?;
+            }
             if chunk.is_empty() || chunk.len() > maximum {
                 return Err("EIO: incomplete ZIP stage read".into());
             }
             self.position += chunk.len() as u64;
-            Ok(chunk)
+            Ok(Some(chunk))
         })();
-        std::task::Poll::Ready(Some(result))
+        std::task::Poll::Ready(result.transpose())
     }
 
     fn poll_close(

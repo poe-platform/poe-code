@@ -1,6 +1,7 @@
 pub mod builtins;
 pub mod eval;
 mod file;
+pub(crate) mod zip_checker;
 pub mod expand;
 pub mod lexer;
 pub mod parser;

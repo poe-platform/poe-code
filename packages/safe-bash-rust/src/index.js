@@ -3,7 +3,8 @@ import { FsError } from "@poe-code/safe-fs/contracts";
 import { createDeviceFuseFileSystem, scopeFuseFileSystem, getFuseRuntimeIdentity } from "@poe-code/safe-fs/runtime-core";
 import { companionFuseView, nativeFuseView, seedNative } from "./fuse-bridge.js";
 import { createFuseImports, fuseDriver } from "./fuse-driver.js";
-import { bindExternalFs } from "./fuse-host.js";
+import { bindExternalFs, createExternalFsBinding } from "./fuse-host.js";
+import { createZipDescriptor } from "./zip-descriptor.js";
 import { instantiateCore, callbackModule, posix, fsOperationError } from "#wasm-platform";
 const encoder = new TextEncoder();
 const FS_ERROR_BRAND = Symbol.for("@poe-code/safe-fs.FsError");
@@ -164,7 +165,9 @@ function streamHost(x) {
 
 // Each executing fork leases its own slots: concurrent handlers can resume in any order.
 const freeCommandSlots = new WeakMap();
-function bindHostCommands(shell, definitions, commandContract, diagnostics, scopeFuseFileSystem, bindFileOutputBudget, fs, options, middleware, composeMiddleware, creationUmask, cleanupFailures) {
+function bindHostCommands(shell, definitions, commandContract, diagnostics, scopeFuseFileSystem, bindFileOutputBudget, fs, options, middleware, composeMiddleware, creationUmask, cleanupFailures, domains) {
+  const boundScopes = new Map();
+  const admissionOwners = new WeakMap();
   const x = shell.exports, table = x.__indirect_function_table;
   const free = freeCommandSlots.get(x) ?? [];
   freeCommandSlots.set(x, free);
@@ -199,13 +202,15 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
         const packet = new Uint8Array(x.memory.buffer, ptr, len).slice();
         let remaining = header.getUint32(reply + 20, true);
         const sharedOutput = header.getUint32(reply + 24, true) !== 0;
-        let remainingFsOps = header.getUint32(reply + 28, true);
         const maxComponents = header.getUint32(reply + 32, true), maxInput = header.getUint32(reply+84,true);
         const stdinIsDefault = header.getUint32(reply + 52, true) !== 0;
         const access = header.getUint32(reply + 56, true);
         const directoryMode = header.getUint32(reply + 60, true);
+        const viewScope = header.getBigUint64(reply + 96, true);
+        const admittedFd = header.getUint32(reply + 104, true);
+        job.descriptorPosition = header.getBigUint64(reply + 112, true);
         const badDescriptor = () => Object.assign(new diagnostics.PublicDiagnostic("Bad file descriptor"), {code:"EBADF"});
-        let active = true, outputOpen = true, cleanups, destroyCommandFs, fsOps = 0, consumed = 0, code = 1;
+        let active = true, outputOpen = true, cleanups, destroyCommandFs, privateFs, descriptorFs, privateReader, consumed = 0, code = 1;
         let fileOutput = 0;
         const streams = [[], []], credits = [0,0], unpaid = [0,0];
         let tail = Promise.resolve(), busy, children, stopped, nativeFlow;
@@ -224,28 +229,43 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
           const chargeFs = () => {
             check();
             if (code === -3) throw new ShellLimitError("maxOutputBytes");
-            if (fsOps >= remainingFsOps) {
+            const admitted = x.safe_bash_command_fs_admit(shell.sessionId, ptr, 1);
+            if (admitted === 0) return;
+            if (admitted === -5) {
               code = -5;
               void destroyCommandFs().catch(()=>{});
               throw new ShellLimitError("maxFileSystemOperations");
             }
-            fsOps++;
+            if (admitted === -2) {
+              code = -2;
+              signal.throwIfAborted();
+              throw stopped ?? new Error("Execution aborted");
+            }
+            throw new FsError("EBADF");
           };
+          const wrapDescriptors = (backing, handles) => {
+            const sources = new Map();
+            return createDeviceFuseFileSystem(backing, { keys:() => [], get(fd) {
+              if (!sources.has(fd)) sources.set(fd, commandContract.createAdmittedFuseSource(handles, fd, maxInput,
+                () => { throw new ShellLimitError("maxInputBytes"); }, cleanupFailures));
+              return sources.get(fd);
+            } });
+          };
+          const inherited = boundScopes.get(viewScope);
+          let sourceFs = inherited?.fs ?? fs, handles = inherited?.handles;
+          if (!inherited && viewScope !== 0n) sourceFs = privateFs = nativeFuseView(shell, false, domains, undefined, viewScope);
+          if (admittedFd !== 0xffffffff) {
+            privateReader = await createZipDescriptor(sourceFs, admittedFd, job.descriptorPosition, signal);
+            handles = privateReader.handles;
+            sourceFs = descriptorFs = wrapDescriptors(sourceFs, handles);
+          }
           const creationMask = 0o777 & ~directoryMode;
-          const commandFs = scopeFuseFileSystem(fs, chargeFs, signal, {
+          const commandFs = scopeFuseFileSystem(sourceFs, chargeFs, signal, {
             creationMask,
             maxPathComponents: maxComponents,
           });
           destroyCommandFs = commandFs.destroy.bind(commandFs);
           Object.defineProperty(commandFs, creationUmask, {value:creationMask, enumerable:true});
-          // A child command owns the shared quota counters until its Wasm continuation returns.
-          for (const [name, method] of Object.entries(commandFs)) {
-            if (typeof method !== "function" || name === "destroy") continue;
-            commandFs[name] = async (...args) => {
-              if (busy) await busy;
-              return method.apply(commandFs, args);
-            };
-          }
           const stdin = {async *[Symbol.asyncIterator]() {
             check();
             if (!(access & 1)) throw badDescriptor();
@@ -278,12 +298,12 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
             check();
             const done = Promise.withResolvers();
             busy = done.promise;
-            job.resume = (status,bytes,output,ops) => {
-              busy = undefined; remaining = output; remainingFsOps = ops;
+            job.resume = (status,bytes,output) => {
+              busy = undefined; remaining = output;
               if (status < 0 && decoder.decode(bytes).startsWith("Execution aborted:")) stopped = new Error(decoder.decode(bytes));
               done.resolve({status,bytes});
             };
-            job.childSignal = childSignal; job.request = parts; job.fsOps = fsOps; fsOps = 0;
+            job.childSignal = childSignal; job.request = parts; job.fsOps = 0;
             job.reserve = unpaid.slice(); job.fileOutput = fileOutput;
             for (let i=0;i<2;i++) { credits[i] += unpaid[i]; unpaid[i]=0; }
             job.next.resolve();
@@ -310,7 +330,7 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
             if (typeof name !== "string" || name.includes("\0") || !Array.isArray(args) || (proceed === undefined && args.some(a=>typeof a !== "string" || a.includes("\0"))))
               throw new TypeError("invoke requires a command and literal string arguments without NUL");
             if (settings.argv0 !== undefined && (typeof settings.argv0 !== "string" || settings.argv0.includes("\0"))) throw new TypeError("invoke argv0 must be a string without NUL");
-            if (settings.admittedHandles || settings.processSignals) throw new Error("Unsupported child process capabilities");
+            if (settings.processSignals) throw new Error("Unsupported child process capabilities");
             const carrier = commandContract.getCommandArguments({args,argumentValues:settings.argumentValues});
             const childCwd = proceed === undefined ? posix.resolve("/",context.cwd,settings.cwd ?? ".") : settings.cwd;
             const entries = Object.entries(proceed !== undefined || settings.replaceEnv ? settings.env ?? {}
@@ -330,10 +350,21 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
               check(); childSignal.throwIfAborted();
               const input = inherited ? packet.subarray(offset+consumed) : supplied;
               const size = input.length;
+              const childHandles = admissionOwners.get(settings.admittedHandles) ?? settings.admittedHandles ?? handles;
+              const childDevices = childHandles && childHandles !== handles ? wrapDescriptors(sourceFs, childHandles) : undefined;
+              const childFs = childDevices ?? sourceFs;
+              let binding, childFailed = false;
+              try {
+                if (childHandles) {
+                  binding = createExternalFsBinding(shell, childFs, {...options,signal:childSignal}, free, true, domains);
+                  if (boundScopes.has(binding.scope)) throw new Error("Child filesystem scope is already active");
+                  boundScopes.set(binding.scope, {fs:childFs,handles:childHandles});
+                }
               const parts = [], word = n => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0,n,true); parts.push(b); };
+              const wide = n => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0,n,true); parts.push(b); };
               const field = v => { const b = typeof v === "string" ? encoder.encode(v) : v; word(b.length); parts.push(b); };
               if (proceed !== undefined) {
-                word(64); field(proceed);
+                word(64 | (binding ? 512 : 0)); field(proceed);
                 word(settings.cwd !== cwd ? 1 : 0);
                 if (settings.cwd !== cwd) field(settings.cwd);
                 const changes = entries.filter(([key,value])=>!Object.hasOwn(initialEnv,key) || initialEnv[key]!==value);
@@ -349,7 +380,8 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
               else {
                 word(1 | 4 | (!definition && inherited?256:0) | (settings.argv0!==undefined?2:0) | (settings.externalInvocation?8:0)
                   | ((settings.stdin===undefined?stdinIsDefault:settings.stdinIsDefault)?16:0)
-                  | (stdout===stderr || sharedOutput && sinks.includes(stdout) && sinks.includes(stderr) ? 32:0));
+                  | (stdout===stderr || sharedOutput && sinks.includes(stdout) && sinks.includes(stderr) ? 32:0)
+                  | (binding ? 512:0));
                 word(args.length); word(entries.length); field(name);
                 field(childCwd);
                 if (settings.argv0 !== undefined) field(settings.argv0);
@@ -357,12 +389,26 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
                 for (const [k,v] of entries) { field(k); field(v); }
                 field(input);
               }
+              if (binding) {
+                word(binding.call); wide(binding.scope); wide(binding.rootId);
+                word(binding.fsync); word(binding.maxPathBytes); word(binding.maxPathComponents); word(binding.symlinkPublication);
+              }
               const {status,bytes} = await exchange(parts,childSignal);
               if (status === 256) return {bytes,status};
               const view = new DataView(bytes.buffer);
               const left = view.getUint32(0,true);
               if (definition && inherited) consumed += size-left;
               return {bytes,status};
+              } catch (error) { childFailed = true; throw error; }
+              finally {
+                if (binding) boundScopes.delete(binding.scope);
+                const settled = await Promise.allSettled([binding?.release(), childDevices?.destroy()]);
+                const failures = settled.filter(result => result.status === "rejected").map(result => result.reason);
+                if (failures.length) {
+                  if (childFailed) cleanupFailures.push(...failures);
+                  else throw new AggregateError(failures, "Child descriptor filesystem cleanup failed");
+                }
+              }
             });
             tail = call.catch(()=>{});
             const {bytes,status} = await call;
@@ -415,13 +461,40 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
             if (!preserveReceipt) signal.throwIfAborted();
             return count;
           });
+          const admittedHandles = handles && { async acquire(fd, rights, caller) {
+            if (!active) throw new FsError("EBADF");
+            check();
+            const pending = handles.acquire(fd, rights, caller);
+            registerCleanup(() => pending.then(lease => lease.close(), () => {}));
+            const lease = await pending;
+            if (!active) throw new FsError("EBADF");
+            check();
+            const borrowed = {
+              get identity() { return lease.identity; },
+              get position() { return lease.position; },
+              get consumerClosed() { return lease.consumerClosed; },
+              close:() => lease.close(),
+            };
+            for (const method of ["read","write","seek","stat","fileInfo","seekEnd","probeRead"]) {
+              if (typeof lease[method] !== "function") continue;
+              borrowed[method] = async (...args) => {
+                if (!active) throw new FsError("EBADF");
+                check();
+                if (method !== "seek") chargeFs();
+                return lease[method](...args);
+              };
+            }
+            return borrowed;
+          } };
+          if (admittedHandles) admissionOwners.set(admittedHandles, handles);
           const context = {onInternalError, registerCleanup, command, argv0, args:argumentValues.args, argumentValues,
-            cwd, env, stdin, stdinIsDefault, invoke:(name,args,settings)=>invoke(name,args,settings), fs:commandFs, stdout:sinks[0], stderr:sinks[1], signal, capabilities:options.capabilities};
+            cwd, env, stdin, stdinIsDefault, invoke:(name,args,settings)=>invoke(name,args,settings), fs:commandFs, stdout:sinks[0], stderr:sinks[1], signal, capabilities:options.capabilities,
+            ...(admittedHandles ? {admittedHandles} : {})};
           const pending = definition ? definition.execute(context)
             : composeMiddleware(middleware,async forwarded=>{
               const {command:name,args,argumentValues:values,argv0} = forwarded;
               const handler = terminals.get(posix.basename(name));
-              const result = await invoke(name,args,{argumentValues:values,cwd:forwarded.cwd,env:forwarded.env},handler?.name ?? "");
+              const result = await invoke(name,args,{argumentValues:values,cwd:forwarded.cwd,env:forwarded.env,admittedHandles:forwarded.admittedHandles},handler?.name ?? "");
               if (result !== undefined) return result;
               return handler.execute(handler.name===name ? forwarded : {...forwarded,command:handler.name,argv0:argv0 ?? name});
             })(context);
@@ -447,12 +520,16 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
             }));
           }
           try { await destroyCommandFs?.(); } catch (error) { cleanupFailures.push(error); }
+          try { await descriptorFs?.destroy(); } catch (error) { cleanupFailures.push(error); }
+          try { await privateReader?.close(); } catch (error) { cleanupFailures.push(error); }
+          if (privateReader) job.descriptorPosition = privateReader.position;
+          try { await privateFs?.destroy(); } catch (error) { cleanupFailures.push(error); }
           // Report a cleanup error after routing accepted writes, while preserving hard limits.
           if (cleanupFailures.length && (code >= 0 || code === -4 || code === -6)) code = -2;
           else if (code === -3 || code === -5) cleanupFailures.length = 0;
           outputOpen = false;
         }
-        job.finish = {streams,credits,consumed,fsOps,code};
+        job.finish = {streams,credits,consumed,fsOps:0,code};
         job.fileOutput = fileOutput;
         job.next.resolve();
         };
@@ -465,6 +542,7 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
         x.__stack_pointer.value = job.sp;
         job.stack = undefined;
         new DataView(x.memory.buffer).setUint32(reply+88,job.fileOutput,true);
+        new DataView(x.memory.buffer).setBigUint64(reply+112,job.descriptorPosition,true);
         if (job.request) {
           const parts = job.request, len = parts.reduce((n,b)=>n+b.length,0);
           const p = x.safe_bash_alloc(len), dest = new Uint8Array(x.memory.buffer,p,len);
@@ -1067,7 +1145,7 @@ export class RustWasmBash extends WasmShell {
             throw new Error("Standalone JavaScript command handlers require WebAssembly Promise Integration");
           }
           commandFs = nativeFuseView(shell, false, domains);
-          releaseCommands = bindHostCommands(shell, definitions, this.#commandContract, this.#diagnostics, scopeFuseFileSystem, this.#bindFileOutputBudget, commandFs, options, this.#middleware, this.#composeMiddleware, this.#creationUmask, failures);
+          releaseCommands = bindHostCommands(shell, definitions, this.#commandContract, this.#diagnostics, scopeFuseFileSystem, this.#bindFileOutputBudget, commandFs, options, this.#middleware, this.#composeMiddleware, this.#creationUmask, failures, domains);
         }
       }
       if (hostWait) {

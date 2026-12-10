@@ -45,7 +45,7 @@ const wasmSrc = path.join(
   "safe_bash_rust.wasm",
 );
 copyFileSync(wasmSrc, path.join(distDir, "safe_bash_rust.wasm"));
-for (const file of ["index.js", "node-platform.js", "stream-adapter.js", "fuse-bridge.js", "fuse-driver.js", "fuse-host.js", "fuse-refs.js", "fuse-sources.js", "fuse-wire.js"]) {
+for (const file of ["index.js", "node-platform.js", "stream-adapter.js", "fuse-bridge.js", "fuse-driver.js", "fuse-host.js", "zip-descriptor.js", "fuse-refs.js", "fuse-sources.js", "fuse-wire.js"]) {
   copyFileSync(path.join(pkgDir, "src", file), path.join(distDir, file));
 }
 writeFileSync(path.join(distDir, "stream-adapter.wasm"), adapterBytes);

@@ -33,18 +33,7 @@ pub(crate) async fn cmd_cat(
             let path = absolute_operand(cwd, &file);
             read_operand(fs, budget, &path, &mut consume)
                 .await
-                .map_err(|error| {
-                    let reason = if error.contains("; ") || error.contains(", ") {
-                        error
-                    } else if error.starts_with("ENOTDIR:") {
-                        "ENOTDIR: not a directory".into()
-                    } else if error.starts_with("EISDIR:") {
-                        "EISDIR: illegal operation on a directory".into()
-                    } else {
-                        error
-                    };
-                    stream_file_error(reason, "readStream", &path)
-                })
+                .map_err(|error| stream_file_error(error, "readStream", &path))
         };
         if !writable {
             return out;

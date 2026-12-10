@@ -127,13 +127,20 @@ fn read_retained_file(
 ) -> Result<Vec<u8>, String> {
     use crate::vfs::fuse::{FuseAccess, FuseMutationOptions, FuseOpenOptions};
     use crate::vfs::fuse_runtime::run_fuse_future;
-    let size = entry.stat.metadata.size as u64;
+    let file_type = entry.stat.metadata.mode & 0o170000;
+    let regular = file_type == 0o100000;
     let limit = budget.limits.max_input_bytes;
-    if size > limit as u64 {
-        return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
-    }
+    let too_large = || budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
+    let end = if regular {
+        let size = entry.stat.metadata.size;
+        if size > limit as u64 { return Err(too_large()); }
+        size
+    } else {
+        (limit as u64).saturating_add(1)
+    };
     let fh = run_fuse_future(fs.open(entry.ino, &FuseOpenOptions {
-        access: FuseAccess::Read, synchronization: None, special: None, write_operation: None,
+        access: FuseAccess::Read, synchronization: None, write_operation: None,
+        special: (file_type == 0o020000).then_some(crate::vfs::fuse::FuseSpecialType::Character),
     }, &FuseMutationOptions { operation: operation.clone(), ..Default::default() }))?;
     let read = (|| {
         let check = || {
@@ -147,13 +154,15 @@ fn read_retained_file(
         };
         check()?;
         let mut bytes = Vec::new();
-        while (bytes.len() as u64) < size {
+        while (bytes.len() as u64) < end {
             budget.tick_fs_op()?;
-            let count = (size - bytes.len() as u64).min(65536) as usize;
+            let count = (end - bytes.len() as u64).min(65536) as usize;
             let chunk = fs.read(entry.ino, fh, bytes.len() as u64, count, operation)?;
+            if chunk.is_empty() && !regular { break; }
             if chunk.is_empty() || chunk.len() > count {
                 return Err("EAGAIN: input changed".into());
             }
+            if chunk.len() > limit - bytes.len() { return Err(too_large()); }
             bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient memory for input")?;
             bytes.extend_from_slice(&chunk);
         }

@@ -712,6 +712,11 @@
         "build"
       ]
     },
+    "agent-stash#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
     "@poe-code/agent-gaslight#test:unit": {
       "dependsOn": [
         "build"

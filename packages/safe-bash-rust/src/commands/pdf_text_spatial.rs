@@ -1,5 +1,5 @@
 // Word geometry and crop selection for pdftotext's spatial output.
-use super::{PageSource, Value, attribute, media_box, pdf_text_layout::Draw};
+use super::{PageSource, Value, attribute, concat, media_box, pdf_text_layout::Draw};
 use crate::commands::archive::html_escape_str;
 
 type Rect = [f64; 4];
@@ -51,6 +51,7 @@ struct Block {
 pub(in crate::commands::archive) struct TextPage {
     pub width: f64,
     pub height: f64,
+    display_height: f64,
     blocks: Vec<Block>,
 }
 impl PageSource<'_> {
@@ -66,7 +67,6 @@ impl PageSource<'_> {
         if !media.iter().all(|v| v.is_finite()) {
             return None;
         }
-        let (width, height) = ((media[2] - media[0]).abs(), (media[3] - media[1]).abs());
         let boxpt = if options.cropbox && options.spatial {
             attribute(
                 &mut self.objects,
@@ -87,18 +87,38 @@ impl PageSource<'_> {
         } else {
             None
         };
-        let [a, b, c, d] = boxpt.unwrap_or([0., 0., width, height]);
+        let [a, b, c, d] = boxpt.unwrap_or(media);
         if ![a, b, c, d].iter().all(|v| v.is_finite()) {
             return None;
         }
         let (x0, y0, x1, y1) = (a.min(c), b.min(d), a.max(c), b.max(d));
-        let (offset_x, offset_y) = if boxpt.is_some() { (x0, y0) } else { (0., 0.) };
+        let (reported_width, reported_height) = (x1 - x0, y1 - y0);
+        let rotation = attribute(&mut self.objects, &self.tree, &page, b"Rotate", |_, v| v.number())
+            .unwrap_or(0.).rem_euclid(360.);
+        let page_transform = match rotation {
+            90. => [0., -1., 1., 0., -y0, x1],
+            180. => [-1., 0., 0., -1., x1, y1],
+            270. => [0., 1., -1., 0., y1, -x0],
+            _ => [1., 0., 0., 1., -x0, -y0],
+        };
+        let (width, height) = if matches!(rotation, 90. | 270.) {
+            (reported_height, reported_width)
+        } else {
+            (reported_width, reported_height)
+        };
+        let transform_box = |[x0, y0, x1, y1]: Rect| {
+            let [a, b, c, d, e, f] = page_transform;
+            let (left, bottom) = (a * x0 + c * y0 + e, b * x0 + d * y0 + f);
+            let (right, top) = (a * x1 + c * y1 + e, b * x1 + d * y1 + f);
+            [left.min(right), bottom.min(top), left.max(right), bottom.max(top)]
+        };
+        let page_bounds = transform_box(media);
         let scale = options.resolution / 72.;
         let [x, y, w, h] = options.crop;
-        let min_x = x0 + x.unwrap_or(0.) / scale;
-        let max_y = y1 - y.unwrap_or(0.) / scale;
-        let max_x = w.filter(|v| *v > 0.).map_or(x1, |v| min_x + v / scale);
-        let min_y = h.filter(|v| *v > 0.).map_or(y0, |v| max_y - v / scale);
+        let min_x = x.unwrap_or(0.) / scale;
+        let max_y = height - y.unwrap_or(0.) / scale;
+        let max_x = w.filter(|v| *v > 0.).map_or(width, |v| min_x + v / scale);
+        let min_y = h.filter(|v| *v > 0.).map_or(0., |v| max_y - v / scale);
         let cropping = boxpt.is_some() || options.crop.iter().any(Option::is_some);
         let mut glyphs = Vec::new();
         let (mut mask, mut forms) = (false, vec![]);
@@ -133,18 +153,35 @@ impl PageSource<'_> {
                 if norm == 0. {
                     return Some(());
                 }
+                let advance = bounds[2] - bounds[0];
+                // Draw carries unrotated font metrics. Orient them along the
+                // text baseline before applying the page's displayed rotation.
+                let bounds = if matrix[1] != 0. || matrix[0] < 0. {
+                    let (ux, uy) = (matrix[0] / norm, matrix[1] / norm);
+                    let reflected = matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0.;
+                    let sign = if reflected { -1. } else { 1. };
+                    let descent = (bounds[1] - matrix[5]) * sign;
+                    let ascent = (bounds[3] - matrix[5]) * sign;
+                    let (x0, x1) = (matrix[4] - uy * descent, matrix[4] - uy * ascent);
+                    let (y0, y1) = (matrix[5] + ux * descent, matrix[5] + ux * ascent);
+                    [x0.min(x1) + (ux * advance).min(0.), y0.min(y1) + (uy * advance).min(0.),
+                        x0.max(x1) + (ux * advance).max(0.), y0.max(y1) + (uy * advance).max(0.)]
+                } else {
+                    bounds
+                };
+                let bounds = transform_box(bounds);
+                let matrix = concat(matrix, page_transform);
                 let (ux, uy) = (matrix[0] / norm, matrix[1] / norm);
                 let diagonal = ux.abs() > 0.1 && uy.abs() > 0.1;
                 if options.nodiag && diagonal {
                     return Some(());
                 }
-                let advance = bounds[2] - bounds[0];
                 let (x, y) = (matrix[4], matrix[5]);
                 let (ex, ey) = (x + ux * advance, y + uy * advance);
-                if x.max(ex) < media[0].min(media[2])
-                    || x.min(ex) > media[0].max(media[2])
-                    || y.max(ey) < media[1].min(media[3])
-                    || y.min(ey) > media[1].max(media[3])
+                if x.max(ex) < page_bounds[0]
+                    || x.min(ex) > page_bounds[2]
+                    || y.max(ey) < page_bounds[1]
+                    || y.min(ey) > page_bounds[3]
                 {
                     return Some(());
                 }
@@ -251,6 +288,35 @@ impl PageSource<'_> {
             for piece in pieces {
                 let first = piece.first()?;
                 let (baseline, size) = (first.baseline, first.size);
+                // Uniformly spaced single glyphs coalesce in logical/layout
+                // output; raw output retains the actual gaps.
+                let mut minimum_gap = f64::INFINITY;
+                if !options.raw {
+                    let mut previous: Option<&Glyph> = None;
+                    for glyph in &piece {
+                        if glyph.text == " " || glyph.text == "\t" {
+                            previous = None;
+                            continue;
+                        }
+                        if glyph.text.chars().count() > 1 {
+                            minimum_gap = 0.;
+                        }
+                        if let Some(previous) = previous {
+                            let gap = glyph.along - previous.along - previous.advance;
+                            minimum_gap = if gap > previous.size.max(glyph.size) * 0.1 {
+                                minimum_gap.min(gap)
+                            } else {
+                                0.
+                            };
+                        }
+                        previous = Some(glyph);
+                    }
+                }
+                let minimum_gap = if minimum_gap.is_finite() {
+                    (minimum_gap * 1.3).min(size * 0.4)
+                } else {
+                    0.
+                };
                 let mut words: Vec<Word> = vec![];
                 let mut separated = true;
                 let mut previous: Option<&Glyph> = None;
@@ -260,7 +326,8 @@ impl PageSource<'_> {
                         continue;
                     }
                     let split = previous.is_some_and(|p| {
-                        glyph.along - p.along - p.advance > p.size.max(glyph.size) * 0.22
+                        glyph.along - p.along - p.advance
+                            > (p.size.max(glyph.size) * 0.1).max(minimum_gap)
                     });
                     if !separated && !split {
                         let word = words.last_mut()?;
@@ -365,14 +432,6 @@ impl PageSource<'_> {
                         x >= min_x && x <= max_x && y >= min_y && y <= max_y
                     }
                 });
-                for word in &mut line.words {
-                    word.bounds = [
-                        word.bounds[0] - offset_x,
-                        word.bounds[1] - offset_y,
-                        word.bounds[2] - offset_x,
-                        word.bounds[3] - offset_y,
-                    ];
-                }
                 if let Some(first) = line.words.first() {
                     line.bounds = line
                         .words
@@ -390,16 +449,9 @@ impl PageSource<'_> {
         }
         blocks.retain(|b| !b.lines.is_empty());
         Some(TextPage {
-            width: if boxpt.is_some() {
-                (x1 - x0).max(1.)
-            } else {
-                width
-            },
-            height: if boxpt.is_some() {
-                (y1 - y0).max(1.)
-            } else {
-                height
-            },
+            width: reported_width,
+            height: reported_height,
+            display_height: height,
             blocks,
         })
     }
@@ -414,9 +466,9 @@ impl TextPage {
             format!(
                 "xMin=\"{:.6}\" yMin=\"{:.6}\" xMax=\"{:.6}\" yMax=\"{:.6}\"",
                 b[0] * scale,
-                (self.height - b[3]) * scale,
+                (self.display_height - b[3]) * scale,
                 b[2] * scale,
-                (self.height - b[1]) * scale
+                (self.display_height - b[1]) * scale
             )
         };
         let mut out = format!(
@@ -462,7 +514,7 @@ impl TextPage {
         let coords = |b: Rect, n| {
             [
                 b[0] * scale,
-                (self.height - b[3]) * scale,
+                (self.display_height - b[3]) * scale,
                 (b[2] - b[0]) * scale,
                 (b[3] - b[1]) * scale,
             ]
@@ -478,17 +530,17 @@ impl TextPage {
         }
         for (b, block) in self.blocks.iter().enumerate() {
             out.push_str(&format!(
-                "3\t{pno}\t{b}\t{b}\t0\t0\t{}\t-1\t###FLOW###\n",
+                "3\t{pno}\t{b}\t0\t0\t0\t{}\t-1\t###FLOW###\n",
                 coords(block.bounds, 6)
             ));
             for (l, line) in block.lines.iter().enumerate() {
                 out.push_str(&format!(
-                    "4\t{pno}\t{b}\t{b}\t{l}\t0\t{}\t-1\t###LINE###\n",
+                    "4\t{pno}\t{b}\t0\t{l}\t0\t{}\t-1\t###LINE###\n",
                     coords(line.bounds, 6)
                 ));
                 for (w, word) in line.words.iter().enumerate() {
                     out.push_str(&format!(
-                        "5\t{pno}\t{b}\t{b}\t{l}\t{w}\t{}\t100\t{}\n",
+                        "5\t{pno}\t{b}\t0\t{l}\t{w}\t{}\t100\t{}\n",
                         coords(word.bounds, 2),
                         word.text
                     ));
@@ -619,6 +671,145 @@ impl TextPage {
 mod tests {
     use super::{Block, Line, TextPage, Word};
 
+
+    fn options() -> super::TextOptions {
+        super::TextOptions {
+            resolution: 72., crop: [None; 4], cropbox: false, spatial: true,
+            raw: false, layout: false, colspacing: 0.7, nodiag: false, limit: 1 << 20,
+        }
+    }
+
+    fn extract(content: &str, attributes: &str, options: &super::TextOptions) -> TextPage {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            format!("<< /Type /Page /Parent 2 0 R {attributes} /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        ];
+        let mut bytes = "%PDF-1.7\n".to_owned();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(bytes.len());
+            bytes.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
+        }
+        let xref = bytes.len();
+        bytes.push_str("xref\n0 6\n0000000000 65535 f \n");
+        for offset in offsets {
+            bytes.push_str(&format!("{offset:010} 00000 n \n"));
+        }
+        bytes.push_str(&format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
+        super::PageSource::open(bytes.as_bytes(), "", false).unwrap()
+            .spatial_text(1, options).unwrap()
+    }
+
+    #[test]
+    fn displayed_rotation_crops_shifted_pages_and_preserves_reported_sizes() {
+        for (rotation, bounds) in [
+            (0, [20., 51.384, 126.044, 62.484]),
+            (90, [57.516, 20., 68.616, 126.044]),
+            (180, [73.956, 57.516, 180., 68.616]),
+            (270, [51.384, 73.956, 62.484, 180.]),
+        ] {
+            for (x, y) in [(0, 0), (30, 40)] {
+                let attributes = format!("/MediaBox [{x} {y} {} {}] /CropBox [{x} {y} {} {}] /Rotate {rotation}",
+                    x + 200, y + 200, x + 200, y + 120);
+                let content = format!("BT /F1 12 Tf 1 0 0 1 {} {} Tm (BodyInsideCropBox) Tj 1 0 0 1 {} {} Tm (BleedOutsideCropBox) Tj ET",
+                    x + 20, y + 60, x + 20, y + 170);
+                for raw in [false, true] {
+                    for resolution in [72., 144.] {
+                        let mut options = options();
+                        options.cropbox = true;
+                        options.raw = raw;
+                        options.resolution = resolution;
+                        let page = extract(&content, &attributes, &options);
+                        assert_eq!((page.width, page.height), (200., 120.));
+                        assert_eq!(page.plain(raw, false, "none"), "BodyInsideCropBox");
+                        let scale = resolution / 72.;
+                        let [left, top, right, bottom] = bounds.map(|v| v * scale);
+                        let coordinates = format!("xMin=\"{left:.6}\" yMin=\"{top:.6}\" xMax=\"{right:.6}\" yMax=\"{bottom:.6}\"");
+                        let bbox = page.bbox(true, resolution);
+                        for tag in ["block", "line", "word"] {
+                            assert!(bbox.contains(&format!("<{tag} {coordinates}>")), "{rotation} {raw} {bbox}");
+                        }
+                        let tsv = page.tsv(1, raw, resolution);
+                        if raw {
+                            assert!(!tsv.contains("###FLOW###"));
+                        } else {
+                            assert!(tsv.contains(&format!("5\t1\t0\t0\t0\t0\t{left:.2}\t{top:.2}\t{:.2}\t{:.2}\t100\tBodyInsideCropBox\n",
+                                right - left, bottom - top)), "{tsv}");
+                        }
+                        // Crop flags use displayed coordinates, at the selected DPI.
+                        options.crop = [Some(left), Some(top), Some(right - left), Some(bottom - top)];
+                        assert_eq!(extract(&content, &attributes, &options).plain(raw, false, "none"), "BodyInsideCropBox");
+                        options.crop = [Some(0.), Some(0.), Some(1.), Some(1.)];
+                        assert!(extract(&content, &attributes, &options).empty());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn uniform_spacing_coalesces_only_logical_and_layout_words() {
+        let content = "BT /F1 12 Tf 1 0 0 1 20 130 Tm 4 Tc (ABC) Tj ET";
+        for raw in [false, true] {
+            for layout in [false, true] {
+                let mut options = options();
+                options.raw = raw;
+                options.layout = layout;
+                let page = extract(content, "/MediaBox [0 0 200 200]", &options);
+                assert_eq!(page.plain(raw, layout, "none"), if raw { "A B C" } else { "ABC" });
+                let words = &page.blocks[0].lines[0].words;
+                assert_eq!(words.len(), if raw { 3 } else { 1 });
+                assert!((words.last().unwrap().bounds[2] - 52.672).abs() < 1e-9);
+            }
+        }
+        // Existing adjacent characters prevent a wider gap from joining words.
+        let mixed = "BT /F1 12 Tf 20 130 Td [(AB) -333.3333333333333 (C)] TJ ET";
+        assert_eq!(extract(mixed, "/MediaBox [0 0 200 200]", &options()).plain(false, false, "none"), "AB C");
+        let wide = "BT /F1 12 Tf 20 130 Td 6 Tc (ABC) Tj ET";
+        assert_eq!(extract(wide, "/MediaBox [0 0 200 200]", &options()).plain(false, false, "none"), "A B C");
+    }
+
+    #[test]
+    fn tsv_block_number_restarts_for_each_column_flow() {
+        let content = "BT /F1 10 Tf 1 0 0 1 150 150 Tm (R1) Tj 1 0 0 1 20 150 Tm (L1) Tj 1 0 0 1 150 135 Tm (R2) Tj 1 0 0 1 20 135 Tm (L2) Tj ET";
+        let page = extract(content, "/MediaBox [0 0 200 200]", &options());
+        assert_eq!(page.blocks.len(), 2);
+        let tsv = page.tsv(1, false, 72.);
+        assert!(tsv.contains("3\t1\t1\t0\t0\t0\t150.000000\t42.820000\t12.780000\t24.250000\t-1\t###FLOW###\n"), "{tsv}");
+        assert!(tsv.contains("4\t1\t1\t0\t0\t0\t150.000000\t42.820000\t12.780000\t9.250000\t-1\t###LINE###\n"), "{tsv}");
+        assert!(tsv.contains("5\t1\t1\t0\t0\t0\t150.00\t42.82\t12.78\t9.25\t100\tR1\n"), "{tsv}");
+        assert!(tsv.contains("5\t1\t1\t0\t1\t0\t150.00\t57.82\t12.78\t9.25\t100\tR2\n"), "{tsv}");
+    }
+
+    #[test]
+    fn diagonal_bounds_follow_the_text_baseline_in_raw_and_logical_output() {
+        let content = "BT /F1 12 Tf 1 0 0 1 20 130 Tm (Axis) Tj 0.8 0.6 -0.6 0.8 20 60 Tm (Diagonal) Tj ET";
+        for raw in [false, true] {
+            let mut options = options();
+            options.raw = raw;
+            let page = extract(content, "/MediaBox [0 0 200 200]", &options);
+            let bbox = page.bbox(false, 72.);
+            let expected = if raw {
+                vec![("Diagonal", [14.8304, 104.696, 59.372, 141.9872])]
+            } else {
+                vec![
+                    ("Di", [14.8304, 126.3104, 30.5528, 141.9872]),
+                    ("ag", [23.8928, 118.304, 41.228, 135.1904]),
+                    ("on", [34.568, 110.2976, 51.9032, 127.184]),
+                    ("al", [45.2432, 104.696, 59.372, 119.1776]),
+                ]
+            };
+            for (text, [left, top, right, bottom]) in expected {
+                assert!(bbox.contains(&format!("<word xMin=\"{left:.6}\" yMin=\"{top:.6}\" xMax=\"{right:.6}\" yMax=\"{bottom:.6}\">{text}</word>")), "{raw} {bbox}");
+            }
+            options.nodiag = true;
+            assert_eq!(extract(content, "/MediaBox [0 0 200 200]", &options).plain(raw, false, "none"), "Axis");
+        }
+    }
+
     #[test]
     fn logical_hyphens_respect_mode_case_and_block_boundaries() {
         for hyphen in ["-", "\u{ad}"] {
@@ -637,7 +828,7 @@ mod tests {
                             first.lines.push(second);
                             vec![first]
                         };
-                        let page = TextPage { width: 100., height: 100., blocks };
+                        let page = TextPage { width: 100., height: 100., display_height: 100., blocks };
                         let joined = !separate_blocks && next == "ation" && (mode == "all" || (mode == "soft" && hyphen == "\u{ad}"));
                         let expected = if joined { "hyphenation".to_owned() }
                             else { format!("hyphen{hyphen}{}{next}", if separate_blocks { "\n\n" } else { "\n" }) };

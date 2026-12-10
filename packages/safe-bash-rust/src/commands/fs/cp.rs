@@ -567,10 +567,7 @@ fn copy_leaf(
         }
         return Ok(updated);
     }
-    if backup.is_none()
-        && (!replace || existing.is_none())
-        && (!atomic || existing.is_some() && !owner.preserve_identity_publication)
-    {
+    if backup.is_none() && (!replace || existing.is_none()) {
         return copy_ordinary_file(fs, budget, entry, target, settings, &attrs, controls);
     }
     let options = FusePublicationOptions {

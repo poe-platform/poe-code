@@ -1,3 +1,4 @@
+import "./cp-ordinary-output.wasm.test.mjs";
 import "./qpdf-json-trailers.wasm.test.mjs";
 import "./memory-limits.wasm.test.mjs";
 import "./special-metadata.test.mjs";

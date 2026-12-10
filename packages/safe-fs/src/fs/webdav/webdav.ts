@@ -256,7 +256,7 @@ class WebDavTransport {
     interface Handle {
       node: Node; access: "read" | "write" | "readwrite"; stat: FuseStat;
       etag: string | null | undefined; data?: Uint8Array; stream?: AsyncGenerator<Uint8Array | FuseStat>;
-      staged: boolean; dirty: boolean;
+      staged: boolean; dirty: boolean; range?: { start: bigint; end?: bigint };
       controller?: AbortController; remainder?: Uint8Array; position: bigint; eof: boolean; queue: Promise<void>;
     }
     // Native core methods have their own receiver; retain the owning transport.
@@ -348,11 +348,11 @@ class WebDavTransport {
     const queued = <T>(held: Handle, operation: () => Promise<T>): Promise<T> => {
       const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
     };
-    const acquire = async (node: Node, access: Handle["access"], options: FuseOpenOptions, initial?: Uint8Array): Promise<FuseFileHandle> => {
+    const acquire = async (node: Node, access: Handle["access"], options: FuseOpenOptions, initial?: Uint8Array, range?: { start: bigint; end?: bigint }): Promise<FuseFileHandle> => {
       if (!node.linked) return error("ENOENT");
       if (node.stat!.type !== "file") return error("EISDIR");
       if (!["read", "write", "readwrite"].includes(access)) return error("EINVAL");
-      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: 0n, eof: false, queue: Promise.resolve(), staged: options.writeOperation === "append", dirty: false };
+      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: range?.start ?? 0n, eof: false, queue: Promise.resolve(), staged: options.writeOperation === "append", dirty: false, ...(range ? { range } : {}) };
       if (initial) held.data = initial;
       else {
         const headers = { "Accept-Encoding": "identity", ...(node.etag ? { "If-Match": node.etag } : {}) };
@@ -364,7 +364,17 @@ class WebDavTransport {
             if (node.etag && validator(response.headers.get("ETag")) !== node.etag) error("EAGAIN");
             const length = host.responseLength(response, host.maxResponseBytes);
             yield { ...held.stat, ...(length === undefined ? {} : { size: BigInt(length) }) };
-            yield* host.bodyChunks(response, host.maxResponseBytes, signal);
+            if (!range) { yield* host.bodyChunks(response, host.maxResponseBytes, signal); return; }
+            if (range.end === range.start) return;
+            let position = 0n;
+            for await (const chunk of host.bodyChunks(response, host.maxResponseBytes, signal)) {
+              const next = position + BigInt(chunk.length);
+              const first = range.start > position ? range.start < next ? Number(range.start - position) : chunk.length : 0;
+              const last = range.end !== undefined && range.end < next ? Number(range.end - position) : chunk.length;
+              if (first < last) yield chunk.slice(first, last);
+              position = next;
+              if (range.end !== undefined && position >= range.end) return;
+            }
           });
           try {
             const first = await stream.next(); if (first.done || first.value instanceof Uint8Array) return error("EIO");
@@ -446,6 +456,14 @@ class WebDavTransport {
         options.signal?.throwIfAborted();
       },
       async getpath(ino) { const node = inode(ino); if (node !== root && node.stat?.type !== "directory") error("ENOTDIR"); if (!node.linked) error("ENOENT"); return new BytePath(encoder.encode(node.path)); },
+      openReadRange(ino, start, endExclusive, options = {}) {
+        mutation(options);
+        if (typeof start !== "bigint" || endExclusive !== undefined && typeof endExclusive !== "bigint") return error("EINVAL");
+        fileOffset(start); if (endExclusive !== undefined) { fileOffset(endExclusive); if (endExclusive < start) return error("EINVAL"); }
+        const node = inode(ino);
+        if (node.stat!.type !== "file") return error("ENOTSUP");
+        return acquire(node, "read", options, undefined, { start, ...(endExclusive === undefined ? {} : { end: endExclusive }) });
+      },
       open(ino, options = {}) {
         mutation(options);
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
@@ -457,9 +475,10 @@ class WebDavTransport {
         return queued(held, async () => {
           if (held.access === "write") return error("EBADF"); if (typeof offset !== "bigint") return error("EINVAL"); fileOffset(offset);
           if (!Number.isSafeInteger(size) || size < 0) return error("EINVAL");
+          if (held.range && (offset < held.range.start || held.range.end !== undefined && offset > held.range.end)) return error("EINVAL");
           if (held.data) return offset > BigInt(held.data.length) ? new Uint8Array() : held.data.slice(Number(offset), Number(offset) + size);
           if (offset !== held.position) return error("ESPIPE");
-          if (!size) return new Uint8Array();
+          if (!size || held.range?.end !== undefined && offset === held.range.end) return new Uint8Array();
           const abort = (): void => held.controller!.abort(options.signal?.reason);
           options.signal?.throwIfAborted(); options.signal?.addEventListener("abort", abort, { once: true });
           try {

@@ -1,4 +1,6 @@
 //! Native JSON input uses the same canonical mapper as the portable converter.
+use crate::commands::{collect_operand, operand_stat};
+use crate::ExecutionBudget;
 use super::super::archive::base64_decode;
 use crate::vfs::{fuse::FuseFileSystem, resolve_posix_path};
 use document_converter_rust::{
@@ -153,9 +155,10 @@ fn sources(
 fn resources(
     documents: &[&Value],
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let limits = budget.limits;
+    let limits = &budget.limits;
     let mut sources_set = BTreeSet::new();
     let mut count = 0;
     for document in documents {
@@ -172,9 +175,10 @@ fn resources(
 pub(super) fn read_resources(
     sources_set: BTreeSet<String>,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let limits = budget.limits;
+    let limits = &budget.limits;
     let mut resources = BTreeMap::new();
     let mut retained = 0usize;
     for source in sources_set {
@@ -195,7 +199,7 @@ pub(super) fn read_resources(
                 return Err("Remote images must be explicitly embedded before export".into());
             }
             let path = resolve_posix_path(cwd, &source);
-            let size = crate::commands::operand_stat(fs, budget, &path, true).map(|entry| entry.metadata)
+            let size = operand_stat(fs, budget, &path, true).map(|entry| entry.metadata)
                 .map_err(|error| format!("Image {source}: {error}"))?
                 .size;
             if size > limits.max_input_bytes
@@ -203,7 +207,7 @@ pub(super) fn read_resources(
             {
                 return Err("E_LIMIT: Document resource byte limit exceeded".into());
             }
-            crate::commands::collect_operand(fs, budget, &path)
+            collect_operand(fs, budget, &path)
                 .map_err(|error| format!("Image {source}: {error}"))?
         };
         if bytes.len() > limits.max_input_bytes
@@ -262,10 +266,11 @@ pub(super) fn convert(
     shift_heading: i32,
     number_sections: bool,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     output_limit: usize,
 ) -> Result<Vec<u8>, String> {
-    let limits = budget.limits;
+    let limits = &budget.limits;
     if inputs
         .iter()
         .try_fold(0usize, |sum, input| sum.checked_add(input.len()))
@@ -406,10 +411,11 @@ pub(super) fn map_document(
     shift_heading: i32,
     number_sections: bool,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     output_limit: usize,
 ) -> Result<(document_ast_rust::Document, pdf_ast_rust::PdfOptions), String> {
-    let limits = budget.limits;
+    let limits = &budget.limits;
     let Some(Value::Object(meta)) = field_mut(&mut document, "metadata") else {
         return Err("E_AST: Expected metadata object".into());
     };
@@ -526,7 +532,8 @@ pub(super) fn write_document(
     shift_heading: i32,
     number_sections: bool,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     output_limit: usize,
 ) -> Result<Vec<u8>, String> {
     let (document, options) = map_document(

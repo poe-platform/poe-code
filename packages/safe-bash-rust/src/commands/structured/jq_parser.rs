@@ -1,5 +1,6 @@
 //! Compile-time syntax and binding checks. jq compiles the entire program before
 //! opening its inputs, including definitions and branches that will never execute.
+use crate::ExecutionBudget;
 use super::{JqScope, FuseFileSystem, resolve_posix_path};
 use std::{borrow::Cow, ops::Range};
 
@@ -1537,7 +1538,8 @@ impl<T: Into<String>> From<T> for ProgramError {
 }
 
 pub(super) fn read_program(
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     path: &str,
     remaining_source: usize,
 ) -> Result<String, ProgramError> {
@@ -1573,7 +1575,8 @@ pub(super) fn compile<'a>(
     scope: &mut JqScope<'_>,
     dirs: &[String],
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<Cow<'a, str>, ProgramError> {
     if dirs.is_empty() {
         return Ok(parse(source, scope, false)?);
@@ -1593,7 +1596,7 @@ struct Modules<'a> {
     dirs: &'a [String],
     cwd: &'a str,
     fs: &'a dyn FuseFileSystem,
-    budget: &'a crate::ExecutionBudget,
+    budget: &'a ExecutionBudget,
     active: Vec<String>,
     remaining: usize,
 }

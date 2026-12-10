@@ -1,16 +1,18 @@
+use crate::commands::{collect_operand, operand_stat};
+use crate::ExecutionBudget;
 use super::*;
 use crate::VfsEntryKind;
 use std::cell::Cell;
 
 pub(super) struct Context<'fs> {
     fs: &'fs dyn FuseFileSystem,
-    budget: &'fs crate::ExecutionBudget,
+    budget: &'fs ExecutionBudget,
     cwd: &'fs str,
     input: Cell<usize>,
 }
 
 impl<'fs> Context<'fs> {
-    pub(super) fn new(fs: &'fs dyn FuseFileSystem, budget: &'fs crate::ExecutionBudget, cwd: &'fs str) -> Self {
+    pub(super) fn new(fs: &'fs dyn FuseFileSystem, budget: &'fs ExecutionBudget, cwd: &'fs str) -> Self {
         Self {
             fs,
             budget,
@@ -45,13 +47,13 @@ impl<'fs> Context<'fs> {
             let stat = if path.is_empty() {
                 None
             } else {
-                crate::commands::operand_stat(self.fs, self.budget, &full, false).map(|entry| entry.metadata).ok()
+                operand_stat(self.fs, self.budget, &full, false).map(|entry| entry.metadata).ok()
             }
             .ok_or_else(|| format!("Error: stepping, cannot stat file: {path}\n"))?;
             let data = match stat.kind {
                 VfsEntryKind::File => {
                     self.account(stat.size)?;
-                    let bytes = crate::commands::collect_operand(self.fs, self.budget, &full)?;
+                    let bytes = collect_operand(self.fs, self.budget, &full)?;
                     if bytes.len() > stat.size {
                         self.account(bytes.len() - stat.size)?;
                     }

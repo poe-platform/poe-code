@@ -1,3 +1,4 @@
+use crate::ExecutionBudget;
 use super::{
     PandocBlock, PandocInline, render_pandoc_markdown, write_zip_stored, xml_escape_attr_or_text,
 };
@@ -9,7 +10,7 @@ use terminal_png_rust::office_image::RasterHeader;
 struct Writer<'a> {
     cwd: &'a str,
     fs: &'a dyn FuseFileSystem,
-    budget: &'a crate::ExecutionBudget,
+    budget: &'a ExecutionBudget,
     images: BTreeMap<String, (String, Vec<u8>, RasterHeader)>,
     image_bytes: usize,
 }
@@ -174,7 +175,8 @@ impl Writer<'_> {
 pub(super) fn write(
     nodes: &[PandocBlock],
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     let mut writer = Writer {
         cwd,

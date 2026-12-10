@@ -161,3 +161,55 @@ it('keeps alias checks when creation races with an existing destination', async 
     expect(await readFuseFile(core, '/alias')).toEqual(bytes('source'));
   } finally { await core.destroy(); }
 });
+
+for (const source of ['/directory', '/absent']) for (const mode of [0, 1]) {
+  for (const [destination, code] of [
+    ['/file', mode === 1 ? 'EEXIST' : 'EISDIR'],
+    ['/directory', mode === 1 ? 'EEXIST' : 'EISDIR'],
+    ['/missing', 'EISDIR'],
+    ['/absent/child', 'ENOENT'],
+    ['/file/child', 'ENOTDIR'],
+  ] as const) {
+    it(`orders copyFile(${source}, ${destination}, ${mode}) failures without changing the destination`, async () => {
+      const core = createMemoryFuseFileSystem();
+      const bridge = createNodeFsBridge(core);
+      try {
+        await mkdirFusePath(core, '/directory');
+        await writeFuseFile(core, '/file', bytes('preserved'));
+        await expect(bridge.copyFile(source, destination, mode)).rejects.toMatchObject({
+          code: source === '/absent' ? 'ENOENT' : code,
+          syscall: 'copyFile', path: source, dest: destination,
+        });
+        expect(await readFuseFile(core, '/file')).toEqual(bytes('preserved'));
+        expect((await bridge.readdir('/')).sort()).toEqual(['directory', 'file']);
+      } finally { await core.destroy(); }
+    });
+  }
+}
+
+for (const source of ['/file', '/directory', '/absent']) for (const mode of [0, 1]) {
+  for (const [destination, code] of [
+    ['/file/', 'EISDIR'],
+    ['/directory/', 'EISDIR'],
+    ['/missing/', 'EISDIR'],
+    ['/absent/child/', 'ENOENT'],
+    ['/file/child/', 'ENOTDIR'],
+    ['/', 'EISDIR'],
+    ['/directory/.', mode === 1 ? 'EEXIST' : 'EISDIR'],
+    ['/file/.', 'ENOTDIR'],
+  ] as const) {
+    it(`matches Node copyFile destination traversal for ${source} -> ${destination} with mode ${mode}`, async () => {
+      const core = createMemoryFuseFileSystem();
+      const bridge = createNodeFsBridge(core);
+      try {
+        await mkdirFusePath(core, '/directory');
+        await writeFuseFile(core, '/file', bytes('preserved'));
+        await expect(bridge.copyFile(source, destination, mode)).rejects.toMatchObject({
+          code: source === '/absent' ? 'ENOENT' : code,
+        });
+        expect(await readFuseFile(core, '/file')).toEqual(bytes('preserved'));
+        expect((await bridge.readdir('/')).sort()).toEqual(['directory', 'file']);
+      } finally { await core.destroy(); }
+    });
+  }
+}

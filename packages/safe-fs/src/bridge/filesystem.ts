@@ -3,7 +3,7 @@ import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "../contracts/fu
 import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { FsError, toFsError } from "../contracts/errors.js";
-import { iterateFuseDirectory, readFuseFile, writeFuseFile, statFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile } from "../fs/fuse-runtime.js";
+import { iterateFuseDirectory, readFuseFile, writeFuseFile, statFusePath, accessFusePath, realpathFusePath, resolveFusePath, resolveFusePublicationTarget, openFuseFile } from "../fs/fuse-runtime.js";
 import { resolveFuseParent, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../fs/fuse-path-mutations.js";
 import { BytePath } from "../contracts/object.js";
 import { compareFuseInodes } from "../fs/fuse-identity.js";
@@ -393,7 +393,17 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       let output: Awaited<ReturnType<typeof openFuseFile>> | undefined;
       let failed = false;
       try {
-        if (input.attr.type !== 'file') throw new FsError(input.attr.type === 'directory' ? 'EISDIR' : 'EINVAL');
+        if (input.attr.type !== 'file' && input.attr.type !== 'directory') throw new FsError('EINVAL');
+        if (resolved[1]!.endsWith('/')) {
+          const parent = await statFusePath(fs, this.#primitives.paths.dirname(resolved[1]!), signal);
+          if (parent.type !== 'directory') throw new FsError('ENOTDIR');
+          throw new FsError('EISDIR');
+        }
+        if (input.attr.type === 'directory') {
+          const target = await resolveFusePublicationTarget(fs, resolved[1]!, { ...signal, followFinal: mode !== 1 });
+          try { throw new FsError(mode === 1 && target.entry ? 'EEXIST' : 'EISDIR'); }
+          finally { await finishCleanup(target.forget, true); }
+        }
         output = await openFuseFile(fs, resolved[1]!, { ...signal, flag: mode === 1 ? 'wx' : 'a', writeOperation: 'write',
           ...(input.attr.permissions === false || input.attr.mode === undefined ? {} : { mode: input.attr.mode & 0o7777 }) });
         if (output.creation !== 'created') {

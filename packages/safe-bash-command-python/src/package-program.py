@@ -586,10 +586,28 @@ def _safe_header_values(headers, name):
   if key.lower() == name:yield headers.policy.header_fetch_parse(key, value)
 def _safe_distribution_requires(distribution):
  from contextlib import ExitStack
+ from pathlib import PosixPath, WindowsPath
  from types import FunctionType
  from email.utils import _has_surrogates
  if type(distribution) is not _safe_metadata.PathDistribution or any(name in vars(distribution) for name in ('read_text', '_read_dist_info_reqs', '_read_egg_info_reqs', '_deps_from_requires_text', '_convert_egg_info_reqs_to_simple_reqs')):
   yield from distribution.requires or ()
+  return
+ # Catalog wheels can retain upstream requirements omitted by Pyodide patches.
+ # Check installation provenance, not just the name: local/PyPI replacements
+ # must still use their own metadata. Read only the exact installer marker.
+ catalog = False
+ if type(distribution._path) in (PosixPath, WindowsPath):
+  try:
+   with distribution._path.joinpath('PYODIDE_SOURCE').open('rb') as source:
+    catalog = source.read(8) == b'pyodide'
+  except (FileNotFoundError, IsADirectoryError, NotADirectoryError, PermissionError):pass
+ if catalog:
+  with _safe_distribution_metadata(distribution) as headers:name = _safe_name(headers['Name'])
+  del headers
+  package = _safe_compat.lockfile_packages[name]
+  for dependency in package['depends']:
+   # The native loader owns shared libraries, which have no distribution metadata.
+   if _safe_compat.lockfile_packages[dependency]['package_type'] == 'package':yield dependency
   return
  with ExitStack() as lifetime:
   with _safe_distribution_metadata(distribution) as headers:

@@ -114,7 +114,7 @@ impl<'a> PageSource<'a> {
                     if let Some(Value::String { bytes, .. }) =
                         action.get(b"URI").and_then(|v| obj.resolve(v))
                     {
-                        let uri = pdf_string::decode(&bytes);
+                        let uri = crate::vfs::bytes_to_stream_string(&bytes);
                         if uri.len() > limit.saturating_sub(out.len()) {
                             return None;
                         }

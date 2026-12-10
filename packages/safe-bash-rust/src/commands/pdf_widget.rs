@@ -835,6 +835,8 @@ impl<'a> PageSource<'a> {
                         let state = State {
                             ctm: concat(placement, matrix),
                             mode: 0,
+                            fill: [0; 3],
+                            fill_space: 1,
                             font: None,
                             size: 12.,
                             leading: 0.,
@@ -862,6 +864,7 @@ impl<'a> PageSource<'a> {
                         emit(
                             Draw::Glyph {
                                 code: code.into(),
+                                color: [0; 3], // Synthetic widgets have no extractable text geometry.
                                 unicode: None,
                                 family: &font.name,
                                 program: &font.program,
@@ -1021,6 +1024,7 @@ impl<'a> PageSource<'a> {
                 emit(
                     Draw::Glyph {
                         code: code.into(),
+                        color: [0; 3], // Synthetic widgets have no extractable text geometry.
                         unicode: None,
                         family: &font.name,
                         program: &font.program,

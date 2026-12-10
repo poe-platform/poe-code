@@ -11180,7 +11180,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             _ if !a.starts_with('-') || a == "-" => {
                 pos.push(a.to_string());
             }
-            _ => {}
+            _ => return err_out(&format!("Command Line Error: Unknown option '{a}'\n"), 1),
         }
         i += 1;
     }
@@ -11220,6 +11220,12 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             companion_path = Some(format!("{stem}s.html"));
         }
     }
+    let image_base = out_path.rsplit('/').next().unwrap_or(&out_path);
+    let image_base = if single_document && !xml_mode && !noframes && !stdout_output {
+        image_base.strip_suffix("-html.html").unwrap_or(image_base)
+    } else {
+        image_base.strip_suffix(".html").or_else(|| image_base.strip_suffix(".xml")).unwrap_or(image_base)
+    };
     let image_dir = match out_path.rfind('/') {
         Some(idx) => &out_path[..=idx],
         None => "",
@@ -11282,16 +11288,19 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         (w.abs(), h.abs())
     };
     let mut image_files = Vec::new();
+    let mut diagnostics = String::new();
     let limit = budget.limits.max_output_bytes;
     let mut remaining = limit;
+    let mut xml_fonts = BTreeMap::new();
     let mut page_content = |pno: usize| -> Result<_, &'static str> {
-        let mut fonts = vec![("Helvetica".to_string(), (12.0 * zoom).round() as i64)];
+        let mut fonts = Vec::new();
         let mut markup = Vec::new();
         if !ignore_images {
             let mut idx = 0;
-            let mut emit = |w: usize, h: usize, bytes: Vec<u8>| -> Option<()> {
+            let mut emit = |background: bool, left: i64, top: i64, w: usize, h: usize, bytes: Vec<u8>| -> Option<()> {
                 idx += 1;
-                let name = format!("page{pno}_{idx}.{image_fmt}");
+                let name = if background { format!("{image_base}{pno:03}.{image_fmt}") }
+                    else { format!("{image_base}-{pno}_{idx}.{image_fmt}") };
                 let src = if data_urls {
                     remaining = remaining.checked_sub(bytes.len().div_ceil(3).checked_mul(4)?)?;
                     let mime = if image_fmt == "jpg" {
@@ -11301,20 +11310,42 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     };
                     format!("data:{mime};base64,{}", base64_encode(&bytes))
                 } else {
-                    if !stdout_output {
-                        remaining = remaining.checked_sub(bytes.len())?;
-                        image_files.push((format!("{image_dir}{name}"), bytes));
+                    remaining = remaining.checked_sub(bytes.len())?;
+                    let path = format!("{image_dir}{name}");
+                    if stdout_output {
+                        let absolute = crate::vfs::path::absolute_operand(cwd, &path);
+                        if publish_media_output(fs, budget, &absolute, &bytes, false).is_err() {
+                            diagnostics.push_str(&format!("I/O Error: Couldn't open html file '{path}'\n"));
+                            return Some(());
+                        }
+                    } else {
+                        image_files.push((path, bytes));
                     }
                     name
                 };
                 markup.push(if xml_mode {
-                    format!(r#"    <image top="0" left="0" width="{w}" height="{h}" src="{src}"/>"#)
+                    format!(r#"    <image top="{top}" left="{left}" width="{w}" height="{h}" src="{src}"/>"#)
+                } else if background {
+                    format!(r#"  <img src="{src}" width="{w}" height="{h}" style="position:absolute;left:0px;top:0px;"/>"#)
                 } else {
                     format!(r#"  <img src="{src}" width="{w}" height="{h}"/>"#)
                 });
                 Some(())
             };
             if let Some(source) = source.as_mut() {
+                if single_document && !xml_mode {
+                    let (width, height) = dimensions(pno);
+                    let bytes = source.raster(pno, &pdf_reader::RasterOptions {
+                        tiff: None, jpeg: (image_fmt == "jpg").then_some((75, false)),
+                        backend: pdf_reader::RasterBackend::Splash,
+                        format: if image_fmt == "jpg" { "JPEG" } else { "PNG" }, color: "rgb",
+                        transparent: false, antialias: true, text_aa: true, hide_text: true,
+                        dpi: [72. * zoom; 2], scale: [0; 3], scale_before_rotation: false,
+                        crop: [0.; 4], cropbox: false, hide_annotations: false, limit,
+                    }).ok_or("PDF Error: Invalid or oversized PDF background\n")?;
+                    emit(true, 0, 0, (width * zoom).round() as usize, (height * zoom).round() as usize, bytes)
+                        .ok_or("PDF image limit exceeded\n")?;
+                } else {
                 source
                     .images(
                         pno,
@@ -11334,10 +11365,18 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                             } else {
                                 im.encode("PNG", limit, false)?
                             };
-                            emit(im.width, im.height, bytes)
+                            let [a, b, c, d, e, f] = im.matrix;
+                            let height = dimensions(pno).1;
+                            let xs = [e, e+a, e+c, e+a+c];
+                            let ys = [f, f+b, f+d, f+b+d];
+                            let left = (xs.into_iter().fold(f64::INFINITY, f64::min) * zoom + 0.5).trunc() as i64;
+                            let top = ((height - ys.into_iter().fold(f64::NEG_INFINITY, f64::max)) * zoom + 0.5).trunc() as i64;
+                            emit(false, left, top, ((a.abs()+c.abs())*zoom).round() as usize,
+                                ((b.abs()+d.abs())*zoom).round() as usize, bytes)
                         },
                     )
                     .ok_or("PDF Error: Invalid or oversized PDF image\n")?;
+                }
             } else if let Some(pg) = doc.pages.get(pno - 1) {
                 for &(w, h, _) in &pg.images {
                     let im = ImageMeta {
@@ -11347,7 +11386,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                         cs: "sRGB".into(),
                         exif: BTreeMap::new(),
                     };
-                    emit(w as usize, h as usize, write_image_bytes(&im))
+                    emit(false, 0, 0, w as usize, h as usize, write_image_bytes(&im))
                         .ok_or("PDF image limit exceeded\n")?;
                 }
             }
@@ -11361,7 +11400,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 .and_then(|s| s.page_links(pno, budget.limits.max_input_bytes))
                 .ok_or("PDF link limit exceeded\n")?;
             let height = dimensions(pno).1;
-            let mut font_ids = BTreeMap::from([(fonts[0].clone(), 0)]);
+            let mut html_fonts = BTreeMap::new();
+            let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };
             for run in layout {
                 let [x0, y0, x1, y1] = run.bounds;
                 let left = (x0 * zoom).round().max(0.) as i64;
@@ -11381,17 +11421,20 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 }) {
                     inner = format!(r#"<a href="{}">{inner}</a>"#, html_escape_str(uri));
                 }
+                let key = (run.family.to_string(), (run.size.abs() * zoom).round().max(1.) as i64, run.color);
+                let next_id = font_ids.len();
+                let id = *font_ids.entry(key.clone()).or_insert_with(|| { fonts.push((next_id, key)); next_id });
                 markup.push(if xml_mode {
-                    let key = (run.family.to_string(), (run.size * zoom).round().max(1.) as i64);
-                    let id = font_ids.entry(key.clone()).or_insert_with(|| { fonts.push(key); fonts.len()-1 });
                     format!(r#"    <text top="{top}" left="{left}" width="{width}" height="{height}" font="{id}">{inner}</text>"#)
                 } else if single_document {
-                    format!(r#"  <p style="position:absolute;top:{top}pt;left:{left}pt;margin:0;">{inner}</p>"#)
+                    format!(r#"  <p style="position:absolute;top:{top}px;left:{left}px;white-space:pre;margin:0;" class="ft{}{id}">{inner}</p>"#, pno-1)
                 } else {
                     format!("{inner}<br/>")
                 });
             }
         } else if let Some(pg) = doc.pages.get(pno - 1) {
+            let mut html_fonts = BTreeMap::new();
+            let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };
             for (i, line) in pg
                 .text
                 .lines()
@@ -11406,10 +11449,13 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     inner = format!(r#"<a href="{}">{inner}</a>"#, html_escape_str(url));
                 }
                 let top = 50 + i * 20;
+                let key = ("Helvetica".to_string(), (12. * zoom).round().max(1.) as i64, [0; 3]);
+                let next_id = font_ids.len();
+                let id = *font_ids.entry(key.clone()).or_insert_with(|| { fonts.push((next_id, key)); next_id });
                 markup.push(if xml_mode {
-                    format!(r#"    <text top="{top}" left="50" width="200" height="20" font="0">{inner}</text>"#)
+                    format!(r#"    <text top="{top}" left="50" width="200" height="20" font="{id}">{inner}</text>"#)
                 } else if single_document {
-                    format!(r#"  <p style="position:absolute;top:{top}pt;left:50pt;margin:0;">{inner}</p>"#)
+                    format!(r#"  <p style="position:absolute;top:{top}px;left:50px;white-space:pre;margin:0;" class="ft{}{id}">{inner}</p>"#, pno-1)
                 } else {
                     format!("{inner}<br/>")
                 });
@@ -11433,7 +11479,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             lines.push(format!(
                 "  <page number=\"{pno}\" position=\"absolute\" top=\"0\" left=\"0\" height=\"{ph}\" width=\"{pw}\">"
             ));
-            for (id, (family, size)) in fonts.iter().enumerate() {
+            for (id, (family, size, [red, green, blue])) in &fonts {
                 let family = if font_full_name {
                     family.as_str()
                 } else {
@@ -11451,7 +11497,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     .unwrap_or(family)
                 };
                 lines.push(format!(
-                    r##"    <fontspec id="{id}" size="{size}" family="{}" color="#000000"/>"##,
+                    r##"    <fontspec id="{id}" size="{size}" family="{}" color="#{red:02x}{green:02x}{blue:02x}"/>"##,
                     html_escape_str(family)
                 ));
             }
@@ -11468,19 +11514,33 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         let mut lines = vec![
             "<!DOCTYPE html>".to_string(),
             "<html>".to_string(),
-            format!("<head><meta charset=\"utf-8\"/><title>{title}</title></head>"),
+            format!("<head><title>{title}</title>"),
+            "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"/>".into(),
+            "<meta name=\"generator\" content=\"pdftohtml 0.36\"/>".into(),
+            "</head>".into(),
             "<body>".to_string(),
         ];
         for pno in first_p..=end_p {
             let (pw, ph) = dimensions(pno);
             let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
-            let (_, markup) = match page_content(pno) {
+            let (fonts, markup) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return err_out(e, 1),
             };
-            lines.push(if single_document { format!(
-                "<div class=\"page\" id=\"page{pno}\" style=\"position:relative;width:{pw}pt;height:{ph}pt;\">"
-            ) } else { format!("<a id=\"page{pno}\"></a>") });
+            lines.push(format!("<a name={pno}></a><a id=\"page{pno}\"></a>"));
+            if single_document {
+                lines.push(format!("<div class=\"page\" id=\"page{pno}-div\" style=\"position:relative;width:{pw}px;height:{ph}px;\">"));
+                lines.push("<style type=\"text/css\">\np {margin: 0; padding: 0;}".into());
+                for (id, (family, size, [red, green, blue])) in &fonts {
+                    let family = ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman",
+                        ",Regular", ",Bold", ",BoldOblique", ",BoldItalic", ",Oblique", ",Italic", ",Roman"]
+                        .into_iter().find_map(|suffix| family.rfind(suffix).map(|at| &family[..at])).unwrap_or(family);
+                    let family = family.replace('\\', "\\\\").replace('"', "\\\"")
+                        .replace('\n', "\\a ").replace('\r', "\\d ").replace('\x0c', "\\c ").replace('<', "\\3c ");
+                    lines.push(format!(".ft{}{id}{{font-size:{size}px;font-family:\"{family}\";color:#{red:02x}{green:02x}{blue:02x};}}", pno-1));
+                }
+                lines.push("</style>".into());
+            }
             lines.extend(markup);
             lines.push(if single_document { "</div>" } else { "<hr/>" }.to_string());
         }
@@ -11540,7 +11600,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let line = if xml_mode {
                     format!(r#"<item page="{page}">{title}</item>"#)
                 } else {
-                    format!(r##"<li><a href="#page{page}">{title}</a>"##)
+                    format!(r##"<li><a href="#{page}">{title}</a>"##)
                 };
                 add_line(depth + 1, &line)?;
             }
@@ -11559,15 +11619,33 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     );
     let rendered = format!("{}\n", lines.join("\n"));
     if stdout_output {
-        ok_out(&rendered)
+        BuiltinOutcome { stdout: rendered, stderr: diagnostics, exit_code: 0 }
     } else {
         if let Some(path) = companion_path {
             image_files.push((
                 path,
-                format!("{}\n</body>\n</html>\n", lines[..4].join("\n")).into_bytes(),
+                format!("{}\n</body>\n</html>\n", lines[..7].join("\n")).into_bytes(),
             ));
         }
-        image_files.push((out_path, rendered.into_bytes()));
+        if !noframes && !xml_mode && !single_document {
+            let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
+            let name = html_escape_str(stem.rsplit('/').next().unwrap_or(stem));
+            let header = "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"/><title></title></head>\n";
+            let navigation = format!("{header}<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{name}s.html\"/>\n</frameset>\n</html>\n");
+            let mut index = format!("{header}<body>\n");
+            for page in first_p..=end_p {
+                index.push_str(&format!("<a href=\"{name}s.html#{page}\" target=\"contents\">Page {page}</a><br/>\n"));
+            }
+            if !doc.bookmarks.is_empty() {
+                index.push_str(&format!("<a href=\"{name}s.html#outline\" target=\"contents\">Outline</a><br/>\n"));
+            }
+            index.push_str("</body>\n</html>\n");
+            image_files.push((format!("{stem}_ind.html"), index.into_bytes()));
+            image_files.push((format!("{stem}s.html"), rendered.into_bytes()));
+            image_files.push((out_path, navigation.into_bytes()));
+        } else {
+            image_files.push((out_path, rendered.into_bytes()));
+        }
         for (name, bytes) in image_files {
             let path = crate::vfs::path::absolute_operand(cwd, &name);
             if publish_media_output(fs, budget, &path, &bytes, false)
@@ -12220,6 +12298,7 @@ fn cmd_pdftoppm(
         transparent,
         antialias,
         text_aa,
+        hide_text: false,
         dpi: [dpi_x, dpi_y],
         scale_before_rotation,
         scale: [
@@ -28004,7 +28083,7 @@ mod media_unit_tests {
         );
         assert!(
             html.stdout
-                .contains("top:78pt;left:57pt;margin:0;\">Hello</p>"),
+                .contains("top:78px;left:57px;white-space:pre;margin:0;\" class=\"ft00\">Hello</p>"),
             "{}",
             html.stdout
         );
@@ -28017,18 +28096,18 @@ mod media_unit_tests {
         );
         assert!(
             xml.stdout
-                .contains(r#"<fontspec id="1" size="17" family="Helvetica""#),
+                .contains(r#"<fontspec id="0" size="17" family="Helvetica""#),
             "{}",
             xml.stdout
         );
         assert!(
             xml.stdout.contains(
-                r#"<text top="59" left="43" width="38" height="15" font="1">Hello</text>"#
+                r#"<text top="59" left="43" width="38" height="15" font="0">Hello</text>"#
             )
         );
         assert!(
             xml.stdout.contains(
-                r#"<text top="89" left="43" width="43" height="15" font="1">World</text>"#
+                r#"<text top="89" left="43" width="43" height="15" font="0">World</text>"#
             )
         );
     }
@@ -38532,14 +38611,16 @@ mod media_unit_tests {
 
     #[test]
     fn pdftohtml_uses_explicit_font_descriptor_bounds() {
+        let stream = "BT /F1 20 Tf 10 50 Td (Hello) Tj ET";
+        let contents = format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len());
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
                 "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> >>",
                 "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>",
-                "<< /Length 35 >>\nstream\nBT /F1 20 Tf 10 50 Td (Hello) Tj ET\nendstream",
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FontDescriptor 6 0 R >>",
-                "<< /Type /FontDescriptor /Ascent -850 /Descent 250 >>",
+                &contents,
+                "<< /Type /Font /Subtype /Type1 /BaseFont /TestFontX /FirstChar 72 /LastChar 111 /Widths [722 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 556 0 0 0 0 0 0 222 0 0 556] /FontDescriptor 6 0 R >>",
+                "<< /Type /FontDescriptor /FontName /TestFontX /Flags 32 /FontBBox [0 -250 1000 850] /ItalicAngle 0 /Ascent -850 /Descent 250 /CapHeight 700 /StemV 80 >>",
             ],
             "",
         );
@@ -38554,7 +38635,7 @@ mod media_unit_tests {
         );
         assert!(
             xml.stdout.contains(
-                r#"<text top="33" left="10" width="46" height="22" font="1">Hello</text>"#
+                r#"<text top="33" left="10" width="46" height="22" font="0">Hello</text>"#
             ),
             "{}",
             xml.stdout

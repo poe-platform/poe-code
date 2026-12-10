@@ -12614,7 +12614,7 @@ test("wkhtmltopdf embeds opaque and transparent PNG pixels with per-page image r
 
 
 test("pdftohtml publishes painted PDF images and inlines the same pixels in HTML and XML",async()=>{
-  const {PdfDocument,encodePng}=await import("@poe-code/pdf-ast");
+  const {PdfDocument,encodePng,decodeJpegToRgba}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
   const doc=PdfDocument.create(),p=doc.addPage(),q=doc.addPage(),image=doc.embedPng(encodePng({width:13,height:10,data:Uint8Array.from({length:520},(_,i)=> i%4===3?(i<200?128:255):i*71)}));
@@ -12625,7 +12625,14 @@ test("pdftohtml publishes painted PDF images and inlines the same pixels in HTML
     for(const args of ["-i -stdout","-stdout","-dataurls -stdout","-xml -f 2 -dataurls -stdout","-fmt png","-fmt jpg","-fmt jpg -dataurls -stdout"]){
       const files=!args.includes("-stdout"),cmd="pdftohtml "+args+" in"+(files?" doc.html":""),e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.equal(r.stdout,e.stdout,cmd);
-      if(files)for(const path of ["/doc.html",...["page1_1","page1_2","page2_1"].map(f=>"/"+f+"."+args.slice(-3))])assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, path)),Buffer.from(await readFuseFile(fs, path)),path);
+      if(files)for(const path of ["/doc.html",...["doc-1_1","doc-1_2","doc-2_1"].map(f=>"/"+f+"."+args.slice(-3))])assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, path)),Buffer.from(await readFuseFile(fs, path)),path);
+      if(args==="-fmt jpg") {
+        const decoded=decodeJpegToRgba(await readFuseFile(rs.fs,"/doc-1_1.jpg"));
+        assert.deepEqual([decoded.width,decoded.height],[13,10]);
+        let error=0;
+        for(let i=0;i<decoded.data.length;i++)if(i%4!==3)error+=(decoded.data[i]-(i*71%256))**2;
+        assert.ok(error/(13*10*3)<100,"JPEG coefficient order must preserve the image pixels");
+      }
     }
   }finally{await rs.dispose();}
 });
@@ -23157,7 +23164,7 @@ test("pdfdetach reads stdin only for an input dash and consumes it once", {skip:
 test("pdftohtml switches flowing and positioned layouts at the default zoom",async () => {
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
-  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const {PdfDocument,decodePng}=await import("@poe-code/pdf-ast");
   const doc=PdfDocument.create();doc.addPage([200,100]).drawText("Hello",{x:10,y:20,size:12});
   const bytes=doc.save(),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/in.pdf',bytes);
   const js=new Shell({fs,cwd:'/'}).use(agentCommands()).use(pdftotextCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
@@ -23165,6 +23172,19 @@ test("pdftohtml switches flowing and positioned layouts at the default zoom",asy
     for(const flags of ['', '-s', '-s -zoom 1', '-xml', '-xml -zoom 2']) {
       const script='pdftohtml -stdout '+flags+' in.pdf',a=await js.exec(script),b=await rust.exec(script);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],script);
+      // Native Poppler 24.02: Helvetica 12 at (10,20) on a 200x100 page.
+      if(flags.includes('-xml')) {
+        const geometry=flags.includes('2') ? 'top="143" left="20" width="55" height="22"' : 'top="107" left="15" width="41" height="17"';
+        assert.ok(b.stdout.includes('<text '+geometry+' font="0">Hello</text>'));
+        assert.equal(b.stdout.split('<fontspec ').length-1,1);
+      } else if(flags.includes('-s')) {
+        const scale=flags.includes('-zoom 1')?1:1.5;
+        assert.ok(b.stdout.includes('top:'+(scale===1?71:107)+'px;left:'+(10*scale)+'px;'));
+        assert.ok(b.stdout.includes('font-size:'+(12*scale)+'px;font-family:"Helvetica"'));
+        const background=decodePng(await readFuseFile(rust.fs,'/in001.png'));
+        assert.deepEqual([background.width,background.height],[200*scale,100*scale]);
+        assert.ok(background.data.every(byte=>byte===255),'background must omit extracted text');
+      }
     }
   } finally {await js.dispose();await rust.dispose();}
 });
@@ -26660,3 +26680,66 @@ async function qpdfDocumentGraph(bytes) {
  };
  return {root:walk(pdf.cos.rootRef),info:walk(pdf.cos.infoRef)};
 }
+
+test("pdftohtml uses painted image bounds and preserves decoded pixels", async () => {
+  const { PdfDocument, encodePng, decodePng } = await import("@poe-code/pdf-ast");
+  const pixels = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 128);
+  const doc = PdfDocument.create(), page = doc.addPage([200, 100]);
+  page.drawImage(doc.embedPng(encodePng({ width: 2, height: 1, data: pixels })),
+    { x: 10, y: 15, width: 28, height: 20 });
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true, files: { "/images.pdf": doc.save() } });
+  try {
+    const result = await shell.exec("pdftohtml -xml -stdout images.pdf");
+    assert.equal(result.exitCode, 0, result.stderr);
+    // Native Poppler 24.02: transform the painted unit square at the default zoom 1.5.
+    assert.ok(result.stdout.includes('<image top="98" left="15" width="42" height="30" src="images-1_1.png"/>'));
+    assert.ok(!result.stdout.includes("<fontspec"), "image-only pages have no font definitions");
+    const image = decodePng(await readFuseFile(shell.fs, "/images-1_1.png"));
+    assert.deepEqual([image.width, image.height], [2, 1]);
+    assert.deepEqual(image.data, pixels);
+    assert.equal(shell._companion, null);
+    const missing = await shell.exec("pdftohtml -xml -stdout images.pdf missing/out");
+    assert.equal(missing.exitCode, 0, missing.stderr);
+    assert.equal(missing.stderr, "I/O Error: Couldn't open html file 'missing/out-1_1.png'\n");
+    assert.ok(missing.stdout.includes('<page number="1"'));
+    assert.ok(!missing.stdout.includes("<image"), "omit references to unpublished sidecars");
+  } finally { await shell.dispose(); }
+});
+
+test("pdftohtml omits glyph clipping from page backgrounds", async () => {
+  const { PdfDocument, cosDict, cosName, dictSet, decodePng } = await import("@poe-code/pdf-ast");
+  const doc = PdfDocument.create(), page = doc.addPage([100, 100]);
+  const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica") }));
+  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: font }) }));
+  page.setRawContentStream("BT /F1 60 Tf 7 Tr 20 30 Td (A) Tj ET 1 0 0 rg 0 0 100 100 re f");
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true, files: { "/clip.pdf": doc.save() } });
+  try {
+    const result = await shell.exec("pdftohtml -s -zoom 1 -stdout clip.pdf");
+    assert.equal(result.exitCode, 0, result.stderr);
+    const image = decodePng(await readFuseFile(shell.fs, "/clip001.png"));
+    assert.deepEqual([image.width, image.height], [100, 100]);
+    // Native Poppler 24.02 omits the clipping glyph from the extracted background.
+    assert.ok(image.data.every((byte, index) => byte === ([255, 0, 0, 255][index % 4])));
+  } finally { await shell.dispose(); }
+});
+
+test("pdftohtml retains text colors across saved graphics states",async()=>{
+  const {PdfDocument,cosDict,cosName,dictSet}=await import("@poe-code/pdf-ast");
+  const doc=PdfDocument.create(),page=doc.addPage([100,100]);
+  const font=doc.cos.allocateObject(cosDict({Type:cosName("Font"),Subtype:cosName("Type1"),BaseFont:cosName("Helvetica")}));
+  dictSet(page.pageDict,"Resources",cosDict({Font:cosDict({F1:font})}));
+  page.setRawContentStream("1 0 0 rg BT /F1 10 Tf 10 80 Td (Red) Tj ET q 0 0.5 0 rg BT /F1 10 Tf 10 60 Td (Green) Tj ET Q BT /F1 10 Tf 10 40 Td (Red) Tj ET");
+  const shell=new RustWasmBash({cwd:"/",forceNative:true,files:{"/colors.pdf":doc.save()}});
+  try {
+    const xml=await shell.exec("pdftohtml -xml -stdout colors.pdf");
+    assert.equal(xml.exitCode,0,xml.stderr);
+    assert.ok(xml.stdout.includes('<fontspec id="0" size="15" family="Helvetica" color="#ff0000"/>'));
+    assert.ok(xml.stdout.includes('<fontspec id="1" size="15" family="Helvetica" color="#007f00"/>'));
+    assert.equal(xml.stdout.split('font="0">Red</text>').length-1,2);
+    assert.ok(xml.stdout.includes('font="1">Green</text>'));
+    const html=await shell.exec("pdftohtml -s -i -stdout colors.pdf");
+    assert.equal(html.exitCode,0,html.stderr);
+    assert.ok(html.stdout.includes('color:#ff0000;'));
+    assert.ok(html.stdout.includes('color:#007f00;'));
+  }finally{await shell.dispose();}
+});

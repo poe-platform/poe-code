@@ -171,13 +171,7 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
     } else {
         200. - 2. * q
     };
-    // pdf-ast scans DCT coefficients with the inverse zigzag and shares the luma tables.
-    let mut order = ZIGZAG;
-    if pdf {
-        for (i, p) in ZIGZAG.into_iter().enumerate() {
-            order[p] = i;
-        }
-    }
+    let order = ZIGZAG;
     let quant = [LUMA_QUANT, CHROMA_QUANT].map(|base| {
         order.map(|p| {
             ((f64::from(base[p]) * scale + 50.) / 100.)

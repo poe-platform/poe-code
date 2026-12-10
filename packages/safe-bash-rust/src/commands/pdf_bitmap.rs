@@ -43,11 +43,11 @@ pub(super) enum ImageStream<'a> {
     Inline(Value<'static>, &'a [u8]),
 }
 
-fn image_color<'a>(objects: &mut Objects<'a>, mut color: Value<'a>, colors: Option<&Value<'_>>) -> Option<Value<'a>> {
+pub(super) fn color_space<'a>(objects: &mut Objects<'a>, mut color: Value<'a>, colors: Option<&Value<'_>>) -> Option<Value<'a>> {
     for _ in 0..100 {
         color = objects.filter_value(color)?;
         match color.word() {
-            Some(b"/DeviceRGB" | b"/DeviceGray" | b"/DeviceCMYK") | None => return Some(color),
+            Some(b"/DeviceRGB" | b"/DeviceGray" | b"/DeviceCMYK" | b"/Pattern") | None => return Some(color),
             Some(name) => {
                 let resources = objects.filter_value(colors?.clone().into_owned())?;
                 color = resources.get(name.strip_prefix(b"/")?)?.clone();
@@ -149,7 +149,7 @@ impl Image {
         // Keep pdfimages listing/extraction behavior independent of raster support.
         let rendering = matches!(mode, ImageRead::Raster | ImageRead::Pixels);
         let color = if rendering && !stencil {
-            Some(image_color(objects, dict.get(b"ColorSpace")?.clone(), colors)?)
+            Some(color_space(objects, dict.get(b"ColorSpace")?.clone(), colors)?)
         } else { dict.get(b"ColorSpace").cloned() };
         let mut palette = None;
         let components = match color.as_ref().and_then(Value::word) {
@@ -162,7 +162,7 @@ impl Image {
                 if entries.len() != 4 || !matches!(objects.filter_value(entries[0].clone())?.word(), Some(b"/Indexed" | b"/I")) {
                     return None;
                 }
-                let base = image_color(objects, entries[1].clone(), colors)?;
+                let base = color_space(objects, entries[1].clone(), colors)?;
                 let components = match base.word()? {
                     b"/DeviceRGB" => 3,
                     b"/DeviceGray" => 1,

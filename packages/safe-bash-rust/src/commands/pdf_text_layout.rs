@@ -28,6 +28,7 @@ pub(in crate::commands::archive) struct TextLine {
     pub text: String,
     pub family: Rc<str>,
     pub size: f64,
+    pub color: [u8; 3],
     pub bounds: [f64; 4],
     baseline: f64,
     direction: [f64; 2],
@@ -110,6 +111,8 @@ fn cid_number(value: &Value<'_>) -> Option<u16> {
 #[derive(Clone)]
 struct State {
     mode: i32,
+    fill: [u8; 3],
+    fill_space: usize,
     ctm: Matrix,
     font: Option<Rc<Font>>,
     size: f64,
@@ -138,6 +141,7 @@ pub(super) enum Draw<'a, 'b> {
     Operator(&'a [u8], &'a [Value<'b>], Matrix),
     Glyph {
         code: u16,
+        color: [u8; 3],
         unicode: Option<&'a str>,
         family: &'a Rc<str>,
         program: &'a Program,
@@ -373,6 +377,8 @@ impl<'a> PageSource<'a> {
         };
         let st = State {
             mode: 0,
+            fill: [0; 3],
+            fill_space: 1,
             ctm: ID,
             font: None,
             size: 12.,
@@ -610,6 +616,37 @@ impl<'a> PageSource<'a> {
                     }
                 }
                 match op {
+                    b"cs" => {
+                        let colors = scopes.iter().rev().find_map(|scope| scope.colors.as_ref());
+                        let value = args.first().cloned().and_then(|v| {
+                            super::pdf_bitmap::color_space(&mut self.objects, v.into_owned(), colors)
+                        });
+                        if let Some(value) = value {
+                            st.fill_space = match value.word() {
+                                Some(b"/DeviceGray") => 1,
+                                Some(b"/DeviceRGB") => 3,
+                                Some(b"/DeviceCMYK") => 4,
+                                _ => 0,
+                            };
+                            st.fill = [0; 3];
+                        }
+                    }
+                    b"g" | b"rg" | b"k" | b"sc" | b"scn" => {
+                        let fill_space = match op {
+                            b"g" => 1, b"rg" => 3, b"k" => 4, _ => st.fill_space,
+                        };
+                        // Unsupported or malformed cosmetic colors must not discard text geometry.
+                        let rgb = (|| Some(match fill_space {
+                            1 => [num(0)?; 3],
+                            3 => [num(0)?, num(1)?, num(2)?],
+                            4 => super::pdf_raster::device_cmyk([num(0)?, num(1)?, num(2)?, num(3)?]),
+                            _ => return None,
+                        }))();
+                        if let Some(rgb) = rgb {
+                            st.fill_space = fill_space;
+                            st.fill = rgb.map(|v| (v.clamp(0., 1.) * 255.) as u8);
+                        }
+                    }
                     b"q" => {
                         if stack.len() >= 256 {
                             return None;
@@ -706,6 +743,7 @@ impl<'a> PageSource<'a> {
                                 emit(
                                     Draw::Glyph {
                                         code: b,
+                                        color: st.fill,
                                         unicode: font.unicode.as_ref().and_then(|map|map.get(&b)).map(String::as_str),
                                         family: &font.name,
                                         program: &font.program,
@@ -754,6 +792,7 @@ impl<'a> PageSource<'a> {
             if in_mask { return Some(()); }
             if let Draw::Glyph {
                 code,
+                color,
                 unicode,
                 program,
                 family,
@@ -808,6 +847,7 @@ impl<'a> PageSource<'a> {
                     corners.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max),
                 ];
                 if let Some(run) = runs.last_mut()
+                    && (spacing.is_none() || run.color == color)
                     && run.direction[0] * ux + run.direction[1] * uy > 0.85
                     && (run.baseline - y).abs() < 1e-6
                     && x >= run.along[0]
@@ -827,6 +867,7 @@ impl<'a> PageSource<'a> {
                         text: decoded.into_owned(),
                         family: Rc::clone(family),
                         size,
+                        color,
                         bounds,
                         baseline: y,
                         direction: [ux, uy],
@@ -845,6 +886,7 @@ impl<'a> PageSource<'a> {
         let mut lines: Vec<TextLine> = vec![];
         for run in runs {
             if let Some(last) = lines.last_mut()
+                && (spacing.is_none() || run.color == last.color)
                 && run.direction[0] * last.direction[0] + run.direction[1] * last.direction[1] > 0.85
                 && (run.baseline - last.baseline).abs() <= run.size.max(last.size) * 0.45
                 && spacing.is_none_or(|s| {

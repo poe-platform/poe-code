@@ -37,6 +37,7 @@ pub(in crate::commands::archive) struct RasterOptions<'a> {
     pub transparent: bool,
     pub antialias: bool,
     pub text_aa: bool,
+    pub hide_text: bool,
     pub dpi: [f64; 2],
     pub scale: [i64; 3],
     pub scale_before_rotation: bool,
@@ -237,7 +238,7 @@ fn cairo_component(value: &Value<'_>) -> Option<f64> {
 // Apache-2.0; see LICENSE.PDFJS), as used by pdf-ast's content evaluator.
 // The SWOP approximation and byte rounding intentionally match TypeScript;
 // device-dependent reference renderers can use different CMYK profiles.
-fn device_cmyk(ink: [f64; 4]) -> [f64; 3] {
+pub(super) fn device_cmyk(ink: [f64; 4]) -> [f64; 3] {
     let [c, m, y, k] = ink.map(|v| v.clamp(0., 1.));
     [
         255. + c
@@ -1262,7 +1263,7 @@ impl PageSource<'_> {
                     mode,
                     ..
                 } => {
-                    if matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
+                    if !opt.hide_text && matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
                         let outline = pdf_glyph::outline(
                             &mut faces,
                             family,

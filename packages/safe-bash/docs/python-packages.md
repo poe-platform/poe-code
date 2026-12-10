@@ -74,9 +74,9 @@ in the resulting tar archives. Include each native library's compiled Wasm modul
 and digest as described above.
 
 In the host's `loadRuntime`, extract those installed archives with
-`runtime.unpackArchive(bytes, 'gztar', { extractDir: '/' })`, then process their
-`.pth` files with `site.addsitedir` for each `site.getsitepackages()` directory.
-Return the runtime before running user code. Libraries use ordinary imports;
+`runtime.unpackArchive(bytes, 'gztar', { extractDir: '/' })`, then return the
+runtime. Safe Bash initializes site directories and processes `.pth` files once
+after relocating the runtime, unless Python starts with `-S`. Libraries use ordinary imports;
 no `packages`, `provisioning` or shared package environment is needed for this
 static installation. To expose console commands, place the installer's generated
 scripts in the caller filesystem on `PATH`, preserving their executable modes.

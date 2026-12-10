@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { moveTasks, openTaskList } from "../dist/index.js";
 
 for (const type of ["markdown-dir", "yaml-file"]) {
-  test(`SafeFS supports ${type} task lifecycle and dry-run migration`, async () => {
-    const fs = new MemoryFileSystem();
+  test(`SafeFS supports ${type} task lifecycle and dry-run migration`, async (t) => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
     const options = { type, path: type === "yaml-file" ? "/tasks.yaml" : "/tasks", create: true, fs };
     const store = await openTaskList(options);
     const tasks = store.list("work");
@@ -15,7 +17,7 @@ for (const type of ["markdown-dir", "yaml-file"]) {
 
     const target = { type, path: type === "yaml-file" ? "/target.yaml" : "/target", create: true, fs };
     assert.deepEqual(await moveTasks({ source: options, target, dryRun: true }), { created: 0, skipped: 1, errors: [] });
-    await assert.rejects(fs.stat(target.path), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, target.path), { code: "ENOENT" });
     assert.deepEqual(await moveTasks({ source: options, target }), { created: 1, skipped: 0, errors: [] });
     const copied = await (await openTaskList(target)).list("work").get("review");
     assert.equal(copied.name, "café 😀");

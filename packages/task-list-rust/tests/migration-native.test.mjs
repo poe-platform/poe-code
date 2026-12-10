@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { openTaskList, moveTasks } from "../dist/index.js";
-test("migration preserves state paths and rolls back failed target creation", async () => {
-  const volume = Volume.fromJSON({}, "/"),
-    fs = createFsFromVolume(volume).promises;
+test("migration preserves state paths and rolls back failed target creation", async (t) => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
   const source = await openTaskList({ type: "markdown-dir", path: "/source", fs, create: true });
   const tasks = source.list("work");
   await tasks.create({ id: "ship", name: "Ship", description: "body", metadata: { owner: "A" } });

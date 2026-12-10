@@ -64,7 +64,7 @@ export default defineConfig({
   ],
   test: {
     globals: true,
-    include: [
+    include: [path(new URL("tests/filesystem.test.ts", import.meta.url)), ...[
       "schema.test.ts",
       "schema/ids.test.ts",
       "state.test.ts",
@@ -84,7 +84,7 @@ export default defineConfig({
       "backends/gh-issues-sync-errors.spec.ts",
       "backends/gh-issues-sync-idempotent.spec.ts",
       "backends/gh-issues-sync-verify.spec.ts"
-    ].map((name) => path(new URL(name, root))),
+    ].map((name) => path(new URL(name, root)))],
     environment: "node",
     fileParallelism: false,
     maxWorkers: 1,

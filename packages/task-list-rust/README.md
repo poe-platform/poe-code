@@ -30,15 +30,19 @@ are retained by reference and are not invoked during machine validation.
 ```typescript
 import { openTaskList } from '@poe-code/task-list-rust';
 const store = await openTaskList({ type: 'markdown-dir', path: './tasks', create: true });
-const work = store.list('work');
-await work.create({ id: 'ship', name: 'Ship release' });
-await work.fire('ship', 'plan');
+try {
+  const work = store.list('work');
+  await work.create({ id: 'ship', name: 'Ship release' });
+  await work.fire('ship', 'plan');
+} finally {
+  await store.close();
+}
 ```
 
 Markdown frontmatter is parsed and serialized by the owned Rust YAML implementation;
-file I/O and lifecycle callbacks remain host operations. Pass a SafeFS filesystem
-or a Node-compatible adapter through `fs`. Atomic writes and locks
-protect task updates. Passthrough mode supports existing plan documents.
+file I/O and lifecycle callbacks remain host operations. Pass a native FUSE filesystem
+through `fs`; injected filesystems remain caller-owned. Close the store to release its
+default host filesystem. Atomic writes and locks protect task updates. Passthrough mode supports existing plan documents.
 
 GitHub storage supports project status or declarative label states. Supply a token
 and fetch implementation to control authentication and transport. Project verification

@@ -1,4 +1,6 @@
-import path from "node:path";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { posix as path } from "node:path";
 import { isMap, parseDocument, type Document, type YAMLMap } from "../yaml-document.js";
 import { STORE_SCHEMA_ID, TASK_SCHEMA_ID } from "../schema/ids.js";
 import { eventsFromState, findEvent } from "../state-machine.js";
@@ -17,7 +19,6 @@ import {
   type TaskCreate,
   type TaskFireOptions,
   type TaskList,
-  type TaskListFs,
   type Tasks,
   type TaskUpdate
 } from "../types.js";
@@ -361,14 +362,16 @@ function serializeDocument(document: { toString(): string }): string {
 }
 
 async function readStore(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   filePath: string,
   validStates: ReadonlySet<string>
 ): Promise<{
   document: ReturnType<typeof parseStoreDocument>;
   store: StoreRecord;
 }> {
-  const content = await fs.readFile(filePath, "utf8");
+  const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+    await readFuseFile(fs, filePath, { noFollow: true })
+  );
   const document = parseStoreDocument(filePath, content);
   const store = document.toJS();
 
@@ -475,7 +478,7 @@ async function ensureStorePath(deps: BackendDeps): Promise<void> {
   await rejectSymbolicLinkComponents(deps.fs, deps.path);
 
   if (!deps.create) {
-    await deps.fs.stat(deps.path);
+    await statFusePath(deps.fs, deps.path);
     return;
   }
 
@@ -748,7 +751,7 @@ function createTasksView(deps: BackendDeps, list: string): Tasks {
   };
 }
 
-export async function yamlFileBackend(deps: BackendDeps): Promise<TaskList> {
+export async function yamlFileBackend(deps: BackendDeps): Promise<Omit<TaskList, "close">> {
   await ensureStorePath(deps);
   const stateMachine = resolveStateMachine(deps.stateMachine);
   const validStates = new Set(stateMachine.states);

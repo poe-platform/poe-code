@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { openTaskList } from "../dist/open.js";
-test("memfs Markdown create/fire/reorder/archive preserves metadata and body", async () => {
-  const volume = Volume.fromJSON({}, "/"),
-    fs = createFsFromVolume(volume).promises;
+test("Native FUSE Markdown create/fire/reorder/archive preserves metadata and body", async (t) => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
   const store = await openTaskList({ type: "markdown-dir", path: "/tasks", fs, create: true });
   const tasks = store.list("work");
   await tasks.create({
@@ -31,6 +32,5 @@ test("memfs Markdown create/fire/reorder/archive preserves metadata and body", a
     ["second"]
   );
   assert.equal((await tasks.all({ includeArchived: true })).length, 2);
-  const files = Object.keys(volume.toJSON());
-  assert.ok(files.some((path) => path.endsWith("/archive/first.md")));
+  assert.equal((await statFusePath(fs, "/tasks/work/archive/first.md")).type, "file");
 });

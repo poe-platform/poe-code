@@ -1,5 +1,5 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { StateMachineDef } from "./state-machine.js";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 
 export type TaskState = "draft" | "planned" | "in-progress" | "done" | "archived";
 
@@ -60,6 +60,8 @@ export interface Tasks {
 }
 
 export interface TaskList {
+  /** Releases a default host filesystem; injected filesystems remain caller-owned. */
+  close(): Promise<void>;
   list(name: string): Tasks;
   lists(): Promise<string[]>;
   allTasks(filter?: ListFilter): Promise<Task[]>;
@@ -71,30 +73,10 @@ export interface TaskDefaults {
   metadata?: Record<string, unknown>;
 }
 
-export interface TaskListFs {
-  lstat(path: string): Promise<{
-    isSymbolicLink(): boolean;
-  }>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  readdir(path: string): Promise<string[]>;
-  rename(fromPath: string, toPath: string): Promise<void>;
-  rmdir(path: string): Promise<void>;
-  stat(path: string): Promise<{
-    isDirectory(): boolean;
-    isFile(): boolean;
-    mtimeMs: number;
-  }>;
-  unlink(path: string): Promise<void>;
-  writeFile(
-    path: string,
-    data: string | Uint8Array,
-    options?: "utf8" | { encoding?: "utf8"; flag?: string }
-  ): Promise<void>;
-}
-
 export type OpenTaskListOptions =
-  OpenMarkdownDirOptions | OpenYamlFileOptions | OpenGhIssuesOptions;
+  | OpenMarkdownDirOptions
+  | OpenYamlFileOptions
+  | OpenGhIssuesOptions;
 
 export type TaskListOptions = OpenTaskListOptions;
 
@@ -146,7 +128,7 @@ export interface OpenMarkdownDirOptions {
   create?: boolean;
   singleList?: string;
   frontmatterMode?: "strict" | "passthrough";
-  fs?: TaskListFs | FileSystem;
+  fs?: FuseFileSystem;
   stateMachine?: StateMachineDef;
 }
 
@@ -155,7 +137,7 @@ export interface OpenYamlFileOptions {
   path: string;
   defaults?: TaskDefaults;
   create?: boolean;
-  fs?: TaskListFs | FileSystem;
+  fs?: FuseFileSystem;
   stateMachine?: StateMachineDef;
 }
 
@@ -177,11 +159,11 @@ export interface BackendDeps {
   singleList?: string;
   frontmatterMode: "strict" | "passthrough";
   create: boolean;
-  fs: TaskListFs;
+  fs: FuseFileSystem;
   stateMachine?: StateMachineDef;
 }
 
-export type BackendFactory = (deps: BackendDeps) => Promise<TaskList>;
+export type BackendFactory = (deps: BackendDeps) => Promise<Omit<TaskList, "close">>;
 
 export class TaskNotFoundError extends Error {
   constructor(message = "Task not found.") {

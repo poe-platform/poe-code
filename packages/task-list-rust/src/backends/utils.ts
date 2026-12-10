@@ -1,7 +1,16 @@
-import { native } from "../native.js";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
-import type { ListFilter, Task, TaskListFs } from "../types.js";
+import { native } from "../native.js";
+import type { FuseFileSystem, FuseStat } from "@poe-code/safe-fs/contracts";
+import {
+  mkdirFusePath,
+  removeFusePath,
+  renameFusePath,
+  rmdirFusePath,
+  statFusePath,
+  writeFuseFile
+} from "@poe-code/safe-fs/runtime-core";
+import { posix as path } from "node:path";
+import type { ListFilter, Task } from "../types.js";
 
 const LOCK_WAIT_MS = 30_000;
 const LOCK_RETRY_MS = 10;
@@ -82,11 +91,11 @@ export function validateTaskName(name: string): string {
 }
 
 export async function statIfExists(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   filePath: string
-): Promise<Awaited<ReturnType<TaskListFs["stat"]>> | undefined> {
+): Promise<FuseStat | undefined> {
   try {
-    return await fs.stat(filePath);
+    return await statFusePath(fs, filePath);
   } catch (error) {
     if (hasErrorCode(error, "ENOENT")) {
       return undefined;
@@ -97,19 +106,18 @@ export async function statIfExists(
 }
 
 export async function rejectSymbolicLinkComponents(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   filePath: string
 ): Promise<void> {
   const resolvedPath = path.resolve(filePath);
-  const rootPath = path.parse(resolvedPath).root;
-  const components = resolvedPath.slice(rootPath.length).split(path.sep).filter(Boolean);
-  let currentPath = rootPath;
+  const components = resolvedPath.slice(1).split("/").filter(Boolean);
+  let currentPath = "/";
 
   for (const component of components) {
     currentPath = path.join(currentPath, component);
 
     try {
-      if ((await fs.lstat(currentPath)).isSymbolicLink()) {
+      if ((await statFusePath(fs, currentPath, { followFinal: false })).type === "symlink") {
         if (currentPath === "/tmp") {
           continue;
         }
@@ -126,24 +134,24 @@ export async function rejectSymbolicLinkComponents(
 }
 
 export async function writeAtomically(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   filePath: string,
   content: string
 ): Promise<void> {
   const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   let tempCreated = false;
 
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
 
   try {
-    await fs.writeFile(tempPath, content, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, tempPath, new TextEncoder().encode(content), { flag: "wx" });
     tempCreated = true;
-    await fs.rename(tempPath, filePath);
+    await renameFusePath(fs, tempPath, filePath);
     tempCreated = false;
   } catch (error) {
     if (tempCreated || !hasErrorCode(error, "EEXIST")) {
       try {
-        await fs.unlink(tempPath);
+        await removeFusePath(fs, tempPath);
       } catch (unlinkError) {
         if (!hasErrorCode(unlinkError, "ENOENT")) {
           throw unlinkError;
@@ -156,19 +164,19 @@ export async function writeAtomically(
 }
 
 export async function withFileLock<T>(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   lockPath: string,
   operation: () => Promise<T>
 ): Promise<T> {
   await rejectSymbolicLinkComponents(fs, lockPath);
-  await fs.mkdir(path.dirname(lockPath), { recursive: true });
+  await mkdirFusePath(fs, path.dirname(lockPath), { recursive: true });
   const ownerPath = path.join(lockPath, `${process.pid}-${randomUUID()}`);
   const deadline = Date.now() + LOCK_WAIT_MS;
 
   for (;;) {
     await rejectSymbolicLinkComponents(fs, lockPath);
     try {
-      await fs.mkdir(lockPath);
+      await mkdirFusePath(fs, lockPath);
       break;
     } catch (error) {
       if (!hasErrorCode(error, "EEXIST")) {
@@ -187,7 +195,7 @@ export async function withFileLock<T>(
   }
 
   await rejectSymbolicLinkComponents(fs, ownerPath);
-  await fs.mkdir(ownerPath);
+  await mkdirFusePath(fs, ownerPath);
 
   let outcome: { result: T } | { error: unknown };
   try {
@@ -198,8 +206,8 @@ export async function withFileLock<T>(
 
   try {
     await rejectSymbolicLinkComponents(fs, ownerPath);
-    await fs.rmdir(ownerPath);
-    await fs.rmdir(lockPath);
+    await rmdirFusePath(fs, ownerPath);
+    await rmdirFusePath(fs, lockPath);
   } catch (error) {
     if ("error" in outcome) {
       throw new AggregateError(

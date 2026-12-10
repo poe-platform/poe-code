@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parseDocument as reference } from "yaml";
 import { parseDocument as own } from "../dist/yaml-document.js";
 import { openTaskList } from "../dist/index.js";
@@ -22,22 +23,18 @@ test("source-preserving YAML leaf updates and pair moves", () => {
   assert.ok(output.indexOf("# second task") < output.indexOf("# first task"));
   assert.deepEqual(Object.keys(reference(output).toJS().lists.work), ["second", "first"]);
 });
-test("YAML backend creates and updates entirely in memfs", async () => {
-  const volume = Volume.fromJSON(
-      {
-        "/tasks.yaml":
-          "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json\nkind: task-store\nversion: 1\n" +
-          content
-      },
-      "/"
-    ),
-    fs = createFsFromVolume(volume).promises;
+test("YAML backend creates and updates entirely in native memory storage", async (t) => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/tasks.yaml", new TextEncoder().encode(
+    "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json\nkind: task-store\nversion: 1\n" + content
+  ));
   const store = await openTaskList({ type: "yaml-file", path: "/tasks.yaml", fs }),
     tasks = store.list("work");
   await tasks.update("first", { name: "Updated" });
   await tasks.fire("first", "plan");
   await tasks.reorder(["second", "first"]);
-  const output = await fs.readFile("/tasks.yaml", "utf8");
+  const output = new TextDecoder().decode(await readFuseFile(fs, "/tasks.yaml"));
   assert.ok(output.includes("# first task"));
   assert.ok(output.includes("# second task"));
   assert.ok(output.includes("# keep inline"));
@@ -74,17 +71,18 @@ test("scalar mapping key types match SDK node behavior", () => {
     sdk.get("values").items.map((pair) => pair.key.value)
   );
 });
-test("unsupported flow-comment edits reject before memfs writes", async () => {
+test("unsupported flow-comment edits reject before native memory writes", async (t) => {
   const source =
     "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json\nkind: task-store\nversion: 1\nlists:\n  work: {first: {name: First, state: draft}, # keep\n    second: {name: Second, state: draft}}\n";
-  const volume = Volume.fromJSON({ "/tasks.yaml": source }, "/"),
-    fs = createFsFromVolume(volume).promises;
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/tasks.yaml", new TextEncoder().encode(source));
   const store = await openTaskList({ type: "yaml-file", path: "/tasks.yaml", fs });
   await assert.rejects(
     () => store.list("work").update("first", { name: "Updated" }),
     /flow mappings with comments/
   );
-  assert.equal(await fs.readFile("/tasks.yaml", "utf8"), source);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/tasks.yaml")), source);
 });
 test("string paths retain SDK distinction from numeric mapping keys", () => {
   const source = 'values: {1: A, "2": B}';

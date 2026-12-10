@@ -81,6 +81,22 @@ pub struct FusePublicationTarget<'a> {
 }
 
 impl FusePublicationTarget<'_> {
+    /// Absence and an unversioned existing entry are distinct publication conditions.
+    pub fn expected_revision(&self) -> Result<Option<FuseRevision>, String> {
+        self.entry.as_ref().map(|entry| {
+            entry.stat.revision.clone().ok_or_else(|| "ENOTSUP: existing entry has no revision".to_owned())
+        }).transpose()
+    }
+
+    /// Retain this target until every dependent operation has settled.
+    pub fn entry_binding(&self) -> Result<FuseEntryBinding, String> {
+        Ok(FuseEntryBinding {
+            parent: self.parent,
+            name: self.name.clone(),
+            expected: self.expected_revision()?,
+        })
+    }
+
     pub fn forget(&mut self) -> Result<(), String> {
         self.references.forget()
     }

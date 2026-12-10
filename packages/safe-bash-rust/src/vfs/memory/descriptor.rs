@@ -272,7 +272,9 @@ mod tests {
         ))
         .unwrap();
         assert!(
-            run_fuse_future(write_fuse_file(&fs, b"/link", b"bad", &options))
+            run_fuse_future(write_fuse_file(&fs, b"/link", b"bad", &OpenFuseOutputOptions {
+                flag: FuseCreateFlag::WriteExclusive, mode: Some(0o600), ..Default::default()
+            }))
                 .unwrap_err()
                 .starts_with("EEXIST:")
         );

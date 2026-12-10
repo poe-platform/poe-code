@@ -130,7 +130,7 @@ impl OverlayFuse {
                 [Some(&self.shared.abort), options.mutation.operation.cancel, options.backup.as_ref().and_then(|backup| backup.mutation.operation.cancel)].into_iter().flatten(),
             );
             let controls = FuseOptions {
-                cancel: Some(&cancel), removal: options.mutation.operation.removal.clone(),
+                cancel: Some(&cancel), check: options.mutation.operation.check, removal: options.mutation.operation.removal.clone(),
             };
             let mutation = self.mutation(&controls).await?;
             let guards = FuseMutationOptions { operation: controls.clone(), ..options.mutation };

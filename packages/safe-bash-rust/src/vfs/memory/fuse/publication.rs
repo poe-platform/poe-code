@@ -444,11 +444,15 @@ impl MemoryFuse {
                             "ECANCELED: filesystem operation cancelled",
                         )));
                     }
+                    if let Err(error) = options.mutation.operation.check() {
+                        return Poll::Ready(Err(error));
+                    }
                     source.poll_next(cx).map(Ok)
                 })
                 .await?;
                 let Some(chunk) = chunk else { break };
                 let chunk = chunk?;
+                options.mutation.operation.check()?;
                 if options.max_bytes.is_some_and(|limit| {
                     chunk.len() as u64 > limit.saturating_sub(length as u64)
                 })
@@ -484,6 +488,11 @@ impl MemoryFuse {
                 .is_some_and(|future| future.as_mut().poll(cx).is_ready())
             {
                 return Poll::Ready(Err("ECANCELED: filesystem operation cancelled".into()));
+            }
+            if closing.is_pending()
+                && let Err(error) = options.mutation.operation.check()
+            {
+                return Poll::Ready(Err(error));
             }
             closing
         })

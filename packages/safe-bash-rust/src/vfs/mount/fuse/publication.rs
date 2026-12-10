@@ -55,6 +55,7 @@ impl MountFuse {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
                     cancel: Some(&combined),
+                    check: options.mutation.operation.check,
                     removal: options.mutation.operation.removal.clone(),
                 },
                 entries: &entries,
@@ -148,6 +149,7 @@ impl MountFuse {
         let mapped = FuseMutationOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                check: options.operation.check,
                 removal: options.operation.removal.clone(),
             },
             entries: &entries,

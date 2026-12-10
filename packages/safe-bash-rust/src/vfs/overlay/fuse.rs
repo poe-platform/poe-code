@@ -1092,7 +1092,7 @@ impl FuseFileSystem for OverlayFuse {
                 let cancel = CancellationToken::linked(
                     [Some(&self.shared.abort), options.cancel].into_iter().flatten(),
                 );
-                let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+                let controls = FuseOptions { cancel: Some(&cancel), check: options.check, removal: options.removal.clone() };
                 let _mutation = self.mutation(&controls).await?;
                 let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
                 self.check_access(ino.id, &node, 4, &FuseAccessOptions {
@@ -1147,7 +1147,7 @@ impl FuseFileSystem for OverlayFuse {
                 let cancel = CancellationToken::linked(
                     [Some(&self.shared.abort), options.cancel].into_iter().flatten(),
                 );
-                let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+                let controls = FuseOptions { cancel: Some(&cancel), check: options.check, removal: options.removal.clone() };
                 let _mutation = self.mutation(&controls).await?;
                 let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
                 self.check_access(ino.id, &node, 4, &FuseAccessOptions {
@@ -1206,6 +1206,7 @@ impl FuseFileSystem for OverlayFuse {
                 );
                 let controls = FuseOptions {
                     cancel: Some(&cancel),
+                    check: options.operation.check,
                     removal: options.operation.removal.clone(),
                 };
                 let _mutation = self.mutation(&controls).await?;

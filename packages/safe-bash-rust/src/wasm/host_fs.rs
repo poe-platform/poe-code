@@ -1080,7 +1080,7 @@ impl FuseFileSystem for HostFs {
                 return Err("EINVAL: backup cannot preserve target identity".into());
             }
             let cancel = crate::CancellationToken::linked([options.mutation.operation.cancel, options.backup.as_ref().and_then(|b| b.mutation.operation.cancel)].into_iter().flatten());
-            let operation = FuseOptions { cancel: Some(&cancel), removal: options.mutation.operation.removal.clone() };
+            let operation = FuseOptions { cancel: Some(&cancel), check: options.mutation.operation.check, removal: options.mutation.operation.removal.clone() };
             self.drive_publication(
                 vec![source],
                 &operation,

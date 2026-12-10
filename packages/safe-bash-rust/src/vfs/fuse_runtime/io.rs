@@ -168,6 +168,7 @@ impl Default for FuseReadOptions<'_> {
 pub struct FuseReadStream<'a> {
     file: OpenedFuseFile<'a>,
     cancel: Option<CancellationToken>,
+    check: Option<&'a dyn Fn() -> Result<(), String>>,
     removal: Option<std::sync::Arc<FuseRemovalContext>>,
     position: u64,
     start: u64,
@@ -208,6 +209,7 @@ impl Iterator for FuseReadStream<'_> {
         let reading = (|| loop {
             let controls = FuseOptions {
                 cancel: self.cancel.as_ref(),
+                check: self.check,
                 removal: self.removal.clone(),
             };
             if self.position >= self.end {
@@ -282,7 +284,7 @@ fn read_end(options: &FuseReadOptions<'_>) -> Result<u64, String> {
 async fn read_chunks<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
-    options: &FuseReadOptions<'_>,
+    options: &FuseReadOptions<'a>,
     whole_file: bool,
 ) -> Result<FuseReadStream<'a>, String> {
     let end = read_end(options)?;
@@ -293,7 +295,7 @@ async fn read_chunks<'a>(
 pub(crate) async fn read_resolved_fuse_file_stream<'a>(
     fs: &'a dyn FuseFileSystem,
     mut resolved: ResolvedFusePath<'a>,
-    options: &FuseReadOptions<'_>,
+    options: &FuseReadOptions<'a>,
 ) -> Result<FuseReadStream<'a>, String> {
     let end = match read_end(options) {
         Ok(end) => end,
@@ -305,7 +307,7 @@ pub(crate) async fn read_resolved_fuse_file_stream<'a>(
 async fn read_resolved<'a>(
     fs: &'a dyn FuseFileSystem,
     mut resolved: ResolvedFusePath<'a>,
-    options: &FuseReadOptions<'_>,
+    options: &FuseReadOptions<'a>,
     whole_file: bool,
     end: u64,
 ) -> Result<FuseReadStream<'a>, String> {
@@ -389,6 +391,7 @@ async fn read_resolved<'a>(
     Ok(FuseReadStream {
         file,
         cancel: controls.cancel.cloned(),
+        check: controls.check,
         removal: controls.removal.clone(),
         position: if discard_prefix && options.start < end { 0 } else { options.start },
         start: options.start,
@@ -404,7 +407,7 @@ async fn read_resolved<'a>(
 pub async fn read_fuse_file_stream<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
-    options: &FuseReadOptions<'_>,
+    options: &FuseReadOptions<'a>,
 ) -> Result<FuseReadStream<'a>, String> {
     read_chunks(fs, path, options, false).await
 }

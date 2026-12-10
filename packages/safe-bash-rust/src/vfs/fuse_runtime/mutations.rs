@@ -460,6 +460,7 @@ pub async fn remove_fuse_path(
     }));
     let controls = &FuseOptions {
         cancel: options.resolution.operation.cancel,
+        check: options.resolution.operation.check,
         removal: Some(invocation.0.clone()),
     };
     let (directory, name, trailing_slash) = match split_path(fs, path, &options.resolution, false) {

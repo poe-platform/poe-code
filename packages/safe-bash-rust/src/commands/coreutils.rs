@@ -10483,7 +10483,7 @@ fn render_vertical_ncal_month(
 fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome {
     let is_ncal_default = cmd == "ncal";
     let mut vertical_layout = is_ncal_default;
-    let mut monday_first = is_ncal_default;
+    let mut monday_first = false;
     let mut julian = false;
     let mut whole_year = false;
     let mut span_months: usize = 1;

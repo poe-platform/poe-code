@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { createFs, readText, readTree } from "../../../tests/helpers/config-filesystem.js";
+import { createFs, readText, readTree } from "../tests/filesystem.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -16,18 +16,7 @@ async function loadPortableRuntime(entry = "./index.ts") {
     globalName: "runtime",
     logLevel: "silent",
     alias: {
-      "@poe-code/safe-fs/contracts": fileURLToPath(
-        new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)
-      ),
-      "toolcraft-design/components/template": fileURLToPath(
-        new URL("../../toolcraft-design/src/components/template.ts", import.meta.url)
-      ),
-      "@poe-code/frontmatter": fileURLToPath(
-        new URL("../../frontmatter/src/index.ts", import.meta.url)
-      ),
-      "@poe-code/user-error": fileURLToPath(
-        new URL("../../user-error/src/index.ts", import.meta.url)
-      )
+
     }
   });
   return runInNewContext(`${result.outputFiles[0].text}; runtime`, {

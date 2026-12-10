@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { isNotFound, pathExists, readFileIfExists } from "./fs-utils.js";
-import { createFs as seed } from "../../../tests/helpers/config-filesystem.js";
+import { createFs as seed } from "../tests/filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 async function withObjectPrototypeProperties<T>(
@@ -56,7 +56,7 @@ describe("fs-utils", () => {
 
   it("does not hide stat errors with inherited not-found codes", async () => {
     const fs = await createFs({
-      getattr: vi.fn(async () => {
+      lookup: vi.fn(async () => {
         throw new Error("stat permission denied");
       })
     });

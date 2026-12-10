@@ -9,7 +9,7 @@ import {
 } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { readText, readTree, createFs as createMockFs } from "../../../tests/helpers/config-filesystem.js";
+import { readText, readTree, createFs as createMockFs } from "../tests/filesystem.js";
 import { pathExists, readFileIfExists } from "./fs-utils.js";
 import type { ConfigObject } from "./types.js";
 import {

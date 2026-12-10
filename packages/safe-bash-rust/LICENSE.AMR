@@ -24,7 +24,7 @@ algorithms and tables.
 From dist/rust-source, rebuild the library using Rust 1.88 or newer:
   cargo build --release --locked --manifest-path packages/safe-bash-rust/Cargo.toml
 For WebAssembly, install the wasm32-unknown-unknown target and use:
-  cargo build --release --locked --target wasm32-unknown-unknown --manifest-path packages/safe-bash-rust/Cargo.toml
+  cargo rustc --lib --crate-type cdylib --release --locked --target wasm32-unknown-unknown --manifest-path packages/safe-bash-rust/Cargo.toml
 Replace safe_bash_rust.wasm with the rebuilt target artifact to use a modified
 library with the supplied JavaScript loader. Native applications can relink
 against the rebuilt Rust crate. No external Rust runtime crates are required.

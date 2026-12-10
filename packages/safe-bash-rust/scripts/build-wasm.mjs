@@ -14,7 +14,10 @@ const manifest = path.join(pkgDir, "Cargo.toml");
 const res = spawnSync(
   "cargo",
   [
-    "build",
+    "rustc",
+    "--lib",
+    "--crate-type",
+    "cdylib",
     "--target",
     "wasm32-unknown-unknown",
     "--release",

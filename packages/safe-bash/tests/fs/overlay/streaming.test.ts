@@ -208,12 +208,13 @@ test("overlay streamed read aborts blocked delegate and observes late failure", 
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(settled, true, "abort must settle before the blocked delegate finishes");
     await assert.rejects(reading, error => error === reason);
-    assert.equal(closed, 1);
+    assert.equal(closed, 0, "the pending read still owns its descriptor");
   } finally {
     rejectPending(new Error("late lower failure"));
     await reading.catch(() => {});
     await new Promise<void>(resolve => setImmediate(resolve));
   }
+  assert.equal(closed, 1);
 });
 
 test("overlay read errors retain identity and close the retained handle", async (context) => {

@@ -1584,7 +1584,7 @@ fn batch_routes_one_mount_and_rejects_a_cross_mount_before_demand() {
             .collect::<Vec<_>>(),
         [1, 2]
     );
-    assert_eq!(disk.read_file("/y").unwrap(), b"yy");
+    assert_eq!(ready(read_fuse_file(&disk.fuse(), b"/y", &Default::default())).unwrap(), b"yy");
     for entry in entries {
         fs.forget(entry.ino, 1).unwrap();
     }
@@ -1596,8 +1596,8 @@ fn overlay_batch_replaces_lower_file_and_refuses_unmaterialized_parent_before_de
     use safe_bash_rust::vfs::overlay::OverlayFuse;
 
     let lower = MemoryVfs::new();
-    lower.write_file("/old", b"old").unwrap();
-    lower.mkdir_all("/low").unwrap();
+    ready(write_fuse_file(&lower.fuse(), b"/old", b"old", &Default::default())).unwrap();
+    ready(mkdir_fuse_path(&lower.fuse(), b"/low", &Default::default())).unwrap();
     let upper = MemoryVfs::new();
     let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
     let dir = fs.lookup(fs.root(), b"low", &Default::default()).unwrap();
@@ -1612,7 +1612,8 @@ fn overlay_batch_replaces_lower_file_and_refuses_unmaterialized_parent_before_de
             .starts_with("ENOTSUP:")
     );
     assert_eq!(polls.load(Ordering::Relaxed), 0);
-    assert!(upper.lstat("/low").is_err());
+    let upper_view = upper.fuse();
+    assert!(upper_view.lookup(upper_view.root(), b"low", &Default::default()).is_err());
     let old = fs.lookup(fs.root(), b"old", &Default::default()).unwrap();
     let files = vec![
         batch_file(fs.root(), b"x", None, source(&[b"x"], false).0),
@@ -1631,9 +1632,9 @@ fn overlay_batch_replaces_lower_file_and_refuses_unmaterialized_parent_before_de
             .collect::<Vec<_>>(),
         [1, 3]
     );
-    assert_eq!(lower.read_file("/old").unwrap(), b"old");
-    assert_eq!(upper.read_file("/old").unwrap(), b"new");
-    assert_eq!(upper.read_file("/x").unwrap(), b"x");
+    assert_eq!(ready(read_fuse_file(&lower.fuse(), b"/old", &Default::default())).unwrap(), b"old");
+    assert_eq!(ready(read_fuse_file(&upper.fuse(), b"/old", &Default::default())).unwrap(), b"new");
+    assert_eq!(ready(read_fuse_file(&upper.fuse(), b"/x", &Default::default())).unwrap(), b"x");
     for entry in entries {
         fs.forget(entry.ino, 1).unwrap();
     }

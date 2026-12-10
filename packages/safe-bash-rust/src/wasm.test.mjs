@@ -3098,7 +3098,11 @@ test("ZIP update and freshen select newer members and leave a current archive un
       await file("/member",66,base-1000);
       await zip("-f out.zip member extra");
       assert.deepEqual(await readFuseFile(fs, "/out.zip"),before,"freshen must ignore new names");
-      assert.equal((await statFusePath(fs, "/out.zip", {followFinal:false})).revision,initial.revision);
+      assert.ok(initial.revision);
+      const parent = await resolveFusePath(fs, "/");
+      try {
+        await fs.checkEntries({entries:[{parent:parent.ino,name:new TextEncoder().encode("out.zip"),expected:initial.revision}]});
+      } finally { await parent.forget(); }
       await file("/member",68,base+1000);
       await zip("-f out.zip");
       results.push((await sh.exec("unzip -p out.zip member")).stdout);

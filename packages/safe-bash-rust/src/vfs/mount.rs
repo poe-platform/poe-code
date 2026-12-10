@@ -1169,6 +1169,29 @@ mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
 
+    use crate::shell::fixtures::{contents, seed_file};
+    use crate::vfs::fuse::{FuseAttributes, FuseFileSystem};
+    use crate::vfs::fuse_runtime::{
+        ResolveFusePathOptions, link_fuse_path, resolve_fuse_path, run_fuse_future,
+        setattr_fuse_path, stat_fuse_path, symlink_fuse_path,
+    };
+
+    fn shell_mount(root: &MemoryVfs, mounted: &MemoryVfs) -> MountFuse {
+        MountFuse::new(vec![
+            FuseMount { path: "/".into(), core: Arc::new(root.fuse()), read_only: false },
+            FuseMount { path: "/m".into(), core: Arc::new(mounted.fuse()), read_only: false },
+        ]).unwrap()
+    }
+
+    fn link_target(storage: &MemoryVfs, path: &[u8]) -> Result<Vec<u8>, String> {
+        let fs = storage.fuse();
+        let options = ResolveFusePathOptions { follow_final: false, ..Default::default() };
+        let mut entry = resolve_fuse_path(&fs, path, &options)?;
+        let target = fs.readlink(entry.entry.ino, &options.operation);
+        entry.forget()?;
+        target
+    }
+
     #[test]
     fn cross_mount_operation_limit_preserves_each_admitted_copy_and_unlink() {
         for directory in [false, true] {
@@ -1178,10 +1201,10 @@ mod tests {
                 (16, 17, 24, 24)
             };
             for limit in 0..=finish {
-                let src = Arc::new(MemoryVfs::new());
-                src.write_file("/w/f", b"A").unwrap();
-                let dst = Arc::new(MemoryVfs::new());
-                let fs = MountVfs::new(src.clone()).with_mount("/m", dst.clone());
+                let src = MemoryVfs::new();
+                seed_file(&src, "/w/f", b"A").unwrap();
+                let dst = MemoryVfs::new();
+                let fs = shell_mount(&src, &dst);
                 let mut sh = crate::Shell::new(
                     Arc::new(fs),
                     crate::ShellOptions {
@@ -1204,8 +1227,7 @@ mod tests {
                 } else {
                     assert_eq!(result.unwrap().exit_code, 0);
                 }
-                let bytes = dst
-                    .read_file(if directory { "/copy/f" } else { "/copy" })
+                let bytes = contents(&dst, if directory { "/copy/f" } else { "/copy" })
                     .ok();
                 assert_eq!(
                     bytes,
@@ -1216,10 +1238,10 @@ mod tests {
                     }),
                     "limit {limit}"
                 );
-                assert_eq!(src.exists("/w/f"), limit < unlink, "limit {limit}");
+                assert_eq!(stat_fuse_path(&src.fuse(), b"/w/f", &Default::default()).is_ok(), limit < unlink, "limit {limit}");
                 if directory {
-                    assert_eq!(dst.exists("/copy"), limit >= 29);
-                    assert_eq!(src.exists("/w"), limit < finish);
+                    assert_eq!(stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).is_ok(), limit >= 29);
+                    assert_eq!(stat_fuse_path(&src.fuse(), b"/w", &Default::default()).is_ok(), limit < finish);
                 }
             }
         }
@@ -1238,16 +1260,16 @@ mod tests {
             (1, 31, true, true),
             (128, 1000, false, false),
         ] {
-            let src = Arc::new(MemoryVfs::new());
-            src.write_file("/source", b"A").unwrap();
-            src.chmod("/source", 0o640).unwrap();
-            let dst = Arc::new(MemoryVfs::new());
-            dst.write_file("/copy", b"old").unwrap();
-            dst.hard_link("/copy", "/alias").unwrap();
+            let src = MemoryVfs::new();
+            seed_file(&src, "/source", b"A").unwrap();
+            run_fuse_future(setattr_fuse_path(&src.fuse(), b"/source", &FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
+            let dst = MemoryVfs::new();
+            seed_file(&dst, "/copy", b"old").unwrap();
+            run_fuse_future(link_fuse_path(&dst.fuse(), b"/copy", b"/alias", false, &Default::default())).unwrap();
             for n in 1..=occupied {
-                dst.write_file(&format!("/.mv-{n}"), b"reserved").unwrap();
+                seed_file(&dst, &format!("/.mv-{n}"), b"reserved").unwrap();
             }
-            let fs = MountVfs::new(src.clone()).with_mount("/m", dst.clone());
+            let fs = shell_mount(&src, &dst);
             let mut sh = crate::Shell::new(
                 Arc::new(fs),
                 crate::ShellOptions {
@@ -1271,24 +1293,24 @@ mod tests {
             } else {
                 assert!(result.unwrap_err().contains("maxFileSystemOperations"));
             }
-            assert_eq!(dst.read_file("/alias").unwrap(), b"old");
+            assert_eq!(contents(&dst, "/alias").unwrap(), b"old");
             assert_eq!(
-                dst.read_file("/copy").unwrap(),
+                contents(&dst, "/copy").unwrap(),
                 if published { &b"A"[..] } else { &b"old"[..] }
             );
             if published {
-                assert_eq!(dst.lstat("/copy").unwrap().mode & 0o777, 0o640);
+                assert_eq!(stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).unwrap().metadata.mode & 0o777, 0o640);
             }
-            assert_eq!(src.exists("/source"), !moved);
+            assert_eq!(stat_fuse_path(&src.fuse(), b"/source", &Default::default()).is_ok(), !moved);
             for n in 1..=occupied {
-                assert_eq!(dst.read_file(&format!("/.mv-{n}")).unwrap(), b"reserved");
+                assert_eq!(contents(&dst, &format!("/.mv-{n}")).unwrap(), b"reserved");
             }
             let stage = format!("/.mv-{}", occupied + 1);
             assert_eq!(
-                dst.exists(&stage),
+                stat_fuse_path(&dst.fuse(), stage.as_bytes(), &Default::default()).is_ok(),
                 occupied < 128 && (18 + occupied..27 + occupied).contains(&limit)
             );
-            let staged = dst.read_file(&format!("{stage}/entry")).ok();
+            let staged = contents(&dst, &format!("{stage}/entry")).ok();
             assert_eq!(
                 staged,
                 (occupied < 128 && (18 + occupied..26 + occupied).contains(&limit)).then(|| {
@@ -1367,13 +1389,13 @@ mod tests {
             ),
         ] {
             for limit in 0..=finish {
-                let src = Arc::new(MemoryVfs::new());
-                src.write_file("/w/f", b"A").unwrap();
-                src.symlink(source_target, "/w/l").unwrap();
-                let dst = Arc::new(MemoryVfs::new());
-                dst.write_file("/old", b"B").unwrap();
-                dst.symlink(dest_target, "/copy").unwrap();
-                let fs = MountVfs::new(src.clone()).with_mount("/m", dst.clone());
+                let src = MemoryVfs::new();
+                seed_file(&src, "/w/f", b"A").unwrap();
+                run_fuse_future(symlink_fuse_path(&src.fuse(), source_target.as_bytes(), b"/w/l", &Default::default())).unwrap();
+                let dst = MemoryVfs::new();
+                seed_file(&dst, "/old", b"B").unwrap();
+                run_fuse_future(symlink_fuse_path(&dst.fuse(), dest_target.as_bytes(), b"/copy", &Default::default())).unwrap();
+                let fs = shell_mount(&src, &dst);
                 let mut sh = crate::Shell::new(
                     Arc::new(fs),
                     crate::ShellOptions {
@@ -1395,17 +1417,17 @@ mod tests {
                     assert_eq!(result.unwrap().stderr, format!("mv: {reason}\n"));
                 }
                 assert_eq!(
-                    src.readlink("/w/l").is_ok(),
+                    link_target(&src, b"/w/l").is_ok(),
                     limit < finish || !reason.is_empty()
                 );
                 assert_eq!(
-                    dst.readlink("/copy").ok().as_deref(),
+                    link_target(&dst, b"/copy").ok().as_deref(),
                     if limit < remove {
-                        Some(dest_target)
+                        Some(dest_target.as_bytes())
                     } else if limit == remove {
                         None
                     } else {
-                        Some(source_target)
+                        Some(source_target.as_bytes())
                     },
                     "{source_target} -> {dest_target}, limit {limit}"
                 );

@@ -1639,6 +1639,69 @@ mod tests {
             fs.forget(ino, 1).unwrap();
         }
     }
+    #[test]
+    fn entry_guards_accept_visible_upper_lower_and_absent_bindings() {
+        for high in [false, true] {
+            let lower = MemoryVfs::new();
+            let upper = MemoryVfs::new();
+            seed_file(if high { &upper } else { &lower }, "/source/file", b"source").unwrap();
+            seed_directory(&lower, "/out").unwrap();
+            let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+            let source = resolve_fuse_publication_target(&fs, b"/source/file", &Default::default()).unwrap();
+            let target = resolve_fuse_publication_target(&fs, b"/out/file", &Default::default()).unwrap();
+            let entries = [source.entry_binding().unwrap(), target.entry_binding().unwrap()];
+            let mut ancestors = source.ancestors.clone();
+            ancestors.extend_from_slice(&target.ancestors);
+            let mutation = FuseMutationOptions { entries: &entries, ancestors: &ancestors, ..Default::default() };
+            fs.check_entries(&mutation).unwrap();
+            let published = run_fuse_future(fs.publish(target.parent, &target.name,
+                Box::new(FuseBytesSource::new(b"published")),
+                &FusePublicationOptions { mutation, ..Default::default() })).unwrap();
+            fs.forget(published.entry.ino, 1).unwrap();
+            assert_eq!(contents(&upper, "/out/file").unwrap(), b"published");
+            assert_eq!(contents(if high { &upper } else { &lower }, "/source/file").unwrap(), b"source");
+        }
+    }
+
+    #[test]
+    fn publication_rechecks_entry_guards_after_the_producer_and_rolls_back_parents() {
+        for change in ["lower", "upper", "whiteout", "absent"] {
+            let lower = MemoryVfs::new();
+            let upper = MemoryVfs::new();
+            seed_file(&lower, "/source/file", b"source").unwrap();
+            seed_directory(&lower, "/out").unwrap();
+            let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+            let source = resolve_fuse_publication_target(&fs, b"/source/file", &Default::default()).unwrap();
+            let target = resolve_fuse_publication_target(&fs, b"/out/file", &Default::default()).unwrap();
+            let mut ancestors = source.ancestors[..source.ancestors.len() - 1].to_vec();
+            ancestors.extend_from_slice(&target.ancestors);
+            if change == "absent" {
+                run_fuse_future(remove_fuse_path(&fs, b"/source/file", &Default::default())).unwrap();
+            }
+            let entries = [FuseEntryBinding {
+                parent: source.parent, name: source.name.clone(),
+                expected: if change == "absent" { None } else { source.expected_revision().unwrap() },
+            }];
+            let error = run_fuse_future(fs.publish(target.parent, &target.name,
+                Box::new(StagedMetadata { bytes: Some(b"published"), close: Some(|| {
+                    match change {
+                        "lower" => seed_file(&lower, "/source/file", b"changed"),
+                        "upper" => seed_file(&upper, "/source/file", b"changed"),
+                        "whiteout" => run_fuse_future(remove_fuse_path(&fs, b"/source/file", &Default::default())),
+                        "absent" => run_fuse_future(write_fuse_file(&fs, b"/source/file", b"changed", &Default::default())),
+                        _ => unreachable!(),
+                    }
+                }) }),
+                &FusePublicationOptions {
+                    mutation: FuseMutationOptions { entries: &entries, ancestors: &ancestors, ..Default::default() },
+                    ..Default::default()
+                })).err().unwrap();
+            assert!(error.starts_with("EAGAIN:"), "{change}: {error}");
+            assert!(stat_fuse_path(&upper.fuse(), b"/out", &Default::default()).is_err(), "{change}");
+            assert_eq!(contents(&lower, "/source/file").unwrap(), if change == "lower" { b"changed".as_slice() } else { b"source".as_slice() });
+        }
+    }
+
     struct StagedMetadata<'a, F> {
         bytes: Option<&'a [u8]>,
         close: Option<F>,

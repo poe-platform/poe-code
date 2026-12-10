@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -141,11 +141,21 @@ export const adapters = [
 export const sourcePaths = [
   "src/contracts/filesystem.ts", "src/contracts/errors.ts", "src/contracts/io.ts", "src/contracts/path.ts",
   "src/fs/memory/index.ts", "src/fs/real/index.ts", "src/fs/s3/index.ts", "src/fs/s3/http/index.ts",
-  "src/fs/webdav/index.ts", "src/integrations/safejs/filesystem.ts", "tests/fs/webdav/mock.ts",
+  "src/fs/webdav/index.ts", "tests/fs/webdav/mock.ts",
+  "../safe-bash-contracts/src/filesystem.ts", "../safe-bash-contracts/src/errors.ts",
+  "../safe-bash-contracts/src/io.ts", "../safe-bash-contracts/src/path.ts",
+  "../safe-js/src/filesystem.ts", "../safe-js/src/modules/fs.ts", "../safe-js/src/modules/fs-codec.ts",
+  "../safe-js/src/modules/fs-config.ts", "../safe-js/src/modules/paths.ts",
+  "../safe-js/src/platform/node.ts", "../safe-js/src/platform/workerd.ts", "../safe-js/package.json",
+  "../safe-fs/native/assets.json", "../safe-fs/native/loader.mjs", "../safe-fs/native/seek.c",
 ] as const;
 
 export async function sourceState(): Promise<Record<string, string>> {
-  const source = Object.fromEntries(await Promise.all(sourcePaths.map(async (path) => [
+  const peerSources = await readdir(new URL("../../../../safe-fs/src/", import.meta.url), { recursive: true });
+  const paths = [...sourcePaths, ...peerSources
+    .filter(path => /\.(?:ts|mjs|json)$/u.test(path) && !path.endsWith(".test.ts"))
+    .map(path => `../safe-fs/src/${path}`)];
+  const source = Object.fromEntries(await Promise.all(paths.map(async (path) => [
     path, createHash("sha256").update(await readFile(new URL(`../../../${path}`, import.meta.url))).digest("hex"),
   ])));
   return { ...source, ...await canonicalPeerState(fileURLToPath(new URL("../../../", import.meta.url)), new URL("../../../../safe-fs/src/index.ts", import.meta.url).href) };

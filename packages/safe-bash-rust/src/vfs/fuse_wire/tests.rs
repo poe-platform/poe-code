@@ -18,6 +18,33 @@ fn frames_preserve_cookie_and_name_bytes_and_reject_invalid_lengths() {
 }
 
 #[test]
+fn fsyncdir_wire_rejects_foreign_and_released_directory_handles() {
+    let fs = MemoryVfs::new().fuse();
+    let resources = Mutex::default();
+    let token = CancellationToken::new();
+    let run = |resources: &Mutex<Resources>, frame: &Output| {
+        dispatch(&fs, resources, &frame.0, &token, |_| unreachable!())
+    };
+    let mut open = Output::default();
+    open.bytes(b"opendir").unwrap();
+    open.ino(fs.root());
+    let dh = Input(&run(&resources, &open).unwrap()).dh().unwrap();
+    let mut sync = Output::default();
+    sync.bytes(b"fsyncdir").unwrap();
+    sync.ino(fs.root());
+    sync.dh(dh);
+    sync.flag(true);
+    assert!(run(&resources, &sync).unwrap().is_empty());
+    assert!(run(&Mutex::default(), &sync).unwrap_err().starts_with("EBADF:"));
+    let mut close = Output::default();
+    close.bytes(b"releasedir").unwrap();
+    close.ino(fs.root());
+    close.dh(dh);
+    run(&resources, &close).unwrap();
+    assert!(run(&resources, &sync).unwrap_err().starts_with("EBADF:"));
+}
+
+#[test]
 fn malformed_link_has_no_effect_and_unlinked_target_stays_retained() {
     let memory = MemoryVfs::new();
     let fs = memory.fuse();

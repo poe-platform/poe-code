@@ -1509,6 +1509,17 @@ impl FuseFileSystem for OverlayFuse {
             id,
         })
     }
+    fn fsyncdir(
+        &self, ino: FuseInode, dh: FuseDirectoryHandle, _data_only: bool, options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let state = self.live()?;
+        self.node(&state, ino)?;
+        if dh.scope != self.shared.scope || !state.directories.get(&dh.id).is_some_and(|dir| dir.node == ino.id) {
+            return Err("EBADF: invalid overlay directory handle".into());
+        }
+        Err("ENOTSUP: overlay whiteouts are not durable".into())
+    }
     fn readdir(
         &self,
         ino: FuseInode,

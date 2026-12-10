@@ -2423,6 +2423,22 @@ impl FuseFileSystem for MountFuse {
             id,
         })
     }
+    fn fsyncdir(
+        &self, ino: FuseInode, dh: FuseDirectoryHandle, data_only: bool, options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let mut state = self.live()?;
+        let node = self.node(&state, ino)?.clone();
+        let directory = state.directories.get(&dh.id)
+            .filter(|dir| dh.scope == self.scope && dir.node == ino.id)
+            .ok_or("EBADF: invalid mount directory handle")?;
+        let (Some(backing), Some(handle)) = (node.backing, directory.backing) else {
+            return Err("ENOTSUP: synthetic mount directory has no backing handle".into());
+        };
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::Directory(handle))))?;
+        drop(state);
+        self.mounts[node.mount].core.fsyncdir(backing, handle, data_only, options)
+    }
     fn readdir(
         &self,
         ino: FuseInode,

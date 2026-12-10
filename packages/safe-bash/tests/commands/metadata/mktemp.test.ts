@@ -136,7 +136,7 @@ test("mktemp -t creates a file through exported TMPDIR and command substitution"
     assert.equal(result.stderr, "");
     const entries = await readFuseDirectory(fs, "/work/owned");
     assert.equal(entries.length, 1);
-    assert.equal((await statFusePath(fs, `/work/owned/${entries[0]!.name}`)).mode! & 0o777, 0o600);
+    assert.equal((await statFusePath(fs, `/work/owned/${Buffer.from(entries[0]!.name).toString()}`)).mode! & 0o777, 0o600);
   } finally { await shell.dispose(); }
 });
 

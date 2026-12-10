@@ -4,7 +4,6 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 import { createS3Transport, MockS3Client, createS3FuseFileSystem } from "../../src/fs/s3/index.js";
-import { createWebDavFuseFileSystem } from "../../src/fs/webdav/index.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
 import { MockDav } from "../fs/webdav/mock.js";
@@ -21,7 +20,7 @@ for (const kind of ["s3", "webdav"] as const) for (const existing of [false, tru
       const dav = new MockDav();
       const destination = kind === "s3"
         ? createS3FuseFileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) })
-        : createWebDavFuseFileSystem({ baseUrl: "https://move.invalid/dav/", fetch: dav.createFetch(), requestStreamSupport: true });
+        : dav.createIsolatedFileSystem({ baseUrl: "https://move.invalid/dav/", requestStreamSupport: true });
       if (existing) await writeFuseFile(destination, "/output", bytes("previous"));
       const sourceCore = source, destinationCore = destination;
       let reads = 0, publications = 0, removals = 0;
@@ -52,6 +51,7 @@ for (const kind of ["s3", "webdav"] as const) for (const existing of [false, tru
       for (const command of filesystemCommands()) shell.register(command);
       try {
         const result = await shell.exec("mv /source/input /destination/output");
+        sourceCore.read = sourceRead;
         assert.equal(result.exitCode, race === "none" ? 0 : 1, result.stderr);
         if (race === "none") {
           assert.deepEqual(await readFuseFile(destination, "/output"), bytes("source"));

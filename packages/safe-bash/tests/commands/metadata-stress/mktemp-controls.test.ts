@@ -148,7 +148,7 @@ test("mktemp post-create cancellation leaves one entry, never unsafe cleanup or 
   assert.equal(writes, 1);
   const entries = await readFuseDirectory(backing, "/work");
   assert.equal(entries.length, 1);
-  const path = `/work/${entries[0]!.name}`;
+  const path = `/work/${Buffer.from(entries[0]!.name).toString()}`;
   assert.equal((await statFusePath(backing, path)).mode! & 0o777, 0o600);
   assert.deepEqual(await readFuseFile(backing, path), new Uint8Array());
 });

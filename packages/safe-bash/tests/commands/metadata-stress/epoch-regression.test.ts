@@ -10,7 +10,7 @@ test("stat exact millisecond epoch values do not lose a millisecond in scaling",
   await writeFuseFile(memory, "/work/file", Uint8Array.of(1));
   for (const milliseconds of [1001, 1003, 1005, 1007, 1011, 1013, 2002, 4004, 8008, 16016, 1234567890123]) {
     await setattrFusePath(memory, "/work/file", {atimeNs:BigInt(milliseconds)*1000000n,mtimeNs:BigInt(milliseconds)*1000000n});
-    assert.equal((await statFusePath(memory, "/work/file")).atimeNs, BigInt(Math.round((milliseconds) * 1_000_000)));
+    assert.equal((await statFusePath(memory, "/work/file")).atimeNs, BigInt(milliseconds) * 1_000_000n);
     const actual = await run("stat", ["--printf=%X:%.1X:%.2X:%.3X", "file"], memory);
     assert.equal(actual.exitCode, 0, actual.stderr);
     const seconds = Math.floor(milliseconds / 1000);

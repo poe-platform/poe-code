@@ -1,4 +1,4 @@
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setImmediate as pause } from "node:timers/promises";
 import test from "node:test";
@@ -26,24 +26,44 @@ test("native reads retain the same owned operation signal and bounded requests",
   await writeFuseFile(original, "/a", Buffer.from("<p>x</p>"));
   await writeFuseFile(original, "/b", Buffer.from("<p>x</p>"));
   const calls: number[] = [];
-  let operationSignal: AbortSignal | undefined;
+  const operationSignals = new Map<FuseFileHandle, AbortSignal>();
+  let closed = 0;
   const fs = nativeOverride(original, {
     async open(...args) {
       const signal = args[1]?.signal;
       assert.ok(signal instanceof AbortSignal); assert.notEqual(signal, controller.signal);
-      operationSignal ??= signal; assert.equal(signal, operationSignal);
       assert.equal(signal.aborted, false);
-      return original.open(...args);
+      const handle = await original.open(...args);
+      assert.equal(operationSignals.has(handle), false);
+      operationSignals.set(handle, signal);
+      return handle;
     },
     async read(...args) {
       if (args[2] === 0n) calls.push(args[3]);
-      assert.equal(args[4]?.signal, operationSignal);
+      assert.equal(args[4]?.signal, operationSignals.get(args[1]));
       return original.read(...args);
+    },
+    async release(...args) {
+      assert.equal(operationSignals.delete(args[1]), true);
+      closed++;
+      await original.release(...args);
     },
   });
   const result = await convert("", { limits: { maxInputBytes: 16 } }, { fs, signal: controller.signal, args: ["a", "b"] });
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, "x\n\nx\n"); assert.deepEqual(calls, [16384, 16384]);
   assert.equal(controller.signal.aborted, false);
+  assert.equal(closed, 2);
+  assert.equal(operationSignals.size, 0);
+  const reason = new Error("cancel native HTML input");
+  const cancelling = nativeOverride(fs, { async read(...args) {
+    controller.abort(reason);
+    assert.equal(args[4]?.signal?.aborted, true);
+    assert.equal(args[4]?.signal?.reason, reason);
+    return fs.read(...args);
+  } });
+  await assert.rejects(convert("", {}, { fs: cancelling, signal: controller.signal, args: ["a"] }), error => error === reason);
+  assert.equal(closed, 3);
+  assert.equal(operationSignals.size, 0);
 });
 test("missing file produces status1 and leaves previous output explicit", async () => {
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a", Buffer.from("<p>A</p>"));

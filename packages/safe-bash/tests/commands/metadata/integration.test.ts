@@ -49,7 +49,7 @@ test("aggregate shell uses mktemp, chmod, stat, command substitution and a real 
     assert.equal(result.stdout, "600:7\n");
     const entries = await readFuseDirectory(fs, "/tmp");
     assert.equal(entries.length, 1);
-    assert.equal(Buffer.from(await readFuseFile(fs, `/tmp/${entries[0]!.name}`)).toString(), "payload");
+    assert.equal(Buffer.from(await readFuseFile(fs, `/tmp/${Buffer.from(entries[0]!.name).toString()}`)).toString(), "payload");
   } finally { await shell.dispose(); }
 });
 

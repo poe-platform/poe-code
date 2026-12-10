@@ -1007,6 +1007,18 @@ pub(super) fn cmd_mv(
                     Ok(())
                 })();
                 combine_cleanup(renamed, held.forget())
+            }).map_err(|error| {
+                if !error.contains(", ") {
+                    let reason = match error.split(':').next() {
+                        Some("ENOTDIR") => "ENOTDIR: not a directory",
+                        Some("ENOENT") => "ENOENT: no such file or directory",
+                        Some("EACCES") => "EACCES: permission denied",
+                        Some("ENOTEMPTY") => "ENOTEMPTY: directory not empty",
+                        _ => return error,
+                    };
+                    return format!("{reason}, rename '{src}' -> '{target}'");
+                }
+                error
             })
         })();
         if let Err(error) = action {

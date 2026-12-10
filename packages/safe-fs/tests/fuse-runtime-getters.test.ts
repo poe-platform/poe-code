@@ -128,6 +128,7 @@ for (const method of ["getattr", "lookup", "readlink", "access", "open", "fileIn
                 } });
             const signal = controller.signal;
             const operation = method === "access" ? resolveFusePath(fs, "/.", { signal })
+                : method === "open" ? openFuseFile(fs, "/link", { flag: "r", signal })
                 : method === "opendir" || method === "readdir" ? readFuseDirectory(fs, "/", { signal })
                     : method === "create" ? writeFuseFile(fs, "/new", Uint8Array.of(66), { signal, flag: "wx" })
                         : method === "setattr" || method === "write" || method === "flush" ? writeFuseFile(fs, "/input", Uint8Array.of(66), { signal })

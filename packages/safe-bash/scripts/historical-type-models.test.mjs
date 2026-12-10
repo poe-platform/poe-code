@@ -348,7 +348,7 @@ test("raw-memory lstat narrowing retains private lineage and leaves current file
 });
 
 test("current raw MemoryNode excludes devices while the public FileType includes character", () => {
-  const memoryPath = join(packageRoot, "../safe-fs/src/fs/memory/index.ts");
+  const memoryPath = join(packageRoot, "../safe-fs/src/fs/memory/store.ts");
   const memory = ts.createSourceFile(memoryPath, fs.readFileSync(memoryPath, "utf8"), ts.ScriptTarget.Latest, true);
   const nodes = memory.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "MemoryNode");
   assert.ok(ts.isUnionTypeNode(nodes.type));

@@ -50,7 +50,7 @@ fn move_binding(
         child = parent;
     }
     ancestors.reverse();
-    let mut chain = root.ancestors.clone();
+    let mut chain = parent_bindings(root).to_vec();
     chain.extend(ancestors);
     match tree[index].parent {
         Some(parent) => (
@@ -716,7 +716,8 @@ pub(super) fn cmd_mv(
             return err_out(&format!("mv: {error}\n"), 1);
         }
     }
-    let mut destinations = std::collections::BTreeSet::new();
+    let mut destinations: Vec<(Option<crate::vfs::fuse::FuseStorageIdentity>, Vec<u8>)> =
+        Vec::new();
     for operand in sources {
         let action = (|| {
             let (src, display, target) = paths(operand)?;
@@ -726,14 +727,18 @@ pub(super) fn cmd_mv(
                     .as_ref()
                     .ok_or_else(|| format!("ENOENT: no such file or directory, rename '{src}'"))?;
                 with_publication_target(fs, budget, &target, false, |to, _| {
+                    let parent_identity = if sources.len() > 1 {
+                        fs.storage_identity(to.parent, controls)?
+                    } else {
+                        None
+                    };
                     let previous = to.entry.as_ref();
                     if no_clobber && previous.is_some() {
                         return Ok(());
                     }
                     if let Some(existing) = previous {
                         let same = fs.same_inode(source.ino, existing.ino, controls)?;
-                        let same_name = from.name == to.name
-                            && fs.same_inode(from.parent, to.parent, controls)? != Some(false);
+                        let same_name = same_binding(fs, from, to, controls)?;
                         if same_name
                             || same == Some(true)
                                 && (backup_mode == BackupMode::None
@@ -762,7 +767,12 @@ pub(super) fn cmd_mv(
                             return Ok(());
                         }
                         if backup_mode != BackupMode::Numbered
-                            && destinations.contains(&to.canonical_path)
+                            && destinations.iter().any(|(parent, name)| {
+                                name == &to.name
+                                    && (parent.is_none()
+                                        || parent_identity.is_none()
+                                        || *parent == parent_identity)
+                            })
                             && source.stat.metadata.kind != VfsEntryKind::Directory
                             && existing.stat.metadata.kind != VfsEntryKind::Directory
                         {
@@ -809,8 +819,8 @@ pub(super) fn cmd_mv(
                                         }
                                     ));
                                 }
-                                if from.canonical_path == slot.canonical_path
-                                    || to.canonical_path == slot.canonical_path
+                                if same_binding(fs, from, slot, controls)?
+                                    || same_binding(fs, to, slot, controls)?
                                     || slot
                                         .entry
                                         .as_ref()
@@ -895,7 +905,7 @@ pub(super) fn cmd_mv(
                         commit(None)?;
                     }
                     if sources.len() > 1 {
-                        destinations.insert(to.canonical_path.clone());
+                        destinations.push((parent_identity, to.name.clone()));
                     }
                     if verbose {
                         let suffix = backup

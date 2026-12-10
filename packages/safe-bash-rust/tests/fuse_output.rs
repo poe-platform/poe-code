@@ -2361,7 +2361,7 @@ fn apply_patch_ordinary_failure_keeps_prefix_and_stops_later_targets() {
         "x".repeat(1000),
     )).unwrap();
     assert_ne!(result.exit_code, 0);
-    assert!(result.stderr.contains("EFBIG:"), "{}", result.stderr);
+    assert!(result.stderr.contains("file too large: /file"), "{}", result.stderr);
     assert_eq!(
         run_fuse_future(read_fuse_file(
             &storage.fuse(),

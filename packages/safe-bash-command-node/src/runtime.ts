@@ -345,6 +345,11 @@ function __setup(config, platformSource) {
       return load(filename.endsWith('/') ? filename : path.dirname(filename));
     },
   };
+  process.getBuiltinModule = name => {
+    if (typeof name !== 'string') throw Object.assign(new TypeError('Module name must be a string'), {code:'ERR_INVALID_ARG_TYPE'});
+    const builtin = name.startsWith('node:') ? name.slice(5) : name;
+    return Object.hasOwn(builtins, builtin) ? builtins[builtin] : undefined;
+  };
   globalThis.__filename = config.filename;
   globalThis.__dirname = config.filename.startsWith('/') ? path.dirname(config.filename) : config.cwd;
   globalThis.require = load(__dirname);

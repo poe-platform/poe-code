@@ -784,3 +784,17 @@ support from import-only smoke tests or substitute APIs.
   modules). Node detection makes PDF.js report its unavailable native canvas and
   builtin-loader setup; byte parsing/text extraction still pass. Rendering and
   external asset loading remain unsupported. CI remains pending; no publication.
+
+- Added process.getBuiltinModule over the existing guest builtin map. CJS/ESM
+  identity is preserved; unavailable modules return undefined and consumer loaders
+  are never invoked. This removes PDF.js's missing-require warning.
+- Actual PDF.js now reads prepared LiberationSans from the virtual filesystem
+  and decodes Japanese CID text using two matching binary CMaps. Provider byte
+  counts verify the assets were read. A restrictive file budget aborts before
+  font transfer even when PDF.js catches its own read failure. Assets remain
+  application-supplied; canvas rendering, URL inputs and guest WASM remain gaps.
+- Verification passes 287 units, 56 integrations, 18 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Workerd passes the
+  baseline and optional library probes including prepared PDF.js fonts/CMaps
+  (18,854,506 JavaScript bytes, 5,970,776 compressed bytes, five WASM modules).
+  No npm publication or deployed-worker acceptance is claimed.

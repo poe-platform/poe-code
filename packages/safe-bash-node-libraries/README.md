@@ -55,7 +55,9 @@ shell.use(nodeCommands({ libraries: [fontAwesome, reactDom], replace: true }));
 Application bundlers can omit unselected payloads. Individual selections are also
 available through subpaths such as `/pdf-lib`, `/docx` and `/pdfjs-dist`.
 
-PDF.js canvas rendering and external font/WASM assets, ReactDOM's Node-specific
+PDF.js can load matching standard fonts and binary CMaps supplied by the application
+in its virtual filesystem using `standardFontDataUrl` and `cMapUrl`; these assets
+are not included in the JavaScript bundle. PDF.js canvas rendering and guest WASM, ReactDOM's Node-specific
 `renderToPipeableStream` and DOM rendering, and native Sharp are not supported.
 The prepared ReactDOM edge renderer supports `renderToReadableStream`, including
 cancellation and asynchronous Suspense content. SVG icons can be converted using

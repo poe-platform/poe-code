@@ -17,7 +17,7 @@ async function runLibraryScript(source: string, inputType?: 'module') {
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
-  return { fs, stdout };
+  return { fs, stdout, stderr };
 }
 
 test('bundled pdf-lib creates and edits a PDF on the shared filesystem without installation', async () => {
@@ -235,7 +235,7 @@ test('ES module imports generate PDFs and share package identity with require', 
 });
 
 test('PDF.js reads the actual PDF bytes generated in the guest and extracts text', async () => {
-  const { stdout } = await runLibraryScript(`
+  const { fs, stdout, stderr } = await runLibraryScript(`
     const { PDFDocument } = require('pdf-lib');
     const pdfjs = require('pdfjs-dist');
     (async () => {
@@ -250,8 +250,11 @@ test('PDF.js reads the actual PDF bytes generated in the guest and extracts text
       await task.destroy();
     })()
   `);
-  assert.match(stdout, /1 300\n/);
-  assert.match(stdout, /Embedded PDF.js verification\n/);
+  try {
+    assert.match(stdout, /1 300\n/);
+    assert.match(stdout, /Embedded PDF.js verification\n/);
+    assert.doesNotMatch(stderr, /Cannot access the `require` function/);
+  } finally {await fs.destroy();}
 });
 
 test('PDF.js rejects malformed bytes, cleans up, and reads a later multipage document', async () => {

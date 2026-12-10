@@ -1992,21 +1992,21 @@ fn parse_sort_key(specification: &str) -> Result<SortKey, String> {
 
 struct SortInput<'a> {
     file: Option<crate::vfs::ChunkReader<'a>>,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
     directory: &'a str,
     inline_limit: usize,
     chunk: Vec<u8>,
     offset: usize,
 }
 
-impl SortInput<'_> {
+impl<'a> SortInput<'a> {
     fn next_record(
         &mut self,
         stdin: &mut CommandInput,
         delimiter: u8,
         bytes: &mut u64,
         records: &mut u64,
-    ) -> Result<Option<SortRecord>, String> {
+    ) -> Result<Option<SortRecord<'a>>, String> {
         let mut record = SortRecord::default();
         loop {
             if self.offset == self.chunk.len() {
@@ -2034,23 +2034,23 @@ impl SortInput<'_> {
                 *records = records
                     .checked_sub(1)
                     .ok_or("EFBIG: sort input record limit exceeded")?;
-                record.append(&tail[..index], self.inline_limit, self.fs, self.directory)?;
+                record.append(&tail[..index], self.inline_limit, self.fs, self.budget, self.directory)?;
                 self.offset += index + 1;
                 break;
             }
-            record.append(tail, self.inline_limit, self.fs, self.directory)?;
+            record.append(tail, self.inline_limit, self.fs, self.budget, self.directory)?;
             self.offset = self.chunk.len();
         }
         Ok(Some(record))
     }
 }
 
-fn cmd_sort(
+fn cmd_sort<'fs>(
     args: &[String],
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &'fs dyn FuseFileSystem, budget: &'fs ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut flags: BTreeSet<char> = BTreeSet::new();
     let mut raw_sep: Option<String> = None;
@@ -2371,7 +2371,7 @@ fn cmd_sort(
         keys: &keys,
         flags: &flags,
         separator,
-        fs,
+        fs, budget,
         directory: &directory,
         record_limit,
     };
@@ -2412,11 +2412,11 @@ fn cmd_sort(
         let file = if name == "-" {
             None
         } else {
-            Some(open_record_input(name, cwd, fs, false)?)
+            Some(open_record_input(name, cwd, fs, budget, false)?)
         };
         Ok(SortInput {
             file,
-            fs,
+            fs, budget,
             directory: &directory,
             inline_limit: record_limit.max(sort_record::PAGE - 8),
             chunk: Vec::new(),
@@ -2432,7 +2432,7 @@ fn cmd_sort(
         )
     };
     let batch_limit = usize::try_from(memory_bytes / 4).unwrap_or(usize::MAX);
-    let mut runs = sort_runs::SortRuns::new(fs, &directory, batch_limit);
+    let mut runs = sort_runs::SortRuns::new(fs, budget, &directory, batch_limit);
     let sort_error = |e| err_out(&format!("sort: {e}\n"), 2);
     if merge && !checking {
         let direct = names.len() <= fan_in as usize && out_file.is_none();
@@ -2565,10 +2565,8 @@ fn cmd_sort(
 
     if let Some(ref of) = out_file {
         let path = absolute_operand(cwd, of);
-        let result = resolve_record_output(fs, &path).and_then(|entry| {
-            fs.write_file(&entry, &out_bytes)
-                .map_err(|e| stream_file_error(e, "writeStream", &path))
-        });
+        let result = super::write_operand(fs, budget, &path, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write)
+            .map_err(|e| stream_file_error(e, "writeStream", &path));
         if let Err(e) = result {
             return err_out(&format!("sort: {e}\n"), 2);
         }

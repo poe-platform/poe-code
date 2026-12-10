@@ -325,10 +325,12 @@ mod tests {
                 if input_limit == 0 {
                     assert!(result.unwrap_err().contains("maxInputBytes"));
                     assert_eq!(contents(&root, "/source").unwrap(), b"A");
-                    assert_eq!(
-                        contents(&dst, "/out").unwrap(),
-                        if existing { &b"old"[..] } else { &[][..] }
-                    );
+                    if existing {
+                        assert_eq!(contents(&dst, "/out").unwrap(), b"old");
+                    } else {
+                        let error = stat_fuse_path(&dst.fuse(), b"/out", &Default::default()).unwrap_err();
+                        assert!(error.starts_with("ENOENT:"), "{error}");
+                    }
                 } else {
                     let result = result.unwrap();
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
@@ -453,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn cross_mount_copy_failure_retains_completed_chunks_before_cleanup_or_chmod() {
+    fn cross_mount_copy_failure_preserves_completed_files_and_never_publishes_a_partial_file() {
         let root = Arc::new(MemoryVfs::new());
         run_fuse_future(mkdir_fuse_path(
             &root.fuse(),
@@ -488,7 +490,8 @@ mod tests {
             "mv: EFBIG: file too large, writeStream '/m/copy/d/b'\n"
         );
         assert_eq!(contents(&dst, "/copy/a").unwrap(), b"first");
-        assert_eq!(contents(&dst, "/copy/d/b").unwrap(), vec![b'x'; 65536]);
+        let missing = stat_fuse_path(&dst.fuse(), b"/copy/d/b", &Default::default()).unwrap_err();
+        assert!(missing.starts_with("ENOENT:"), "{missing}");
         assert_eq!(
             stat_fuse_path(&dst.fuse(), b"/copy", &Default::default())
                 .map(|stat| stat.metadata)

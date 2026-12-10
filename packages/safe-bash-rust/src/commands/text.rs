@@ -9418,11 +9418,8 @@ fn cmd_apply_patch(
             let value = &publications.targets[path];
             let parent = path == &f.path
                 && (f.destination.is_some() || matches!(f.kind, ApplyPatchFileKind::Delete));
-            let (stat, display) = if !parent && value.target.entry.is_some() {
-                (
-                    value.target.entry.as_ref().unwrap().stat.clone(),
-                    path.clone(),
-                )
+            let (stat, display) = if !parent && let Some(entry) = &value.target.entry {
+                (entry.stat.clone(), path.clone())
             } else {
                 let stat = match fs.getattr(value.target.parent, None, &operation) {
                     Ok(stat) => stat,

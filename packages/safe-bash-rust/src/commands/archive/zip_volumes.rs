@@ -1,4 +1,7 @@
-use crate::vfs::{EntryIdentity, SafeBashFs, VfsEntryKind};
+use crate::ExecutionBudget;
+use crate::vfs::fuse::*;
+use crate::vfs::fuse_runtime::*;
+use crate::vfs::{EntryIdentity, VfsEntryKind};
 
 pub(super) fn size(value: &str) -> Result<usize, &'static str> {
     if value.is_empty() {
@@ -139,21 +142,21 @@ fn partition(mut bytes: Vec<u8>, size: usize) -> Result<Vec<Vec<u8>>, String> {
         .collect())
 }
 
-pub(super) struct Volumes {
+pub(super) struct Volumes<'a> {
     pub files: Vec<(String, Vec<u8>, u32)>,
-    pub guards: Vec<crate::vfs::PublicationStamp>,
+    pub guards: Vec<FusePublicationTarget<'a>>,
     pub report: String,
 }
 
-pub(super) fn prepare(
-    fs: &dyn SafeBashFs,
+pub(super) fn prepare<'a>(
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     dest: &str,
     bytes: Vec<u8>,
     (size, verbose): (usize, bool),
     inputs: &[(String, Option<EntryIdentity>)],
-    version: u64,
-    final_guard: crate::vfs::PublicationStamp,
-) -> Result<Volumes, String> {
+    final_guard: FusePublicationTarget<'a>,
+) -> Result<Volumes<'a>, String> {
     if !dest.to_ascii_lowercase().ends_with(".zip") {
         return Err("split output requires a .zip filename".into());
     }
@@ -175,10 +178,24 @@ pub(super) fn prepare(
         guards.push(if disk + 1 == count {
             last.take().unwrap()
         } else {
-            fs.observe_publication(&path, version, crate::vfs::PublicationMode::Replace)?
+            {
+                let mut options = budget.fuse_path_options(&path)?;
+                options.follow_final = false;
+                resolve_fuse_publication_target(
+                    fs,
+                    &crate::vfs::stream_string_to_bytes(&path),
+                    &options,
+                )?
+            }
         });
-        let mode = match fs.lstat(&path) {
-            Ok(st)
+        let mode = match guards
+            .last()
+            .unwrap()
+            .entry
+            .as_ref()
+            .map(|entry| &entry.stat.metadata)
+        {
+            Some(st)
                 if st.kind == VfsEntryKind::File
                     && st.identity.is_some()
                     && st.nlink == Some(1)
@@ -186,9 +203,8 @@ pub(super) fn prepare(
             {
                 st.mode & 0o7777
             }
-            Ok(_) => return Err("ZIP split destination is not a safe regular file".into()),
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => 0o644,
-            Err(e) => return Err(e),
+            Some(_) => return Err("ZIP split destination is not a safe regular file".into()),
+            None => 0o644,
         };
         if verbose {
             report.push_str(&format!(

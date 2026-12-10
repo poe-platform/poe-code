@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { createRealFileSystem } from "../../../../src/fs/real/index.js";
+import { openRealFuseFileSystem } from "../../../../src/fs/real/index.js";
 import { shellRun, trace } from "../helpers.js";
 import { explicitDiagnostics, nativeCases } from "./native-cases.js";
 
@@ -19,7 +19,8 @@ test("actual rooted Real/Shell versus pinned GNU9.7 functional cases", async con
   const root = await mkdtemp(fileURLToPath(new URL(".native-live-", import.meta.url)));
   context.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "file"), new Uint8Array(1025));
-  const fs = await createRealFileSystem({ root });
+  const fs = await openRealFuseFileSystem(root);
+  context.after(() => fs.destroy());
   for (const item of nativeCases) {
     const native = spawnSync(oracle, item.args, { cwd: root, env: { PATH: "/usr/bin:/bin", LC_ALL: "C", ...item.env }, encoding: "utf8", timeout: 10000, maxBuffer: 65536 });
     assert.equal(native.error, undefined);

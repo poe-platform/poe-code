@@ -1,13 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // Explicit source-only suite: XAN remains outside the public/default build.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.ts";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.ts";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.ts";
 import { xanCommands } from "../../src/commands/xan/index.ts";
 
 async function run(options, data = "name,n\nAda,1\nGrace,2\n") {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data", new TextEncoder().encode(data));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", new TextEncoder().encode(data));
   const shell = new Shell({ fs, cwd: "/" }).use(xanCommands());
   try { return await shell.exec(`xan count ${options} data`); }
   finally { await shell.dispose(); }
@@ -45,7 +46,7 @@ test("count modes preserve empty files, headers and quoted newlines", async () =
   }
 });
 test("execution options reject stdin and count flags stay count-specific", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(xanCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(xanCommands());
   try {
     for (const option of ["-a", "-p", "-t2"]) assert.equal((await shell.exec(`xan count ${option}`)).exitCode, 1);
     assert.equal((await shell.exec("xan select -H 1")).exitCode, 1);

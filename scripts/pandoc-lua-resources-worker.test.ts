@@ -14,8 +14,8 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [mode,to]=new URL(request.url).pathname.slice(1).split('-'),encoder=new TextEncoder();
-      const namespace=new api.MemoryFileSystem();for(const path of ['/spill','/doc','/cwd'])await namespace.mkdir(path);
-      for(const path of ['/doc/a.jpg','/cwd/a.jpg','/filter.lua','/doc/input.json'])await namespace.writeFile(path,new Uint8Array());
+      const namespace=api.createMemoryFuseFileSystem();for(const path of ['/spill','/doc','/cwd'])await api.mkdirFusePath(namespace,path);
+      for(const path of ['/doc/a.jpg','/cwd/a.jpg','/filter.lua','/doc/input.json'])await api.writeFuseFile(namespace,path,new Uint8Array());
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       const segment=(marker,data)=>[255,marker,(data.length+2)>>>8,(data.length+2)&255,...data];
       const picture=new Uint8Array([255,216,...segment(219,[0,...Array(64).fill(1)]),...segment(192,[8,0,1,0,1,1,1,0x11,0]),...segment(196,[0,1,...Array(15).fill(0),0,16,1,...Array(15).fill(0),0]),...segment(218,[1,1,0,0,63,0]),0x3f,255,217]);
@@ -54,7 +54,7 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
       }
       for(const input of inputs.values())await input.entry.forget();
       for(const path of Object.keys(files))await env.PAGES.delete(path);
-      return Response.json({reads,length,largest,closed,events,remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill')});
+      return Response.json({reads,length,largest,closed,events,remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {

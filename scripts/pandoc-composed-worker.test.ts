@@ -25,7 +25,7 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [mode,fault]=new URL(request.url).pathname.slice(1).split('/'),encoder=new TextEncoder(),decoder=new TextDecoder();
-      const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+      const namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
       const segment=(marker,data)=>[255,marker,(data.length+2)>>>8,(data.length+2)&255,...data];
       const image=new Uint8Array([255,216,...segment(219,[0,...Array(64).fill(1)]),...segment(192,[8,0,1,0,1,1,1,0x11,0]),...segment(196,[0,1,...Array(15).fill(0),0,16,1,...Array(15).fill(0),0]),...segment(218,[1,1,0,0,63,0]),0x3f,255,217]);
       const files={
@@ -33,7 +33,7 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
         '/documents.jsonl':encoder.encode(['alpha','beta','gamma'].map(word=>JSON.stringify({'pandoc-api-version':[1,23,1,2],meta:{},blocks:[{t:'Para',c:[{t:'Quoted',c:[{t:'DoubleQuote'},[{t:'Str',c:word}]]}]}]})).join(String.fromCharCode(10))+String.fromCharCode(10)),
         '/filter.lua':encoder.encode('function Str(el) el.text=string.upper(el.text); return el end; function Pandoc(doc) table.insert(doc.blocks,pandoc.Para({pandoc.Image({},"image.jpg")})); return doc end')
       };
-      for(const [path,bytes] of Object.entries(files)){await namespace.writeFile(path,new Uint8Array());await env.PAGES.put(path,bytes);}
+      for(const [path,bytes] of Object.entries(files)){await api.writeFuseFile(namespace,path,new Uint8Array());await env.PAGES.put(path,bytes);}
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       const reads=[],opened=[],closed=[];let largestRead=0;
       const inputs=new Map(),handles=new Map();
@@ -83,9 +83,9 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
       const failure=outcomes[1].status==='rejected'?{message:outcomes[1].reason.message,code:outcomes[1].reason.code??null}:null;
       if(fault==='none'&&failure)throw new Error(failure.message);
       for(const input of inputs.values())await input.entry.forget();
-      for(const path of Object.keys(files)){await env.PAGES.delete(path);await namespace.unlink(path);}
+      for(const path of Object.keys(files)){await env.PAGES.delete(path);await api.removeFusePath(namespace,path);}
       return Response.json({failure,writes,committed,aborted,hostGlobals:[typeof process,typeof require,typeof Buffer],properties,length,largest,peakPending,hasSelectedDocument:['ALPHA','BETA','GAMMA'].filter(word=>output.includes(word)).length===1,hasImage:output.includes('\\\\jpegblip'),reads,opened,closed,largestRead,events,
-        remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill')});
+        remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {

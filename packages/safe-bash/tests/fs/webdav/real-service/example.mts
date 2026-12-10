@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { Shell, standardCommands, createMemoryFileSystem, createMountFileSystem } from "virtual-bash";
-import { RealFileSystem } from "@poe-code/safe-fs/fs/real";
-import type { FileStat, FileSystem, FsOptions, EntryComparison } from "virtual-bash";
-import { WebDavFileSystem } from "virtual-bash/fs/webdav";
-import type { WebDavFileSystemOptions } from "virtual-bash/fs/webdav";
+import { Shell, standardCommands, createMemoryFuseFileSystem, createMountFuseFileSystem } from "@poe-platform/safe-bash";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
+import { registerFuseIdentity, resolveFuseIdentity } from "@poe-platform/safe-fs/core";
+import type { FsOptions } from "@poe-platform/safe-bash";
+import { createWebDavFuseFileSystem } from "@poe-platform/safe-bash/fs/webdav";
 import { createHttpsFetch, type WireObservation } from "./https.mjs";
 
 export interface LiteralConfiguration {
@@ -15,53 +15,46 @@ export interface LiteralConfiguration {
   readonly authorization: string;
 }
 
-export interface BackingLocation {
-  readonly filesystem: RealFileSystem;
-  readonly path: string;
-}
+/** Only a serving host that retains each advertised DAV resource can supply this.
+ * Stock Apache/WsgiDAV configuration supplies no cross-store identity authority. */
+export type ServingHostAuthority = (resource: object | string, options: FsOptions)
+  => ReturnType<typeof resolveFuseIdentity>;
 
-function compareNative(left: FileStat, right: FileStat): EntryComparison {
-  const valid = (stat: FileStat) => (typeof stat.identityScope === "symbol"
-    || typeof stat.identityScope === "object" && stat.identityScope !== null)
-    && Number.isSafeInteger(stat.dev) && stat.dev! >= 0
-    && Number.isSafeInteger(stat.ino) && stat.ino! >= 0;
-  if (!valid(left) || !valid(right) || left.identityScope !== right.identityScope) return "unknown";
-  return left.dev === right.dev && left.ino === right.ino ? "same" : "distinct";
-}
-
-export async function createApplication(config: LiteralConfiguration, events: WireObservation[] = []) {
-  const native = new RealFileSystem({ root: config.serverRoot });
-  const mappings = new Map<FileSystem, RealFileSystem>([[native, native]]);
-  const resolveBacking = async (filesystem: FileSystem, path: string, options: FsOptions): Promise<BackingLocation | undefined> => {
-    options.signal?.throwIfAborted();
-    const backing = mappings.get(filesystem);
-    return backing ? { filesystem: backing, path } : undefined;
-  };
-  const compareEntry: NonNullable<WebDavFileSystemOptions["compareEntry"]> = async function(path, peer, peerPath, options = {}) {
-    const own = await resolveBacking(this, path, options);
-    const other = await resolveBacking(peer, peerPath, options);
-    options.signal?.throwIfAborted();
-    if (!own || !other) return "unknown";
-    const left = await own.filesystem.stat(own.path, options);
-    const right = await other.filesystem.stat(other.path, options);
-    options.signal?.throwIfAborted();
-    return compareNative(left, right);
-  };
+export async function createApplication(config: LiteralConfiguration, events: WireObservation[] = [], resolveBacking?: ServingHostAuthority) {
+  const native = await openRealFuseFileSystem(config.serverRoot);
   const fetch = createHttpsFetch(new URL(config.baseUrl).origin, await readFile(config.caFile), events);
-  const common = { fetch, headers: { Authorization: config.authorization }, timeoutMs: 5000, compareEntry };
-  const dav = new WebDavFileSystem({ ...common, baseUrl: config.baseUrl });
-  const alias = new WebDavFileSystem({ ...common, baseUrl: config.aliasUrl });
-  const etag = new WebDavFileSystem({ ...common, baseUrl: config.baseUrl, overwritePolicy: "etag" });
-  for (const filesystem of [dav, alias, etag]) mappings.set(filesystem, native);
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": dav, "/native": native, "/alias": alias } });
+  const common = { fetch, headers: { Authorization: config.authorization }, timeoutMs: 5000 };
+  const cores = [
+    createWebDavFuseFileSystem({ ...common, baseUrl: config.baseUrl }),
+    createWebDavFuseFileSystem({ ...common, baseUrl: config.aliasUrl }),
+    createWebDavFuseFileSystem({ ...common, baseUrl: config.baseUrl, overwritePolicy: "etag" }),
+  ] as const;
+  const [dav, alias, etag] = cores.map(core => {
+    if (!resolveBacking) return core;
+    const view = { ...core };
+    registerFuseIdentity(view, async (ino, options) => {
+      const identity = await resolveFuseIdentity(core, ino, options);
+      return identity ? resolveBacking(identity.node, options) : undefined;
+    });
+    return view;
+  }) as [typeof native, typeof native, typeof native];
+  const memory = createMemoryFuseFileSystem();
+  const mounted = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/dav", core: dav, readOnly: false }, { path: "/native", core: native, readOnly: false }, { path: "/alias", core: alias, readOnly: false }]);
   const shell = new Shell({ fs: mounted }).use(standardCommands());
-  return { dav, alias, etag, native, mounted, shell, fetch, resolveBacking };
+  const dispose = async () => {
+    await shell.dispose(); await mounted.destroy();
+    await Promise.all(cores.map(core => core.destroy())); await memory.destroy(); await native.destroy();
+  };
+  return { dav, alias, etag, native, mounted, shell, fetch, dispose,
+    identityAuthority: resolveBacking ? "serving-host-retained" : "unavailable" };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config: LiteralConfiguration = JSON.parse(await readFile(process.argv[2]!, "utf8"));
-  const { shell } = await createApplication(config);
+  const app = await createApplication(config);
+  const { shell } = app;
   const result = await shell.exec("printf 'hello WebDAV\\n' | cat > /dav/public-example.txt; cp /dav/public-example.txt /native/public-copy.txt; cat /dav/public-copy.txt");
   process.stdout.write(JSON.stringify(result));
   if (result.exitCode !== 0 || result.stdout !== "hello WebDAV\n") process.exitCode = 1;
+  await app.dispose();
 }

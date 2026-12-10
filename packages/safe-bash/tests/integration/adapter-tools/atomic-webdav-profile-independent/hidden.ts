@@ -1,7 +1,9 @@
+import { mkdirFusePath, rmdirFusePath, readFuseFile, writeFuseFile, statFusePath, resolveFusePath } from "@poe-platform/safe-bash";
+import { compareFuseInodes } from "@poe-platform/safe-fs/core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, FsError, MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, Shell, WebDavFileSystem } from "@poe-platform/safe-bash";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { agentCommands, FsError, createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFuseFileSystem, createReadOnlyFuseFileSystem, Shell, createWebDavFuseFileSystem } from "@poe-platform/safe-bash";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/core";
 import type { WebDavAtomicEmptyDirectoryBinding, WebDavAtomicEmptyDirectoryRequest } from "@poe-platform/safe-bash/fs/webdav";
 import { MockDav } from "../../../fs/webdav/mock.js";
 import { atomicMockBinding } from "../atomic-webdav-profile/atomic-mock.js";
@@ -15,7 +17,7 @@ function create(configured = true, change?: Change) {
   const binding = atomicMockBinding(mock, namespace);
   const selected = change?.(binding, mock) ?? binding;
   const requests: WebDavAtomicEmptyDirectoryRequest[] = [];
-  const fs = new WebDavFileSystem({
+  const fs = createWebDavFuseFileSystem({
     baseUrl: namespace, fetch: mock.createFetch(),
     ...(configured && process.env.INDEPENDENT_MUTATION !== "lost-capability" ? {
       atomicEmptyDirectory: { namespaceUrl: selected.namespaceUrl, removeEmptyDirectory: request => {
@@ -45,8 +47,8 @@ function noDelete(mock: MockDav) {
   assert.deepEqual(mock.requests.filter(request => request.init.method === "DELETE"), []);
 }
 
-async function exec(fs: FileSystem, source: string) {
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+async function exec(fs: FuseFileSystem, source: string) {
+  const shell = new Shell({ fs }).use(agentCommands());
   try { return await shell.exec(source); }
   finally { await shell.dispose(); }
 }
@@ -72,9 +74,9 @@ test("hidden: direct helper mutates actual backing synchronously, exactly one en
 for (const path of ["/target", "/space name", "/snow-雪", "/percent%2Fname", "/hash#name"]) {
   test(`hidden: configured public shell removes only exact encoded target ${path}`, async () => {
     const { mock, fs, requests } = create();
-    await fs.mkdir(path);
-    await fs.mkdir(`${path}-sibling`);
-    await fs.writeFile(`${path}-sibling/keep`, payload);
+    await mkdirFusePath(fs, path);
+    await mkdirFusePath(fs, `${path}-sibling`);
+    await writeFuseFile(fs, `${path}-sibling/keep`, payload);
     const before = snapshot(mock).filter(entry => entry[0] !== path);
     const result = await exec(fs, `rmdir '${path}'`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -101,11 +103,11 @@ for (const late of [false, true]) {
           return binding.removeEmptyDirectory(request);
         },
       }));
-      await fs.mkdir("/target");
-      await fs.writeFile("/target-sibling", payload);
+      await mkdirFusePath(fs, "/target");
+      await writeFuseFile(fs, "/target-sibling", payload);
       if (!late) {
-        await fs.mkdir("/target/deep");
-        await fs.writeFile("/target/deep/child", payload);
+        await mkdirFusePath(fs, "/target/deep");
+        await writeFuseFile(fs, "/target/deep/child", payload);
       }
       const expected = new MockDav();
       for (const [path, value] of mock.files) expected.files.set(path, value);
@@ -117,7 +119,7 @@ for (const late of [false, true]) {
       assert.match(result.stderr, /ENOTEMPTY/);
       assert.equal(requests.length, 1);
       assert.deepEqual(snapshot(mock), snapshot(expected));
-      assert.deepEqual(await fs.readFile("/target/deep/child"), payload);
+      assert.deepEqual(await readFuseFile(fs, "/target/deep/child"), payload);
       noDelete(mock);
     });
   }
@@ -144,13 +146,13 @@ test("hidden: direct namespace, operation, spelling and absent/file/root guards 
 
 test("hidden: stock refuses empty and nonempty without destructive fallback", async () => {
   const { mock, fs, requests } = create(false);
-  await fs.mkdir("/target");
+  await mkdirFusePath(fs, "/target");
   const before = snapshot(mock);
-  await assert.rejects(fs.rmdir("/target"), errno("ENOTSUP", "/target"));
+  await assert.rejects(rmdirFusePath(fs, "/target"), errno("ENOTSUP", "/target"));
   assert.deepEqual(snapshot(mock), before);
-  await fs.writeFile("/target/child", payload);
+  await writeFuseFile(fs, "/target/child", payload);
   const nonempty = snapshot(mock);
-  await assert.rejects(fs.rmdir("/target"), errno("ENOTEMPTY", "/target"));
+  await assert.rejects(rmdirFusePath(fs, "/target"), errno("ENOTEMPTY", "/target"));
   assert.deepEqual(snapshot(mock), nonempty);
   assert.equal(requests.length, 0);
   noDelete(mock);
@@ -160,9 +162,9 @@ test("hidden: raw helper refusals never turn into HTTP DELETE", async () => {
   const { mock, fs } = create(true, binding => ({ ...binding, removeEmptyDirectory: () => {
     throw new FsError("ENOTSUP", { path: "/target", syscall: "rmdir" });
   } }));
-  await fs.mkdir("/target");
+  await mkdirFusePath(fs, "/target");
   const before = snapshot(mock);
-  await assert.rejects(fs.rmdir("/target"), errno("ENOTSUP", "/target"));
+  await assert.rejects(rmdirFusePath(fs, "/target"), errno("ENOTSUP", "/target"));
   assert.deepEqual(snapshot(mock), before);
   noDelete(mock);
 });
@@ -172,11 +174,11 @@ for (const field of ["operation", "namespaceUrl", "path", "outcome"] as const) {
     const { mock, fs } = create(true, binding => ({ ...binding, removeEmptyDirectory: async request => ({
       ...await binding.removeEmptyDirectory(request), [field]: "wrong",
     }) }));
-    await fs.mkdir("/target");
-    await fs.writeFile("/sibling", payload);
-    await assert.rejects(fs.rmdir("/target"), errno("EIO", "/target"));
+    await mkdirFusePath(fs, "/target");
+    await writeFuseFile(fs, "/sibling", payload);
+    await assert.rejects(rmdirFusePath(fs, "/target"), errno("EIO", "/target"));
     assert.equal(mock.files.has("/target"), false);
-    assert.deepEqual(await fs.readFile("/sibling"), payload);
+    assert.deepEqual(await readFuseFile(fs, "/sibling"), payload);
     noDelete(mock);
   });
 }
@@ -185,7 +187,7 @@ test("hidden: canonical binding mismatch fails before callback and preserves sto
   const { mock, binding } = create();
   mock.files.set("/target", null);
   const before = snapshot(mock);
-  assert.throws(() => new WebDavFileSystem({ baseUrl: namespace, fetch: mock.fetch,
+  assert.throws(() => createWebDavFuseFileSystem({ baseUrl: namespace, fetch: mock.fetch,
     atomicEmptyDirectory: { ...binding, namespaceUrl: "https://independent.invalid/dav-sibling/" },
   }), { code: "EINVAL" });
   assert.deepEqual(snapshot(mock), before);
@@ -224,24 +226,22 @@ test("hidden: errno-shaped preabort preserves exact reason and backing", async (
 for (const wrapper of ["mount", "readonly", "readonly-mount", "webdav-upper"] as const) {
   test(`hidden: actual ${wrapper} contract, not fabricated capabilities`, async () => {
     const { mock, fs, requests } = create();
-    await fs.mkdir("/target");
-    await fs.writeFile("/target-sibling", payload);
+    await mkdirFusePath(fs, "/target");
+    await writeFuseFile(fs, "/target-sibling", payload);
     const before = snapshot(mock);
-    const local = new MemoryFileSystem();
-    await local.mkdir("/remote-sibling");
-    await local.writeFile("/remote-sibling/keep", payload);
-    let wrapped: FileSystem;
+    const local = createMemoryFuseFileSystem();
+    await mkdirFusePath(local, "/remote-sibling");
+    await writeFuseFile(local, "/remote-sibling/keep", payload);
+    let wrapped: FuseFileSystem;
     let path = "/target";
     if (wrapper === "mount") {
-      wrapped = new MountFileSystem({ root: local, mounts: { "/remote": fs } });
+      wrapped = createMountFuseFileSystem([{ path: "/", core: local, readOnly: false }, { path: "/remote", core: fs, readOnly: false }]);
       path = "/remote/target";
     } else if (wrapper === "readonly-mount") {
-      wrapped = new MountFileSystem({ root: local, mounts: { "/remote": new ReadOnlyFileSystem(fs) } });
+      wrapped = createMountFuseFileSystem([{ path: "/", core: local, readOnly: false }, { path: "/remote", core: createReadOnlyFuseFileSystem(fs), readOnly: false }]);
       path = "/remote/target";
-    } else if (wrapper === "readonly") wrapped = new ReadOnlyFileSystem(fs);
-    else wrapped = new OverlayFileSystem({ lower: local, upper: fs });
-    assert.equal(fs.capabilities.atomicRename, false);
-    assert.notEqual(wrapped.capabilities.snapshotRmdir, true);
+    } else if (wrapper === "readonly") wrapped = createReadOnlyFuseFileSystem(fs);
+    else wrapped = createOverlayFuseFileSystem({ lower: local, upper: fs });
     const result = await exec(wrapped, `rmdir ${path}`);
     assert.equal(result.stdout, "");
     if (wrapper === "mount") {
@@ -253,11 +253,10 @@ for (const wrapper of ["mount", "readonly", "readonly-mount", "webdav-upper"] as
     } else {
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, wrapper === "webdav-upper" ? /ENOTSUP/ : /EROFS/);
-      if (wrapper === "webdav-upper") assert.equal(wrapped.capabilities.readOnly, undefined);
       assert.equal(requests.length, 0);
       assert.deepEqual(snapshot(mock), before);
     }
-    assert.deepEqual(await local.readFile("/remote-sibling/keep"), payload);
+    assert.deepEqual(await readFuseFile(local, "/remote-sibling/keep"), payload);
     noDelete(mock);
   });
 }
@@ -267,30 +266,30 @@ test("hidden: mount forwards late-child refusal and preserves sibling mount pref
     backing.files.set("/target/late", payload);
     return binding.removeEmptyDirectory(request);
   } }));
-  await fs.mkdir("/target");
-  const local = new MemoryFileSystem();
-  await local.mkdir("/remote-sibling");
-  await local.writeFile("/remote-sibling/keep", payload);
-  const mount = new MountFileSystem({ root: local, mounts: { "/remote": fs } });
+  await mkdirFusePath(fs, "/target");
+  const local = createMemoryFuseFileSystem();
+  await mkdirFusePath(local, "/remote-sibling");
+  await writeFuseFile(local, "/remote-sibling/keep", payload);
+  const mount = createMountFuseFileSystem([{ path: "/", core: local, readOnly: false }, { path: "/remote", core: fs, readOnly: false }]);
   const result = await exec(mount, "rm -d /remote/target");
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTEMPTY/);
   assert.equal(requests[0]?.path, "/target");
-  assert.deepEqual(await mount.readFile("/remote/target/late"), payload);
-  assert.deepEqual(await mount.readFile("/remote-sibling/keep"), payload);
+  assert.deepEqual(await readFuseFile(mount, "/remote/target/late"), payload);
+  assert.deepEqual(await readFuseFile(mount, "/remote-sibling/keep"), payload);
   noDelete(mock);
 });
 
 test("hidden: overlay lower nonempty refusal cannot hide existing descendants", async () => {
   const { fs, mock, requests } = create();
-  await fs.mkdir("/target");
-  await fs.writeFile("/target/child", payload);
+  await mkdirFusePath(fs, "/target");
+  await writeFuseFile(fs, "/target/child", payload);
   const before = snapshot(mock);
-  const overlay = new OverlayFileSystem({ lower: fs, upper: new MemoryFileSystem() });
+  const overlay = createOverlayFuseFileSystem({ lower: fs, upper: createMemoryFuseFileSystem() });
   const result = await exec(overlay, "rmdir /target");
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /not empty|ENOTEMPTY/i);
-  assert.deepEqual(await overlay.readFile("/target/child"), payload);
+  assert.deepEqual(await readFuseFile(overlay, "/target/child"), payload);
   assert.deepEqual(snapshot(mock), before);
   assert.equal(requests.length, 0);
   noDelete(mock);
@@ -298,15 +297,17 @@ test("hidden: overlay lower nonempty refusal cannot hide existing descendants", 
 
 test("hidden: independent clients of same backing never fabricate disjoint identities", async () => {
   const { fs, mock, binding } = create();
-  await fs.writeFile("/same", payload);
-  const peer = new WebDavFileSystem({ baseUrl: namespace, fetch: mock.createFetch(), atomicEmptyDirectory: binding });
-  const left = await fs.stat("/same");
-  const right = await peer.stat("/same");
-  assert.equal(left.identityScope, undefined);
-  assert.equal(right.identityScope, undefined);
-  assert.equal(await fs.compareEntry("/same", peer, "/same"), "same");
+  await writeFuseFile(fs, "/same", payload);
+  const peer = createWebDavFuseFileSystem({ baseUrl: namespace, fetch: mock.createFetch(), atomicEmptyDirectory: binding });
+  const left = await statFusePath(fs, "/same");
+  const right = await statFusePath(peer, "/same");
+  assert.equal("identityScope" in left, false);
+  assert.equal("identityScope" in right, false);
+  const leftEntry = await resolveFusePath(fs, "/same"), rightEntry = await resolveFusePath(peer, "/same");
+  try { assert.equal(await compareFuseInodes(fs, leftEntry.ino, peer, rightEntry.ino, {}), true); }
+  finally { await leftEntry.forget(); await rightEntry.forget(); }
   const before = snapshot(mock);
-  const mount = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/left": fs, "/right": peer } });
+  const mount = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false }, { path: "/left", core: fs, readOnly: false }, { path: "/right", core: peer, readOnly: false }]);
   const result = await exec(mount, "cp /left/same /right/same");
   assert.equal(result.exitCode, 1);
   assert.deepEqual(snapshot(mock), before);

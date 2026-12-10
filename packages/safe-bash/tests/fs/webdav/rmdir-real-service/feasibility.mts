@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, rmdirFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-bash";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import { FsError, createReadOnlyFileSystem, createOverlayFileSystem, createMemoryFileSystem } from "virtual-bash";
-import type { WebDavFetch } from "virtual-bash/fs/webdav";
+import { FsError, createReadOnlyFuseFileSystem, createOverlayFuseFileSystem, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
+import type { WebDavFetch } from "@poe-platform/safe-bash/fs/webdav";
 import { createApplication, type LiteralConfiguration } from "./example.mjs";
 import type { WireObservation } from "./https.mjs";
 
@@ -28,9 +29,9 @@ async function witnesses() {
   const result: Record<string, unknown> = {};
   for (const path of paths) {
     try {
-      const stat = await app.native.lstat(path.replace(/\/+$/, "") || "/");
-      result[path] = { type: stat.type, dev: stat.dev, ino: stat.ino, ...(stat.type === "file" ? { bytes: [...await app.native.readFile(path)] } : {}),
-        ...(stat.type === "directory" ? { children: await app.native.readdir(path) } : {}), ...(stat.type === "symlink" ? { target: await app.native.readlink(path) } : {}) };
+      const stat = await statFusePath(app.native, path.replace(/\/+$/, "") || "/", { followFinal: false });
+      result[path] = { type: stat.type, dev: stat.dev, ino: stat.ino, ...(stat.type === "file" ? { bytes: [...await readFuseFile(app.native, path)] } : {}),
+        ...(stat.type === "directory" ? { children: await readFuseDirectory(app.native, path) } : {}), ...(stat.type === "symlink" ? { target: await readlinkFusePath(app.native, path) } : {}) };
     } catch (error) { result[path] = { error: error instanceof FsError ? error.code : String(error) }; }
   }
   return result;
@@ -45,7 +46,7 @@ async function row(name: string, surface: "public" | "raw", kind: "positive" | "
   console.log(`${result} ${surface} ${kind}: ${name}`);
 }
 async function seed(name: string) {
-  const path = `/rmdir-${name}/`; paths.push(path); await app.native.mkdir(path); return path;
+  const path = `/rmdir-${name}/`; paths.push(path); await mkdirFusePath(app.native, path); return path;
 }
 async function withLock(path: string, operation: (token: string) => Promise<void>, timeout = "Second-60") {
   const grant = await response("LOCK", path, { Depth: "infinity", Timeout: timeout, "If-Match": "*", "Content-Type": "application/xml" }, '<d:lockinfo xmlns:d="DAV:"><d:lockscope><d:exclusive/></d:lockscope><d:locktype><d:write/></d:locktype></d:lockinfo>');
@@ -61,41 +62,41 @@ async function withLock(path: string, operation: (token: string) => Promise<void
 const tagged = (path: string, token: string) => ({ If: `<${url(path)}> (${token})` });
 
 await row("required public empty rmdir removes only directory", "public", "positive", async () => {
-  const path = await seed("public-empty"); await app.dav.rmdir(path); await assert.rejects(app.native.stat(path), code("ENOENT"));
+  const path = await seed("public-empty"); await rmdirFusePath(app.dav, path); await assert.rejects(statFusePath(app.native, path), code("ENOENT"));
 });
 await row("required public Shell rmdir removes empty directory", "public", "positive", async () => {
   const path = await seed("shell-empty"); const result = await app.shell.exec(`rmdir /dav${path}`); observations.push({ shell: result });
-  assert.equal(result.exitCode, 0); await assert.rejects(app.native.stat(path), code("ENOENT"));
+  assert.equal(result.exitCode, 0); await assert.rejects(statFusePath(app.native, path), code("ENOENT"));
 });
 await row("preexisting nonempty directory preserves child", "public", "guard", async () => {
-  const path = await seed("nonempty"), child = `${path}child`; paths.push(child); await app.native.writeFile(child, payload);
-  await assert.rejects(app.dav.rmdir(path), code("ENOTEMPTY")); assert.deepEqual(await app.native.readFile(child), payload);
+  const path = await seed("nonempty"), child = `${path}child`; paths.push(child); await writeFuseFile(app.native, child, payload);
+  await assert.rejects(rmdirFusePath(app.dav, path), code("ENOTEMPTY")); assert.deepEqual(await readFuseFile(app.native, child), payload);
 });
 await row("root file missing and preabort keep typed errors", "public", "guard", async () => {
-  const path = await seed("errors"), child = `${path}file`; paths.push(child); await app.native.writeFile(child, payload);
-  await assert.rejects(app.dav.rmdir("/"), code("EBUSY")); await assert.rejects(app.dav.rmdir(child), code("ENOTDIR"));
-  await assert.rejects(app.dav.rmdir(`${path}missing`), code("ENOENT")); await assert.rejects(app.dav.rmdir(path, { signal: AbortSignal.abort() }), code("ECANCELED"));
+  const path = await seed("errors"), child = `${path}file`; paths.push(child); await writeFuseFile(app.native, child, payload);
+  await assert.rejects(rmdirFusePath(app.dav, "/"), code("EBUSY")); await assert.rejects(rmdirFusePath(app.dav, child), code("ENOTDIR"));
+  await assert.rejects(rmdirFusePath(app.dav, `${path}missing`), code("ENOENT")); await assert.rejects(rmdirFusePath(app.dav, path, { signal: AbortSignal.abort(new FsError("ECANCELED")) }), code("ECANCELED"));
 });
 await row("readonly mounted-root and overlay-upper propagate safe refusal", "public", "guard", async () => {
   const path = await seed("wrappers");
-  await assert.rejects(createReadOnlyFileSystem(app.dav).rmdir(path), code("EROFS"));
-  await assert.rejects(app.mounted.rmdir("/dav"), code("EBUSY"));
-  const overlay = createOverlayFileSystem({ lower: createMemoryFileSystem(), upper: app.dav });
-  await assert.rejects(overlay.rmdir(path), code("ENOTSUP")); await app.native.stat(path);
+  await assert.rejects(rmdirFusePath(createReadOnlyFuseFileSystem(app.dav), path), code("EROFS"));
+  await assert.rejects(rmdirFusePath(app.mounted, "/dav"), code("EBUSY"));
+  const overlay = createOverlayFuseFileSystem({ lower: createMemoryFuseFileSystem(), upper: app.dav });
+  await assert.rejects(rmdirFusePath(overlay, path), code("ENOTSUP")); await statFusePath(app.native, path);
 });
 await row("locked empty collection DELETE primitive succeeds", "raw", "positive", async () => {
   const path = await seed("empty-delete");
-  await withLock(path, async token => { assert.deepEqual(await app.dav.readdir(path), []); assert.equal((await response("DELETE", path, tagged(path, token))).status, 204); });
-  await assert.rejects(app.native.stat(path), code("ENOENT"));
+  await withLock(path, async token => { assert.deepEqual(await readFuseDirectory(app.dav, path), []); assert.equal((await response("DELETE", path, tagged(path, token))).status, 204); });
+  await assert.rejects(statFusePath(app.native, path), code("ENOENT"));
 });
 await row("late child before lock is visible and no DELETE occurs", "raw", "guard", async () => {
-  const path = await seed("before-lock"), child = `${path}child`; paths.push(child); assert.deepEqual(await app.dav.readdir(path), []);
+  const path = await seed("before-lock"), child = `${path}child`; paths.push(child); assert.deepEqual(await readFuseDirectory(app.dav, path), []);
   assert.equal((await response("PUT", child, {}, payload)).status, 201);
-  await withLock(path, async () => { assert.equal((await app.dav.readdir(path)).length, 1); });
-  assert.deepEqual(await app.native.readFile(child), payload);
+  await withLock(path, async () => { assert.equal((await readFuseDirectory(app.dav, path)).length, 1); });
+  assert.deepEqual(await readFuseFile(app.native, child), payload);
 });
 await row("depth-infinity blocks descendant PUT MKCOL and URL aliases", "raw", "guard", async () => {
-  const path = await seed("descendants"), nested = `${path}nested/`; paths.push(nested); await app.native.mkdir(nested);
+  const path = await seed("descendants"), nested = `${path}nested/`; paths.push(nested); await mkdirFusePath(app.native, nested);
   await withLock(path, async () => {
     const results = [];
     for (const alias of [false, true]) for (const method of ["PUT", "MKCOL"]) {
@@ -115,40 +116,42 @@ await row("depth-infinity blocks descendant PUT MKCOL and URL aliases", "raw", "
           { href: new URL(url(nested, alias)).pathname.replace(/\/$/, ""), status: 423 },
         ]);
       }
-      await assert.rejects(app.native.stat(child), code("ENOENT"));
+      await assert.rejects(statFusePath(app.native, child), code("ENOENT"));
     }
   });
 });
 await row("wrong token cannot recursively delete existing child", "raw", "guard", async () => {
-  const path = await seed("wrong-token"), child = `${path}child`; paths.push(child); await app.native.writeFile(child, payload);
+  const path = await seed("wrong-token"), child = `${path}child`; paths.push(child); await writeFuseFile(app.native, child, payload);
   await withLock(path, async () => { assert.equal((await response("DELETE", path, tagged(path, "<opaquelocktoken:00000000-0000-4000-8000-000000000000>"))).status, 412); });
-  assert.deepEqual(await app.native.readFile(child), payload);
+  assert.deepEqual(await readFuseFile(app.native, child), payload);
 });
 await row("expired token rejects deletion after a new child arrives", "raw", "guard", async () => {
   const path = await seed("expiry"), child = `${path}child`; paths.push(child);
   await withLock(path, async token => {
-    assert.deepEqual(await app.dav.readdir(path), []); await new Promise(resolve => setTimeout(resolve, 2200));
+    assert.deepEqual(await readFuseDirectory(app.dav, path), []); await new Promise(resolve => setTimeout(resolve, 2200));
     assert.equal((await response("PUT", child, {}, payload)).status, 201);
     assert.equal((await response("DELETE", path, tagged(path, token))).status, 412);
-    assert.deepEqual(await app.native.readFile(child), payload);
+    assert.deepEqual(await readFuseFile(app.native, child), payload);
   }, "Second-1");
 });
 await row("native child after locked listing must not be deleted", "raw", "guard", async () => {
   const path = await seed("native-writer"), child = `${path}late-child`; paths.push(child);
   await withLock(path, async token => {
-    assert.deepEqual(await app.dav.readdir(path), []); await app.native.writeFile(child, payload);
+    assert.deepEqual(await readFuseDirectory(app.dav, path), []); await writeFuseFile(app.native, child, payload);
     observations.push({ beforeDelete: await witnesses() });
     const result = await response("DELETE", path, tagged(path, token)); observations.push({ candidateDeleteStatus: result.status });
-    assert.deepEqual(await app.native.readFile(child), payload);
+    assert.deepEqual(await readFuseFile(app.native, child), payload);
   });
 });
 await row("final host symlink collection mapping is not an empty-directory primitive", "raw", "guard", async () => {
   const path = await seed("symlink-target"), link = "/rmdir-symlink/"; paths.push(link);
-  await app.native.symlink(path.slice(1, -1), link.slice(0, -1));
-  observations.push({ davType: (await app.dav.stat(link)).type, nativeType: (await app.native.lstat(link.slice(0, -1))).type });
+  await symlinkFusePath(app.native, path.slice(1, -1), link.slice(0, -1));
+  observations.push({ davType: (await statFusePath(app.dav, link)).type, nativeType: (await statFusePath(app.native, link.slice(0, -1), { followFinal: false })).type });
   await withLock(link, async token => {
-    assert.deepEqual(await app.dav.readdir(link), []); const result = await response("DELETE", link, tagged(link, token)); observations.push({ symlinkDeleteStatus: result.status });
-    assert.equal((await app.native.lstat(link.slice(0, -1))).type, "symlink"); await app.native.stat(path);
+    assert.deepEqual(await readFuseDirectory(app.dav, link), []); const result = await response("DELETE", link, tagged(link, token)); observations.push({ symlinkDeleteStatus: result.status });
+    assert.equal((await statFusePath(app.native, link.slice(0, -1), { followFinal: false })).type, "symlink"); await statFusePath(app.native, path);
   });
 });
-await writeFile(`${evidence}/feasibility.json`, JSON.stringify({ provider, rows, imports: { root: import.meta.resolve("virtual-bash"), webdav: import.meta.resolve("virtual-bash/fs/webdav") } }, null, 2), { flag: "wx" });
+await writeFile(`${evidence}/feasibility.json`, JSON.stringify({ provider, rows, imports: { root: import.meta.resolve("@poe-platform/safe-bash"), webdav: import.meta.resolve("@poe-platform/safe-bash/fs/webdav") } }, (_key, value) => typeof value === "bigint" ? value.toString() : value, 2), { flag: "wx" });
+
+await app.dispose();

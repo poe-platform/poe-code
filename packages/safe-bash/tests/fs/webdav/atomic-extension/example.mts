@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { FsError, Shell, standardCommands, createMemoryFileSystem, createMountFileSystem } from "virtual-bash";
-import type { ErrnoCode, WebDavAtomicEmptyDirectoryBinding as RootBinding } from "virtual-bash";
-import { WebDavFileSystem } from "virtual-bash/fs/webdav";
-import type { WebDavAtomicEmptyDirectoryBinding, WebDavAtomicEmptyDirectoryRequest, WebDavAtomicEmptyDirectoryResult, WebDavFetch } from "virtual-bash/fs/webdav";
+import { FsError, Shell, standardCommands, createMemoryFuseFileSystem, createMountFuseFileSystem } from "@poe-platform/safe-bash";
+import type { ErrnoCode, WebDavAtomicEmptyDirectoryBinding as RootBinding } from "@poe-platform/safe-bash";
+import { createWebDavFuseFileSystem } from "@poe-platform/safe-bash/fs/webdav";
+import type { WebDavAtomicEmptyDirectoryBinding, WebDavAtomicEmptyDirectoryRequest, WebDavAtomicEmptyDirectoryResult, WebDavFetch } from "@poe-platform/safe-bash/fs/webdav";
 import { createHttpsFetch, type WireObservation } from "./https.mjs";
 
 export interface LiteralConfiguration {
@@ -68,10 +68,10 @@ export function createAtomicBinding(namespaceUrl: string, fetch: WebDavFetch, au
 export async function createApplication(config: LiteralConfiguration, events: WireObservation[] = []) {
   const fetch = createHttpsFetch(new URL(config.namespaceUrl).origin, await readFile(config.caFile), events);
   const common = { fetch, headers: { Authorization: config.authorization }, timeoutMs: 5000 };
-  const dav = new WebDavFileSystem({ ...common, baseUrl: config.namespaceUrl,
+  const dav = createWebDavFuseFileSystem({ ...common, baseUrl: config.namespaceUrl,
     atomicEmptyDirectory: createAtomicBinding(config.namespaceUrl, fetch, config.authorization) });
-  const stock = new WebDavFileSystem({ ...common, baseUrl: config.stockUrl });
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": dav, "/stock": stock } });
+  const stock = createWebDavFuseFileSystem({ ...common, baseUrl: config.stockUrl });
+  const mounted = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false }, { path: "/dav", core: dav, readOnly: false }, { path: "/stock", core: stock, readOnly: false }]);
   const shell = new Shell({ fs: mounted }).use(standardCommands());
   return { dav, stock, fetch, mounted, shell };
 }

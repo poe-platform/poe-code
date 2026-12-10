@@ -1,7 +1,7 @@
 import { request } from "node:https";
 import { once } from "node:events";
 import type { IncomingMessage } from "node:http";
-import type { WebDavFetch } from "virtual-bash/fs/webdav";
+import type { WebDavFetch } from "@poe-platform/safe-bash/fs/webdav";
 
 export interface WireObservation {
   readonly url: string;

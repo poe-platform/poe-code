@@ -1,15 +1,16 @@
+import { rmdirFusePath } from "@poe-platform/safe-bash";
 import assert from "node:assert/strict";
 import { readFile, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { FsError, WebDavFileSystem as RootWebDav } from "virtual-bash";
-import type { FileSystem, WebDavAtomicEmptyDirectoryBinding as RootBinding } from "virtual-bash";
-import { WebDavFileSystem } from "virtual-bash/fs/webdav";
-import type { WebDavAtomicEmptyDirectoryBinding, WebDavAtomicEmptyDirectoryRequest, WebDavAtomicEmptyDirectoryResult } from "virtual-bash/fs/webdav";
+import { FsError, createWebDavFuseFileSystem as RootWebDav } from "@poe-platform/safe-bash";
+import type { WebDavAtomicEmptyDirectoryBinding as RootBinding } from "@poe-platform/safe-bash";
+import { createWebDavFuseFileSystem } from "@poe-platform/safe-bash/fs/webdav";
+import type { WebDavAtomicEmptyDirectoryBinding, WebDavAtomicEmptyDirectoryRequest, WebDavAtomicEmptyDirectoryResult } from "@poe-platform/safe-bash/fs/webdav";
 
 const ownPackage = JSON.parse(await readFile(new URL("./package.json", import.meta.url), "utf8")) as { name: string };
-assert.notEqual(ownPackage.name, "virtual-bash");
-assert.equal(RootWebDav, WebDavFileSystem);
+assert.notEqual(ownPackage.name, "@poe-platform/safe-bash");
+assert.equal(RootWebDav, createWebDavFuseFileSystem);
 const namespaceUrl = "https://consumer.invalid/dav/";
 let calls = 0;
 let exists = true;
@@ -31,22 +32,21 @@ const fetch = async (url: string, init: RequestInit): Promise<Response> => {
   if (!exists) return new Response(null, { status: 404 });
   return new Response('<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/empty/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>', { status: 207 });
 };
-const configured = new WebDavFileSystem({ baseUrl: namespaceUrl, fetch, atomicEmptyDirectory: rootBinding });
-assert.notEqual((configured as FileSystem).capabilities.snapshotRmdir, true);
-assert.equal(configured.capabilities.atomicRename, false);
-await configured.rmdir("//empty/./");
+const configured = createWebDavFuseFileSystem({ baseUrl: namespaceUrl, fetch, atomicEmptyDirectory: rootBinding });
+await rmdirFusePath(configured, "//empty/./");
 assert.equal(exists, false);
 assert.equal(calls, 1);
 assert.deepEqual(methods, ["PROPFIND"]);
 exists = true;
-await assert.rejects(new WebDavFileSystem({ baseUrl: namespaceUrl, fetch }).rmdir("/empty"),
+const stock = createWebDavFuseFileSystem({ baseUrl: namespaceUrl, fetch });
+await assert.rejects(rmdirFusePath(stock, "/empty"),
   (error: unknown) => error instanceof FsError && error.code === "ENOTSUP");
 assert.equal(exists, true);
 const modules = [];
-for (const specifier of ["virtual-bash", "virtual-bash/fs/webdav"]) {
+for (const specifier of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/fs/webdav"]) {
   const resolved = import.meta.resolve(specifier);
   const actualPath = await realpath(fileURLToPath(resolved));
-  assert.ok(actualPath.includes("/consumer/node_modules/virtual-bash/dist/"));
+  assert.ok(actualPath.includes("/consumer/node_modules/@poe-platform/safe-bash/dist/"));
   modules.push({ specifier, resolved, actualPath, sha256: createHash("sha256").update(await readFile(actualPath)).digest("hex") });
 }
 console.log(JSON.stringify({ consumerPackage: ownPackage, methods, calls, modules, passed: true }, null, 2));

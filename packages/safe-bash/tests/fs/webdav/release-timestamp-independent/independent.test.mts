@@ -1,7 +1,8 @@
+import { writeFuseFile, readFuseFile, mkdirFusePath, statFusePath, setattrFusePath } from "@poe-platform/safe-bash";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, WebDavFileSystem } from "virtual-bash";
-import type { FileSystem } from "virtual-bash";
+import { createMemoryFuseFileSystem, FsError, createWebDavFuseFileSystem } from "@poe-platform/safe-bash";
+import type { FuseFileSystem } from "@poe-platform/safe-bash";
 import { withBackingDav } from "./provider.mjs";
 
 const namespace = "urn:virtual-bash:metadata";
@@ -13,18 +14,18 @@ type Mutation = "none" | "omit-readback" | "nonpersisting" | "mask-eagain" | "ch
 const document = (value: Metadata) => `<propertyupdate xmlns="DAV:" xmlns:m="${namespace}"><set><prop><m:timestamps>${escape(JSON.stringify(value))}</m:timestamps></prop></set></propertyupdate>`;
 
 async function fixture(name: string, operation: (context: Awaited<ReturnType<typeof contextFor>>) => Promise<void>, mutation: Mutation = "none", backingMode = "normal") {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/file", payload);
-  await backing.utimes("/file", 1000, 2000);
-  await backing.mkdir("/directory");
-  await backing.utimes("/directory", 1000, 2000);
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", payload);
+  await setattrFusePath(backing, "/file", { atimeNs: BigInt(Math.round((1000) * 1_000_000)), mtimeNs: BigInt(Math.round((2000) * 1_000_000)) });
+  await mkdirFusePath(backing, "/directory");
+  await setattrFusePath(backing, "/directory", { atimeNs: BigInt(Math.round((1000) * 1_000_000)), mtimeNs: BigInt(Math.round((2000) * 1_000_000)) });
   const supplied = backingMode === "normal" ? backing : new Proxy(backing, {
     get(target, property) {
-      if (property === "utimes") return backingMode === "absent" ? undefined : async () => {};
+      if (property === "setattr") return backingMode === "absent" ? undefined : async () => {};
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
     },
-  }) as FileSystem;
+  }) as FuseFileSystem;
   await withBackingDav(supplied, async baseUrl => {
     const context = await contextFor(backing, baseUrl, mutation);
     try { await operation(context); }
@@ -32,7 +33,7 @@ async function fixture(name: string, operation: (context: Awaited<ReturnType<typ
   });
 }
 
-async function contextFor(backing: FileSystem, baseUrl: string, mutation: Mutation) {
+async function contextFor(backing: FuseFileSystem, baseUrl: string, mutation: Mutation) {
   const wire: unknown[] = [];
   let patched = false;
   const transport = async (url: string, options: RequestInit): Promise<Response> => {
@@ -40,7 +41,7 @@ async function contextFor(backing: FileSystem, baseUrl: string, mutation: Mutati
     if (mutation === "nonpersisting" && options.method === "PROPPATCH") {
       response = new Response(`<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/file</d:href><d:propstat><d:prop><m:timestamps xmlns:m="${namespace}"/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`, { status: 207 });
     } else {
-      if (mutation === "stale-condition" && options.method === "PROPPATCH") await backing.utimes!("/file", 3000, 4000);
+      if (mutation === "stale-condition" && options.method === "PROPPATCH") await setattrFusePath(backing, "/file", { atimeNs: BigInt(Math.round((3000) * 1_000_000)), mtimeNs: BigInt(Math.round((4000) * 1_000_000)) });
       response = await fetch(url, options);
       if (options.method === "PROPPATCH" && response.status === 207) patched = true;
       if ((mutation === "omit-readback" || mutation === "mask-eagain") && options.method === "PROPFIND") {
@@ -56,7 +57,7 @@ async function contextFor(backing: FileSystem, baseUrl: string, mutation: Mutati
       headers: Object.fromEntries(new Headers(options.headers)), status: response.status, response: await response.clone().text() });
     return response;
   };
-  const remote = new WebDavFileSystem({ baseUrl, fetch: transport });
+  const remote = createWebDavFuseFileSystem({ baseUrl, fetch: transport });
   const raw = async (method: string, path = "/file", body = "", headers: Record<string, string> = {}) => {
     const response = await transport(`${baseUrl}${path.slice(1)}`, { method, ...(method === "GET" ? {} : { body }), headers });
     return { status: response.status, body: await response.text(), etag: response.headers.get("etag") };
@@ -70,13 +71,13 @@ async function contextFor(backing: FileSystem, baseUrl: string, mutation: Mutati
     return { etag: decode(etag), value: stored === undefined ? undefined : JSON.parse(decode(stored)) as Metadata, xml: result.body };
   };
   const state = async () => {
-    const stat = await backing.stat("/file");
-    return { atimeMs: stat.atimeMs, mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino };
+    const stat = await statFusePath(backing, "/file");
+    return { atimeMs: Number(stat.atimeNs) / 1_000_000, mtimeMs: Number(stat.mtimeNs) / 1_000_000, size: stat.size.toString(), ino: stat.ino?.toString() };
   };
   const value = async (): Promise<Metadata> => ({ version: 1, type: "file", etag: (await properties()).etag, atimeMs: -12345.625, mtimeMs: 98765.125 });
   const patch = (metadata: Metadata, body = document(metadata), condition = metadata.etag) => raw("PROPPATCH", "/file", body, { "If-Match": condition, "Content-Type": "application/xml" });
   const update = async () => {
-    try { await remote.utimes("/file", -12345.625, 98765.125); }
+    try { await setattrFusePath(remote, "/file", { atimeNs: BigInt(Math.round((-12345.625) * 1_000_000)), mtimeNs: BigInt(Math.round((98765.125) * 1_000_000)) }); }
     catch (error) { if (mutation !== "mask-eagain" || !(error instanceof FsError) || error.code !== "EAGAIN") throw error; }
   };
   return { backing, remote, raw, properties, state, value, patch, wire, update };
@@ -91,10 +92,10 @@ async function persistenceProbe(context: Context) {
   assert.deepEqual(after.value, metadata, "successful update must persist the correctly namespaced raw property");
   assert.equal(after.etag, metadata.etag, "this helper models timestamp-only updates without representation replacement");
   assert.deepEqual(await context.state(), { ...before, atimeMs: metadata.atimeMs, mtimeMs: metadata.mtimeMs });
-  const observed = await context.remote.stat("/file");
-  assert.equal(observed.atimeMs, metadata.atimeMs);
-  assert.equal(observed.mtimeMs, metadata.mtimeMs);
-  assert.deepEqual(await context.backing.readFile("/file"), payload);
+  const observed = await statFusePath(context.remote, "/file");
+  assert.equal(observed.atimeNs, BigInt(Math.round(metadata.atimeMs * 1_000_000)));
+  assert.equal(observed.mtimeNs, BigInt(Math.round(metadata.mtimeMs * 1_000_000)));
+  assert.deepEqual(await readFuseFile(context.backing, "/file"), payload);
 }
 
 test("independent raw namespace, exact fractional times, content and validator", () => fixture("raw-exact", persistenceProbe));
@@ -107,11 +108,11 @@ test("namespace aliases and numeric entity decode preserve raw values", () => fi
 }));
 
 test("directory trailing slash and parent listing share exact metadata", () => fixture("directory", async context => {
-  await context.remote.utimes("/directory", -0.5, 0.125);
+  await setattrFusePath(context.remote, "/directory", { atimeNs: BigInt(Math.round((-0.5) * 1_000_000)), mtimeNs: BigInt(Math.round((0.125) * 1_000_000)) });
   assert.deepEqual(await context.properties("/directory/"), await context.properties("/directory"));
   const listing = await context.raw("PROPFIND", "/", "", { Depth: "1" });
   assert.match(listing.body, /&quot;atimeMs&quot;:-0.5,&quot;mtimeMs&quot;:0.125/u);
-  assert.equal((await context.backing.stat("/directory")).mtimeMs, 0.125);
+  assert.equal((await statFusePath(context.backing, "/directory")).mtimeNs, 125_000n);
 }));
 
 const rejected: Record<string, (value: Metadata) => string> = {
@@ -134,7 +135,7 @@ for (const [name, makeBody] of Object.entries(rejected)) {
     assert.equal((await context.patch(metadata, makeBody(metadata))).status, 400);
     assert.deepEqual(await context.state(), before);
     assert.deepEqual(await context.properties(), properties);
-    assert.deepEqual(await context.backing.readFile("/file"), payload);
+    assert.deepEqual(await readFuseFile(context.backing, "/file"), payload);
   }));
 }
 
@@ -142,12 +143,12 @@ test("same-size backing content change with changed mtime invalidates metadata",
   await context.update();
   const before = await context.properties();
   const changed = new Uint8Array([1, 2, 3, 4, 5, 6]);
-  await context.backing.writeFile("/file", changed);
-  await context.backing.utimes!("/file", 1500, 2500);
+  await writeFuseFile(context.backing, "/file", changed);
+  await setattrFusePath(context.backing, "/file", { atimeNs: BigInt(Math.round((1500) * 1_000_000)), mtimeNs: BigInt(Math.round((2500) * 1_000_000)) });
   const after = await context.properties();
   assert.notEqual(after.etag, before.etag);
   assert.equal(after.value, undefined);
-  assert.deepEqual(await context.backing.readFile("/file"), changed);
+  assert.deepEqual(await readFuseFile(context.backing, "/file"), changed);
   const state = await context.state();
   assert.equal((await context.patch(before.value!)).status, 412);
   assert.deepEqual(await context.state(), state);
@@ -179,16 +180,16 @@ test("body validator and HTTP condition are independently checked", () => fixtur
   assert.equal((await context.patch(metadata, document(metadata), '"stale"')).status, 412);
   assert.deepEqual(await context.state(), before);
   assert.deepEqual(await context.properties(), properties);
-  assert.deepEqual(await context.backing.readFile("/file"), payload);
+  assert.deepEqual(await readFuseFile(context.backing, "/file"), payload);
 }));
 
 for (const [mode, code] of [["absent", "ENOTSUP"], ["ignored", "EINVAL"]] as const) {
-  test(`${mode} backing utimes cannot advertise timestamp success`, () => fixture(mode, async context => {
+  test(`${mode} backing setattr cannot advertise timestamp success`, () => fixture(mode, async context => {
     const before = await context.state();
     await assert.rejects(context.update(), error => error instanceof FsError && error.code === code);
     assert.deepEqual(await context.state(), before);
     assert.equal((await context.properties()).value, undefined);
-    assert.deepEqual(await context.backing.readFile("/file"), payload);
+    assert.deepEqual(await readFuseFile(context.backing, "/file"), payload);
   }, "none", mode));
 }
 
@@ -205,7 +206,7 @@ test("stale HTTP condition reaches public EAGAIN without applying requested time
   assert.equal((await context.state()).atimeMs, 3000);
   assert.equal((await context.state()).mtimeMs, 4000);
   assert.equal((await context.properties()).value, undefined);
-  assert.deepEqual(await context.backing.readFile("/file"), payload);
+  assert.deepEqual(await readFuseFile(context.backing, "/file"), payload);
 }, "stale-condition"));
 
 for (const mutation of ["omit-readback", "nonpersisting", "mask-eagain"] as const) {

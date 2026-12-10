@@ -1,7 +1,8 @@
+import { renameFusePath, readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe-platform/safe-bash";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import { FsError, WebDavFileSystem } from "virtual-bash";
-import type { WebDavFetch } from "virtual-bash/fs/webdav";
+import { FsError, createWebDavFuseFileSystem } from "@poe-platform/safe-bash";
+import type { WebDavFetch } from "@poe-platform/safe-bash/fs/webdav";
 import { createApplication, type LiteralConfiguration } from "./example.mjs";
 import type { WireObservation } from "./https.mjs";
 
@@ -29,14 +30,14 @@ const vectors: Vector[] = [
 ];
 const rows: object[] = [];
 let sequence = 0;
-for (const vector of vectors) for (const method of ["copyFile", "rename"] as const) {
+for (const vector of vectors) for (const method of ["write", "rename"] as const) {
   const source = `/neighbor-${++sequence}-source`, target = `/neighbor-${sequence}-target`;
   const targetUrl = new URL(target.slice(1), config.baseUrl).href;
-  await app.native.writeFile(source, sourceBytes);
-  await app.native.writeFile(target, targetBytes);
+  await writeFuseFile(app.native, source, sourceBytes);
+  await writeFuseFile(app.native, target, targetBytes);
   const stable = Date.now() - 10000;
-  await app.native.utimes(source, stable, stable);
-  await app.native.utimes(target, stable, stable);
+  await setattrFusePath(app.native, source, { atimeNs: BigInt(Math.round((stable) * 1_000_000)), mtimeNs: BigInt(Math.round((stable) * 1_000_000)) });
+  await setattrFusePath(app.native, target, { atimeNs: BigInt(Math.round((stable) * 1_000_000)), mtimeNs: BigInt(Math.round((stable) * 1_000_000)) });
   const start = events.length;
   let grant: { status: number; token: string | null; original: string; modified: string } | undefined;
   const fetch: WebDavFetch = async (url, init) => {
@@ -51,26 +52,26 @@ for (const vector of vectors) for (const method of ["copyFile", "rename"] as con
     Object.defineProperty(altered, "url", { value: response.url });
     return altered;
   };
-  const filesystem = new WebDavFileSystem({ baseUrl: config.baseUrl, fetch, headers: { Authorization: config.authorization }, timeoutMs: 2000 });
+  const filesystem = createWebDavFuseFileSystem({ baseUrl: config.baseUrl, fetch, headers: { Authorization: config.authorization }, timeoutMs: 2000 });
   let productError: unknown;
   let assertionError: unknown;
   try {
-    try { await filesystem[method](source, target); } catch (error) { productError = error; }
+    try { await (method === "rename" ? renameFusePath(filesystem, source, target) : writeFuseFile(filesystem, target, sourceBytes)); } catch (error) { productError = error; }
     assert.ok(grant);
     assert.equal(grant.status, 200);
     assert.notEqual(grant.modified, grant.original, "mutation must reach a genuine successful grant");
     if (vector.code) {
       assert.ok(productError instanceof FsError);
       assert.equal(productError.code, provider === "apache" ? vector.code : "EIO");
-      assert.deepEqual(await app.native.readFile(source), sourceBytes);
-      assert.deepEqual(await app.native.readFile(target), targetBytes);
-      assert.ok(!events.slice(start).some(event => event.method === "COPY" || event.method === "MOVE"));
+      assert.deepEqual(await readFuseFile(app.native, source), sourceBytes);
+      assert.deepEqual(await readFuseFile(app.native, target), targetBytes);
+      assert.ok(!events.slice(start).some(event => event.method === "PUT" || event.method === "COPY" || event.method === "MOVE"));
       if (provider === "apache") assert.ok(events.slice(start).some(event => event.method === "UNLOCK" && event.status === 204));
     } else {
       assert.equal(productError, undefined);
-      assert.deepEqual(await app.native.readFile(target), sourceBytes);
-      if (method === "rename") await assert.rejects(app.native.stat(source), (error: unknown) => error instanceof FsError && error.code === "ENOENT");
-      else assert.deepEqual(await app.native.readFile(source), sourceBytes);
+      assert.deepEqual(await readFuseFile(app.native, target), sourceBytes);
+      if (method === "rename") await assert.rejects(statFusePath(app.native, source), (error: unknown) => error instanceof FsError && error.code === "ENOENT");
+      else assert.deepEqual(await readFuseFile(app.native, source), sourceBytes);
     }
   } catch (error) { assertionError = error; }
   const witnesses: Record<string, unknown> = {};
@@ -95,4 +96,6 @@ for (const vector of vectors) for (const method of ["copyFile", "rename"] as con
     Object.assign(record, { manualCleanupOnly: { status: cleanup.status } });
   }
 }
-await writeFile(`${evidence}/scope-neighbors.json`, JSON.stringify({ provider, rows }, null, 2));
+await writeFile(`${evidence}/scope-neighbors.json`, JSON.stringify({ provider, rows }, (_key, value) => typeof value === "bigint" ? value.toString() : value, 2));
+
+await app.dispose();

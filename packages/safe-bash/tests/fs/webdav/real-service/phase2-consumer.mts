@@ -1,8 +1,11 @@
+import { compareFuseInodes, registerFuseIdentity, resolveFusePath } from "@poe-platform/safe-fs/core";
+import { createNodeFsBridge } from "@poe-platform/safe-fs/node";
+import { linkFusePath, readFuseFile, readlinkFusePath, removeFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-bash";
 import assert from "node:assert/strict";
 import { readFile, writeFile, appendFile } from "node:fs/promises";
-import { FsError } from "virtual-bash";
-import { WebDavFileSystem } from "virtual-bash/fs/webdav";
-import type { WebDavFileSystemOptions, WebDavFetch } from "virtual-bash/fs/webdav";
+import { FsError, Shell, standardCommands } from "@poe-platform/safe-bash";
+import { createWebDavFuseFileSystem } from "@poe-platform/safe-bash/fs/webdav";
+import type { WebDavFuseOptions, WebDavFetch } from "@poe-platform/safe-bash/fs/webdav";
 import { createApplication, type LiteralConfiguration } from "./example.mjs";
 import type { WireObservation } from "./https.mjs";
 
@@ -16,22 +19,22 @@ const original = new Uint8Array([79, 76, 68]);
 const paths = new Set<string>();
 const observations: unknown[] = [];
 const rows: { name: string; kind: string; result: string; detail?: unknown; methods: string[]; witnesses: unknown; lockWitnesses: unknown }[] = [];
-const settings: WebDavFileSystemOptions = { baseUrl: config.baseUrl, fetch: app.fetch, headers: { Authorization: config.authorization }, timeoutMs: 5000 };
+const settings: WebDavFuseOptions = { baseUrl: config.baseUrl, fetch: app.fetch, headers: { Authorization: config.authorization }, timeoutMs: 5000 };
 const reject = (code: string) => (error: unknown) => { assert.ok(error instanceof FsError); assert.equal(error.code, code); return true; };
 const sleep = (delay: number) => new Promise<void>(resolve => setTimeout(resolve, delay));
 async function seed(name: string) {
   const source = `/phase2-${name}-source`, target = `/phase2-${name}-target`;
   paths.add(source); paths.add(target);
-  await app.native.writeFile(source, payload); await app.native.writeFile(target, original);
+  await writeFuseFile(app.native, source, payload); await writeFuseFile(app.native, target, original);
   return { source, target };
 }
 async function witnesses() {
   const output: Record<string, unknown> = {};
   for (const path of paths) {
     try {
-      const stat = await app.native.lstat(path);
+      const stat = await statFusePath(app.native, path, { followFinal: false });
       output[path] = { type: stat.type, dev: stat.dev, ino: stat.ino, nlink: stat.nlink,
-        bytes: [...await app.native.readFile(path)], ...(stat.type === "symlink" ? { target: await app.native.readlink(path) } : {}) };
+        bytes: [...await readFuseFile(app.native, path)], ...(stat.type === "symlink" ? { target: await readlinkFusePath(app.native, path) } : {}) };
     } catch (error) { output[path] = { error: error instanceof FsError ? error.code : String(error) }; }
   }
   return output;
@@ -49,7 +52,7 @@ async function row(name: string, kind: "positive" | "guard", operation: () => Pr
     catch (error) { lockWitnesses.push({ path, error: String(error) }); detail ??= { witnessError: String(error) }; }
   }
   const result = { name, kind, result: detail ? "fail" : "pass", ...(detail ? { detail } : {}), methods: events.slice(start, end).map(event => event.method), witnesses: await witnesses(), lockWitnesses };
-  rows.push(result); await appendFile(`${evidence}/phase2-consumer.jsonl`, `${JSON.stringify(result)}\n`);
+  rows.push(result); await appendFile(`${evidence}/phase2-consumer.jsonl`, `${JSON.stringify(result, (_key, value) => typeof value === "bigint" ? value.toString() : value)}\n`);
   console.log(`${result.result} ${kind}: ${name}`);
 }
 const wire: WebDavFetch = (url, init) => app.fetch(url, { ...init, headers: { Authorization: config.authorization, ...Object.fromEntries(new Headers(init.headers)) }, redirect: "manual", credentials: "omit" });
@@ -73,56 +76,79 @@ async function discovery(path: string) {
 }
 
 for (const operation of ["copyFile", "rename"] as const) {
-  await row(`default direct ${operation} distinct entries with truthful callback`, "positive", async () => {
+  await row(`default direct ${operation} with stock host identity limits`, "positive", async () => {
     const { source, target } = await seed(`distinct-${operation}`);
-    await app.dav[operation](source, target);
-    assert.deepEqual(await app.native.readFile(target), payload);
-    if (operation === "rename") await assert.rejects(app.native.stat(source), reject("ENOENT"));
-    else assert.deepEqual(await app.native.readFile(source), payload);
+    if (operation === "copyFile") {
+      await assert.rejects(createNodeFsBridge(app.dav).copyFile(source, target), reject("ENOTSUP"));
+      assert.deepEqual(await readFuseFile(app.native, source), payload);
+      assert.deepEqual(await readFuseFile(app.native, target), original);
+      return;
+    }
+    await createNodeFsBridge(app.dav).rename(source, target);
+    assert.deepEqual(await readFuseFile(app.native, target), payload);
+    await assert.rejects(statFusePath(app.native, source), reject("ENOENT"));
     assert.doesNotMatch(await discovery(target), /<(?:[\w-]+:)?activelock[ >]/);
   });
   for (const alias of ["hardlink", "symlink"] as const) {
-    await row(`direct ${operation} ${alias} rejects known same before LOCK or mutation`, "guard", async () => {
+    await row(`direct ${operation} ${alias} refuses unproved identity before LOCK or mutation`, "guard", async () => {
       const { source, target } = await seed(`${operation}-${alias}`);
-      await app.native.rm(target);
-      if (alias === "hardlink") await app.native.link(source, target);
-      else await app.native.symlink(source.slice(1), target);
+      await removeFusePath(app.native, target);
+      if (alias === "hardlink") await linkFusePath(app.native, source, target);
+      else await symlinkFusePath(app.native, source.slice(1), target);
       const start = events.length;
-      await assert.rejects(app.dav[operation](source, target), reject("EINVAL"));
+      const shell = new Shell({ fs: app.dav }).use(standardCommands());
+      try {
+        const result = await shell.exec((operation === "copyFile" ? "cp " : "mv ") + source + " " + target);
+        assert.equal(result.exitCode, 1);
+        assert.match(result.stderr, /ENOTSUP|not supported/i);
+      } finally { await shell.dispose(); }
       assert.ok(events.slice(start).every(event => event.method === "PROPFIND"));
-      assert.deepEqual(await app.native.readFile(source), payload); assert.deepEqual(await app.native.readFile(target), payload);
-      assert.equal((await app.native.lstat(target)).type, alias === "symlink" ? "symlink" : "file");
+      assert.deepEqual(await readFuseFile(app.native, source), payload); assert.deepEqual(await readFuseFile(app.native, target), payload);
+      assert.equal((await statFusePath(app.native, target, { followFinal: false })).type, alias === "symlink" ? "symlink" : "file");
     });
   }
   for (const outcome of ["error", "unknown", "cancel"] as const) {
-    await row(`direct ${operation} callback ${outcome} precedes acquisition/effects`, "guard", async () => {
+    await row(`direct ${operation} native retained identity ${outcome} comparison precedes content`, "guard", async () => {
       const { source, target } = await seed(`${operation}-${outcome}`);
       const controller = new AbortController(); let calls = 0;
-      const filesystem = new WebDavFileSystem({ ...settings, compareEntry: async function(path, peer, peerPath, options) {
-        calls++; assert.equal(this, filesystem); assert.equal(peer, filesystem); assert.equal(path, source); assert.equal(peerPath, target);
-        assert.equal(options?.signal, controller.signal);
+      const filesystem = createWebDavFuseFileSystem(settings);
+      registerFuseIdentity(filesystem, async (ino, options) => {
+        calls++; assert.equal(options.signal, controller.signal);
+        await filesystem.getattr(ino, undefined, options);
         if (outcome === "error") throw new FsError("EACCES");
-        if (outcome === "cancel") { controller.abort(new FsError("ECANCELED")); return "distinct"; }
-        return "unknown";
-      } });
+        if (outcome === "cancel") controller.abort(new FsError("ECANCELED"));
+        return undefined;
+      });
       const start = events.length;
-      await assert.rejects(filesystem[operation](source, target, { signal: controller.signal }), reject(outcome === "error" ? "EACCES" : outcome === "cancel" ? "ECANCELED" : "ENOTSUP"));
-      assert.equal(calls, 1); assert.ok(events.slice(start).every(event => event.method === "PROPFIND"));
-      assert.deepEqual(await app.native.readFile(source), payload); assert.deepEqual(await app.native.readFile(target), original);
+      const left = await resolveFusePath(filesystem, source), right = await resolveFusePath(filesystem, target);
+      try {
+        const comparison = compareFuseInodes(filesystem, left.ino, filesystem, right.ino, { signal: controller.signal });
+        if (outcome === "unknown") assert.equal(await comparison, undefined);
+        else await assert.rejects(comparison, reject(outcome === "error" ? "EACCES" : "ECANCELED"));
+      } finally { await left.forget(); await right.forget(); }
+      assert.equal(calls, outcome === "unknown" ? 2 : 1);
+      assert.ok(events.slice(start).every(event => event.method === "PROPFIND"));
+      assert.deepEqual(await readFuseFile(app.native, source), payload); assert.deepEqual(await readFuseFile(app.native, target), original);
     });
   }
 }
-await row("direct lexical self-rename still observes callback error", "guard", async () => {
+await row("retained self-identity propagates native authority errors", "guard", async () => {
   const { source } = await seed("self-error");
-  const filesystem = new WebDavFileSystem({ ...settings, compareEntry: async () => { throw new FsError("EACCES"); } });
-  await assert.rejects(filesystem.rename(source, source), reject("EACCES"));
-  assert.deepEqual(await app.native.readFile(source), payload);
+  const filesystem = createWebDavFuseFileSystem(settings);
+  registerFuseIdentity(filesystem, () => { throw new FsError("EACCES"); });
+  const entry = await resolveFusePath(filesystem, source);
+  try { await assert.rejects(compareFuseInodes(filesystem, entry.ino, filesystem, entry.ino, {}), reject("EACCES")); }
+  finally { await entry.forget(); }
+  assert.deepEqual(await readFuseFile(app.native, source), payload);
 });
-await row("direct known lexical identity cannot be overridden as distinct", "guard", async () => {
+await row("invalid native comparison is rejected without content mutation", "guard", async () => {
   const { source } = await seed("self-conflict");
-  const filesystem = new WebDavFileSystem({ ...settings, compareEntry: async () => "distinct" });
-  await assert.rejects(filesystem.rename(source, source), reject("EIO"));
-  assert.deepEqual(await app.native.readFile(source), payload);
+  const filesystem = createWebDavFuseFileSystem(settings);
+  Object.defineProperty(filesystem, "sameInode", { value: async () => "invalid" });
+  const entry = await resolveFusePath(filesystem, source);
+  try { await assert.rejects(compareFuseInodes(filesystem, entry.ino, filesystem, entry.ino, {}), reject("EIO")); }
+  finally { await entry.forget(); }
+  assert.deepEqual(await readFuseFile(app.native, source), payload);
 });
 await row("raw destination lock rejects an alias URL write", "guard", async () => {
   const { target } = await seed("locked-url-alias");
@@ -131,15 +157,15 @@ await row("raw destination lock rejects an alias URL write", "guard", async () =
     const response = await wire(new URL(target.slice(1), config.aliasUrl).href, { method: "PUT", body: payload });
     observations.push({ method: "PUT-alias", path: target, status: response.status, body: await response.text() });
     assert.equal(response.status, 423);
-    assert.deepEqual(await app.native.readFile(target), original);
+    assert.deepEqual(await readFuseFile(app.native, target), original);
   } finally { await discovery(target); await unlock(target, token); }
 });
 await row("default overwrite cannot take another client's destination lock", "guard", async () => {
   const { source, target } = await seed("locked-conflict");
   const token = await acquire(target);
   try {
-    await assert.rejects(app.dav.copyFile(source, target), reject("EBUSY"));
-    assert.deepEqual(await app.native.readFile(source), payload); assert.deepEqual(await app.native.readFile(target), original);
+    await assert.rejects(writeFuseFile(app.dav, target, payload), reject("EBUSY"));
+    assert.deepEqual(await readFuseFile(app.native, source), payload); assert.deepEqual(await readFuseFile(app.native, target), original);
   } finally { await discovery(target); await unlock(target, token); }
 });
 await row("late real LOCK cancellation cleans its grant without transfer", "guard", async () => {
@@ -153,14 +179,16 @@ await row("late real LOCK cancellation cleans its grant without transfer", "guar
     if (init.method === "LOCK") { enter(); await gate; }
     return response;
   };
-  const filesystem = new WebDavFileSystem({ ...settings, fetch: delayed });
+  const filesystem = createWebDavFuseFileSystem({ ...settings, fetch: delayed });
   const start = events.length;
-  const checking = assert.rejects(filesystem.copyFile(source, target, { signal: controller.signal }), reject("ECANCELED"));
-  await entered; controller.abort();
+  const checking = assert.rejects(writeFuseFile(filesystem, target, payload, { signal: controller.signal }), reject("ECANCELED"));
+  await entered; controller.abort(new FsError("ECANCELED"));
   try { await checking; } finally { release(); }
   await sleep(100);
-  assert.ok(!events.slice(start).some(event => event.method === "COPY"));
-  assert.deepEqual(await app.native.readFile(source), payload); assert.deepEqual(await app.native.readFile(target), original);
+  assert.ok(!events.slice(start).some(event => event.method === "COPY" || event.method === "PUT"));
+  assert.deepEqual(await readFuseFile(app.native, source), payload); assert.deepEqual(await readFuseFile(app.native, target), original);
   assert.doesNotMatch(await discovery(target), /<(?:[\w-]+:)?activelock[ >]/);
 });
-await writeFile(`${evidence}/phase2-consumer.json`, JSON.stringify({ provider, rows, events, observations, publicImports: { root: import.meta.resolve("virtual-bash"), webdav: import.meta.resolve("virtual-bash/fs/webdav") } }, null, 2), { flag: "wx" });
+await writeFile(`${evidence}/phase2-consumer.json`, JSON.stringify({ provider, rows, events, observations, publicImports: { root: import.meta.resolve("@poe-platform/safe-bash"), webdav: import.meta.resolve("@poe-platform/safe-bash/fs/webdav") } }, (_key, value) => typeof value === "bigint" ? value.toString() : value, 2), { flag: "wx" });
+
+await app.dispose();

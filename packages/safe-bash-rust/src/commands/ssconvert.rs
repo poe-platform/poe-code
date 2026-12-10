@@ -1339,31 +1339,53 @@ pub(super) fn document(
 #[cfg(test)]
 mod tests {
     use super::super::{JVal, cmd_ssconvert, parse_json_stream, read_office_archive};
-    use crate::{MemoryVfs, SafeBashFs};
+    use crate::MemoryVfs;
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_directory, read_fuse_file,
+        run_fuse_future, write_fuse_file,
+    };
     use std::collections::BTreeMap;
 
     #[test]
     fn xlsx_roundtrip_preserves_data_bar_thresholds_and_color() {
         let fs = MemoryVfs::new();
-        fs.mkdir_all("/work").unwrap();
-        fs.write_file(
-            "/work/bars.xlsx",
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/work/bars.xlsx",
             include_bytes!("../../tests/fixtures/ssconvert-data-bars.xlsx"),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let result = cmd_ssconvert(
             &["bars.xlsx".into(), "out.xlsx".into()],
             "",
             "/work",
             &BTreeMap::new(),
-            &fs,
+            &fs.fuse(),
+            &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let output = fs.read_file("/work/out.xlsx").unwrap();
+        let output = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/work/out.xlsx",
+            &Default::default(),
+        ))
+        .unwrap();
         let parts = read_office_archive(&output);
         let sheet = String::from_utf8(parts["xl/worksheets/sheet1.xml"].clone()).unwrap();
         assert!(
-            sheet.contains(r#"<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>"#),
+            sheet.contains(
+                r#"<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>"#
+            ),
             "{sheet}"
         );
         assert!(result.stderr.is_empty(), "{}", result.stderr);
@@ -1372,16 +1394,33 @@ mod tests {
             "",
             "/work",
             &BTreeMap::new(),
-            &fs,
+            &fs.fuse(),
+            &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        assert_eq!(fs.read_file("/work/out.csv").unwrap(), b"10\n20\n30\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/work/out.csv",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"10\n20\n30\n"
+        );
     }
 
     #[test]
     fn merge_preserves_common_1904_dates_amounts_and_durations() {
         let fs = MemoryVfs::new();
-        fs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         for (name, bytes) in [
             (
                 "east.xlsx",
@@ -1392,7 +1431,13 @@ mod tests {
                 include_bytes!("../../tests/fixtures/ssconvert-1904-west.xlsx").as_slice(),
             ),
         ] {
-            fs.write_file(&format!("/work/{name}"), bytes).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                format!("/work/{name}").as_bytes(),
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
         }
         let result = cmd_ssconvert(
             &[
@@ -1403,7 +1448,8 @@ mod tests {
             "",
             "/work",
             &BTreeMap::new(),
-            &fs,
+            &fs.fuse(),
+            &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         let merged = super::super::load_workbook_from_file(
@@ -1411,7 +1457,8 @@ mod tests {
             "/work",
             None,
             None,
-            &fs,
+            &fs.fuse(),
+            &crate::ExecutionBudget::default(),
             &mut String::new(),
         )
         .unwrap();
@@ -1644,7 +1691,8 @@ mod tests {
     fn gnumeric_document_properties_match_production() {
         let fixture = crate::commands::codecs::gzip_decompress(include_bytes!(
             "../../tests/fixtures/ssconvert-gnumeric-properties-production.json.gz"
-        )).unwrap();
+        ))
+        .unwrap();
         check_fixture(std::str::from_utf8(&fixture).unwrap());
     }
 
@@ -1785,20 +1833,43 @@ mod tests {
         let mut failures = Vec::new();
         for case in array(field(&data[0], "cases")) {
             let fs = MemoryVfs::new();
-            fs.mkdir_all("/work").unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/work",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
             for (name, value) in object(field(case, "input")) {
-                fs.write_file(&format!("/work/{name}"), string(value).as_bytes())
-                    .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    format!("/work/{name}").as_bytes(),
+                    string(value).as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             if let Some((_, input)) = object(case).iter().find(|(key, _)| key == "inputHex") {
                 for (name, value) in object(input) {
-                    fs.write_file(&format!("/work/{name}"), &bytes(value))
-                        .unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        format!("/work/{name}").as_bytes(),
+                        &bytes(value),
+                        &Default::default(),
+                    ))
+                    .unwrap();
                 }
             }
             for path in array(field(case, "outputs")) {
-                fs.write_file(&format!("/work/{}", string(path)), b"existing output")
-                    .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    format!("/work/{}", string(path)).as_bytes(),
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             let args: Vec<_> = array(field(case, "args"))
                 .iter()
@@ -1814,21 +1885,35 @@ mod tests {
                         .collect()
                 })
                 .unwrap_or_default();
-            let result = cmd_ssconvert(&args, "", "/work", &env, &fs);
+            let result = cmd_ssconvert(
+                &args,
+                "",
+                "/work",
+                &env,
+                &fs.fuse(),
+                &crate::ExecutionBudget::default(),
+            );
             let expected = field(case, "production");
             let JVal::Number(code, _) = field(expected, "exitCode") else {
                 panic!("code")
             };
             let files = object(field(expected, "files"));
-            let actual: BTreeMap<_, _> = fs
-                .read_dir("/work")
-                .unwrap()
-                .into_iter()
-                .filter_map(|entry| {
-                    let path = format!("/work/{entry}");
-                    fs.read_file(&path).ok().map(|bytes| (entry, bytes))
-                })
-                .collect();
+            let actual: BTreeMap<_, _> =
+                read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
+                    .unwrap()
+                    .into_iter()
+                    .filter_map(|entry| {
+                        let entry = crate::vfs::bytes_to_stream_string(&entry.name);
+                        let path = format!("/work/{entry}");
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            path.as_bytes(),
+                            &Default::default(),
+                        ))
+                        .ok()
+                        .map(|bytes| (entry, bytes))
+                    })
+                    .collect();
             let same = actual.len() == files.len()
                 && files.iter().all(|(path, value)| {
                     let expected = bytes(value);

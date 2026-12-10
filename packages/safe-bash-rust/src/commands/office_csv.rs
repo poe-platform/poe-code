@@ -844,6 +844,9 @@ pub(in crate::commands) fn workbook(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
+    };
 
     #[test]
     fn formula_literal_rendering_preserves_tokens_and_bounds_expansion() {
@@ -865,7 +868,7 @@ mod tests {
 
     #[test]
     fn csv_formula_text_is_preserved_without_calculation() {
-        use crate::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+        use crate::{MemoryVfs, MemoryVfsLimits};
         for (source, limit) in [
             (
                 format!("value\n{}", "=COUNTBLANK(A1:B1)\n".repeat(1024)),
@@ -877,11 +880,38 @@ mod tests {
             let fs = MemoryVfs::with_limits(MemoryVfsLimits {
                 max_file_bytes: limit,
                 ..Default::default()
-            }).unwrap();
-            fs.write_file("/input.csv", source.as_bytes()).unwrap();
-            fs.mkdir_all("/converted").unwrap();
-            fs.write_file("/converted/input.csv", b"old").unwrap();
-            fs.write_file("/keep", b"unrelated").unwrap();
+            })
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.csv",
+                source.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/converted",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/converted/input.csv",
+                b"old",
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/keep",
+                b"unrelated",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = super::super::super::try_run_archive_command(
                 "soffice",
                 &[
@@ -895,16 +925,33 @@ mod tests {
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{source}");
-            assert_eq!(fs.read_file("/input.csv").unwrap(), source.as_bytes());
             assert_eq!(
-                fs.read_file("/converted/input.csv").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.csv",
+                    &Default::default()
+                ))
+                .unwrap(),
                 source.as_bytes()
             );
-            assert_eq!(fs.read_file("/keep").unwrap(), b"unrelated");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/converted/input.csv",
+                    &Default::default()
+                ))
+                .unwrap(),
+                source.as_bytes()
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/keep", &Default::default())).unwrap(),
+                b"unrelated"
+            );
         }
     }
 

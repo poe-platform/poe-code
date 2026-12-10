@@ -2,7 +2,6 @@ mod session;
 #[cfg(not(target_arch = "wasm32"))]
 mod typescript_bridge;
 use crate::budget::{ExecutionBudget, ShellLimits};
-use crate::fs::VfsFileEntry;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::shell::eval::{EvalError, EvalState};
 use crate::shell::parser::CommandNode;

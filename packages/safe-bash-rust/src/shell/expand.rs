@@ -29,6 +29,30 @@ pub fn glob_match_ext(pattern: &str, text: &str, nocase: bool) -> bool {
 }
 
 pub fn glob_match_full(pattern: &str, text: &str, nocase: bool, extglob: bool) -> bool {
+    // A single star between literal bytes needs no character buffers or backtracking.
+    let mut stars = pattern
+        .bytes()
+        .enumerate()
+        .filter(|(_, b)| matches!(b, b'*' | b'?' | b'[' | b'\\' | b'('));
+    let equal = |a: &[u8], b: &[u8]| {
+        if nocase {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            a == b
+        }
+    };
+    match stars.next() {
+        None => return equal(pattern.as_bytes(), text.as_bytes()),
+        Some((i, b'*')) if stars.next().is_none() => {
+            let (prefix, suffix) = pattern.as_bytes().split_at(i);
+            let suffix = &suffix[1..];
+            let bytes = text.as_bytes();
+            return bytes.len() >= prefix.len() + suffix.len()
+                && equal(prefix, &bytes[..prefix.len()])
+                && equal(suffix, &bytes[bytes.len() - suffix.len()..]);
+        }
+        _ => {}
+    }
     let p: Vec<char> = pattern.chars().collect();
     let t: Vec<char> = text.chars().collect();
     glob_match_slice(&p, &t, nocase, extglob, false)
@@ -4688,6 +4712,35 @@ mod tests {
                 Err(expected),
                 "{expr}"
             );
+        }
+    }
+
+    #[test]
+    fn simple_globs_agree_with_the_character_matcher() {
+        for pattern in [
+            "", "*", "*.py", "a*a", "λ*😀", "ab*", "*é", "ab", "AB*X", "a**b", "*(a)", r"a\*b",
+            "a?", "[a]", "!(x)",
+        ] {
+            for text in [
+                "", "a", "aa", "ABx", "ab", "ababa", "λ/😀", "λ", "λé", ".py", "a*b", "\n.py",
+                "a😀b",
+            ] {
+                for nocase in [false, true] {
+                    for extglob in [false, true] {
+                        assert_eq!(
+                            glob_match_full(pattern, text, nocase, extglob),
+                            glob_match_slice(
+                                &pattern.chars().collect::<Vec<_>>(),
+                                &text.chars().collect::<Vec<_>>(),
+                                nocase,
+                                extglob,
+                                false
+                            ),
+                            "{pattern:?} {text:?} {nocase} {extglob}"
+                        );
+                    }
+                }
+            }
         }
     }
 

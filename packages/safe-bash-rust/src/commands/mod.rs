@@ -20,6 +20,14 @@ pub mod structured;
 pub mod spreadsheet;
 pub mod text;
 
+// Each block has at most 128 matches, so its byte sum can use packed lanes.
+fn count_byte(bytes: &[u8], needle: u8) -> usize {
+    bytes
+        .chunks(128)
+        .map(|block| usize::from(block.iter().map(|&b| u8::from(b == needle)).sum::<u8>()))
+        .sum()
+}
+
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;

@@ -14,6 +14,9 @@ use super::{collect_operand, write_operand, operand_stat};
 use std::collections::BTreeMap;
 use safe_bash_command_gpg as openpgp;
 mod xxd;
+#[cfg(test)]
+#[path = "archive/zip_move_tests.rs"]
+mod zip_move_tests;
 pub(super) use xxd::cmd_xxd;
 
 pub fn try_run_archive_command(
@@ -7213,8 +7216,17 @@ fn remove_zip_sources(
             std::cmp::Reverse(m.path.bytes().filter(|&b| b == b'/').count()),
         )
     });
-    // Only successful unlinks advance the source's parent and its remaining hard links.
-    let mut advances = std::collections::HashMap::<_, u64>::new();
+    let mut originals = std::collections::HashMap::<_, Vec<_>>::new();
+    let mut directories = std::collections::HashMap::new();
+    for source in &moves {
+        let entry = source.receipt.entry.as_ref().unwrap();
+        originals.entry(entry.ino).or_default().push(entry.stat.revision.clone());
+        if source.directory {
+            directories.insert(entry.ino, entry.stat.revision.clone());
+        }
+    }
+    // Only acknowledged removals can advance an admitted source generation.
+    let mut revisions = std::collections::HashMap::<FuseInode, Option<FuseRevision>>::new();
     for ZipMove {
         source,
         directory,
@@ -7223,24 +7235,53 @@ fn remove_zip_sources(
     } in moves
     {
         let entry = receipt.entry.as_ref().unwrap();
-        let advance = advances.get(&entry.ino).copied().unwrap_or(0);
         let remove = (|| -> Result<(), String> {
             let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
-            let current = fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None })?;
-            if current.metadata.revision != entry.stat.metadata.revision.and_then(|rev| rev.checked_add(advance)) {
-                return Err("EAGAIN: ZIP move source changed".into());
+            operation.check()?;
+            let expected = revisions.get(&entry.ino).unwrap_or(&entry.stat.revision)
+                .clone().ok_or("ENOTSUP: ZIP move source has no conditional revision")?;
+            // Independent hardlink inputs must belong to the same admitted
+            // generation before they can share this operation's receipt chain.
+            if originals[&entry.ino].len() > 1 && !revisions.contains_key(&entry.ino) {
+                for original in &originals[&entry.ino] {
+                    fs.getattr(entry.ino, None, &FuseGetattrOptions {
+                        operation: operation.clone(),
+                        expected: Some(original.clone().ok_or("ENOTSUP: ZIP move source has no conditional revision")?),
+                    })?;
+                }
             }
-            let expected = current.revision.ok_or("ENOTSUP: ZIP move source has no conditional revision")?;
-            let options = FuseRemoveOptions { mutation: FuseMutationOptions { operation, ancestors: &receipt.ancestors, ..Default::default() }, expected: Some(expected), ..Default::default() };
-            if directory { run_fuse_future(fs.rmdir(receipt.parent, &receipt.name, &options))?; }
-            else { run_fuse_future(fs.unlink(receipt.parent, &receipt.name, &options))?; }
+            let mut observations = Vec::new();
+            if let Some(original) = directories.get(&receipt.parent) {
+                let expected = revisions.get(&receipt.parent).unwrap_or(original)
+                    .as_ref().ok_or("ENOTSUP: ZIP move parent has no conditional revision")?;
+                observations.push(fs.observe(FuseAtomicCondition::Revision { ino: receipt.parent, expected })?);
+            }
+            let options = FuseRemoveOptions {
+                mutation: FuseMutationOptions {
+                    operation,
+                    ancestors: &receipt.ancestors,
+                    observations: &observations,
+                    ..Default::default()
+                },
+                expected: Some(expected),
+                return_receipt: directories.contains_key(&receipt.parent) || originals[&entry.ino].len() > 1,
+            };
+            let removed = if directory {
+                run_fuse_future(fs.rmdir(receipt.parent, &receipt.name, &options))?
+            } else {
+                run_fuse_future(fs.unlink(receipt.parent, &receipt.name, &options))?
+            };
+            if options.return_receipt {
+                let removed = removed.ok_or("EIO: ZIP move removal did not return the requested receipt")?;
+                revisions.insert(entry.ino, removed.entry.revision);
+                if directories.contains_key(&receipt.parent) {
+                    revisions.insert(receipt.parent, removed.parent.revision);
+                }
+            }
             Ok(())
         })();
         match remove {
-            Ok(()) => {
-                *advances.entry(receipt.parent).or_default() += 1;
-                *advances.entry(entry.ino).or_default() += 1;
-            }
+            Ok(()) => {}
             Err(e) if e.starts_with("Execution aborted:") || e.starts_with("ECANCELED:") => return Err(e),
             Err(_) if !quiet && !directory => {
                 output.push_str(&format!(

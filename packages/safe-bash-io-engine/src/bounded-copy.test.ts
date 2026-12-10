@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { resolveFusePath, writeFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { copyCheckedSource } from "./commands/copy-source.js";
 
 for (const fail of [false, true]) test(`retained copy bounds writes and releases handles on failure=${fail}`, async () => {
-  const backing = new MemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const size = 4 * 1024 * 1024;
-  await backing.writeFile("/source", new Uint8Array(size).fill(42));
-  const core = backing.fuse!;
+  await writeFuseFile(backing, "/source", new Uint8Array(size).fill(42));
+  const core = backing;
   const expected = await resolveFusePath(core, "/source");
   let read = 0, written = 0, released = 0, pending = false;
   const fs = { ...core,
@@ -38,8 +38,8 @@ for (const fail of [false, true]) test(`retained copy bounds writes and releases
     args: [], cwd: "/", env: {}, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   try {
     // A later path replacement must not switch the already inspected source.
-    await backing.rename("/source", "/moved");
-    await backing.writeFile("/source", Uint8Array.of(9));
+    await renameFusePath(backing, "/source", "/moved");
+    await writeFuseFile(backing, "/source", Uint8Array.of(9));
     const task = copyCheckedSource(context, "/source", "/target", expected, true);
     if (fail) await assert.rejects(task, /sink failure/);
     else { await task; assert.equal(written, size); }
@@ -48,9 +48,9 @@ for (const fail of [false, true]) test(`retained copy bounds writes and releases
 });
 
 for (const actualSize of [0, 2]) test(`descriptor copy rejects a changed source size of ${actualSize}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/source", Uint8Array.of(7));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", Uint8Array.of(7));
+  const core = backing;
   const expected = await resolveFusePath(core, "/source");
   let released = 0;
   const fs = { ...core,

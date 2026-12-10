@@ -17885,42 +17885,47 @@ test("jq admits a single memory file when its JSON input is first requested", as
 });
 
 
-test("overlay noclobber publishes on last close and preserves a competing writer", async () => {
+test("overlay noclobber creates output immediately and keeps writes after failure", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs"});
   try {
     const dup = await sh.exec("set -C; exec 3>/dup 4>&3; exec 3>&-; printf abc >&4; test -e /dup; echo $?; exec 4>&-; cat /dup");
-    assert.deepEqual([dup.exitCode,dup.stdout,dup.stderr],[0,"1\nabc",""]);
+    assert.deepEqual([dup.exitCode,dup.stdout,dup.stderr],[0,"0\nabc",""]);
     const race = await sh.exec("set -C; cat >/race", {stdin:{async *[Symbol.asyncIterator]() {
       yield Buffer.from("abc");
       await writeFuseFile(sh.fs, "/race",Buffer.from("RIVAL"));
       yield Buffer.from("z");
     }}});
-    // A buffered input creates the rival before the redirect; a streaming input creates it before close.
-    const diagnostic = WebAssembly.Suspending ? "EEXIST: file already exists, overlay '/race'" : "/race: cannot overwrite existing file";
-    assert.deepEqual([race.exitCode,race.stderr,Buffer.from(await readFuseFile(sh.fs, "/race")).toString()],[1,`shell: line 1: ${diagnostic}\n`,"RIVAL"]);
+    // Buffered input creates the rival before the redirect; streaming input overwrites the open file.
+    const expectedRace = WebAssembly.Suspending
+      ? [0,"","RIVzL"]
+      : [1,"shell: line 1: /race: cannot overwrite existing file\n","RIVAL"];
+    assert.deepEqual([race.exitCode,race.stderr,Buffer.from(await readFuseFile(sh.fs, "/race")).toString()],expectedRace);
     await assert.rejects(sh.exec("set -C; cat >/abort",{stdin:"abcd",limits:{maxOutputBytes:3}}),{limit:"maxOutputBytes"});
-    await assert.rejects(statFusePath(sh.fs, "/abort"),{code:"ENOENT"});
+    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/abort")).toString(),"");
     assert.equal((await sh.exec("set -C; false >/empty")).exitCode,1);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/empty")).toString(),"");
     assert.equal((await sh.exec("set -C; echo a >/first >/missing/out")).exitCode,1);
-    await assert.rejects(statFusePath(sh.fs, "/first"),{code:"ENOENT"});
+    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/first")).toString(),"");
   } finally { await sh.dispose(); }
 });
 
 
-test("an exclusive exec descriptor reports a close conflict to its owning shell", async () => {
+test("an exclusive exec descriptor closes normally after another writer", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs"});
   try {
     const open = "set -C; exec 3>/f; set +C; echo rival >/f; ";
     for (const end of ["exit 7","exec 3>&-; echo late >/after"]) {
       await sh.exec("rm -f /f");
-      await assert.rejects(sh.exec(open+end),{name:"FsError",code:"EEXIST",syscall:"overlay",path:"/f"});
+      const result = await sh.exec(open+end);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[end === "exit 7" ? 7 : 0,"",""]);
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/f")).toString(),"rival\n");
-      await assert.rejects(statFusePath(sh.fs, "/after"),{code:"ENOENT"});
+      if (end === "exit 7") await assert.rejects(statFusePath(sh.fs, "/after"),{code:"ENOENT"});
+      else assert.equal(Buffer.from(await readFuseFile(sh.fs, "/after")).toString(),"late\n");
     }
     await sh.exec("rm /f");
     const sub = await sh.exec("("+open+"false); echo end");
-    assert.deepEqual([sub.exitCode,sub.stdout,sub.stderr],[0,"end\n","shell: line 1: EEXIST: file already exists, overlay '/f'\n"]);
+    assert.deepEqual([sub.exitCode,sub.stdout,sub.stderr],[0,"end\n",""]);
+    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/f")).toString(),"rival\n");
   } finally { await sh.dispose(); }
 });
 

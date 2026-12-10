@@ -1,6 +1,12 @@
 name: Release toolcraft packages
 on:
   workflow_dispatch:
+    inputs:
+      major:
+        description: Target major version (for example 1); empty selects the next patch
+        required: false
+        type: string
+        default: ""
 concurrency:
   # Finish the active release; accumulate newer changes in one pending run.
   queue: single
@@ -148,17 +154,22 @@ jobs:
             "$(npm view toolcraft version 2>/dev/null || echo "0.0.0")"
             "$(npm view toolcraft-openapi version 2>/dev/null || echo "0.0.0")"
           )
-          NEXT=$(node -e '
-            const semver = require("semver");
+          NEXT=$(node --input-type=module -e '
+            import semver from "semver";
+            import { selectLockstepVersion } from "./scripts/prepare-lockstep-release.mjs";
             const versions = process.argv.slice(1);
             const highest = versions.sort(semver.compare).at(-1);
-            const next = versions.every((version) => version === highest)
-              ? semver.inc(highest, "patch")
-              : highest;
+            const next = process.env.TARGET_MAJOR
+              ? selectLockstepVersion(versions, process.env.TARGET_MAJOR)
+              : versions.every((version) => version === highest)
+                ? semver.inc(highest, "patch")
+                : highest;
             if (!next) process.exit(1);
             console.log(next);
           ' "${VERSIONS[@]}")
           echo "next=${NEXT}" >> "$GITHUB_OUTPUT"
+        env:
+          TARGET_MAJOR: ${{ inputs.major }}
       - name: Prepare lockstep package versions
         uses: ./.github/actions/prepare-lockstep-release
         with:

@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("GITHUB_REPOSITORY", "poe-platform/poe-code");
   vi.stubEnv("GITHUB_STEP_SUMMARY", "summary");
-  mocks.readdirSync.mockReturnValue(["release.yml", "release-safe.yml", "release-validation.yml"]);
+  mocks.readdirSync.mockReturnValue(["release.yml", "release-safe.yml", "release-toolcraft.yml", "release-terminal-pilot.yml", "release-validation.yml"]);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -31,18 +31,27 @@ function requests() {
 }
 
 describe("release dispatch", () => {
-  it("preserves ordinary release dispatches", async () => {
-    await dispatch("Release: release-safe.yml\n");
+  it.each(["release-safe.yml", "release-toolcraft.yml", "release-terminal-pilot.yml"])("preserves ordinary %s dispatches", async (workflow) => {
+    await dispatch(`Release: ${workflow}\n`);
     expect(requests()).toEqual([
-      ["workflow", "run", "release-safe.yml", "--ref", "main", "--repo", "poe-platform/poe-code"]
+      ["workflow", "run", workflow, "--ref", "main", "--repo", "poe-platform/poe-code"]
     ]);
   });
 
-  it("passes a target major only to the safe-package release", async () => {
-    await dispatch("Release: release.yml\nRelease: release-safe.yml\nRelease-Major: 1\n");
+  it("passes a target major only to selected workflows that support it", async () => {
+    await dispatch("Release: release.yml\nRelease: release-safe.yml\nRelease: release-toolcraft.yml\nRelease: release-terminal-pilot.yml\nRelease-Major: 1\n");
     expect(requests()).toEqual([
       ["workflow", "run", "release.yml", "--ref", "main", "--repo", "poe-platform/poe-code"],
-      ["workflow", "run", "release-safe.yml", "--ref", "main", "--repo", "poe-platform/poe-code", "--field", "major=1"]
+      ["workflow", "run", "release-safe.yml", "--ref", "main", "--repo", "poe-platform/poe-code", "--field", "major=1"],
+      ["workflow", "run", "release-toolcraft.yml", "--ref", "main", "--repo", "poe-platform/poe-code", "--field", "major=1"],
+      ["workflow", "run", "release-terminal-pilot.yml", "--ref", "main", "--repo", "poe-platform/poe-code", "--field", "major=1"]
+    ]);
+  });
+
+  it.each(["release-toolcraft.yml", "release-terminal-pilot.yml"])("allows a %s major without a safe-package dispatch", async (workflow) => {
+    await dispatch(`Release: ${workflow}\nRelease-Major: 1\n`);
+    expect(requests()).toEqual([
+      ["workflow", "run", workflow, "--ref", "main", "--repo", "poe-platform/poe-code", "--field", "major=1"]
     ]);
   });
 
@@ -64,8 +73,8 @@ describe("release dispatch", () => {
     }
   );
 
-  it("rejects a major request without a safe-package release", async () => {
-    await expect(dispatch("Release: release.yml\nRelease-Major: 1\n")).rejects.toThrow("requires Release: release-safe.yml");
+  it("rejects a major request without a supported release", async () => {
+    await expect(dispatch("Release: release.yml\nRelease-Major: 1\n")).rejects.toThrow("Release-Major requires");
     expect(requests()).toEqual([]);
   });
 

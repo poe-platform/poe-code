@@ -42,7 +42,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   const libraries = new Map<string, NodeLibrary[string]>();
   for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
     if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
-      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib', 'constants'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
     if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
     libraries.set(name, loader);
@@ -390,7 +390,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (typeof values[0] === 'number') throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
-            case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size) }; break; }
+            case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size), mode: stat.mode }; break; }
             case 'realpath': {
               const [name, native] = values;
               if (typeof name !== 'string' || name.includes('\0')) throw new TypeError('Expected a virtual path');

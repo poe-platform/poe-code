@@ -138,7 +138,11 @@ const fs = {
     });
   },
   existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
-  statSync(path) { const stat = call('stat', path); return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'}; },
+  statSync(path) {
+    const stat = call('stat', path), types = {file:fs.constants.S_IFREG,directory:fs.constants.S_IFDIR,symlink:fs.constants.S_IFLNK,character:fs.constants.S_IFCHR,fifo:fs.constants.S_IFIFO,socket:fs.constants.S_IFSOCK};
+    if (stat.mode !== undefined) stat.mode |= types[stat.type];
+    return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'};
+  },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
 };
 for (const native of [false, true]) {

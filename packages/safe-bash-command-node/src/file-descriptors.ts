@@ -1,5 +1,28 @@
 /** Numeric descriptors identify only handles owned by the current invocation. */
 export const fileDescriptorsSource = String.raw`
+const fsConstants = Object.freeze({
+  O_RDONLY:0,O_WRONLY:1,O_RDWR:2,O_CREAT:64,O_EXCL:128,O_TRUNC:512,O_APPEND:1024,
+  S_IFMT:0o170000,S_IFREG:0o100000,S_IFDIR:0o040000,S_IFCHR:0o020000,
+  S_IFBLK:0o060000,S_IFIFO:0o010000,S_IFLNK:0o120000,S_IFSOCK:0o140000,
+  S_IRWXU:0o700,S_IRUSR:0o400,S_IWUSR:0o200,S_IXUSR:0o100,
+  S_IRWXG:0o070,S_IRGRP:0o040,S_IWGRP:0o020,S_IXGRP:0o010,
+  S_IRWXO:0o007,S_IROTH:0o004,S_IWOTH:0o002,S_IXOTH:0o001,
+});
+fs.constants = fsConstants; builtins.constants = fsConstants;
+const fileOpenFlags = {r:fsConstants.O_RDONLY,'r+':fsConstants.O_RDWR};
+for (const [flag, options] of [
+  ['w',fsConstants.O_CREAT|fsConstants.O_TRUNC],['wx',fsConstants.O_CREAT|fsConstants.O_TRUNC|fsConstants.O_EXCL],
+  ['a',fsConstants.O_CREAT|fsConstants.O_APPEND],['ax',fsConstants.O_CREAT|fsConstants.O_APPEND|fsConstants.O_EXCL],
+]) {
+  fileOpenFlags[flag] = fsConstants.O_WRONLY|options;
+  fileOpenFlags[flag+'+'] = fsConstants.O_RDWR|options;
+}
+const fileFlags = value => {
+  if (typeof value === 'number') {
+    for (const [flag, bits] of Object.entries(fileOpenFlags)) if (value === bits) return flag;
+  } else if (typeof value === 'string' && Object.hasOwn(fileOpenFlags, value)) return value;
+  throw new TypeError('Unsupported file flags');
+};
 const descriptor = fd => {
   if (!Number.isSafeInteger(fd) || fd < 0) throw new TypeError('Expected a nonnegative file descriptor');
 };
@@ -12,7 +35,7 @@ const descriptorBytes = value => {
 };
 Object.assign(fs, {
   openSync(path, flags = 'r', mode) {
-    if (!['r','r+','w','wx','w+','wx+','a','ax','a+','ax+'].includes(flags)) throw new TypeError('Unsupported file flags');
+    flags = fileFlags(flags);
     if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
     return call('fileOpen', path, flags, flags !== 'r', 0, mode);
   },

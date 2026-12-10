@@ -485,3 +485,15 @@ support from import-only smoke tests or substitute APIs.
   Verification passes 177 unit tests, 36 integrations, scoped lint/typecheck,
   maintained build and local workerd callback compression (3,908,170 compressed
   bytes, five WASM modules). Package CI for the prior increment was pending.
+- Callback compression is verified on remote main as 18d1b31cf9. Added virtual
+  filesystem constants, numeric equivalents of the supported string open flags
+  for descriptors/streams, and stat mode bits derived from provider permissions
+  and type. Unknown permissions stay absent; unsupported numeric combinations
+  fail before file effects. Verification passes 183 unit tests, 36 integrations,
+  scoped lint/typecheck/build and local workerd (3,908,809 compressed bytes).
+- ExcelJS now reaches missing util.inherits in lazystream. Unminified probes
+  located PDFKit's remaining URL failure in unicode-properties/binaryTrie.node.js:
+  esbuild's CJS conversion replaces import.meta with an empty object before
+  its data.trie URL is constructed. This is a bundle/asset-preparation gap;
+  the prepared browser workflow remains separately qualified. Latest Package CI
+  was in progress on a newer main commit; no release/publication claimed.

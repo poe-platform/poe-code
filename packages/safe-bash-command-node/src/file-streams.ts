@@ -7,7 +7,7 @@ const fileStreamOptions = (path, options, writable) => {
   if (options === null || typeof options !== 'object') throw new TypeError('Expected file stream options');
   for (const key of Object.keys(options)) if (!['flags','encoding','mode','start','end','highWaterMark','signal','autoClose','emitClose'].includes(key)) throw new TypeError('Unsupported file stream option: ' + key);
   if (options.autoClose !== undefined && options.autoClose !== true) throw new TypeError('File streams require autoClose');
-  const flags = options.flags ?? (writable ? 'w' : 'r');
+  const flags = fileFlags(options.flags ?? (writable ? 'w' : 'r'));
   if (!(writable ? ['w','wx','a','ax','r+','w+','wx+','a+','ax+'] : ['r','r+']).includes(flags)) throw new TypeError('Unsupported file stream flags');
   const start = options.start ?? 0, end = options.end ?? Infinity, mode = options.mode;
   if (!Number.isSafeInteger(start) || start < 0 || (end !== Infinity && (!Number.isSafeInteger(end) || end < start))) throw new RangeError('Invalid file stream range');

@@ -1269,3 +1269,275 @@ fn preserve_identity_revalidates_file_kind_even_with_a_provider_constructed_rece
     .unwrap();
     ready(fs.destroy()).unwrap();
 }
+
+fn batch_file<'a>(
+    parent: FuseInode,
+    name: &[u8],
+    expected: Option<FuseRevision>,
+    source: Box<dyn FuseByteSource + 'a>,
+) -> FuseBatchFile<'a> {
+    FuseBatchFile {
+        parent,
+        name: name.to_vec(),
+        source,
+        expected,
+        mode: None,
+        max_bytes: None,
+        atime_ns: None,
+        mtime_ns: None,
+    }
+}
+
+#[test]
+fn batch_preflights_every_target_before_acquiring_a_producer() {
+    let fs = MemoryVfs::new().fuse();
+    let other = MemoryVfs::new().fuse();
+    for (parent, code) in [(fs.root(), "EINVAL:"), (other.root(), "EBADF:")] {
+        let (first, first_polls, _) = source(&[b"A"], false);
+        let (second, second_polls, _) = source(&[b"B"], false);
+        let files = vec![
+            batch_file(fs.root(), b"a", None, first),
+            batch_file(parent, b"a", None, second),
+        ];
+        let error = ready(fs.publish_batch(files, &Default::default())).unwrap_err();
+        assert!(error.starts_with(code), "{error}");
+        assert_eq!(first_polls.load(Ordering::Relaxed), 0);
+        assert_eq!(second_polls.load(Ordering::Relaxed), 0);
+        assert!(fs.lookup(fs.root(), b"a", &Default::default()).is_err());
+    }
+}
+
+#[test]
+fn batch_commits_ordered_new_inodes_and_preserves_the_replaced_reader() {
+    use safe_bash_rust::vfs::fuse_runtime::read_fuse_file;
+    let fs = MemoryVfs::new().fuse();
+    let old = ready(fs.publish(
+        fs.root(),
+        b"b",
+        source(&[b"old"], false).0,
+        &Default::default(),
+    ))
+    .unwrap()
+    .entry;
+    let old_fh = ready(fs.open(
+        old.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut first = batch_file(
+        fs.root(),
+        b"b",
+        old.stat.revision.clone(),
+        source(&[b"n", b"ew"], false).0,
+    );
+    first.mode = Some(0o640);
+    first.mtime_ns = Some(123_000_000);
+    let second = batch_file(fs.root(), b"a", None, source(&[b"A"], false).0);
+    let result = ready(fs.publish_batch(vec![first, second], &Default::default())).unwrap();
+    assert_eq!(result.len(), 2);
+    assert_ne!(result[0].ino, old.ino);
+    assert_eq!(result[0].stat.metadata.mode & 0o7777, 0o640);
+    assert_eq!(result[0].stat.metadata.mtime_ms, 123.0);
+    assert_eq!(result[0].stat.metadata.size, 3);
+    assert_eq!(result[1].stat.metadata.size, 1);
+    assert_eq!(
+        ready(read_fuse_file(&fs, b"/b", &Default::default())).unwrap(),
+        b"new"
+    );
+    assert_eq!(
+        ready(read_fuse_file(&fs, b"/a", &Default::default())).unwrap(),
+        b"A"
+    );
+    assert_eq!(
+        fs.read(old.ino, old_fh, 0, 8, &Default::default()).unwrap(),
+        b"old"
+    );
+    fs.release(old.ino, old_fh, &Default::default()).unwrap();
+    fs.forget(old.ino, 1).unwrap();
+    for entry in result {
+        fs.forget(entry.ino, 1).unwrap();
+    }
+}
+
+#[test]
+fn batch_checks_source_bindings_at_commit_without_publishing_an_earlier_member() {
+    use safe_bash_rust::vfs::fuse_runtime::read_fuse_file;
+    struct Change<'a> {
+        fs: &'a dyn FuseFileSystem,
+        entry: Option<FuseEntry>,
+    }
+    impl FuseByteSource for Change<'_> {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            let Some(entry) = self.entry.take() else {
+                return Poll::Ready(None);
+            };
+            let changed = ready(self.fs.publish(
+                self.fs.root(),
+                b"input",
+                source(&[b"next"], false).0,
+                &FusePublicationOptions {
+                    expected: entry.stat.revision,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            self.fs.forget(changed.entry.ino, 1).unwrap();
+            self.fs.forget(entry.ino, 1).unwrap();
+            Poll::Ready(Some(Ok(b"B".to_vec())))
+        }
+
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    let fs = MemoryVfs::new().fuse();
+    let input = ready(fs.publish(
+        fs.root(),
+        b"input",
+        source(&[b"original"], false).0,
+        &Default::default(),
+    ))
+    .unwrap()
+    .entry;
+    let bindings = [FuseEntryBinding {
+        parent: fs.root(),
+        name: b"input".to_vec(),
+        expected: input.stat.revision.clone(),
+    }];
+    let (first, _, closed) = source(&[b"A"], false);
+    let files = vec![
+        batch_file(fs.root(), b"a", None, first),
+        batch_file(
+            fs.root(),
+            b"b",
+            None,
+            Box::new(Change {
+                fs: &fs,
+                entry: Some(input),
+            }),
+        ),
+    ];
+    let error = ready(fs.publish_batch(
+        files,
+        &FuseMutationOptions {
+            entries: &bindings,
+            ..Default::default()
+        },
+    ))
+    .unwrap_err();
+    assert!(error.starts_with("EAGAIN:"), "{error}");
+    assert_eq!(closed.load(Ordering::Relaxed), 1);
+    for name in [b"a", b"b"] {
+        assert!(fs.lookup(fs.root(), name, &Default::default()).is_err());
+    }
+    assert_eq!(
+        ready(read_fuse_file(&fs, b"/input", &Default::default())).unwrap(),
+        b"next"
+    );
+}
+
+#[test]
+fn batch_rolls_back_limits_and_cancellation_then_reuses_the_capacity() {
+    let fs = MemoryVfs::with_limits(safe_bash_rust::MemoryVfsLimits {
+        max_total_bytes: 3,
+        ..Default::default()
+    })
+    .unwrap()
+    .fuse();
+    let make =
+        |name: &[u8], bytes: &[u8]| batch_file(fs.root(), name, None, source(&[bytes], false).0);
+    let error = ready(fs.publish_batch(
+        vec![make(b"a", b"AA"), make(b"b", b"BB")],
+        &Default::default(),
+    ))
+    .unwrap_err();
+    assert!(error.starts_with("ENOSPC:"), "{error}");
+    let (pending, _, closed) = source(&[], true);
+    let cancel = CancellationToken::new();
+    let options = FuseMutationOptions {
+        operation: FuseOptions {
+            cancel: Some(&cancel),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut batch = fs.publish_batch(
+        vec![
+            make(b"a", b"AA"),
+            batch_file(fs.root(), b"b", None, pending),
+        ],
+        &options,
+    );
+    let wakes = Arc::new(WakeCount(AtomicUsize::new(0)));
+    let waker = Waker::from(wakes.clone());
+    let mut cx = Context::from_waker(&waker);
+    assert!(batch.as_mut().poll(&mut cx).is_pending());
+    for name in [b"a", b"b"] {
+        assert!(fs.lookup(fs.root(), name, &Default::default()).is_err());
+    }
+    cancel.cancel();
+    assert!(wakes.0.load(Ordering::Relaxed) > 0);
+    let Poll::Ready(Err(error)) = batch.as_mut().poll(&mut cx) else {
+        panic!("cancelled batch did not settle");
+    };
+    assert!(error.starts_with("ECANCELED:"), "{error}");
+    assert_eq!(closed.load(Ordering::Relaxed), 1);
+    drop(batch);
+    let entries = ready(fs.publish_batch(
+        vec![make(b"a", b"AA"), make(b"b", b"B")],
+        &Default::default(),
+    ))
+    .unwrap();
+    for entry in entries {
+        fs.forget(entry.ino, 1).unwrap();
+    }
+}
+
+#[test]
+fn batch_reclaims_quota_when_it_replaces_every_closed_link() {
+    let fs = MemoryVfs::with_limits(safe_bash_rust::MemoryVfsLimits {
+        max_total_bytes: 3,
+        ..Default::default()
+    })
+    .unwrap()
+    .fuse();
+    let first = ready(fs.publish(
+        fs.root(),
+        b"a",
+        source(&[b"old"], false).0,
+        &Default::default(),
+    ))
+    .unwrap()
+    .entry;
+    let second = ready(fs.link(first.ino, fs.root(), b"b", &Default::default())).unwrap();
+    fs.forget(first.ino, 1).unwrap();
+    fs.forget(second.ino, 1).unwrap();
+    let snapshot = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
+    fs.forget(snapshot.ino, 1).unwrap();
+    let files = vec![
+        batch_file(
+            fs.root(),
+            b"a",
+            snapshot.stat.revision.clone(),
+            source(&[b"A"], false).0,
+        ),
+        batch_file(
+            fs.root(),
+            b"b",
+            snapshot.stat.revision,
+            source(&[b"BB"], false).0,
+        ),
+    ];
+    let entries = ready(fs.publish_batch(files, &Default::default())).unwrap();
+    assert_ne!(entries[0].ino, entries[1].ino);
+    for entry in entries {
+        fs.forget(entry.ino, 1).unwrap();
+    }
+}

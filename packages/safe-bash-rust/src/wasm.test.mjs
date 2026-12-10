@@ -7977,17 +7977,20 @@ test("host retained reads keep the opened object, bound each range and close aft
   const fs=createMemoryFuseFileSystem(),sh=new RustWasmBash({cwd:"/"});
   const bytes=new Uint8Array(140000).fill(65);bytes[bytes.length-1]=10;
   await writeFuseFile(fs, "/input",bytes);
-  const open=fs.open.bind(fs), read=fs.read.bind(fs), release=fs.release.bind(fs);
+  const read=fs.read.bind(fs), release=fs.release.bind(fs);
   let calls=0,closed=0,max=0,bad=false,oversized=0;
   const readers=new Set();
-  fs.open=async(ino,options)=>{
-    const fh=await open(ino,options);
-    if(options.access==="read"){
-      readers.add(fh);
-      if(!calls++){await renameFusePath(fs, "/input","/old");await writeFuseFile(fs, "/input",Uint8Array.of(66,10));}
-    }
-    return fh;
-  };
+  for (const method of ["open", "openSnapshot"]) {
+    const acquire=fs[method].bind(fs);
+    fs[method]=async(...args)=>{
+      const fh=await acquire(...args);
+      if(method!=="open" || args[1].access==="read"){
+        readers.add(fh);
+        if(!calls++){await renameFusePath(fs, "/input","/old");await writeFuseFile(fs, "/input",Uint8Array.of(66,10));}
+      }
+      return fh;
+    };
+  }
   fs.read=async(ino,fh,offset,count,controls)=>{
     if(!readers.has(fh))return read(ino,fh,offset,count,controls);
     max=Math.max(max,count);
@@ -8014,10 +8017,13 @@ test("host retained reads keep the opened object, bound each range and close aft
 test("a supplied filesystem keeps redirected descriptors on the opened file after a rename",{skip:!WebAssembly.Suspending},async()=>{
 
   const fs=createMemoryFuseFileSystem(),bash=new RustWasmBash({cwd:"/"});
-  const handles=new Set(),open=fs.open.bind(fs),create=fs.create.bind(fs),release=fs.release.bind(fs);
-  fs.open=async(...args)=>{
-    const fh=await open(...args);handles.add(fh);return fh;
-  };
+  const handles=new Set(),create=fs.create.bind(fs),release=fs.release.bind(fs);
+  for (const method of ["open", "openSnapshot"]) {
+    const acquire=fs[method].bind(fs);
+    fs[method]=async(...args)=>{
+      const fh=await acquire(...args);handles.add(fh);return fh;
+    };
+  }
   fs.create=async(...args)=>{
     const entry=await create(...args);handles.add(entry.fh);return entry;
   };

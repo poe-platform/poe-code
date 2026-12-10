@@ -352,7 +352,7 @@ class WebDavTransport {
       if (!node.linked) return error("ENOENT");
       if (node.stat!.type !== "file") return error("EISDIR");
       if (!["read", "write", "readwrite"].includes(access)) return error("EINVAL");
-      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: range?.start ?? 0n, eof: false, queue: Promise.resolve(), staged: options.writeOperation === "append", dirty: false, ...(range ? { range } : {}) };
+      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: range?.start ?? 0n, eof: false, queue: Promise.resolve(), staged: options.writeOperation === "append" || options.writeOperation === "write", dirty: false, ...(range ? { range } : {}) };
       if (initial) held.data = initial;
       else {
         const headers = { "Accept-Encoding": "identity", ...(node.etag ? { "If-Match": node.etag } : {}) };
@@ -584,12 +584,14 @@ class WebDavTransport {
           try { return { ino: node.ino, attr: describe(node), fh: await acquire(node, options.access ?? "write", { ...options, writeOperation: "append" }), creation: "opened" }; }
           catch (cause) { node.references--; retire(node); throw cause; }
         }
-        if (options.flag === "a" || options.flag === "ax") {
+        if (options.flag === "a" || options.flag === "ax" || options.writeOperation === "write") {
+          const expected = existing ? validator(host.etags.get(existing)) : null;
+          if (expected === undefined) return error("ENOTSUP");
           const node = retain(path, responseStat(0, new Headers()), true);
           try {
-            const fh = await acquire(node, options.access ?? "write", { ...options, writeOperation: "append" }, new Uint8Array());
-            const held = handle(node.ino, fh); held.etag = null; held.dirty = true;
-            return { ino: node.ino, attr: describe(node), fh, creation: "created" };
+            const fh = await acquire(node, options.access ?? "write", { ...options, writeOperation: options.writeOperation ?? "append" }, new Uint8Array());
+            const held = handle(node.ino, fh); held.etag = expected; held.dirty = true;
+            return { ino: node.ino, attr: describe(node), fh, creation: existing ? "truncated" : "created" };
           } catch (cause) { node.references--; retire(node); throw cause; }
         }
         const stat = await put(path, new Uint8Array(), options, exclusive || !existing ? null : validator(host.etags.get(existing)));

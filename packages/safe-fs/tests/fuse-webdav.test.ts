@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { createNodeFsBridge } from "@poe-code/safe-fs/node";
 import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { openFuseFile, readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { MockDav, multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
@@ -119,4 +120,111 @@ test("WebDAV refuses unsupported cleanup and guarded create before requests or p
     assert.equal(requested, false);
     assert.equal(acquired, false);
     await fs.destroy();
+});
+
+test("WebDAV compound writes retain their validator through truncate and chunks", async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    server.files.set("/file", bytes("original"));
+    const tag = server.etag("/file");
+    const file = await openFuseFile(fs, "/file", { flag: "w", writeOperation: "write" });
+    try {
+        assert.equal((await fs.fileInfo!(file.ino, file.fh)).publication, "conditional");
+        assert.deepEqual(server.files.get("/file"), bytes("original"));
+        await fs.write!(file.ino, file.fh, 0n, bytes("new"));
+        await fs.write!(file.ino, file.fh, 3n, bytes(" bytes"));
+        assert.equal(server.requests.filter(request => request.init.method === "PUT").length, 0);
+        await fs.flush!(file.ino, file.fh);
+        assert.deepEqual(server.files.get("/file"), bytes("new bytes"));
+        const puts = server.requests.filter(request => request.init.method === "PUT");
+        assert.equal(puts.length, 1);
+        assert.equal(puts[0]!.headers.get("If-Match"), tag);
+        const before = server.requests.length;
+        await assert.rejects(fs.write!(file.ino, file.fh, 0n, bytes("again")), { code: "ENOTSUP" });
+        assert.equal(server.requests.length, before);
+    } finally { await file.release({ discard: true }); await fs.destroy(); }
+});
+
+test("WebDAV whole-file replacement succeeds when PUT omits ETag while raw open still truncates", async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    try {
+        await writeFuseFile(fs, "/file", bytes("old"));
+        const before = server.requests.length, tag = server.etag("/file");
+        const replacement = new Uint8Array(131073).fill(42);
+        await writeFuseFile(fs, "/file", replacement);
+        assert.deepEqual(server.files.get("/file"), replacement);
+        const puts = server.requests.slice(before).filter(request => request.init.method === "PUT");
+        assert.equal(puts.length, 1);
+        assert.equal(puts[0]!.headers.get("If-Match"), tag);
+        const raw = await openFuseFile(fs, "/file", { flag: "w" });
+        try { assert.deepEqual(server.files.get("/file"), new Uint8Array()); }
+        finally { await raw.release(); }
+    } finally { await fs.destroy(); }
+});
+
+for (const failure of ["producer", "abort"] as const) test("WebDAV compound write discards private bytes after " + failure, async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    const controller = new AbortController(), reason = new Error(failure);
+    server.files.set("/file", bytes("original"));
+    async function* input() {
+        yield bytes("partial");
+        if (failure === "abort") controller.abort(reason);
+        else throw reason;
+    }
+    try {
+        await assert.rejects(writeFuseFile(fs, "/file", input(), { signal: controller.signal }), error => error === reason);
+        assert.deepEqual(server.files.get("/file"), bytes("original"));
+        assert.equal(server.requests.filter(request => request.init.method === "PUT").length, 0);
+    } finally { await fs.destroy(); }
+});
+
+for (const exclusive of [false, true]) for (const failure of ["read", "abort"] as const) test("WebDAV copy discards staged output after " + failure + ", exclusive=" + exclusive, async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    server.files.set("/source", bytes("source"));
+    if (!exclusive) server.files.set("/target", bytes("original"));
+    const controller = new AbortController();
+    const reason = new Error("source failed"), read = fs.read.bind(fs), release = fs.release.bind(fs);
+    const discarded: boolean[] = [];
+    let released!: () => void;
+    const cleanup = new Promise<void>(resolve => { released = resolve; });
+    fs.read = async (...args) => {
+        if (args[2] !== 0n) { if (failure === "abort") controller.abort(reason); throw reason; }
+        return read(...args);
+    };
+    fs.release = async (ino, fh, options) => {
+        await release(ino, fh, options);
+        discarded.push(options?.discard === true);
+        if (discarded.length === 2) released();
+    };
+    try {
+        await assert.rejects(createNodeFsBridge(fs, { signal: controller.signal }).copyFile("/source", "/target", exclusive ? 1 : 0), error => failure === "read" ? error === reason
+            : error instanceof Error && error.name === "AbortError" && "code" in error && error.code === "ABORT_ERR");
+        await cleanup;
+        assert.deepEqual(server.files.get("/target"), exclusive ? undefined : bytes("original"));
+        assert.deepEqual(server.files.get("/source"), bytes("source"));
+        assert.equal(server.requests.filter(request => request.init.method === "PUT").length, 0);
+        assert.deepEqual(discarded.sort(), [false, true]);
+    } finally { await fs.destroy(); }
+});
+
+test("WebDAV exclusive copy publishes once and preserves a writer after its acknowledgement", async () => {
+    const server = new MockDav();
+    server.files.set("/source", bytes("source"));
+    const winner = bytes("winner");
+    let puts = 0;
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+        const response = await server.fetch(url, init);
+        if (init.method === "PUT") {
+            puts++;
+            assert.equal(new Headers(init.headers).get("If-None-Match"), "*");
+            assert.deepEqual(server.files.get("/target"), bytes("source"));
+            server.files.set("/target", winner);
+        }
+        return response;
+    } });
+    try {
+        await createNodeFsBridge(fs).copyFile("/source", "/target", 1);
+        assert.equal(puts, 1);
+        assert.deepEqual(server.files.get("/target"), winner);
+        assert.deepEqual(server.files.get("/source"), bytes("source"));
+    } finally { await fs.destroy(); }
 });

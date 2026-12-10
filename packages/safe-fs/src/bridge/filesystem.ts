@@ -431,7 +431,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       } catch (error) { failed = true; throw error; }
       finally {
         await finishCleanup(async () => {
-          const results = await Promise.allSettled([input?.release(), output?.release()]);
+          const results = await Promise.allSettled([input?.release(), output?.release(failed ? { discard: true } : undefined)]);
           const failure = results.find(result => result.status === 'rejected');
           if (failure?.status === 'rejected') throw failure.reason;
         }, failed);

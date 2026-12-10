@@ -269,7 +269,7 @@ impl SedQueue<'_> {
                 SedAppend::File(path) => {
                     let limit = self.budget.remaining_output_bytes();
                     let result = (|| {
-                        let mut next = super::coreutils::open_record_input(&path, "/", self.fs, self.budget, false)?;
+                        let mut next = super::coreutils::open_record_input(&path, "/", self.fs, self.budget, false, 65536)?;
                         let mut chunk = Vec::new();
                         loop {
                             next(&mut chunk)?;

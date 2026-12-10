@@ -1549,7 +1549,7 @@ pub(super) fn read_program(
             super::super::coreutils::stream_file_error(e, "readStream", path),
         )
     };
-    let mut next = crate::commands::coreutils::open_record_input(path, "/", fs, budget, false)
+    let mut next = crate::commands::coreutils::open_record_input(path, "/", fs, budget, false, 65536)
         .map_err(read_error)?;
     let memory = budget.limits.max_memory_bytes;
     let mut bytes = Vec::new();

@@ -35,6 +35,7 @@ impl<'a> Reader<'a> {
                     Source::Named(path) => {
                         let mut next = super::super::coreutils::open_record_input(
                             path, "/", fs, budget, false,
+                            65536,
                         )?;
                         next(&mut self.chunk)?;
                         self.source = Source::File(next);

@@ -1,7 +1,7 @@
 import { statFusePath, readlinkFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { dirname, FsError, joinPath, type CommandContext } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { codeOf } from "safe-bash-io-engine/internal";
+import { codeOf } from "../internal.js";
 
 export async function canonicalizeExistingParent(context: CommandContext, path: string, requireFinal = false): Promise<string> {
   try { return await realpathFusePath(context.fs, path, { signal: context.signal }); }

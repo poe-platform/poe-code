@@ -1,7 +1,7 @@
 import { statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { dirname, joinPath, type CommandContext } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { codeOf } from "safe-bash-io-engine/internal";
+import { codeOf } from "../internal.js";
 
 export async function canonicalizeReadlinkMissing(context: CommandContext, path: string): Promise<string> {
   const pending: (string | { readonly link: string })[] = path.split("/").reverse();

@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/core";
 import type { Json } from "safe-bash-query-engine/limits";
-import type { XmlBudget } from "safe-bash-xml-engine/limits";
+import type { XmlBudget } from "./limits.js";
 
 // Python yq's xq uses xmltodict's attribute, text and repeated-child mapping.
 export async function xmlToJson(root: XmlElement, budget: XmlBudget): Promise<Json> {

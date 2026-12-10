@@ -1,6 +1,6 @@
 import { statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { dirname, FsError, type CommandContext } from "safe-bash-contracts";
-import { codeOf } from "safe-bash-io-engine/internal";
+import { codeOf } from "../internal.js";
 
 /** Resolve final symlinks while allowing their target to be created exclusively. */
 export async function touchTarget(context: CommandContext, path: string): Promise<string> {

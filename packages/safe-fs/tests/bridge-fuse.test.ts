@@ -2,8 +2,14 @@ import { expect, it } from 'vitest';
 import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
 import { createNodeFsBridge } from '../src/node/filesystem.js';
 import { readFuseFile, writeFuseFile, statFusePath } from '../src/fs/fuse-runtime.js';
-import { mkdirFusePath, symlinkFusePath } from '../src/fs/fuse-path-mutations.js';
+import { mkdirFusePath, symlinkFusePath, linkFusePath } from '../src/fs/fuse-path-mutations.js';
 import { scopeFuseFileSystem } from '../src/fs/fuse-scoped.js';
+
+import { FsError } from '../src/contracts/errors.js';
+import { createS3FuseFileSystem } from '../src/fs/s3/fuse.js';
+import { MockS3Client } from '../src/fs/s3/mock.js';
+import { createWebDavFuseFileSystem } from '../src/fs/webdav/webdav.js';
+import { MockDav } from './migration/fs/webdav/mock.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
@@ -98,4 +104,60 @@ it('refuses copying when the backend cannot establish distinct inode identity', 
   expect(await readFuseFile(core, '/source')).toEqual(bytes('source'));
   expect(await readFuseFile(core, '/destination')).toEqual(bytes('destination'));
   await core.destroy();
+});
+
+
+for (const provider of ['S3', 'WebDAV']) {
+  it(`copies new ${provider} outputs without invented metadata or published identity`, async () => {
+    const core = provider === 'S3'
+      ? createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ['bucket'] }), bucket: 'bucket' })
+      : createWebDavFuseFileSystem({ baseUrl: 'https://example.test/dav/', fetch: new MockDav().fetch });
+    const bridge = createNodeFsBridge(core);
+    const contents = Uint8Array.from({ length: 131073 }, (_, index) => index % 256);
+    try {
+      await writeFuseFile(core, '/source', contents);
+      await bridge.copyFile('/source', '/copy');
+      expect(await readFuseFile(core, '/copy')).toEqual(contents);
+      await writeFuseFile(core, '/source', bytes('changed'));
+      await expect(bridge.copyFile('/source', '/copy', 1)).rejects.toMatchObject({ code: 'EEXIST' });
+      expect(await readFuseFile(core, '/copy')).toEqual(contents);
+      await bridge.copyFile('/source', '/exclusive', 1);
+      expect(await readFuseFile(core, '/exclusive')).toEqual(bytes('changed'));
+      await bridge.copyFile('/source', '/copy');
+      expect(await readFuseFile(core, '/copy')).toEqual(bytes('changed'));
+      expect(await readFuseFile(core, '/source')).toEqual(bytes('changed'));
+    } finally { await core.destroy(); }
+  });
+}
+
+it('preserves known source permissions when creating a copied file', async () => {
+  const core = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(core, '/source', bytes('source'), { mode: 0o640 });
+    await createNodeFsBridge(core).copyFile('/source', '/copy');
+    expect((await statFusePath(core, '/copy')).mode! & 0o7777).toBe(0o640);
+  } finally { await core.destroy(); }
+});
+
+it('keeps alias checks when creation races with an existing destination', async () => {
+  const core = createMemoryFuseFileSystem();
+  await writeFuseFile(core, '/source', bytes('source'));
+  await linkFusePath(core, '/source', '/alias');
+  let hidden = false;
+  const bridge = createNodeFsBridge({
+    ...core,
+    async lookup(parent, name, options) {
+      if (!hidden && new TextDecoder().decode(name) === 'alias') {
+        hidden = true;
+        throw new FsError('ENOENT');
+      }
+      return core.lookup(parent, name, options);
+    },
+  });
+  try {
+    await expect(bridge.copyFile('/source', '/alias')).rejects.toMatchObject({ code: 'EINVAL' });
+    expect(hidden).toBe(true);
+    expect(await readFuseFile(core, '/source')).toEqual(bytes('source'));
+    expect(await readFuseFile(core, '/alias')).toEqual(bytes('source'));
+  } finally { await core.destroy(); }
 });

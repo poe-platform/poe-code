@@ -4,10 +4,18 @@ import { createRustWasmBash } from "@poe-code/safe-bash-rust";
 async function test() {
   const [shell, other] = await Promise.all([
     createRustWasmBash({ cwd: "/", files: { "/items": "z\na\na\n" }, symlinks: { "/alias": "/items" } }),
-    createRustWasmBash({ cwd: "/" }),
+    createRustWasmBash({ cwd: "/", files: { "/pinned": Uint8Array.of(255, 7) } }),
   ]);
   try {
     if (shell.instance.exports.memory === other.instance.exports.memory) throw new Error("shared shell memory");
+    const previous = other.fs;
+    const entry = await previous.lookup(previous.root, new TextEncoder().encode("pinned"));
+    const fh = await previous.open(entry.ino, { access: "read" });
+    other.mountDevices();
+    const pinned = await previous.read(entry.ino, fh, 0n, 2);
+    if (pinned[0] !== 255 || pinned[1] !== 7) throw new Error("remount lost a retained file handle");
+    await other.fs.destroy();
+    await other.dispose();
     const stat = await statFusePath(shell.fs, "/items"), alias = await statFusePath(shell.fs, "/alias");
     if (!stat.identityDomain || stat.identityDomain !== alias.identityDomain || stat.ino !== alias.ino)
       throw new Error("alias lost the file identity");

@@ -1,3 +1,4 @@
+import { FsError } from "@poe-code/safe-fs/contracts";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -270,13 +271,24 @@ const created = extendedEntry([["fh", file], ["creation", choice(["created", "op
 const remove = record([["expected", optional(revision)], ["returnReceipt", bool, false], ...guardFields]);
 const receipt = optional(record([["entry", stat], ["parent", stat]]));
 const dirent = record([["name", bytes], ["type", kind], ["nextOffset", u64]]);
-const publication = record([
+const backup = optional(record([["parent", inode], ["name", bytes], ["expected", requiredEntry], ...guardFields, ["rename", bool, false]]));
+const publicationFields = record([
   ["expected", requiredEntry], ["maxBytes", optional(count)], ["mode", optional(u32)],
   ["atimeNs", optional(i128)], ["mtimeNs", optional(i128)], ["ownCleanup", bool, false],
   ["preserveIdentity", bool, false],
-  ["backup", optional(record([["parent", inode], ["name", bytes], ["expected", requiredEntry], ...guardFields]))],
+  ["backup", backup],
   ["remove", guardFields[0][1], []], ...guardFields,
 ]);
+function publicationOptions(value) {
+  if (value?.preserveIdentity && value.backup?.rename) {
+    throw new FsError("EINVAL", { syscall: "publish", message: "cannot preserve and displace the same inode" });
+  }
+  return value;
+}
+const publication = {
+  put(w, value, refs) { publicationFields.put(w, publicationOptions(value), refs); },
+  get(r, refs) { return publicationOptions(publicationFields.get(r, refs)); },
+};
 const published = extendedEntry([["cleanup", optional(cleanup)]]);
 const batchFiles = array(record([
   ["parent", inode], ["name", bytes], ["source", u32], ["expected", requiredEntry],
@@ -347,7 +359,7 @@ const operations = {
   setattr: [[inode, optional(file), record([["size", optional(u64)], ["mode", optional(u32)], ["uid", optional(u32)], ["gid", optional(u32)], ["atimeNs", optional(i128)], ["mtimeNs", optional(i128)]]), record([["expected", optional(revision)], ...guardFields])], stat],
   rename: [[inode, bytes, inode, bytes, record([["noReplace", bool, false], ...guardFields])], empty],
   symlink: [[inode, bytes, bytes, record(guardFields)], entry],
-  link: [[inode, inode, bytes, record([["expected", expected], ...guardFields])], entry],
+  link: [[inode, inode, bytes, record([["expected", expected], ...guardFields, ["backup", backup]])], entry],
   checkLink: [[inode, bytes, inode, bytes], empty],
   unlink: [[inode, bytes, remove], receipt], rmdir: [[inode, bytes, remove], receipt],
   checkEntries: [[record(guardFields)], empty],

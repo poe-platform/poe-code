@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createNodeFsBridge } from "poe-code/safe-fs/node";
 import {
-  createNodeFsBridge, makeSafeJsFsModule, makeSafeJsShellModule,
+  makeSafeJsFsModule, makeSafeJsShellModule, readFuseDirectory, writeFuseFile,
   safeJsCommands, Shell, standardCommands,
 } from "virtual-bash";
 import { Budget, command, declareHostOperation, makeFsModule, memory, quote, rejected, run, runtime } from "./helpers.mjs";
@@ -31,7 +32,7 @@ test("PUBLIC safeJsCommands registration preserves special env through a shell p
 
 test("PUBLIC fs returned text preserves own proto data when decoded by the guest", async () => {
   const fs = await memory();
-  await fs.writeFile("/work/data", Buffer.from(JSON.stringify(specialEnv())));
+  await writeFuseFile(fs, "/work/data", Buffer.from(JSON.stringify(specialEnv())));
   const module = makeSafeJsFsModule(makeFsModule, fs, { cwd: "/work", signal: new AbortController().signal });
   const result = await run('import { readFile } from "fs"; const data = JSON.parse(await readFile("data", "utf8")); return [data["__proto__"], data.constructor, data.prototype];', {
     modules: { fs: module }, signal: new AbortController().signal,
@@ -42,7 +43,7 @@ test("PUBLIC fs returned text preserves own proto data when decoded by the guest
 
 test("PUBLIC fs returned dirent/stat capabilities preserve supported predicate metadata", async () => {
   const fs = await memory();
-  await fs.writeFile("/work/__proto__", Buffer.from([0, 255, 195, 169]));
+  await writeFuseFile(fs, "/work/__proto__", Buffer.from([0, 255, 195, 169]));
   const controller = new AbortController();
   const module = makeSafeJsFsModule(makeFsModule, fs, { cwd: "/work", signal: controller.signal });
   const result = await run('import { readdir, stat } from "fs"; const entries = await readdir(".", {withFileTypes:true}); const entry = entries[0]; const info = await stat(entry.name); return [entry.name, entry.isFile(), entry.isDirectory(), info.isFile(), info.isDirectory(), info.size];', {
@@ -101,7 +102,7 @@ for (const [label, reason] of [["Error", new Error("private abort reason")], ["r
   test(`PUBLIC fs preabort uses sanitized AbortError for ${label} without backend access`, async () => {
     const fs = await memory();
     let effects = 0;
-    fs.readFile = () => { effects += 1; throw new Error("Forbidden backend call"); };
+    fs.getattr = () => { effects += 1; throw new Error("Forbidden backend call"); };
     const bridge = createNodeFsBridge(fs, { signal: AbortSignal.abort(reason) });
     const error = await rejected(bridge.readFile("/work/anything", "utf8"));
     assert.equal(error.name, "AbortError");
@@ -130,36 +131,36 @@ for (const mode of ["command-fs", "command-stdin", "command-stdout", "command-co
 
 test("PUBLIC command dataSize quota stops guest recovery and later filesystem effects", async () => {
   const fs = await memory();
-  await fs.writeFile("/work/large", Buffer.alloc(32 * 1024, 120));
+  await writeFuseFile(fs, "/work/large", Buffer.alloc(32 * 1024, 120));
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = (...args) => { reads += 1; return readFile(...args); };
+  const read = fs.read.bind(fs);
+  fs.read = (...args) => { reads += 1; return read(...args); };
   const result = await command('import { readFile, writeFile } from "fs"; try { await readFile("large", "utf8"); } catch (error) {} await writeFile("after", "wrong"); return "recovered";', {
     fs, limits: { dataSize: 16 * 1024 },
   });
   assert.equal(reads, 1);
   assert.equal(result.exitCode, 124, result.stderr);
   assert.equal(result.stdout.length, 0);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["large"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => entry.name), [new TextEncoder().encode("large")]);
 });
 
 test("PUBLIC command invalidates retained fs/stdio/exit capabilities after completion", async () => {
   let modules;
   const watched = { ...runtime, run: (source, options) => { modules = options.modules; return run(source, options); } };
   const fs = await memory();
-  await fs.writeFile("/work/data", Buffer.from("kept"));
+  await writeFuseFile(fs, "/work/data", Buffer.from("kept"));
   const result = await command('import { stat } from "fs"; const info = await stat("data"); return [info.isFile(), info.size];', { fs, runtime: watched });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), "[true,4]\n");
   await assert.rejects(modules.fs.writeFile("/work/after", "wrong"), { name: "AbortError" });
   await assert.rejects(modules.stdio.write("wrong"), { name: "AbortError" });
   assert.throws(() => modules.command.setExitCode(7), { name: "AbortError" });
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["data"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => entry.name), [new TextEncoder().encode("data")]);
 });
 
 test("PUBLIC bridge actual finite payload fits a documented ample budget without resetting it", async () => {
   const fs = await memory();
-  await fs.writeFile("/work/data", Buffer.from("é😀".repeat(128)));
+  await writeFuseFile(fs, "/work/data", Buffer.from("é😀".repeat(128)));
   const controller = new AbortController();
   const budget = new Budget({ maxSteps: 10_000, dataSize: 128 * 1024 });
   const result = await run('import { readFile, stat } from "fs"; const text = await readFile("data", "utf8"); const info = await stat("data"); return [text.length, info.isFile(), info.size];', {

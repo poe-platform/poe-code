@@ -1022,6 +1022,9 @@ impl FuseFileSystem for HostFs {
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FusePublishedEntry> {
         Box::pin(async move {
+            if options.reserve_copy_up_capacity {
+                return Err("ENOTSUP: host copy-up capacity reservation unavailable".into());
+            }
             if options.preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
                 return Err("EINVAL: backup cannot preserve target identity".into());
             }
@@ -1096,6 +1099,9 @@ impl FuseFileSystem for HostFs {
         o: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
+            if o.reserve_copy_up_capacity {
+                return Err("ENOTSUP: host copy-up capacity reservation unavailable".into());
+            }
             self.request(
                 "publishSymlink",
                 |w| {

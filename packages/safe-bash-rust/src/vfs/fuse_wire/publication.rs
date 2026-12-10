@@ -73,6 +73,7 @@ pub(super) fn dispatch<'source>(
         backup,
         remove: &remove,
         preserve_identity,
+        reserve_copy_up_capacity: false,
     };
     if preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
         return Err("EINVAL: backup cannot preserve target identity".into());

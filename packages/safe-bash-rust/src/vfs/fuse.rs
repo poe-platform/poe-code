@@ -368,6 +368,9 @@ pub struct FusePublicationOptions<'a> {
     pub remove: &'a [FuseEntryBinding],
     /// Applies only to regular-file publication.
     pub preserve_identity: bool,
+    /// A materializing overlay reserves logical upper capacity during producer callbacks.
+    /// Ordinary publications check logical capacity at commit. Host forwarding is unsupported.
+    pub reserve_copy_up_capacity: bool,
 }
 
 /// One guarded regular-file replacement in an atomic batch publication.

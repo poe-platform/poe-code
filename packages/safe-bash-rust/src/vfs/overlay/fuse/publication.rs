@@ -291,6 +291,8 @@ impl OverlayFuse {
                 max_bytes: options.max_bytes, mode: options.mode,
                 atime_ns: options.atime_ns, mtime_ns: options.mtime_ns,
                 preserve_identity: options.preserve_identity, own_cleanup: options.own_cleanup,
+                reserve_copy_up_capacity: options.reserve_copy_up_capacity
+                    || matches!(&content, Content::File(_)) && original_upper.is_none() && existing.is_some(),
                 backup: mapped_backup,
                 remove: &mapped_remove,
                 ..Default::default()

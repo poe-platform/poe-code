@@ -51,7 +51,7 @@ impl OverlayFuse {
             if existing.is_none() {
                 self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions {
                     operation: controls.clone(), synchronization: options.synchronization,
-                    write_operation: options.write_operation,
+                    write_operation: options.write_operation, append_bytes: None,
                 })?;
             }
             let original_upper = if let Some((_, entry)) = &existing {
@@ -65,7 +65,7 @@ impl OverlayFuse {
                     | if matches!(options.flag, FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive) { 2 } else { 0 };
                 self.check_access(entry.ino.id, &node, mask, &FuseAccessOptions {
                     operation: controls.clone(), synchronization: options.synchronization,
-                    write_operation: options.write_operation,
+                    write_operation: options.write_operation, append_bytes: None,
                 })?;
                 node.upper
             } else { None };

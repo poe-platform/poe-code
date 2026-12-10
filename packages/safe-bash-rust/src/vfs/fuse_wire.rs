@@ -178,6 +178,7 @@ pub(crate) fn dispatch<'source>(
             let mask = r.u32()?;
             let synchronization = r.sync()?;
             let write_operation = r.write_op()?;
+            let append_bytes = if r.0.is_empty() { None } else { Some(r.u64()?) };
             r.end()?;
             fs.access(
                 ino,
@@ -186,6 +187,7 @@ pub(crate) fn dispatch<'source>(
                     operation: controls,
                     synchronization,
                     write_operation,
+                    append_bytes,
                 },
             )?;
         }

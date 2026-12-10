@@ -2573,7 +2573,8 @@ fn open_record_output<'a>(
     options: &crate::vfs::fuse_runtime::OpenFuseOutputOptions<'_>,
 ) -> Result<crate::vfs::fuse_runtime::OpenedFuseFile<'a>, String> {
     use crate::vfs::fuse_runtime::{open_fuse_output_checked, run_fuse_future};
-    run_fuse_future(open_fuse_output_checked(fs, &stream_string_to_bytes(path), options, |entry| {
+    run_fuse_future(open_fuse_output_checked(fs, &stream_string_to_bytes(path), options, |_, entry| {
+        let Some(entry) = entry else { return Ok(()); };
         if entry.stat.metadata.mode & 0o200 == 0 {
             return Err(format!("EACCES: permission denied, access '{path}'"));
         }

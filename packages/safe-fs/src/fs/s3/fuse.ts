@@ -685,8 +685,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
                 const output = streamingCopy
                   ? await request(controls, () => client.putObjectStream!({ ...input, Body: upload }, transportOptions(controls)))
                   : await request(controls, async () => client.putObject({ ...input, Body: await collectBytes(upload, { signal: opened.signal, maxBytes: Math.min(maximum, options.maxReadBytes ?? Infinity) }) }, transportOptions(controls)));
-                copied.push(item.key); detach(item.key);
                 if (!finished) throw new FsError('EIO');
+                copied.push(item.key); detach(item.key);
                 nextEtag = (output as { ETag?: unknown } | undefined)?.ETag;
               } finally {
                 opened.close();
@@ -736,7 +736,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         const attributes: Record<string, string> = controls.mode === undefined ? {} : { 'virtual-bash-mode': String(controls.mode) };
         let metadata: S3HeadOutput;
         if (client.capabilities?.streamingWrite && client.putObjectStream) {
-          let length = 0, sourceFailed = false, sourceError: unknown;
+          let length = 0, finished = false, sourceFailed = false, sourceError: unknown;
           const input: ByteSource = { async *[Symbol.asyncIterator]() {
             try {
               for await (const bytes of readBytes(source, controls.signal)) {
@@ -745,12 +745,15 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
                   const chunk = bytes.slice(offset, offset + 65536); length += chunk.length; yield chunk;
                 }
               }
+              finished = true;
             } catch (error) { sourceFailed = true; sourceError = error; throw error; }
           } };
           let output: unknown;
           try { output = await request(controls, () => client.putObjectStream!({ Bucket: bucket, Key: key, Body: input, Metadata: attributes,
             ...(receipt === null ? { IfNoneMatch: '*' as const } : { IfMatch: receipt.etag }) }, transportOptions(controls))); }
           catch (error) { if (sourceFailed) throw sourceError; throw error; }
+          if (sourceFailed) throw sourceError;
+          if (!finished) throw new FsError('EIO');
           const etag = (output as { ETag?: unknown } | undefined)?.ETag;
           metadata = { ContentLength: length, LastModified: new Date(), Metadata: attributes, ...(typeof etag === 'string' ? { ETag: etag } : {}) };
         } else {

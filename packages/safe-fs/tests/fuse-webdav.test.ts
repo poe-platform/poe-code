@@ -36,6 +36,52 @@ test("WebDAV FUSE creates, writes and appends through transport without pathname
     await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "wx" }), { code: "EEXIST" });
     await fs.destroy();
 });
+test("WebDAV append publishes all chunks once when PUT omits a validator", async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    const input = new Uint8Array(131073).fill(7);
+    try {
+        await writeFuseFile(fs, "/new", input, { flag: "ax" });
+        assert.deepEqual(await readFuseFile(fs, "/new"), input);
+        assert.equal(server.requests.filter(request => request.init.method === "PUT").length, 1);
+    } finally { await fs.destroy(); }
+});
+test("WebDAV staged append preserves a replacement and discards producer failures", async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    server.files.set("/file", bytes("original"));
+    const file = await openFuseFile(fs, "/file", { flag: "a", writeOperation: "append" });
+    try {
+        await fs.append!(file.ino, file.fh, bytes("suffix"));
+        server.files.set("/file", bytes("replacement"));
+        await assert.rejects(fs.flush!(file.ino, file.fh), { code: "EAGAIN" });
+        assert.deepEqual(server.files.get("/file"), bytes("replacement"));
+        const reason = new Error("producer failed");
+        async function* input() { yield bytes("partial"); throw reason; }
+        await assert.rejects(writeFuseFile(fs, "/absent", input(), { flag: "a" }), error => error === reason);
+        assert.equal(server.files.has("/absent"), false);
+    } finally { await file.release({ discard: true }); await fs.destroy(); }
+});
+test("WebDAV append release creates empty files and retains only proven write authority", async () => {
+    const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+    const empty = await openFuseFile(fs, "/empty", { flag: "ax" });
+    await empty.release();
+    assert.deepEqual(server.files.get("/empty"), new Uint8Array());
+    const discarded = await openFuseFile(fs, "/discarded", { flag: "ax" });
+    await discarded.release({ discard: true });
+    assert.equal(server.files.has("/discarded"), false);
+    const file = await openFuseFile(fs, "/file", { flag: "ax", access: "readwrite" });
+    try {
+        await fs.append!(file.ino, file.fh, bytes("value"));
+        assert.equal((await fs.getattr(file.ino, file.fh)).size, 5n);
+        assert.equal((await fs.setattr!(file.ino, { size: 3n }, file.fh)).size, 3n);
+        assert.equal(server.files.has("/file"), false);
+        await fs.flush!(file.ino, file.fh);
+        const requests = server.requests.length;
+        await assert.rejects(fs.append!(file.ino, file.fh, bytes("suffix")), { code: "ENOTSUP" });
+        assert.equal(server.requests.length, requests);
+        assert.deepEqual(server.files.get("/file"), bytes("val"));
+        assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 20), bytes("val"));
+    } finally { await file.release(); await fs.destroy(); }
+});
 test("WebDAV FUSE directory pages and namespace changes use direct DAV requests", async () => {
     const server = new MockDav(), fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
     assert.ok(fs);

@@ -12,7 +12,7 @@ import type { FsOptions } from "../../contracts/filesystem.js";
 import { davChild, davChildren, parseXmlSteps, scalar, XmlResponseLimitError, XmlResourceLimitError } from "./xml.js";
 import { admitDirectoryEntries } from "../directory-admission.js";
 import type { XmlElement, XmlLimits } from "./xml.js";
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseMutationOptions } from "../../contracts/fuse.js";
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseMutationOptions, FuseOpenOptions } from "../../contracts/fuse.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { traversalScopeKey, type TraversalOptions } from "../../platform/transport-budget.js";
@@ -255,7 +255,8 @@ class WebDavTransport {
     }
     interface Handle {
       node: Node; access: "read" | "write" | "readwrite"; stat: FuseStat;
-      etag: string | undefined; data?: Uint8Array; stream?: AsyncGenerator<Uint8Array | FuseStat>;
+      etag: string | null | undefined; data?: Uint8Array; stream?: AsyncGenerator<Uint8Array | FuseStat>;
+      staged: boolean; dirty: boolean;
       controller?: AbortController; remainder?: Uint8Array; position: bigint; eof: boolean; queue: Promise<void>;
     }
     // Native core methods have their own receiver; retain the owning transport.
@@ -347,11 +348,11 @@ class WebDavTransport {
     const queued = <T>(held: Handle, operation: () => Promise<T>): Promise<T> => {
       const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
     };
-    const acquire = async (node: Node, access: Handle["access"], options: FsOptions, initial?: Uint8Array): Promise<FuseFileHandle> => {
+    const acquire = async (node: Node, access: Handle["access"], options: FuseOpenOptions, initial?: Uint8Array): Promise<FuseFileHandle> => {
       if (!node.linked) return error("ENOENT");
       if (node.stat!.type !== "file") return error("EISDIR");
       if (!["read", "write", "readwrite"].includes(access)) return error("EINVAL");
-      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: 0n, eof: false, queue: Promise.resolve() };
+      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: 0n, eof: false, queue: Promise.resolve(), staged: options.writeOperation === "append", dirty: false };
       if (initial) held.data = initial;
       else {
         const headers = { "Accept-Encoding": "identity", ...(node.etag ? { "If-Match": node.etag } : {}) };
@@ -374,6 +375,7 @@ class WebDavTransport {
           held.data = await host.request("GET", node.path, options, { headers }, async (response, signal) => {
             if (response.status !== 200) host.httpError(response.status, "GET", node.path);
             const etag = validator(response.headers.get("ETag"));
+            if (held.staged && !etag) return error("ENOTSUP");
             if (node.etag && etag !== node.etag) return error("EAGAIN");
             held.etag = etag; return host.bytes(response, host.maxResponseBytes, signal);
           });
@@ -389,9 +391,21 @@ class WebDavTransport {
       const size = position + BigInt(input.length);
       if (size > BigInt(Number.MAX_SAFE_INTEGER) || host.maxResponseBytes !== Infinity && size > BigInt(host.maxResponseBytes)) return error("EFBIG");
       const data = new Uint8Array(Math.max(held.data!.length, Number(size))); data.set(held.data!); data.set(input, Number(position));
+      if (held.staged) {
+        if (held.etag === undefined) return error("ENOTSUP");
+        const { revision: ignoredRevision, ...stat } = held.stat;
+        held.data = data; held.dirty = true; held.stat = { ...stat, size: BigInt(data.length) };
+        return { count: input.length, position: BigInt(data.length) };
+      }
       const stat = await put(held.node.path, data, options, held.etag);
       held.data = data; update(held.node, stat); held.etag = held.node.etag; held.stat = describe(held.node);
       return { count: input.length, position: BigInt(data.length) };
+    });
+    const flush = (held: Handle, options: FsOptions): Promise<void> => queued(held, async () => {
+      if (!held.dirty) return;
+      if (held.etag === undefined) return error("ENOTSUP");
+      const stat = await put(held.node.path, held.data!, options, held.etag);
+      held.dirty = false; update(held.node, stat); held.etag = held.node.etag; held.stat = describe(held.node);
     });
     const core: FuseFileSystem = {
       root: root.ino,
@@ -436,7 +450,7 @@ class WebDavTransport {
         mutation(options);
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
         if (options.synchronization !== undefined) return error("ENOTSUP"); return acquire(inode(ino), options.access ?? "read", options); },
-      async fileInfo(ino, fh) { return { seekable: handle(ino, fh).data !== undefined, wholeFile: true, appendPosition: true }; },
+      async fileInfo(ino, fh) { const held = handle(ino, fh); return { seekable: held.data !== undefined, wholeFile: true, appendPosition: true, ...(held.staged ? { publication: "conditional" as const } : {}) }; },
       async probeRead(ino, fh) { const held = handle(ino, fh); return held.data || held.remainder?.length || held.eof ? "ready" : "unknown"; },
       async read(ino, fh, offset, size, options = {}) {
         const held = handle(ino, fh);
@@ -465,12 +479,13 @@ class WebDavTransport {
       async append(ino, fh, bytes, options = {}) {
         mutation(options);
         const held = handle(ino, fh); if (held.access === "read") return error("EBADF");
-        if (!held.etag) return error("ENOTSUP");
+        if (held.etag === undefined) return error("ENOTSUP");
         return write(held, "append", new Uint8Array(bytes), options);
       },
       async setattr(ino, changes, fh, options = {}) {
         mutation(options); const node = inode(ino); checkExpected(node, options.expected);
         if (changes.mode !== undefined || changes.uid !== undefined || changes.gid !== undefined) return error("ENOTSUP");
+        if (fh !== undefined && handle(ino, fh).staged && (changes.atimeNs !== undefined || changes.mtimeNs !== undefined)) return error("ENOTSUP");
         if (changes.size !== undefined) {
           fileOffset(changes.size);
           if (changes.size > BigInt(Number.MAX_SAFE_INTEGER) || host.maxResponseBytes !== Infinity && changes.size > BigInt(host.maxResponseBytes)) return error("EFBIG");
@@ -479,9 +494,16 @@ class WebDavTransport {
             await queued(held, async () => {
               if (held.access === "read") return error("EBADF");
               const data = new Uint8Array(Number(changes.size)); data.set(held.data!.subarray(0, data.length));
+              if (held.staged) {
+                if (held.etag === undefined) return error("ENOTSUP");
+                const { revision: ignoredRevision, ...stat } = held.stat;
+                held.data = data; held.dirty = true; held.stat = { ...stat, size: changes.size! };
+                return;
+              }
               const stat = await put(node.path, data, options, held.etag);
               held.data = data; update(node, stat); held.etag = node.etag; held.stat = describe(node);
             });
+            if (held.staged) return held.stat;
           } finally { if (owned) await core.release(ino, token); }
         }
         if (changes.atimeNs !== undefined || changes.mtimeNs !== undefined) {
@@ -499,11 +521,14 @@ class WebDavTransport {
         }
         return describe(node);
       },
-      async flush(ino, fh) { handle(ino, fh); },
-      async release(ino, fh) {
+      async flush(ino, fh, options = {}) { await flush(handle(ino, fh), options); },
+      async release(ino, fh, options) {
         const held = handle(ino, fh); files.delete(fh);
-        try { held.controller?.abort(); await held.stream?.return(undefined); }
-        finally { held.node.handles--; retire(held.node); }
+        try { if (!options?.discard) await flush(held, {}); }
+        finally {
+          try { held.controller?.abort(); await held.stream?.return(undefined); }
+          finally { held.node.handles--; retire(held.node); }
+        }
       },
       async readlink(ino) { inode(ino); return error("ENOTSUP"); },
       async opendir(ino, options = {}) {
@@ -537,8 +562,16 @@ class WebDavTransport {
         if (existing?.type === "directory") return error("EISDIR");
         if (existing && options.flag === "a") {
           const node = retain(path, existing);
-          try { return { ino: node.ino, attr: describe(node), fh: await acquire(node, options.access ?? "write", options), creation: "opened" }; }
+          try { return { ino: node.ino, attr: describe(node), fh: await acquire(node, options.access ?? "write", { ...options, writeOperation: "append" }), creation: "opened" }; }
           catch (cause) { node.references--; retire(node); throw cause; }
+        }
+        if (options.flag === "a" || options.flag === "ax") {
+          const node = retain(path, responseStat(0, new Headers()), true);
+          try {
+            const fh = await acquire(node, options.access ?? "write", { ...options, writeOperation: "append" }, new Uint8Array());
+            const held = handle(node.ino, fh); held.etag = null; held.dirty = true;
+            return { ino: node.ino, attr: describe(node), fh, creation: "created" };
+          } catch (cause) { node.references--; retire(node); throw cause; }
         }
         const stat = await put(path, new Uint8Array(), options, exclusive || !existing ? null : validator(host.etags.get(existing)));
         const node = retain(path, stat, true), fh = await acquire(node, options.access ?? "write", options, new Uint8Array());

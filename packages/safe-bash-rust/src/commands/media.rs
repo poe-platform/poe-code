@@ -661,10 +661,15 @@ fn read_media_file<'a>(
     resolution: &crate::vfs::fuse_runtime::ResolveFusePathOptions<'_>,
 ) -> Result<(crate::vfs::fuse_runtime::OpenedFuseFile<'a>, Vec<u8>), String> {
     use crate::vfs::fuse::{FuseAccess, FuseOpenOptions};
-    use crate::vfs::fuse_runtime::{open_fuse_file, run_fuse_future};
-    let mut file = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(path), &FuseOpenOptions {
+    use crate::vfs::fuse_runtime::{combine_cleanup, open_resolved, resolve_fuse_path, run_fuse_future};
+    let mut resolved = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), resolution)?;
+    let stat = &resolved.entry.stat.metadata;
+    if stat.kind != crate::vfs::VfsEntryKind::File || stat.mode & 0o170000 != 0o100000 {
+        return combine_cleanup(Err("Only regular VFS files are admitted".into()), resolved.forget());
+    }
+    let mut file = run_fuse_future(open_resolved(fs, resolved, &FuseOpenOptions {
         access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
-    }, resolution))?;
+    }, &resolution.operation))?;
     let result = (|| {
         let stat = &file.path.entry.stat.metadata;
         if stat.kind != crate::vfs::VfsEntryKind::File || stat.mode & 0o170000 != 0o100000 {
@@ -7017,10 +7022,14 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 let mut resolution = budget.fuse_path_options(&path)?;
                 resolution.follow_final = false;
                 let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)?;
+                if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
+                    return crate::vfs::fuse_runtime::combine_cleanup(Err("EINVAL: invalid argument".into()), target.forget());
+                }
                 budget.add_output_bytes(bytes.len())?;
                 let options = FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
                     expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                    mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
                     max_bytes: Some(budget.limits.max_output_bytes as u64),
                     ..Default::default()
                 };
@@ -24572,6 +24581,69 @@ mod media_unit_tests {
             objects.len() + 1
         ));
         pdf
+    }
+
+    #[test]
+    fn exiftool_admits_regular_inputs_before_opening_or_publishing() {
+        let fs = MemoryVfs::new().fuse();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"input.pdf", b"/link", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"missing", b"/dangling", &Default::default())).unwrap();
+        for (args, diagnostic) in [
+            (vec!["-Title=changed", "link"], "Only regular VFS files are admitted - link"),
+            (vec!["-PageCount", "dangling"], "Only regular VFS files are admitted - dangling"),
+            (vec!["-tagsFromFile", "link", "input.pdf"], "Only regular VFS files are admitted - input.pdf"),
+            (vec!["-@", "/missing", "-Title=changed", "input.pdf"], "ENOENT: no such file or directory, lookup '/missing'"),
+            (vec!["-@", "/link", "-Title=changed", "input.pdf"], "Only regular VFS argument files are admitted"),
+            (vec!["-@", "/", "-Title=changed", "input.pdf"], "Only regular VFS argument files are admitted"),
+        ] {
+            let result = cmd_media_doc("exiftool", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (1, "", format!("Error: {diagnostic}\n").as_str()), "{args:?}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/input.pdf", &Default::default())).unwrap(), pdf.as_bytes());
+            for backup in [b"/input.pdf_original".as_slice(), b"/link_original", b"/dangling_original"] {
+                assert!(fuse_io::stat_fuse_path(&fs, backup, &Default::default()).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn qpdf_preserves_destination_mode_without_modifying_its_other_links() {
+        for mode in [0o444, 0o640, 0o4750] {
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/old", b"keep", &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::link_fuse_path(&fs, b"/old", b"/dest", false, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::setattr_fuse_path(&fs, b"/old",
+                &crate::vfs::fuse::FuseAttributes { mode: Some(mode), ..Default::default() }, &Default::default())).unwrap();
+            let result = cmd_media_doc("qpdf", &media_args(&["--empty", "dest"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            for path in [b"/old".as_slice(), b"/dest"] {
+                let stat = fuse_io::stat_fuse_path(&fs, path, &Default::default()).unwrap().metadata;
+                assert_eq!((stat.mode & 0o7777, stat.nlink), (mode, Some(1)));
+            }
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/old", &Default::default())).unwrap(), b"keep");
+            let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/dest", &Default::default())).unwrap();
+            assert!(pdf_reader::read(&output, "").is_some());
+        }
+    }
+
+    #[test]
+    fn qpdf_rejects_destination_links_without_replacing_them() {
+        for target in [b"old".as_slice(), b"missing"] {
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/old", b"keep", &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, target, b"/dest", &Default::default())).unwrap();
+            let result = cmd_media_doc("qpdf", &media_args(&["--empty", "dest"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stderr.as_str()), (2, "qpdf: open dest: EINVAL\n"));
+            let stat = fuse_io::stat_fuse_path(&fs, b"/dest", &fuse_io::ResolveFusePathOptions { follow_final: false, ..Default::default() }).unwrap();
+            assert_eq!(stat.metadata.kind, crate::vfs::VfsEntryKind::Symlink);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/old", &Default::default())).unwrap(), b"keep");
+            assert!(fuse_io::stat_fuse_path(&fs, b"/missing", &Default::default()).is_err());
+        }
     }
 
     #[test]

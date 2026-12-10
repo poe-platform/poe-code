@@ -114,16 +114,24 @@ pub(super) fn expand(
                 }
                 let mut resolution = budget.fuse_path_options(&path)?;
                 resolution.follow_final = false;
+                let mut resolved = crate::vfs::fuse_runtime::resolve_fuse_path(
+                    fs, &crate::vfs::stream_string_to_bytes(&path), &resolution,
+                ).map_err(|error| {
+                    if error.starts_with("ENOENT:") { super::media_path_error(error, "lookup", &path) } else { error }
+                })?;
+                if resolved.entry.stat.metadata.kind != VfsEntryKind::File {
+                    return crate::vfs::fuse_runtime::combine_cleanup(
+                        Err("Only regular VFS argument files are admitted".into()), resolved.forget(),
+                    );
+                }
                 let mut stream = crate::vfs::fuse_runtime::run_fuse_future(
-                    crate::vfs::fuse_runtime::read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&path),
+                    crate::vfs::fuse_runtime::read_resolved_fuse_file_stream(fs, resolved,
                         &crate::vfs::fuse_runtime::FuseReadOptions {
                             resolution,
                             max_bytes: Some(limits.max_input_bytes.saturating_sub(input_bytes)),
                             ..Default::default()
                         })
-                ).map_err(|e| {
-                    if e.starts_with("ENOENT:") { format!("ENOENT: no such file or directory, lstat '{path}'") } else { e }
-                })?;
+                )?;
                 let stat = stream.stat().metadata.clone();
                 if stat.kind != VfsEntryKind::File {
                     return Err("Only regular VFS argument files are admitted".into());

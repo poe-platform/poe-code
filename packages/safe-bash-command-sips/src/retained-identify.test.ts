@@ -39,10 +39,10 @@ it("preserves missing and malformed image diagnostics",async()=>{
 for(const mode of ["success","read","close","changed","cancel"] as const)
 it(`owns one source across metadata and statistics on ${mode}`,async()=>{
  const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:37,height:23,channels:4,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
- const controller=new AbortController(),failure=new Error(mode);let opened=0,closed=0,stats=0;
+ const controller=new AbortController(),failure=new Error(mode),receipts=new WeakMap<FuseRevision,FuseRevision>();let opened=0,closed=0,stats=0;
  const supplied=new Proxy(fs,{get(target,key){
   if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{opened++;return fs.open(...args);};
-  if(key==="getattr")return async(...args:Parameters<typeof fs.getattr>)=>{const receipt=await fs.getattr(...args);if(args[1]){stats++;if(mode==="changed")return {...receipt,revision:{} as FuseRevision};}return receipt;};
+  if(key==="getattr")return async(ino:Parameters<typeof fs.getattr>[0],fh:Parameters<typeof fs.getattr>[1],options:Parameters<typeof fs.getattr>[2])=>{if(fh && ++stats===3 && mode==="changed")await writeFuseFile(fs,"/in",new Uint8Array(bytes.length).fill(42));const expected=options?.expected,stat=await fs.getattr(ino,fh,expected===undefined?options:{...options,expected:receipts.get(expected)??expected});if(stat.revision===undefined)return stat;const receipt={} as FuseRevision;receipts.set(receipt,stat.revision);return {...stat,revision:receipt};};
   if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{if(mode==="read")throw failure;if(mode==="cancel")controller.abort(failure);return fs.read(...args);};
   if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;await fs.release(...args);if(mode==="close")throw failure;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;

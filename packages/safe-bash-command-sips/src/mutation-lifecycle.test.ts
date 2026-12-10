@@ -1,7 +1,7 @@
 import {expect,it} from "vitest";
 import sharp from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, linkFusePath, readFuseDirectory, readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
-import {FsError,type FuseFileHandle,type FuseInode,type FuseRevision} from "@poe-code/safe-fs/contracts";
+import {FsError,type FuseFileHandle,type FuseInode} from "@poe-code/safe-fs/contracts";
 import {runSipsCli} from "./index.js";
 
 it("propagates pixel backing failures without publishing output",async()=>{
@@ -25,10 +25,10 @@ for(const failureAt of [1,2])it(`does not publish when scratch ${failureAt} cann
 for(const mode of ["read","changed","cancel","close","read-and-close","short"] as const)
 it(`owns retained mutation input on ${mode}`,async()=>{
  const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
- const controller=new AbortController(),failure=new Error(mode),secondary=new Error("secondary close");let closed=0;const handles=new Set<FuseFileHandle>();
+ const controller=new AbortController(),failure=new Error(mode),secondary=new Error("secondary close");let closed=0,stats=0;const handles=new Set<FuseFileHandle>();
  const filesystem=new Proxy(fs,{get(target,key){
   if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{const fh=await fs.open(...args);handles.add(fh);return fh;};
-  if(key==="getattr")return async(...args:Parameters<typeof fs.getattr>)=>{const value=await fs.getattr(...args);if(args[1]&&handles.has(args[1])){if(mode==="changed")return {...value,revision:{} as FuseRevision};}return value;};
+  if(key==="getattr")return async(...args:Parameters<typeof fs.getattr>)=>{if(args[1]&&handles.has(args[1])&&++stats===3&&mode==="changed")await writeFuseFile(fs,"/in",new Uint8Array(bytes.length).fill(42));return fs.getattr(...args);};
   if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{if(handles.has(args[1])){if(mode==="read"||mode==="read-and-close")throw failure;if(mode==="cancel")controller.abort(failure);if(mode==="short")args[3]=Math.min(1,args[3]);}return fs.read(...args);};
   if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{await fs.release(...args);if(handles.has(args[1])){closed++;if(mode==="close")throw failure;if(mode==="read-and-close")throw secondary;}};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;

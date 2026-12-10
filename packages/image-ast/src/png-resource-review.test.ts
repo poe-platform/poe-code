@@ -11,7 +11,7 @@ import {booleanImage,joinChannelImage} from "./ops/transform.js";
 import {readImageResource,UnsupportedStoredResource} from "./image-resources.js";
 type Operation=Extract<ImageAstNode,{kind:"boolean"|"joinChannel"}>;
 // Recorded by independently executing buffered channel operations at 557dee0d31.
-const vectors:{kind:"boolean"|"joinChannel";op?:"and"|"or"|"eor";channels:number;extraChannels:number;count:number;expected:Omit<RgbaImage,"data">;hash:string}[]=[
+const vectors:{kind:"boolean"|"joinChannel";op?:"and"|"or"|"eor";channels:RgbaImage["channels"];extraChannels:RgbaImage["channels"];count:number;expected:Omit<RgbaImage,"data">;hash:string}[]=[
 {"kind":"boolean","op":"and","channels":1,"extraChannels":4,"count":1,"expected":{"width":67,"height":19,"channels":4,"format":"png","space":"srgb","depth":"uchar","density":144,"hasAlpha":true},"hash":"bc2f5a36740d1fd399cea443811dd6fbb9faddec628281ac327e471945cf0305"},
 {"kind":"boolean","op":"and","channels":4,"extraChannels":1,"count":1,"expected":{"width":67,"height":19,"channels":4,"format":"png","space":"srgb","depth":"uchar","density":144,"hasAlpha":true},"hash":"035620bf98f63aa96250e54e4a90db879f1ffbd3fba17110fbbbf0a1aa2a9049"},
 {"kind":"boolean","op":"and","channels":2,"extraChannels":2,"count":1,"expected":{"width":67,"height":19,"channels":2,"format":"png","space":"b-w","depth":"uchar","density":144,"hasAlpha":true},"hash":"b8f0bfb27be325b501c4198c4357d7e1f9302ec5546587069881d6842eaa7e00"},
@@ -38,7 +38,7 @@ const vectors:{kind:"boolean"|"joinChannel";op?:"and"|"or"|"eor";channels:number
 {"kind":"joinChannel","channels":4,"extraChannels":1,"count":2,"expected":{"width":67,"height":19,"channels":4,"format":"png","space":"srgb","depth":"uchar","density":144,"hasAlpha":true},"hash":"55d79b663fb0fb75ae9802e6c3ce0a6b34494eb3a1794c068753e192e4536b35"},
 {"kind":"joinChannel","channels":4,"extraChannels":1,"count":4,"expected":{"width":67,"height":19,"channels":4,"format":"png","space":"srgb","depth":"uchar","density":144,"hasAlpha":true},"hash":"55d79b663fb0fb75ae9802e6c3ce0a6b34494eb3a1794c068753e192e4536b35"}
 ];
-function raster(width:number,height:number,channels:number,seed:number):RgbaImage{return {width,height,channels,data:Uint8Array.from({length:width*height*4},(_,i)=>(i*43+Math.floor(i/7)+seed)%256),format:"png",space:channels<3?"b-w":"srgb",depth:"uchar",density:144,hasAlpha:channels%2===0};}
+function raster(width:number,height:number,channels:RgbaImage["channels"],seed:number):RgbaImage{return {width,height,channels,data:Uint8Array.from({length:width*height*4},(_,i)=>(i*43+Math.floor(i/7)+seed)%256),format:"png",space:channels<3?"b-w":"srgb",depth:"uchar",density:144,hasAlpha:channels%2===0};}
 function backing(base=raster(67,19,1,0),extras=[raster(13,7,1,17)]) {
  const memory=new Uint8Array(Math.max(1_000_000,base.data.length*4+extras.reduce((n,image)=>n+image.data.length,0))),borrowed=new Uint8Array(4096);let end=8;
  const retain=(image:RgbaImage):StoredRgbaImage=>{const position=end;memory.set(image.data,position);end+=image.data.length;const {data:ignored,...metadata}=image;return {...metadata,position};};
@@ -89,8 +89,8 @@ onTestFinished(() => fs.destroy());
 const width=large?513:17,height=large?513:11,bytes=sharp({create:{width,height,channels:4,background:"red"}}).png().toBufferSync();
 await writeFuseFile(fs, "/in.png", bytes);await writeFuseFile(fs, "/extra.png", bytes);await writeFuseFile(fs, "/out.png", Uint8Array.of(42));return {fs,bytes};}
 it("rejects secondary revision drift and preserves destination",async()=>{
- const {fs}=await files(),close=vi.fn(),native=fs,extra=await native.lookup(native.root,new TextEncoder().encode("extra.png"));let stats=0;
- const filesystem=injected(fs,{getattr:async(...args)=>{const attr=await native.getattr(...args);return args[0]===extra.ino&&args[1]&&++stats>2?{...attr,revision:{} as NonNullable<typeof attr.revision>}:attr;},release:async(...args)=>{if(args[0]===extra.ino)close();await native.release(...args);}});
+ const {fs,bytes}=await files(),close=vi.fn(),native=fs,extra=await native.lookup(native.root,new TextEncoder().encode("extra.png"));let stats=0;
+ const filesystem=injected(fs,{getattr:async(...args)=>{if(args[0]===extra.ino&&args[1]&&++stats===3)await writeFuseFile(native,"/extra.png",new Uint8Array(bytes.length).fill(42));return native.getattr(...args);},release:async(...args)=>{if(args[0]===extra.ino)close();await native.release(...args);}});
  await expect(sharp("/in.png",{filesystem}).boolean("/extra.png","and").png().toFile("/out.png")).rejects.toMatchObject({code:"EAGAIN"});expect(close).toHaveBeenCalledTimes(1);expect(await readFuseFile(fs, "/out.png")).toEqual(Uint8Array.of(42));expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["extra.png","in.png","out.png"]);await native.forget(extra.ino,1);
 });
 it("preserves abort reason over secondary close failure and closes spilled scratch",async()=>{

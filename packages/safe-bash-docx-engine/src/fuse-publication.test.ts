@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import { createMemoryFuseFileSystem, readFuseFile, mkdirFusePath, readFuseDirectory, renameFusePath } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseFile, mkdirFusePath, readFuseDirectory, renameFusePath, writeFuseFile, statFusePath, type FuseRevision, type FuseStat } from '@poe-code/safe-fs/core';
 import {createDocumentArchive} from './create.js';
 import {publishDocumentArchive} from './publication.js';
 import {textContext} from '../tests/fixtures/text.js';
@@ -36,3 +36,36 @@ it('retains completed extraction receipts and releases every reference after cle
   expect(cleanups).toBeGreaterThan(1);
   expect((await readFuseDirectory(memory, '/extracted')).length).toBeGreaterThan(0);
 });
+
+
+for(const inPlace of [false,true])for(const change of ['none','admission','publication'] as const){
+  if(!inPlace&&change==='publication')continue;
+  it(`validates original document admission with fresh receipts: inPlace=${inPlace} change=${change}`,async()=>{
+    const memory=createMemoryFuseFileSystem(),fs={...memory},receipts=new WeakMap<FuseRevision,FuseRevision>();
+    const fresh=(stat:FuseStat):FuseStat=>{if(stat.type!=='file'||stat.revision===undefined)return stat;const revision={} as FuseRevision;receipts.set(revision,stat.revision);return {...stat,revision};};
+    fs.lookup=async(...args)=>{const entry=await memory.lookup(...args);return {...entry,attr:fresh(entry.attr)};};
+    fs.getattr=async(ino,fh,options)=>{const expected=options?.expected;return fresh(await memory.getattr(ino,fh,expected===undefined?options:{...options,expected:receipts.get(expected)??expected}));};
+    await writeFuseFile(memory,'/input.docx',Uint8Array.of(1,2,3));
+    await writeFuseFile(memory,'/output.docx',Uint8Array.of(4,5,6));
+    const input={path:'/input.docx',stat:await statFusePath(fs,'/input.docx')},path=inPlace?input.path:'/output.docx';
+    const changed=Uint8Array.of(7,8,9);
+    if(change==='admission')await writeFuseFile(memory,input.path,changed);
+    const publish=vi.spyOn(fs,'publish').mockImplementation(async(parent,name,source,options)=>{
+      if(inPlace)expect(options?.expected).toBe(input.stat.revision);
+      if(change==='publication')await writeFuseFile(memory,input.path,changed);
+      return memory.publish!(parent,name,source,{...options,expected:options?.expected?receipts.get(options.expected)??options.expected:options?.expected});
+    });
+    try{
+      const archive=await createDocumentArchive({},textContext);
+      const result=publishDocumentArchive(archive,{input,...(inPlace?{inPlace:true}:{output:path,force:true})},{...textContext,filesystem:fs,encoding:{order:'input',compression:'store'}});
+      if(change==='none'){
+        expect((await result).published).toHaveLength(1);
+        expect((await readFuseFile(memory,path)).length).toBeGreaterThan(3);
+      }else{
+        await expect(result).rejects.toMatchObject({code:'conflict',published:[]});
+        expect(await readFuseFile(memory,input.path)).toEqual(changed);
+      }
+      expect(publish).toHaveBeenCalledTimes(change==='admission'?0:1);
+    }finally{await memory.destroy();}
+  });
+}

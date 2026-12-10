@@ -7,11 +7,15 @@ import { PdfFileSource } from "./source.js";
 // External-storage spy: records byte counts and checks content, but stores no
 // payload in the test process. Replayed ranges are generated on demand.
 function externalStorage() {
-  let size = 0, revision = {} as FuseRevision;
+  let size = 0, mutation = 0, revision = {} as FuseRevision;
+  const receipts = new WeakMap<FuseRevision, FuseRevision>();
   const root = {} as FuseInode, ino = {} as FuseInode, fh = {} as FuseFileHandle;
-  const stat = (): FuseStat => ({ type: "file", size: BigInt(size), revision,
-    mode: 0o600, uid: 0, gid: 0, nlink: 1n, mtimeNs: 0n, ctimeNs: 0n, atimeNs: 0n });
-  const read = vi.fn(async (_ino: FuseInode, _fh: FuseFileHandle, position: bigint, count: number) => Uint8Array.from({ length: Math.min(count, size - Number(position)) }, (_, i) => (Number(position) + i) % 251));
+  const stat = (): FuseStat => {
+    const receipt = {} as FuseRevision; receipts.set(receipt, revision);
+    return { type: "file", size: BigInt(size), revision: receipt,
+      mode: 0o600, uid: 0, gid: 0, nlink: 1n, mtimeNs: 0n, ctimeNs: 0n, atimeNs: 0n };
+  };
+  const read = vi.fn(async (_ino: FuseInode, _fh: FuseFileHandle, position: bigint, count: number) => Uint8Array.from({ length: Math.min(count, size - Number(position)) }, (_, i) => (Number(position) + i + mutation) % 251));
   const readerClose = vi.fn(async () => {}), remove = vi.fn(async () => {});
   const write = vi.fn(async (bytes: Uint8Array) => {
     expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16);
@@ -25,13 +29,16 @@ function externalStorage() {
     async forget(inode) { if (inode === ino) await remove(); },
     createAnonymous: vi.fn(async () => ({ ino, fh, attr: stat(), creation: "created" as const })),
     open: async () => { throw new Error("Anonymous inode must not be reopened"); },
-    getattr: async inode => inode === ino ? finish() : { ...stat(), type: "directory" }, read, release: readerClose,
+    getattr: async (inode, _handle, options) => {
+      if (inode === ino && options?.expected !== undefined && receipts.get(options.expected) !== revision) throw new FsError("EAGAIN");
+      return inode === ino ? finish() : { ...stat(), type: "directory" };
+    }, read, release: readerClose,
     async write(_ino, _fh, _offset, bytes) { await write(bytes); return bytes.length; },
     opendir: async () => { throw new FsError("ENOTSUP"); }, readdir: async () => { throw new FsError("ENOTSUP"); },
     releasedir: async () => {}, destroy: async () => { throw new Error("Borrowed core destroyed"); },
   };
   return { fs, write, finish, read, remove, readerClose,
-    mutate() { revision = {} as FuseRevision; }, get size() { return size; } };
+    mutate() { mutation++; revision = {} as FuseRevision; }, get size() { return size; } };
 }
 
 const options = { chunkBytes: 16, cacheBytes: 32 };
@@ -147,6 +154,14 @@ describe("caller-owned PDF staging", () => {
     expect(returned).toHaveBeenCalledOnce();
     expect(backend.remove).toHaveBeenCalledOnce();
   }, 250);
+
+  it("preserves cancellation identity when a guarded getter throws EAGAIN synchronously", async () => {
+    const backend = externalStorage(), controller = new AbortController(), reason = new FsError("EAGAIN");
+    const source = await PdfFileSource.fromStream(backend.fs, "/authorized", input(10), { ...options, signal: controller.signal });
+    vi.spyOn(backend.fs, "getattr").mockImplementationOnce(() => { controller.abort(reason); throw reason; });
+    try { await expect(source.read(0, 1)).rejects.toBe(reason); }
+    finally { await source.close(); }
+  });
 
   it("retains the sealed receipt through reads without reopening a staging pathname", async () => {
     const backend = externalStorage();

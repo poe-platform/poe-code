@@ -1,4 +1,4 @@
-import { readBytes, type FuseFileSystem, type FuseStat, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
+import { FsError, readBytes, type FuseFileSystem, type FuseStat, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { openFuseFile, scopeFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError } from "./errors.js";
 
@@ -33,10 +33,18 @@ function sourceLimits(options: PdfFileSourceOptions) {
   return { chunkBytes, cacheBytes, maxInputBytes };
 }
 
-function verifyReceipt(actual: FuseStat, expected: FuseStat): void {
-  if (actual.revision !== expected.revision || actual.size !== expected.size || actual.type !== expected.type) {
+async function verifyReceipt(fs: FuseFileSystem, ino: FuseInode, fh: FuseFileHandle, expected: FuseStat, signal?: AbortSignal): Promise<FuseStat> {
+  let actual: FuseStat;
+  try { actual = await fs.getattr(ino, fh, { signal, expected: expected.revision }); }
+  catch (error) {
+    signal?.throwIfAborted();
+    if (!(error instanceof FsError) || error.code !== "EAGAIN") throw error;
     throw new PdfError("E_CAPABILITY", "Retained PDF source changed after sealing");
   }
+  if (actual.size !== expected.size || actual.type !== expected.type) {
+    throw new PdfError("E_CAPABILITY", "Retained PDF source changed after sealing");
+  }
+  return actual;
 }
 
 /**
@@ -70,10 +78,9 @@ export class PdfFileSource {
     const owned = scopeFuseFileSystem(fs, () => {}, signal);
     try {
       const handle = await openFuseFile(owned, path, { flag: "r", ...io });
-      const stat = await owned.getattr(handle.ino, handle.fh, io);
+      const stat = expected ? await verifyReceipt(owned, handle.ino, handle.fh, expected, signal) : await owned.getattr(handle.ino, handle.fh, io);
       signal?.throwIfAborted();
       if (stat.type !== "file") throw new PdfError("E_CAPABILITY", "PDF source must be a regular file");
-      if (expected) verifyReceipt(stat, expected);
       if (stat.size < 0n || stat.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new PdfError("E_LIMIT", "PDF source exceeds the index range");
       if (maxInputBytes !== Infinity && stat.size > BigInt(maxInputBytes)) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
       return new PdfFileSource(owned, handle.ino, handle.fh, Number(stat.size), chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);
@@ -125,7 +132,7 @@ export class PdfFileSource {
       const activeSignal = this.signal && signal && this.signal !== signal ? AbortSignal.any([this.signal, signal]) : signal ?? this.signal;
       const io = activeSignal === undefined ? {} : { signal: activeSignal };
       if (this.expected) {
-        verifyReceipt(await this.fs.getattr(this.ino, this.fh, io), this.expected);
+        await verifyReceipt(this.fs, this.ino, this.fh, this.expected, activeSignal);
         activeSignal?.throwIfAborted();
       }
       const length = Math.min(maxBytes, Math.max(0, this.size - position));
@@ -155,7 +162,7 @@ export class PdfFileSource {
             page.set(bytes, filled);
             filled += bytes.length;
             if (this.expected) {
-              verifyReceipt(await this.fs.getattr(this.ino, this.fh, io), this.expected);
+              await verifyReceipt(this.fs, this.ino, this.fh, this.expected, activeSignal);
               activeSignal?.throwIfAborted();
             }
           }

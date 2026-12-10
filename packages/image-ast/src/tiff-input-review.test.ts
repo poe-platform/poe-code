@@ -103,11 +103,11 @@ const vectors:{spec:Spec;expected:Omit<RgbaImage,"data">;hash:string}[]=[
 // TIFF tags and extra planes are retained in addition to the legacy pixel vectors.
 for (const vector of vectors) {
  if (vector.spec.samples === 5) { Object.assign(vector.expected, { channels: 4, hasAlpha: true }); }
- vector.expected.properties = {
+ Object.assign(vector.expected, {properties: {
   "tiff:endian": vector.spec.le === false ? "msb" : "lsb",
   "tiff:photometric": (vector.spec.samples ?? 4) < 3 ? "min-is-white" : "RGB",
   ...(vector.spec.tiles ? {} : {"tiff:rows-per-strip": "2"})
- };
+ }});
 }
 function backing(){const memory=new Uint8Array(8*1024*1024),borrowed=new Uint8Array(4096);let end=8;return {memory,storage:{allocate:vi.fn((length:number)=>{const position=end;end+=length;if(end>memory.length)throw new Error("fixture exhausted");return position;}),write:vi.fn(async(position:number,bytes:Uint8Array)=>{if(position<8||position+bytes.length>end||bytes.length>4096)throw new Error("invalid storage write");memory.set(bytes,position);}),read:vi.fn(async(position:number,length:number)=>{if(length>4096||position<8||position+length>end)throw new Error("invalid backing read");borrowed.fill(37);borrowed.set(memory.subarray(position,position+length));return borrowed.subarray(0,length);})}};}
 function source(bytes:Uint8Array){const borrowed=new Uint8Array(4096);return {size:bytes.length,read:vi.fn(async(position:number,length:number)=>{if(length>4096||position<0||position+length>bytes.length)throw new Error("invalid source read");borrowed.fill(39);borrowed.set(bytes.subarray(position,position+length));return borrowed.subarray(0,length);})};}
@@ -135,7 +135,7 @@ const controller=new AbortController(),reason={cancel:"TIFF"};
 await writeFuseFile(fs, "/in", fixture({compression:5}));await writeFuseFile(fs, "/out", Uint8Array.of(42));let closed=0;
  let stats=0;
  const filesystem=guarded(fs,{
-  async getattr(ino,fh,options){const stat=await fs.getattr(ino,fh,options);return fh && ++stats>2 && phase==="version"?{...stat,revision:{} as NonNullable<typeof stat.revision>}:stat;},
+  async getattr(ino,fh,options){if(fh && ++stats===3 && phase==="version")await writeFuseFile(fs,"/in",new Uint8Array(fixture({compression:5}).length).fill(42));return fs.getattr(ino,fh,options);},
   async read(ino,fh,position,length,options){if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():fs.read(ino,fh,position,Math.min(length,7),options);},
   async release(ino,fh){closed++;await fs.release(ino,fh);throw new Error("secondary close failure");}
  });

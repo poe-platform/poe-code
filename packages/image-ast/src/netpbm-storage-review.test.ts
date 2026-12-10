@@ -142,7 +142,7 @@ it.each(["version","read","abort"])("preserves output and closes handles on Netp
 await writeFuseFile(fs, "/in", bytes);await writeFuseFile(fs, "/out", Uint8Array.of(42));let closed=0;
  let stats=0;
  const filesystem=guarded(fs,{
-  async getattr(ino,fh,options){const stat=await fs.getattr(ino,fh,options);return fh && ++stats>2 && phase==="version"?{...stat,revision:{} as NonNullable<typeof stat.revision>}:stat;},
+  async getattr(ino,fh,options){if(fh && ++stats===3 && phase==="version")await writeFuseFile(fs,"/in",new Uint8Array(bytes.length).fill(42));return fs.getattr(ino,fh,options);},
   async read(ino,fh,position,length,options){if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():fs.read(ino,fh,position,Math.min(length,7),options);},
   async release(ino,fh){closed++;await fs.release(ino,fh);throw new Error("secondary close failure");}
  });

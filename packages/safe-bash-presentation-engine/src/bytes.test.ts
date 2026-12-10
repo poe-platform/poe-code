@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
 import { readBinary, writeBinary } from "./bytes.js";
 import { OfficeError, type ByteSource } from "./index.js";
@@ -44,7 +44,7 @@ describe("byte admission", () => {
   });
 
   it("rejects null and unknown options before opening a filesystem", async () => {
-    const fs = createMemoryFileSystem().fuse!;
+    const fs = createMemoryFuseFileSystem();
     const open = vi.spyOn(fs, "open");
     for (const options of [{ maxBytes: null }, { extra: 1 }]) {
       await expect(

@@ -1,13 +1,13 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { stageRetainedExtractionOutput } from './retained-extraction-output.js';
 import type { RetainedPackageExtraction } from './retained-package-extraction.js';
 const encode = (value: string) => new TextEncoder().encode(value);
 for (const mode of ['success', 'partial', 'cancel', 'admission-cancel', 'sink', 'storage', 'limit'] as const) it(`stages bounded extraction manifests and diagnostics: ${mode}`, async () => {
-  const owner = createMemoryFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
   const fs = owner;
-  observeAnonymousFiles(fs.fuse!, handle => {
+  observeAnonymousFiles(fs, handle => {
        handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
@@ -26,7 +26,7 @@ for (const mode of ['success', 'partial', 'cancel', 'admission-cancel', 'sink', 
         async *contentType() { const chunk = encode('港"\\😀'.repeat(1000)); for (let n = 0; n < 3; n++) { chunk.set(encode('港"\\😀'.repeat(1000))); yield chunk; chunk.fill(255); } }, async *bytes() {} };
     }
   } };
-  const run = stageRetainedExtractionOutput(extraction, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { directory: '/out', json: true, allowPartialOutput: true, maxOutputBytes: mode === 'limit' ? 100 : Infinity });
+  const run = stageRetainedExtractionOutput(extraction, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { directory: '/out', json: true, allowPartialOutput: true, maxOutputBytes: mode === 'limit' ? 100 : Infinity });
   if (mode === 'limit' || mode === 'storage' || mode === 'admission-cancel') await expect(run).rejects.toThrow();
   else {
     const output = await run, chunks: Uint8Array[] = [];
@@ -38,5 +38,5 @@ for (const mode of ['success', 'partial', 'cancel', 'admission-cancel', 'sink', 
     } finally { await output.close(); }
     expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384);
   }
-  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

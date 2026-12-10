@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { openRetainedTransitions } from './retained-transitions.js';
 import { readTransitions } from './transitions.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -26,12 +26,13 @@ for (const strict of [false, true]) for (const [caseIndex, transition] of cases.
   const reader = read(volume);
   const bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, value]) => ({ name: path.slice(6), bytes: new TextEncoder().encode(value!) })));
   const context = resourceContext({}), fingerprint = Array.from(sha256(bytes), byte => byte.toString(16).padStart(2, '0')).join(''), options = selected ? { selection: { kind: 'slide' as const, position: { coordinateSystem: 'one-based' as const, value: 1 } } } : {};
-  const fs = createMemoryFileSystem(); fs.readFile = async () => { throw new Error('whole-file read forbidden'); };
+  const fs = createMemoryFuseFileSystem(); const readChunk = fs.read.bind(fs);
+  fs.read = async (...args) => { expect(args[3]).toBeLessThanOrEqual(16384); return readChunk(...args); };
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { const bytes = reader.get(part), chunk = new Uint8Array(8192); for (let p = 0; p < bytes.length; p += chunk.length) { const count = Math.min(chunk.length, bytes.length - p); chunk.set(bytes.subarray(p, p + count)); yield chunk.subarray(0, count); chunk.fill(255); } } };
   let expected, error;
   try { expected = await readTransitions(bytes, options, context); } catch (failure) { error = failure; }
-  const result = openRetainedTransitions(archive, fingerprint, options, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const result = openRetainedTransitions(archive, fingerprint, options, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   if (error) await expect(result).rejects.toMatchObject({ message: (error as Error).message });
   else { const value = await result, records = []; for await (const record of value.records()) records.push(record); expect(records).toEqual(expected); expect(value.count).toBe(expected!.length); await value.close(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

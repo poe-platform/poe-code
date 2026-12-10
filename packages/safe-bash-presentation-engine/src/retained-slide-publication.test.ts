@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { stageRetainedSlideSettings } from './retained-slide-publication.js';
 import { fixture, xml, tree } from '../tests/fixtures/validation.js';
 import { storedArchive } from '../tests/fixtures/archive.js';
@@ -9,10 +9,10 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'storage', 'sink', 'c
   const volume = fixture({ 'slide.xml': xml('sld', tree('2')) });
   volume.writeFileSync('/deck/extra.xml', '<root>' + '港 &amp; 😀 '.repeat(5000) + '</root>');
   const original = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const owner = createMemoryFileSystem(), controller = new AbortController(), signal = controller.signal;
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController(), signal = controller.signal;
   let written = 0, outstanding = 0, peak = 0, handles = 0;
   const fs = owner;
-  observeAnonymousFiles(fs.fuse!, handle => {
+  observeAnonymousFiles(fs, handle => {
        handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
@@ -31,7 +31,7 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'storage', 'sink', 'c
     async *stream() { for (let p = 0; p < original.length; p += reused.length) { if (mode === 'source') throw new Error('source failed'); const size = Math.min(reused.length, original.length - p); reused.set(original.subarray(p, p + size)); yield reused.subarray(0, size); reused.fill(255); } }
   };
   const run = stageRetainedSlideSettings(input, { selection: { kind: 'slide', all: true }, ...(mode === 'no-op' ? { hidden: false } : { name: '港'.repeat(14000), hidden: true }) },
-    { signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
+    { signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
   if (mode === 'source' || mode === 'storage') await expect(run).rejects.toThrow(`${mode} failed`);
   else if (mode === 'limit') await expect(run).rejects.toMatchObject({ code: 'resource-limit', phase: 'publish' });
   else {
@@ -49,5 +49,5 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'storage', 'sink', 'c
     await expect(async () => { for await (const ignored of staged.bytes()) { /* expired */ } }).rejects.toMatchObject({ code: 'invalid-handle' });
   }
   if (mode !== 'source' && mode !== 'storage') { expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384); }
-  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

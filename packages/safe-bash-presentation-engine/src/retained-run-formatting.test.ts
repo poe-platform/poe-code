@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { openRetainedXmlDocument } from './retained-xml-document.js';
 import { readRetainedRunFormatting } from './retained-run-formatting.js';
 import { readRunFormatting } from './text-runs.js';
@@ -26,14 +26,15 @@ const cases = [
   `<rPr lang="${'x'.repeat(20000)}" sz="${'0'.repeat(20000)}12"><latin typeface="${'😀'.repeat(10000)}"/><cs charset="${'0'.repeat(20000)}1"/></rPr>`
 ];
 for (const namespace of [ns, 'http://purl.oclc.org/ooxml/drawingml/main']) for (const [index, body] of cases.entries()) it(`preserves run formatting and failure order ${namespace === ns ? 'transitional' : 'strict'} ${index}`, async () => {
-  const source = `<r xmlns="${namespace}">${body}</r>`, fs = createMemoryFileSystem();
-  fs.readFile = async () => { throw new Error('whole-file read forbidden'); };
-  const document = await openRetainedXmlDocument(literal(source), { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const source = `<r xmlns="${namespace}">${body}</r>`, fs = createMemoryFuseFileSystem();
+  const readChunk = fs.read.bind(fs);
+  fs.read = async (...args) => { expect(args[3]).toBeLessThanOrEqual(16384); return readChunk(...args); };
+  const document = await openRetainedXmlDocument(literal(source), { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   try {
     let expected: unknown, error: unknown;
     try { expected = JSON.parse(JSON.stringify(readRunFormatting(parseXmlPart(new TextEncoder().encode(source)).root))); } catch (failure) { error = failure; }
     if (error) await expect(readRetainedRunFormatting(document, document.root)).rejects.toMatchObject({ message: (error as Error).message });
     else expect(JSON.parse(await collected(streamJson(await readRetainedRunFormatting(document, document.root))))).toEqual(expected);
   } finally { await document.close(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

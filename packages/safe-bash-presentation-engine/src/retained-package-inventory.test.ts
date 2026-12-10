@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { buildSelectionIndex } from './selectors.js';
 import { openRetainedPackageInventory } from './retained-package-inventory.js';
 import { fixture, read, rels } from '../tests/fixtures/validation.js';
@@ -10,10 +10,10 @@ for (const changes of [{}, {
   'a.bin': 'a', 'z.bin': 'z',
   '_rels/opaque.xml.rels': rels([['z', 'image', 'z.bin'], ['a', 'hyperlink', 'https://example.org/', 'External'], ['b', 'image', 'missing.bin']])
 }]) it('matches sorted part, media, relationship and unsupported metadata without retaining scalar values', async () => {
-  const reader = read(fixture(changes)), fs = createMemoryFileSystem();
+  const reader = read(fixture(changes)), fs = createMemoryFuseFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const expected = buildSelectionIndex(reader, 'a'.repeat(64)).inventory;
-  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   for (const key of ['parts', 'media'] as const) {
     const actual = []; for await (const part of result[key]()) actual.push({ ...part, contentType: part.contentType ? await text(part.contentType()) : null });
     expect(actual).toEqual(expected[key]);
@@ -24,14 +24,14 @@ for (const changes of [{}, {
   expect(unsupported).toEqual(expected.unsupported);
   for (const [kind, key] of [['slideMaster', 'masters'], ['slideLayout', 'layouts'], ['theme', 'themes']] as const) expect(await Promise.all((await all(result.targets(kind))).map(text))).toEqual(expected[key]);
   expect(result.counts).toEqual({ parts: expected.counts.parts, media: expected.counts.media, masters: expected.counts.masters, layouts: expected.counts.layouts, themes: expected.counts.themes });
-  await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   await expect(result.parts().next()).rejects.toMatchObject({ code: 'invalid-handle' });
 });
 
 it('spills long scalar metadata and hashes reused member buffers with bounded caller IO', async () => {
-  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0, handles = 0;
+  const fs = createMemoryFuseFileSystem(); let written = 0, pending = 0, peak = 0, handles = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
+  observeAnonymousFiles(fs, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       const length = parameters[3].length; written += length; pending += length; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= length; }
@@ -50,7 +50,7 @@ it('spills long scalar metadata and hashes reused member buffers with bounded ca
       for (let n = 0; n < 64; n++) { chunk.fill(n); yield chunk; chunk.fill(255); }
     }
   };
-  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   const image = (await all(result.media())).find(part => part.part === '/image.bin')!;
   expect(image.bytes).toBe(262144); expect(await text(image.contentType!())).toBe(type);
   const { sha256 } = await import('@noble/hashes/sha2.js'); const hash = sha256.create();
@@ -62,16 +62,16 @@ it('spills long scalar metadata and hashes reused member buffers with bounded ca
     expect(size).toBe(40000); found = true;
   }
   expect(found).toBe(true); expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384);
-  await result.close(); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const mode of ['source', 'storage', 'cancel'] as const) it(`retires scratch after ${mode} failure`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), reader = read(fixture(mode === 'storage' ? {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reader = read(fixture(mode === 'storage' ? {
     '_rels/opaque.xml.rels': rels([['x'.repeat(40000), 'image', 'missing.bin']])
   } : {}));
   if (mode === 'storage') {
 
-    observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) {
+    observeAnonymousFiles(fs, handle => {  return new Proxy(handle, { get(target, key) {
       if (key === 'write') return async () => { throw new Error('injected write failure'); };
       const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
     } }); });
@@ -86,8 +86,8 @@ for (const mode of ['source', 'storage', 'cancel'] as const) it(`retires scratch
       } else yield reader.get(part);
     }
   };
-  await expect(openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
-  expect(await fs.readdir('/')).toEqual([]);
+  await expect(openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const reverse of [false, true]) it(`retains diagram kind precedence and sorted cyclic dependencies, reversed ${reverse}`, async () => {
@@ -98,10 +98,10 @@ for (const reverse of [false, true]) it(`retains diagram kind precedence and sor
     '_rels/opaque.xml.rels': rels(incoming),
     '_rels/data.xml.rels': rels([['b', 'diagramLayout', 'resource.xml'], ['a', 'image', 'missing.bin'], ['c', 'image', 'missing.bin'], ['d', 'image', 'https://example.org/', 'External']]),
     '_rels/resource.xml.rels': rels([['cycle', 'diagramData', 'data.xml'], ['missing', 'image', 'other.bin']])
-  })), fs = createMemoryFileSystem();
+  })), fs = createMemoryFuseFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const expected = buildSelectionIndex(reader, 'a'.repeat(64)).inventory.diagrams;
-  const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   const actual = [];
   for await (const diagram of inventory.diagrams()) actual.push({ ...diagram,
     owners: await Promise.all((await all(diagram.owners())).map(text)),
@@ -109,7 +109,7 @@ for (const reverse of [false, true]) it(`retains diagram kind precedence and sor
     missing: await Promise.all((await all(diagram.missing())).map(text))
   });
   expect(actual).toEqual(expected);
-  await inventory.close(); expect(await fs.readdir('/')).toEqual([]);
+  await inventory.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   await expect(inventory.diagrams().next()).rejects.toMatchObject({ code: 'invalid-handle' });
 });
 
@@ -119,19 +119,19 @@ it('prefers each exact diagram MIME type over conflicting incoming relationships
     const volume = fixture({ 'data.xml': '<data/>', '_rels/opaque.xml.rels': rels([['data', 'diagramData', 'data.xml']]) });
     const manifest = volume.readFileSync('/deck/[Content_Types].xml', 'utf8') as string;
     volume.writeFileSync('/deck/[Content_Types].xml', manifest.slice(0, -8) + `<Override PartName="/data.xml" ContentType="${type}"/></Types>`);
-    const reader = read(volume), fs = createMemoryFileSystem();
+    const reader = read(volume), fs = createMemoryFuseFileSystem();
     const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
-    const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+    const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
     expect((await all(inventory.diagrams())).map(({ part, kind }) => ({ part, kind }))).toEqual([{ part: '/data.xml', kind }]);
-    await inventory.close(); expect(await fs.readdir('/')).toEqual([]);
+    await inventory.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   }
 });
 
 for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bounded caller storage for a large diagram closure: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   let phase = false, written = 0, pending = 0, peak = 0, handles = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
+  observeAnonymousFiles(fs, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'read' && phase && mode === 'read') return async () => { throw new Error('injected diagram read failure'); };
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       if (phase && mode === 'write') throw new Error('injected diagram write failure');
@@ -162,7 +162,7 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bou
       yield encode('"/></Relationships>');
     }
   };
-  const admission = openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const admission = openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   if (mode !== 'success') await expect(admission).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   else {
     const inventory = await admission, diagrams = await all(inventory.diagrams()); expect(diagrams).toHaveLength(1);
@@ -173,5 +173,5 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bou
     expect(count).toBe(40961); expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384);
     await inventory.close(); await expect(diagram.dependencies().next()).rejects.toMatchObject({ code: 'invalid-handle' });
   }
-  expect(phase).toBe(true); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(phase).toBe(true); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

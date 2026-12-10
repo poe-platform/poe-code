@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { mediaExtractionFixture } from "../tests/fixtures/media-extraction.js";
 import { extractMedia } from "./media-extraction.js";
 import { openRetainedMediaExtraction } from "./retained-media-extraction.js";
@@ -21,7 +21,7 @@ for (const external of [false, true])
         const bytes = mediaExtractionFixture(external, "video/mp4", split),
           context = resourceContext({}),
           buffered = await readPackage(bytes, context),
-          fs = createMemoryFileSystem();
+          fs = createMemoryFuseFileSystem();
         const archive = {
           async *parts() {
             yield* buffered.names;
@@ -57,7 +57,7 @@ for (const external of [false, true])
             })()
           ),
           options,
-          { ...context, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
+          { ...context, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
         );
         if (error)
           await expect(attempt).rejects.toMatchObject({
@@ -88,5 +88,5 @@ for (const external of [false, true])
             await reader.close();
           }
         }
-        expect(await fs.readdir("/")).toEqual([]);
+        expect(await readFuseDirectory(fs, "/")).toEqual([]);
       });

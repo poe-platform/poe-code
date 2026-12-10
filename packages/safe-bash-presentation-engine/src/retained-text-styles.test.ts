@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { parseXmlPart } from './xml.js';
 import { resolveTextStyles, type TextStyleContext } from './text-style-resolution.js';
 import { openRetainedTextStyles } from './retained-text-styles.js';
@@ -30,17 +30,17 @@ for (const run of [
   '<a:rPr><a:solidFill><a:schemeClr val="absent"/></a:solidFill></a:rPr>',
   '<a:rPr><a:solidFill><a:srgbClr val="ABCDEF"><a:tint val="1000"/></a:srgbClr></a:solidFill></a:rPr>'
 ]) it('matches all effective properties and provenance without collecting scalar values', async () => {
-  const files = fixture(run), fs = createMemoryFileSystem();
+  const files = fixture(run), fs = createMemoryFuseFileSystem();
   const input = Object.fromEntries(Object.entries(files).map(([key, source]) => [key, { part: `/${key}.xml`, source: () => literal(source) }]));
   const expected = resolveTextStyles(Object.fromEntries(Object.entries(files).map(([key, source]) => [key, { part: `/${key}.xml`, root: parseXmlPart(new TextEncoder().encode(source), { maxBytes: 100000, maxNodes: 1000, maxDepth: 30 }).root }])) as unknown as TextStyleContext);
-  const session = await openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const session = await openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   const actual = []; for await (const record of session.records()) actual.push(await materialize(record));
-  expect(actual).toEqual(expected); await session.close(); expect(await fs.readdir('/')).toEqual([]);
+  expect(actual).toEqual(expected); await session.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 type Files = Partial<Record<keyof Parameters<typeof openRetainedTextStyles>[0], string>> & { slide: string };
 async function parity(files: Files) {
-  const fs = createMemoryFileSystem(), input = Object.fromEntries(Object.entries(files).map(([key, source]) => [key, { part: `/${key}.xml`, source: () => literal(source) }]));
+  const fs = createMemoryFuseFileSystem(), input = Object.fromEntries(Object.entries(files).map(([key, source]) => [key, { part: `/${key}.xml`, source: () => literal(source) }]));
   const buffered: Record<string, unknown> = {}, overrides = [];
   for (const [key, source] of Object.entries(files)) {
     const part = { part: `/${key}.xml`, root: parseXmlPart(new TextEncoder().encode(source), { maxBytes: 1000000, maxNodes: 10000, maxDepth: 100 }).root };
@@ -49,7 +49,7 @@ async function parity(files: Files) {
   buffered.themeOverrides = overrides;
   let expected, failure;
   try { expected = resolveTextStyles(buffered as unknown as TextStyleContext); } catch (error) { failure = error; }
-  const opening = openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const opening = openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   if (failure) await expect(opening).rejects.toMatchObject({ code: (failure as { code: string }).code });
   else {
     const session = await opening, actual = [];
@@ -57,7 +57,7 @@ async function parity(files: Files) {
     expect(actual).toEqual(expected);
     await session.close(); await expect(session.records().next()).rejects.toMatchObject({ code: 'invalid-handle' });
   }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 }
 for (const run of [
   ...['+mj-lt', '+mn-lt', '+mj-ea', '+mn-ea', '+mj-cs', '+mn-cs', '+invalid', '', 'Literal Face'].map(token => `<a:rPr><a:latin typeface="${token}"/></a:rPr>`),
@@ -89,10 +89,10 @@ it('resolves strict namespaces with the same precedence', async () => {
 });
 
 for (const mode of ['success', 'read', 'write', 'cancel', 'source'] as const) it(`spills long style scalars, numeric tokens and provenance with owned cleanup: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   let handles = 0, written = 0, pending = 0, peak = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
+  observeAnonymousFiles(fs, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'read' && mode === 'read') return async () => { throw new Error('injected read failure'); };
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       if (mode === 'write') throw new Error('injected write failure');
@@ -114,7 +114,7 @@ for (const mode of ['success', 'read', 'write', 'cancel', 'source'] as const) it
     yield encode('"><a:latin typeface="'); yield* repeated(102);
     yield encode('"/></a:rPr><a:t>text</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>');
   }
-  const opening = openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const opening = openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   if (mode !== 'success') await expect(opening).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   else {
     const session = await opening, next = await session.records().next();
@@ -130,13 +130,13 @@ for (const mode of ['success', 'read', 'write', 'cancel', 'source'] as const) it
     expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384);
     await session.close(); await expect(record.shapeId()[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'invalid-handle' });
   }
-  expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('spills shape traversal frames and list links separately from XML payload storage', async () => {
-  const fs = createMemoryFileSystem(); let spilledStores = 0, outstanding = 0, peak = 0;
+  const fs = createMemoryFuseFileSystem(); let spilledStores = 0, outstanding = 0, peak = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {
+  observeAnonymousFiles(fs, handle => {
      let wrote = false;
     return new Proxy(handle, { get(target, key) {
       if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
@@ -152,9 +152,9 @@ it('spills shape traversal frames and list links separately from XML payload sto
     for (let n = 0; n < 1024; n++) yield* literal(`<p:sp><p:nvSpPr><p:cNvPr id="${n}"/></p:nvSpPr>${n === 1023 ? '<p:txBody><a:p><a:endParaRPr lang="last"/></a:p></p:txBody>' : ''}</p:sp>`);
     yield* literal('</p:spTree></p:cSld></p:sld>');
   }
-  const session = await openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const session = await openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   const records = []; for await (const record of session.records()) records.push(await materialize(record));
   expect(records).toHaveLength(1); expect(records[0]).toMatchObject({ shapeId: '1023', properties: { language: { value: 'last' } } });
   expect(spilledStores).toBeGreaterThanOrEqual(2); expect(peak).toBeLessThanOrEqual(16384);
-  await session.close(); expect(await fs.readdir('/')).toEqual([]);
+  await session.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

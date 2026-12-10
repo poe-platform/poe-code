@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { validatePresentation, type ValidationLimits } from './validation.js';
 import { openRetainedPresentationValidation } from './retained-validation.js';
 import { fixture, read, xml, rels, tree, limits } from '../tests/fixtures/validation.js';
@@ -30,25 +30,25 @@ cases.push(
 const strict = fixture().toJSON();
 cases.push(Object.fromEntries(Object.entries(strict).map(([name, text]) => [name.slice(6), text!.replaceAll('http://schemas.openxmlformats.org/presentationml/2006/main', 'http://purl.oclc.org/ooxml/presentationml/main').replaceAll('http://schemas.openxmlformats.org/drawingml/2006/main', 'http://purl.oclc.org/ooxml/drawingml/main').replaceAll('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://purl.oclc.org/ooxml/officeDocument/relationships')])));
 for (const [n, changes] of cases.entries()) it(`matches all validation results and their order for fixture ${n}`, async () => {
-  const reader = read(fixture(changes)), fs = createMemoryFileSystem();
+  const reader = read(fixture(changes)), fs = createMemoryFuseFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async byteLength(name: string) { return reader.get(name).length; }, read: (name: string) => (async function* () { yield reader.get(name); })() };
-  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, limits);
+  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, limits);
   expect({ valid: result.valid, schema: result.schema, rules: result.rules, issues: await all(result.issues()) }).toEqual(validatePresentation(reader, limits));
-  await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   await expect(result.issues().next()).rejects.toMatchObject({ code: 'invalid-handle' });
 });
 for (const settings of [{ maxBytes: 100 }, { maxNodes: 20 }, { maxDepth: 2 }, { maxParts: 1 }, { maxRelationships: 1 }, { maxEntries: 1 }] satisfies Partial<ValidationLimits>[]) it(`preserves validation resource rejection: ${JSON.stringify(settings)}`, async () => {
-  const reader = read(fixture()), fs = createMemoryFileSystem();
+  const reader = read(fixture()), fs = createMemoryFuseFileSystem();
   expect(() => validatePresentation(reader, { ...limits, ...settings })).toThrow();
   const archive = { async *parts() { yield* reader.names; }, async byteLength(name: string) { return reader.get(name).length; }, read: (name: string) => (async function* () { yield reader.get(name); })() };
-  await expect(openRetainedPresentationValidation(archive, { workingStorage: { fs: fs.fuse!, directory: '/' } }, { ...limits, ...settings })).rejects.toMatchObject({ code: 'resource-limit' });
-  expect(await fs.readdir('/')).toEqual([]);
+  await expect(openRetainedPresentationValidation(archive, { workingStorage: { fs, directory: '/' } }, { ...limits, ...settings })).rejects.toMatchObject({ code: 'resource-limit' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('spills generated identifiers and traversal frames using bounded caller writes and reused source chunks', async () => {
-  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0;
+  const fs = createMemoryFuseFileSystem(); let written = 0, pending = 0, peak = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) {
+  observeAnonymousFiles(fs, handle => {  return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       const size = parameters[3].length; written += size; pending += size; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= size; }
@@ -70,14 +70,14 @@ it('spills generated identifiers and traversal frames using bounded caller write
       }
     }
   };
-  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   expect(result.valid).toBe(true); expect(await all(result.issues())).toEqual([]);
   expect(written).toBeGreaterThan(32768); expect(peak).toBeLessThanOrEqual(16384);
-  await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['cancel', 'read', 'profile'] as const)('retires all spilled indexes on %s failure during document admission', async (failure) => {
-  const fs = createMemoryFileSystem(), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const reader = read(fixture({ 'slide.xml': xml('sld', tree() + '<p:ext/>'.repeat(256) + (failure === 'profile' ? '<unknown xmlns="urn:required"/>' : '')) }));
   const archive = { async *parts() { yield* reader.names; }, async byteLength(name: string) { return reader.get(name).length; },
     async *read(name: string) {
@@ -88,6 +88,6 @@ it.each(['cancel', 'read', 'profile'] as const)('retires all spilled indexes on 
       }
     }
   };
-  await expect(openRetainedPresentationValidation(archive, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: failure === 'cancel' ? 'cancelled' : failure === 'profile' ? 'unsupported-profile' : 'io-failure' });
-  expect(await fs.readdir('/')).toEqual([]);
+  await expect(openRetainedPresentationValidation(archive, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: failure === 'cancel' ? 'cancelled' : failure === 'profile' ? 'unsupported-profile' : 'io-failure' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { mediaFixture } from "../tests/fixtures/media.js";
 import { readMedia } from "./media.js";
 import { readPackage } from "./package-reader.js";
@@ -28,7 +28,7 @@ for (const variant of [
     it(`retains media inventory and diagnostics ${JSON.stringify({ variant, options })}`, async () => {
       const bytes = mediaFixture(variant),
         context = resourceContext({}),
-        fs = createMemoryFileSystem();
+        fs = createMemoryFuseFileSystem();
       const buffered = await readPackage(bytes, context);
       const archive = {
         async *parts() {
@@ -65,7 +65,7 @@ for (const variant of [
           })()
         ),
         options,
-        { ...context, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
+        { ...context, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
       );
       if (error)
         await expect(promise).rejects.toMatchObject({
@@ -85,7 +85,7 @@ for (const variant of [
         await reader.close();
         await expect(reader.occurrences().next()).rejects.toMatchObject({ code: "invalid-handle" });
       }
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     });
 
 it("keeps retained selection diagnostics readable until explicitly closed", async () => {
@@ -93,7 +93,7 @@ it("keeps retained selection diagnostics readable until explicitly closed", asyn
   const bytes = mediaFixture(),
     context = resourceContext({}),
     buffered = await readPackage(bytes, context),
-    fs = createMemoryFileSystem();
+    fs = createMemoryFuseFileSystem();
   const archive = {
     async *parts() {
       yield* buffered.names;
@@ -116,7 +116,7 @@ it("keeps retained selection diagnostics readable until explicitly closed", asyn
       })()
     ),
     { slide: 1, shape: "absent" },
-    { ...context, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
+    { ...context, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
   );
   const error = await attempt.catch((error) => error);
   expect(error).toBeInstanceOf(RetainedMediaSelectionError);
@@ -128,5 +128,5 @@ it("keeps retained selection diagnostics readable until explicitly closed", asyn
     await error.close();
     await error.close();
   }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

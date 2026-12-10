@@ -240,3 +240,22 @@ support from import-only smoke tests or substitute APIs.
   inline evaluation still passes. Removing all source bridge callbacks and
   using debug asyncify still reproduces memory faults. Synchronous-engine
   comparison remains useful to isolate the engine/runtime boundary.
+- Remote main now includes e3ebbf5cd4 (guest global alias), c59cd460bc
+  (child input/context/error output), and 958b06837d (guest process.chdir).
+  Child commands receive binary input, replacement environments, relative cwd,
+  cancellation and aggregate output limits. Working-directory tests cover
+  symlinks, failed changes, module roots and parent-shell isolation. Latest
+  verification: 67 unit tests, 9 shell integrations, lint/typecheck; the preceding
+  child checkpoint also passed all 23 library/shell integrations and scoped
+  build. Remote delivery is verified; main CI remains pending.
+- SheetJS @e965/xlsx 0.20.3 passes when bundled from its ESM entry: Unicode,
+  formulas, merged cells, XLSX write/read and independent ZIP/XML inspection.
+  Its CommonJS entry still requires a stream builtin. This demonstrates a
+  package-entry choice, not general Node stream support.
+- ExcelJS refinement: both sync and asyncify NG fail with the full bootstrap,
+  but minimal contexts (including the web-platform bundle alone) import the
+  same source. Function compilation alone passes. Removing all Node builtin
+  helpers allows import with the rest of the bootstrap; removing crypto, os,
+  util, URL or assert individually does not. Removing global APIs individually,
+  replacing require, and a 1 MiB stack do not resolve it. Simple allocation/GC
+  pressure passes. The interaction is still unresolved and ExcelJS is unsupported.

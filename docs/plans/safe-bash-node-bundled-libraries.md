@@ -156,6 +156,34 @@ to a script labeled QA.
   PDFKit, Ajv, TypeScript and mathjs workflows from isolated investigation inputs;
   report exact missing APIs, assets, native/wasm constraints and budget failures.
   Do not add these libraries to the supported baseline merely because they import.
+- Companion separation is delivered as `d798363d54f` on remote main. Base64 web
+  APIs are delivered as `6657162ca94`; 47 Node unit tests, 21 integrations and
+  lint/typecheck pass. Selected package inventory checks: 27 passing; cache tests:
+  30 passing. CI remains pending/canceled across frequent unrelated main pushes.
+- Broader probes: Ajv 8.20.0 schema compilation/validation/errors, mathjs 15.3.0
+  matrix/symbolic/unit operations, and TypeScript 5.9.3 transpilation pass.
+  TypeScript 7.0.2 is a native compiler; its sync API spawns a process and uses
+  descriptor pipes/SharedArrayBuffer. It cannot run unchanged in this runtime.
+- PDFKit 0.21.0 browser build creates a two-page PDF using named imports after
+  preparing import.meta.url and registering its bundled Helvetica data. Missing
+  atob/btoa was fixed. Browser package initialization and ESM default export
+  mapping need deliberate packaging; it is not added to the supported baseline.
+- ExcelJS 4.4.0 initially passed an XLSX styles/formula/merge/roundtrip workflow,
+  but repeat runs abort in NG/WASM with memory-out-of-bounds or shape-refcount
+  assertions, even during import and with a larger heap. Status: unstable.
+  Same esbuild source succeeds when evaluated inline or with a direct Function
+  wrapper, but fails through the registered-library path. A synthetic 4 MB module
+  passes, so source size alone is not the reproducer. Moving source delivery to a
+  synchronous callback and precomputing wrapper dirname did not fix it; both
+  experimental changes were removed. Investigation scripts/evidence are under
+  out/node-npm-baseline. Runtime default replacement and filesystem/stdio gaps
+  remain the next implementation priorities; the full twelve-hour goal is active.
+- Packed the companion into a real npm tarball and loaded its extracted sources
+  from an isolated consumer directory. Ordinary guest `import { PDFDocument }
+  from 'pdf-lib'` created a PDF on the shared virtual filesystem; host pdf-lib
+  independently reopened it and verified its page count. Companion publication
+  is not requested or claimed. Full package is 12.5 MB compressed/45.2 MB unpacked;
+  application bundling can omit unselected libraries, as covered separately.
 
 Use failing behavior tests first. Commit each verified atomic improvement,
 push to main, and monitor CI. Record local commits, remote verification, and

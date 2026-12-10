@@ -561,3 +561,19 @@ support from import-only smoke tests or substitute APIs.
   the standalone libraries and optional ExcelJS writer/TypeScript bundles
   (4,113,551 compressed bytes, five WASM modules). Package CI for the prior
   increment is pending; no release or publication claimed.
+
+- Legacy Buffer construction is verified on remote main as bec2e20ced. Added
+  read-only process.umask(): zero means no additional Node mask; provider defaults
+  and explicit modes still apply. Setter calls fail with ERR_METHOD_NOT_IMPLEMENTED
+  and never read or mutate the host mask. Two failing-first regressions cover
+  this contract and actual creation modes through descriptors/streams/files.
+  Verification passes 210 unit tests, 38 integrations, scoped lint/typecheck
+  and local workerd including the standalone package and optional ExcelJS writer
+  (4,113,645 compressed bytes, five WASM modules).
+- Full ExcelJS Node entry advances to tmp's os.constants.errno lookup. Source
+  inspection also identifies eager fs.rmdirSync binding and process.addListener
+  for exit cleanup. The qualified writer-subpath bundle avoids this reader-only
+  dependency chain; complete Node-entry support remains unclaimed. Minified
+  TypeScript 5.9.3 and ProtobufJS probes continue to pass. Unminified TypeScript
+  exceeds the default 64 MiB heap; minification remains part of preparation.
+  Package CI remains pending; no publication or deployed-worker claim.

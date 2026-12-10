@@ -191,6 +191,10 @@ const child = {
 function __setup(config, platformSource) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
     chdir(directory) { config.cwd = call('chdir', directory); },
+    umask(mask) {
+      if (mask !== undefined) throw Object.assign(new Error('Changing process.umask is unsupported; configure filesystem permissions'), {code:'ERR_METHOD_NOT_IMPLEMENTED'});
+      return 0;
+    },
     nextTick(callback, ...args) {
       if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
       scheduleTick(() => runCallback(callback, args));

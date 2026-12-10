@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource, type FuseFileSystem } from '@poe-code/safe-fs/core';
-import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { mkdirFusePath, readFuseFile, writeFuseFile, scopeFuseFileSystem, statFusePath } from '@poe-code/safe-fs/runtime-core';
 import { createNodeCommand } from './index.js';
 
 async function run(fs:FuseFileSystem,source:string){
@@ -102,4 +102,43 @@ test('stat preserves unknown provider permissions instead of inventing a mode',a
 
 test('the constants builtin cannot be replaced by a selected package',()=>{
   assert.throws(()=>createNodeCommand({libraries:[{constants:async()=>({source:'module.exports={};',names:[]})}]}),/Invalid library name/);
+});
+
+
+test('process.umask reports no extra mask and refuses setters without changing the host mask', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const hostMask = process.umask();
+  try {
+    const result = await run(fs, `
+      console.log(process.umask(), require('process').umask(undefined));
+      for (const mask of [0, 0o077, '077', null, {}, NaN]) {
+        let error;
+        try { process.umask(mask); } catch (failure) { error = failure; }
+        if (error?.code !== 'ERR_METHOD_NOT_IMPLEMENTED') throw new Error('mask change was accepted');
+      }
+      console.log(process.umask());
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '0 0\n0\n');
+    assert.equal(process.umask(), hostMask);
+  } finally { await fs.destroy(); }
+});
+
+test('the zero process mask preserves provider defaults and explicit descriptor and stream modes', async () => {
+  const memory = createMemoryFuseFileSystem();
+  const fs = scopeFuseFileSystem(memory, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  try {
+    const result = await run(fs, `
+      const fs = require('fs');
+      if (process.umask() !== 0) throw new Error('unexpected extra mask');
+      fs.writeFileSync('/default', 'x');
+      fs.closeSync(fs.openSync('/descriptor', 'w', 0o666 & ~process.umask()));
+      const output = fs.createWriteStream('/stream', {mode:0o640});
+      output.end('x'); await require('stream/promises').finished(output);
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal((await statFusePath(memory, '/default')).mode! & 0o777, 0o600);
+    assert.equal((await statFusePath(memory, '/descriptor')).mode! & 0o777, 0o666);
+    assert.equal((await statFusePath(memory, '/stream')).mode! & 0o777, 0o640);
+  } finally { await fs.destroy(); await memory.destroy(); }
 });

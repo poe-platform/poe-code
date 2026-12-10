@@ -11,7 +11,9 @@ assert.ok(process.argv[2] && process.argv[3] && process.argv[4], "run.mjs PRIVAT
 const privateRoot = realpathSync(process.argv[2]), output = resolve(process.argv[3]);
 assert.ok(output !== privateRoot && !output.startsWith(privateRoot + "/") && !existsSync(output));
 mkdirSync(output, { recursive: true });
-const temporary = realpathSync(mkdtempSync("/tmp/safejs-independent-"));
+const scratch = resolve(repository, "../../out");
+mkdirSync(scratch, { recursive: true });
+const temporary = realpathSync(mkdtempSync(join(scratch, "safejs-independent-")));
 const product = join(temporary, "product"), consumer = join(temporary, "consumer"), tools = join(temporary, "node_modules");
 for (const directory of [product, consumer, tools, join(temporary, "home"), join(temporary, "tmp")]) mkdirSync(directory, { recursive: true });
 const environment = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(temporary, "home"), TMPDIR: join(temporary, "tmp"),
@@ -118,8 +120,12 @@ try {
   report.installedFiles = inventory(installed, new Set()); report.testFiles = copy(join(product, "tests"), join(consumer, "tests"));
   const authorFiles = ["load-proof.mjs", "reporter.mjs", "type-review.mjs", "consumer.ts.fixture", "public-boundary/helpers.mjs", "public-boundary/cancel.child.mjs", "public-boundary/supported.probe.mjs"];
   report.authorHarness = {};
+  report.authorHarnessRevision = revision;
+  report.authorHistoricalComparison = {};
   for (const filename of authorFiles) {
-    const bytes = execFileSync("git", ["show", `${authorRevision}:tests/integration/safejs-current-20260827/${filename}`], { cwd: repository, env: environment });
+    const bytes = execFileSync("git", ["show", `${revision}:packages/safe-bash/tests/integration/safejs-current-20260827/${filename}`], { cwd: repository, env: environment });
+    const historical = execFileSync("git", ["show", `${authorRevision}:tests/integration/safejs-current-20260827/${filename}`], { cwd: repository, env: environment });
+    report.authorHistoricalComparison[filename] = { current: hash(bytes), historical: hash(historical) };
     const destination = join(consumer, filename === "consumer.ts.fixture" ? "consumer.ts" : filename); mkdirSync(dirname(destination), { recursive: true }); writeFileSync(destination, bytes); report.authorHarness[filename] = hash(bytes);
   }
   copy(harness, join(consumer, "independent"), new Set([...excluded, "evidence"]));

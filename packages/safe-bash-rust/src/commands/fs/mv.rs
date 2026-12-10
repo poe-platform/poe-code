@@ -321,12 +321,25 @@ fn move_across_devices(
                 name: sn,
                 expected: expected_revision(Some(&node.source))?,
             };
-            let observations = source_observations(fs, &sb, &sa, &mut da)?;
+            let mut entries = Vec::new();
+            let mut boundaries = Vec::new();
+            let observations = match source_observations(fs, &sb, &sa, &mut boundaries) {
+                Ok(guards) => {
+                    da.append(&mut boundaries);
+                    guards
+                }
+                Err(error) if error.starts_with("ENOTSUP:") => {
+                    entries.push(sb);
+                    da.extend_from_slice(&sa);
+                    Vec::new()
+                }
+                Err(error) => return Err(error),
+            };
             let mutation = FuseMutationOptions {
                 operation: controls.clone(),
+                entries: &entries,
                 ancestors: &da,
                 observations: &observations,
-                ..Default::default()
             };
             let previous = if index == 0 { existing } else { None };
             let parent_attr = fs.getattr(dp, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
@@ -338,8 +351,10 @@ fn move_across_devices(
                         name: dn,
                         expected: expected_revision(Some(previous))?,
                     };
+                    let mut checked = entries.clone();
+                    checked.push(binding);
                     fs.check_entries(&FuseMutationOptions {
-                        entries: std::slice::from_ref(&binding),
+                        entries: &checked,
                         ..mutation
                     })?;
                     tree[index].destination = Some(previous.clone());
@@ -459,9 +474,21 @@ fn move_across_devices(
                 name: dn,
                 expected: expected_revision(node.destination.as_ref())?,
             };
-            let observations = source_observations(fs, &dest, &da, &mut sa)?;
-            let parent_index = node.parent;
             let mut entries = Vec::new();
+            let mut boundaries = Vec::new();
+            let observations = match source_observations(fs, &dest, &da, &mut boundaries) {
+                Ok(guards) => {
+                    sa.append(&mut boundaries);
+                    guards
+                }
+                Err(error) if error.starts_with("ENOTSUP:") => {
+                    entries.push(dest);
+                    sa.extend_from_slice(&da);
+                    Vec::new()
+                }
+                Err(error) => return Err(error),
+            };
+            let parent_index = node.parent;
             if let Some(p) = parent_index {
                 let (parent, name, _) = move_binding(&tree, p, from, false);
                 entries.push(FuseEntryBinding {

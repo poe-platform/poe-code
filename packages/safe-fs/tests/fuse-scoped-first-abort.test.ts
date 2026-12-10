@@ -2,6 +2,37 @@ import { expect, it } from "vitest";
 import type { FuseFileSystem, FuseStat } from "../src/contracts/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 
+it("reuses cancellation ancestry for repeated calls with the same owners", async () => {
+  const scope = new AbortController();
+  const caller = new AbortController();
+  const other = new AbortController();
+  const signals = new Set<AbortSignal>();
+  let calls = 0;
+  const backing = {
+    root: {},
+    async getattr(_ino, _fh, options) {
+      signals.add(options!.signal!);
+      return { type: "directory", size: BigInt(++calls) };
+    }
+  } as FuseFileSystem;
+  const fs = scopeFuseFileSystem(backing, () => {}, scope.signal);
+  try {
+    for (let index = 0; index < 100; index++) {
+      expect((await fs.getattr(fs.root, undefined, { signal: caller.signal })).size).toBe(BigInt(index + 1));
+    }
+    expect(signals.size).toBe(1);
+    await fs.getattr(fs.root, undefined, { signal: other.signal });
+    expect(signals.size).toBe(2);
+    const [first, second] = [...signals];
+    caller.abort(false);
+    expect(first!.reason).toBe(false);
+    expect(second!.aborted).toBe(false);
+    scope.abort("later");
+    expect(first!.reason).toBe(false);
+    expect(second!.reason).toBe("later");
+  } finally { await fs.destroy(); }
+});
+
 for (const first of ["caller", "scope"] as const) {
   it(`keeps completed native request signals linked to their ${first} owner`, async () => {
     const scope = new AbortController();

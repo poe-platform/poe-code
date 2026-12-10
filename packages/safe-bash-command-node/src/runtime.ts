@@ -98,7 +98,33 @@ const fileEncoding = (options, allowBuffer = false) => {
   }
   return allowBuffer && options === 'buffer' ? options : encoding(options);
 };
+class Dirent {
+  #type;
+  constructor(name, type, parentPath) { this.name = name; this.#type = type; this.parentPath = parentPath; }
+  get path() { return this.parentPath; }
+  isFile() { return this.#type === 'file'; }
+  isDirectory() { return this.#type === 'directory'; }
+  isSymbolicLink() { return this.#type === 'symlink'; }
+  isCharacterDevice() { return this.#type === 'character'; }
+  isBlockDevice() { return false; }
+  isFIFO() { return this.#type === 'fifo'; }
+  isSocket() { return this.#type === 'socket'; }
+}
 const fs = {
+  Dirent,
+  readdirSync(path, options) {
+    if (typeof options === 'string') options = {encoding:options};
+    options ??= {};
+    if (typeof options !== 'object') throw new TypeError('Expected directory options');
+    for (const key of Object.keys(options)) if (!['encoding','withFileTypes','recursive'].includes(key)) throw new TypeError('Unsupported directory option: ' + key);
+    if (options.recursive !== undefined && options.recursive !== false) throw new TypeError('Recursive directory reads are unsupported');
+    const enc = options.encoding || 'utf8';
+    if (enc !== 'buffer') encoding(enc);
+    return call('readdir', path).map(entry => {
+      const bytes = Buffer.from(entry.name), name = enc === 'buffer' ? bytes : bytes.toString(enc);
+      return options.withFileTypes ? new Dirent(name, entry.type, path) : name;
+    });
+  },
   readFileSync(path, enc) {
     enc = fileEncoding(enc);
     let bytes;

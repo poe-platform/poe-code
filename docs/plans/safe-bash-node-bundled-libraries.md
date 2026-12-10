@@ -593,3 +593,24 @@ support from import-only smoke tests or substitute APIs.
   optional ExcelJS writer/TypeScript, and the PDFKit PNG/custom-font workflow
   (4,758,550 compressed bytes including the test font, five WASM modules).
   Package CI remains pending; no release/publication or deployed-worker claim.
+
+- Prepared PDFKit qualification is verified on remote main as 4aaa1eb137.
+  A real TypeScript project probe reproduced silent empty discovery because
+  fs.readdirSync with Dirents was absent. Added bounded directory enumeration,
+  preserving provider filename bytes, symlink types and physical path traversal.
+  Guest Dirents expose the standard type predicates and parent path. Encodings,
+  raw Buffer names, unsupported options, provider pagination, fatal byte limits
+  and caller cancellation/handle cleanup have maintained regressions.
+- TypeScript 5.9.3 now discovers and type-checks a two-file ES2022 project,
+  emits JavaScript/declarations/source maps, and executes the result. A separate
+  semantic-error case proves noEmitOnError leaves output absent. Tests supply
+  the package's standard-library declarations in virtual files, allow 10,000
+  operations and use a 15-second deadline. Watch mode remains unqualified.
+- Verification passes 217 unit tests, 42 integrations, 14 public boundary cases,
+  scoped lint/typecheck and the maintained workspace build. The first workerd
+  compiler probe mixed 5.9.3 code with the separate native 7.x package's asset
+  directory; corrected the probe to use one package root and require lib.es5.d.ts.
+  The corrected worker passes the actual compiler project plus prior standalone
+  libraries, ExcelJS writer and PDFKit workflows (5,195,147 compressed bytes
+  including test fonts/declarations, five WASM modules). Package CI remains
+  pending; no release/publication or deployed-worker claim.

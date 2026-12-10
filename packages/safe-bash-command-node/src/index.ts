@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -433,6 +433,20 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
             case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size), mode: stat.mode }; break; }
+            case 'readdir': {
+              const entries: { name: number[]; type: string }[] = [];
+              let bytes = 2;
+              bound(bytes, limits.fileBytes, 'directory');
+              for await (const entry of iterateFuseDirectory(fs, path(values[0]), { signal })) {
+                check();
+                bound(entry.name.length, limits.fileBytes - bytes, 'directory');
+                const result = { name: Array.from(entry.name), type: entry.type };
+                bytes += encoder.encode(JSON.stringify(result)).length + (entries.length ? 1 : 0);
+                bound(bytes, limits.fileBytes, 'directory');
+                entries.push(result);
+              }
+              value = entries; break;
+            }
             case 'realpath': {
               const [name, native] = values;
               if (typeof name !== 'string' || name.includes('\0')) throw new TypeError('Expected a virtual path');

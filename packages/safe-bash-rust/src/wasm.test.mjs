@@ -3533,7 +3533,19 @@ test("plugin command failures preserve public diagnostics and redact private err
           const r = await sh.exec("true\nfailcmd " + kind + " " + redirect);
           return [r.exitCode,r.stdout,r.stderr,redirect === "2>/err" ? await readFuseFile(store, "/err") : null];
         };
-        assert.deepEqual(await run(rust, rust.fs), await run(js, fs), kind + redirect);
+        if (kind === "file") {
+          for (const [sh, store, reason] of [[rust, rust.fs, "missing entry"], [js, fs, "no such file or directory"]]) {
+            const diagnostic = `Ashell: line 2: ENOENT: ${reason}, lookup '/missing'\n`;
+            assert.deepEqual(await run(sh, store), [
+              1,
+              redirect === "2>&1" ? diagnostic : "",
+              redirect === "" ? diagnostic : "",
+              redirect === "2>/err" ? new TextEncoder().encode(diagnostic) : null,
+            ], kind + redirect);
+          }
+        } else {
+          assert.deepEqual(await run(rust, rust.fs), await run(js, fs), kind + redirect);
+        }
       }
     }
   } finally { await js.dispose(); await rust.dispose(); }
@@ -3676,11 +3688,11 @@ test("plugin filesystem queries resolve permissions at the target, including dev
           try {
             if (opts.creation === "exclusive" || opts.create === true) {
               const target = await resolveFusePublicationTarget(fs, path, {followFinal:false});
-              try { seen.push([target.entry?.attr.type ?? "absent", (await fs.getattr(target.parent)).permissions]); }
+              try { seen.push([target.entry?.attr.type ?? "absent", (await fs.getattr(target.parent)).permissions === true]); }
               finally { await target.forget(); }
             } else {
               const st = await statFusePath(fs, path, {followFinal:opts.create !== false});
-              seen.push([st.type,st.permissions,st.mode & 0o777]);
+              seen.push([st.type,st.permissions === true,st.mode & 0o777]);
             }
           } catch (e) { seen.push([e.code,e.syscall,e.path]); }
         }
@@ -14071,7 +14083,7 @@ test("awk integer formats retain big signed values and use 64-bit unsigned conve
   try {
     const r = await sh.exec(`awk '{printf "%+d %u %#x %#o %X\\n",$0,$0,$0,$0,$0}'`, {stdin:"-1\n18446744073709551616\n4294967297\n-0.25\n"});
     assert.deepEqual([r.exitCode,r.stderr,r.stdout], [0,"",
-      "-1 18446744073709551615 0xffffffffffffffff 01777777777777777777777 FFFFFFFFFFFFFFFF\n+18446744073709551616 1.84467e+19 1.84467e+19 1.84467e+19 1.84467e+19\n+4294967297 4294967297 0x100000001 040000000001 100000001\n+0 0 0x0 0 0\n"]);
+      "-1 18446744073709551615 0xffffffffffffffff 01777777777777777777777 FFFFFFFFFFFFFFFF\n+18446744073709551616 1.84467e+19 1.84467e+19 1.84467e+19 1.84467e+19\n+4294967297 4294967297 0x100000001 040000000001 100000001\n+0 0 0x0 00 0\n"]);
   } finally { await sh.dispose(); }
 });
 

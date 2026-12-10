@@ -318,6 +318,13 @@ struct IoFs {
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     info: FuseFileInfo,
     reads: std::sync::atomic::AtomicUsize,
+    read_offsets: std::sync::Mutex<Vec<(u64, usize)>>,
+    range_supported: bool,
+    range_error: Option<&'static str>,
+    range_requests: std::sync::Mutex<Vec<(u64, Option<u64>)>>,
+    range_files: std::sync::Mutex<Vec<(FuseFileHandle, u64, Option<u64>)>>,
+    opens: std::sync::atomic::AtomicUsize,
+    snapshots: std::sync::atomic::AtomicUsize,
     releases: std::sync::atomic::AtomicUsize,
     forgets: std::sync::atomic::AtomicUsize,
     read_error: bool,
@@ -338,6 +345,13 @@ impl IoFs {
                 whole_file,
             },
             reads: 0.into(),
+            read_offsets: Default::default(),
+            range_supported: false,
+            range_error: None,
+            range_requests: Default::default(),
+            range_files: Default::default(),
+            opens: 0.into(),
+            snapshots: 0.into(),
             releases: 0.into(),
             forgets: 0.into(),
             read_error: false,
@@ -398,10 +412,74 @@ impl FuseFileSystem for IoFs {
             return Err("EIO: admission failed".into());
         }
         let mut stat = self.inner.getattr(ino, fh, options)?;
-        if fh.is_some() && let Some(mode) = self.file_mode {
+        if fh.is_some()
+            && let Some(mode) = self.file_mode
+        {
             stat.metadata.mode = mode;
         }
         Ok(stat)
+    }
+    fn open_snapshot<'a>(
+        &'a self,
+        _ino: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            options.check()?;
+            self.snapshots
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err("ENOTSUP: test snapshot unavailable".into())
+        })
+    }
+    fn open_read_range<'a>(
+        &'a self,
+        ino: FuseInode,
+        start: u64,
+        end_exclusive: Option<u64>,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            options.check()?;
+            self.range_requests
+                .lock()
+                .unwrap()
+                .push((start, end_exclusive));
+            if let Some(error) = self.range_error {
+                return Err(error.into());
+            }
+            if !self.range_supported {
+                return Err("ENOTSUP: test range unavailable".into());
+            }
+            if start > i64::MAX as u64
+                || end_exclusive.is_some_and(|end| end < start || end > i64::MAX as u64)
+            {
+                return Err("EINVAL: invalid range".into());
+            }
+            let fh = self
+                .inner
+                .open(
+                    ino,
+                    &FuseOpenOptions {
+                        access: FuseAccess::Read,
+                        synchronization: None,
+                        write_operation: None,
+                        special: None,
+                    },
+                    &FuseMutationOptions {
+                        operation: options.clone(),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            self.range_files
+                .lock()
+                .unwrap()
+                .push((fh, start, end_exclusive));
+            if let Some(cancel) = &self.cancel_after_open {
+                cancel.cancel();
+            }
+            Ok(fh)
+        })
     }
     fn open<'a>(
         &'a self,
@@ -410,6 +488,8 @@ impl FuseFileSystem for IoFs {
         options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
+            self.opens
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if let Some(("open", token)) = &self.fail_admission {
                 token.cancel();
                 return Err("EIO: admission failed".into());
@@ -439,6 +519,22 @@ impl FuseFileSystem for IoFs {
     ) -> Result<Vec<u8>, String> {
         self.reads
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.read_offsets.lock().unwrap().push((offset, size));
+        let range = self
+            .range_files
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(handle, _, _)| *handle == fh)
+            .copied();
+        let size = if let Some((_, start, end)) = range {
+            if offset < start || end.is_some_and(|end| offset > end) {
+                return Err("EINVAL: read offset outside range".into());
+            }
+            (size as u64).min(end.unwrap_or(i64::MAX as u64) - offset) as usize
+        } else {
+            size
+        };
         if self.read_error {
             return Err("EIO: read failed".into());
         }
@@ -456,6 +552,10 @@ impl FuseFileSystem for IoFs {
         self.releases
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.release(ino, fh, options)?;
+        self.range_files
+            .lock()
+            .unwrap()
+            .retain(|(handle, _, _)| *handle != fh);
         if self.fail_release {
             return Err("EIO: release failed".into());
         }
@@ -476,7 +576,7 @@ impl FuseFileSystem for IoFs {
 }
 
 #[test]
-fn sequential_whole_file_capability_allows_collection_but_never_seeking_or_cap_bypass() {
+fn sequential_whole_file_capability_allows_finite_prefix_reads_without_seeking_or_cap_bypass() {
     let storage = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
         &storage.fuse(),
@@ -502,21 +602,25 @@ fn sequential_whole_file_capability_allows_collection_but_never_seeking_or_cap_b
         .unwrap_err()
         .starts_with("EFBIG:")
     );
-    let reads = fs.reads.load(std::sync::atomic::Ordering::Relaxed);
-    assert!(
-        fuse_async::block_on(read_fuse_file_stream(
-            &fs,
-            b"/file",
-            &FuseReadOptions {
-                start: 1,
-                ..Default::default()
-            }
-        ))
-        .err()
-        .unwrap()
-        .starts_with("ESPIPE:")
+    fs.read_offsets.lock().unwrap().clear();
+    let stream = fuse_async::block_on(read_fuse_file_stream(
+        &fs,
+        b"/file",
+        &FuseReadOptions {
+            start: 3,
+            end_exclusive: Some(5),
+            chunk_size: 2,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert!(fs.read_offsets.lock().unwrap().is_empty());
+    assert_eq!(
+        stream.collect::<Result<Vec<_>, _>>().unwrap().concat(),
+        b"de"
     );
-    assert_eq!(fs.reads.load(std::sync::atomic::Ordering::Relaxed), reads);
+    assert_eq!(*fs.read_offsets.lock().unwrap(), [(0, 2), (2, 1), (3, 2)]);
+    assert!(!fs.info.seekable);
     assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 3);
     assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 3);
     let unknown = IoFs::new(&storage, false);
@@ -869,17 +973,24 @@ fn qpdf_argument_files_reject_special_modes_before_reading() {
     for mode in [0o020600, 0o010600, 0o140600] {
         let storage = MemoryVfs::new();
         run_fuse_future(write_fuse_file(
-            &storage.fuse(), b"/args", b"--version\n", &Default::default(),
-        )).unwrap();
+            &storage.fuse(),
+            b"/args",
+            b"--version\n",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut fs = IoFs::new(&storage, true);
         fs.file_mode = Some(mode);
         // A regression fails promptly even if an argument-file read is attempted.
         fs.read_error = true;
         let fs = Arc::new(fs);
-        let mut shell = Shell::new(fs.clone(), ShellOptions {
-            mode: BackendMode::NativeOnly,
-            ..Default::default()
-        });
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
         let result = shell.exec("qpdf @/args").unwrap();
         assert_eq!(result.exit_code, 2, "mode {mode:o}: {}", result.stderr);
         assert_eq!(result.stderr, "qpdf: cannot open /args\n");
@@ -1119,4 +1230,317 @@ fn snapshot_open_reuses_allocations_and_releases_retained_quota() {
     );
     path.forget().unwrap();
     run_fuse_future(fs.destroy()).unwrap();
+}
+
+#[test]
+fn read_range_handles_keep_absolute_offsets_full_metadata_and_wrapper_cleanup() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use std::sync::{Arc, atomic::Ordering};
+    for wrapper in ["direct", "mount", "overlay"] {
+        let storage = MemoryVfs::new();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"abcdef",
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut provider = IoFs::new(&storage, true);
+        provider.range_supported = true;
+        let provider = Arc::new(provider);
+        let fs: Arc<dyn FuseFileSystem> = match wrapper {
+            "mount" => Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: provider.clone(),
+                    read_only: true,
+                }])
+                .unwrap(),
+            ),
+            "overlay" => Arc::new(
+                OverlayFuse::new(provider.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap(),
+            ),
+            _ => provider.clone(),
+        };
+        let stream = run_fuse_future(read_fuse_file_stream(
+            fs.as_ref(),
+            b"/file",
+            &FuseReadOptions {
+                start: 2,
+                end_exclusive: Some(5),
+                chunk_size: 2,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(stream.stat().metadata.size, 6, "{wrapper}");
+        assert_eq!(
+            stream.collect::<Result<Vec<_>, _>>().unwrap().concat(),
+            b"cde",
+            "{wrapper}"
+        );
+        assert_eq!(
+            *provider.range_requests.lock().unwrap(),
+            [(2, Some(5))],
+            "{wrapper}"
+        );
+        assert_eq!(
+            *provider.read_offsets.lock().unwrap(),
+            [(2, 2), (4, 1)],
+            "{wrapper}"
+        );
+        assert_eq!(provider.snapshots.load(Ordering::Relaxed), 0, "{wrapper}");
+        assert_eq!(provider.opens.load(Ordering::Relaxed), 0, "{wrapper}");
+        assert_eq!(provider.releases.load(Ordering::Relaxed), 1, "{wrapper}");
+
+        let mut path = resolve_fuse_path(fs.as_ref(), b"/file", &Default::default()).unwrap();
+        let ino = path.entry.ino;
+        let fh = run_fuse_future(fs.open_read_range(ino, 2, Some(5), &Default::default())).unwrap();
+        assert!(!fs.file_info(ino, fh, &Default::default()).unwrap().seekable);
+        assert_eq!(
+            fs.getattr(ino, Some(fh), &Default::default())
+                .unwrap()
+                .metadata
+                .size,
+            6
+        );
+        assert!(
+            fs.read(ino, fh, 1, 1, &Default::default())
+                .unwrap_err()
+                .starts_with("EINVAL:")
+        );
+        assert!(
+            fs.read(ino, fh, 5, 1, &Default::default())
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            fs.read(ino, fh, 6, 1, &Default::default())
+                .unwrap_err()
+                .starts_with("EINVAL:")
+        );
+        fs.release(ino, fh, &Default::default()).unwrap();
+        path.forget().unwrap();
+
+        assert_eq!(
+            run_fuse_future(read_fuse_file(fs.as_ref(), b"/file", &Default::default())).unwrap(),
+            b"abcdef"
+        );
+        assert_eq!(provider.range_requests.lock().unwrap().len(), 2);
+        assert_eq!(provider.snapshots.load(Ordering::Relaxed), 1);
+        assert_eq!(provider.opens.load(Ordering::Relaxed), 1);
+        run_fuse_future(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn read_range_errors_cancellation_and_raw_devices_do_not_fall_through() {
+    use std::sync::atomic::Ordering;
+    let storage = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
+    for scenario in ["error", "cancel", "invalid"] {
+        let token = CancellationToken::new();
+        let mut fs = IoFs::new(&storage, true);
+        fs.range_supported = true;
+        if scenario == "error" {
+            fs.range_error = Some("EIO: range unavailable");
+        }
+        if scenario == "cancel" {
+            fs.cancel_after_open = Some(token.clone());
+        }
+        let result = run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                resolution: ResolveFusePathOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&token),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                start: 2,
+                end_exclusive: Some(if scenario == "invalid" { 1 } else { 5 }),
+                ..Default::default()
+            },
+        ));
+        let error = result.err().unwrap();
+        let prefix = match scenario {
+            "error" => "EIO:",
+            "cancel" => "ECANCELED:",
+            _ => "EINVAL:",
+        };
+        assert!(error.starts_with(prefix), "{scenario}: {error}");
+        assert_eq!(fs.opens.load(Ordering::Relaxed), 0);
+        assert_eq!(fs.snapshots.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            fs.releases.load(Ordering::Relaxed),
+            usize::from(scenario == "cancel")
+        );
+        assert!(fs.range_files.lock().unwrap().is_empty());
+    }
+    let fs = IoFs::new(&MemoryVfs::with_null_device(), true);
+    assert!(
+        run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/dev/null",
+            &FuseReadOptions {
+                start: 1,
+                ..Default::default()
+            }
+        ))
+        .err()
+        .unwrap()
+        .starts_with("ESPIPE:")
+    );
+    assert!(fs.range_requests.lock().unwrap().is_empty());
+    assert_eq!(fs.reads.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn sequential_range_prefix_stops_at_eof_empty_ranges_and_output_limits() {
+    let storage = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
+    for (start, end) in [
+        (6, None),
+        (20, None),
+        (u32::MAX as u64 + 1, None),
+        (2, Some(2)),
+    ] {
+        let fs = IoFs::new(&storage, true);
+        let stream = run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                start,
+                end_exclusive: end,
+                chunk_size: 2,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert!(
+            stream
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+                .concat()
+                .is_empty()
+        );
+        let offsets = fs.read_offsets.lock().unwrap();
+        if end == Some(start) {
+            assert!(offsets.is_empty());
+        } else {
+            assert_eq!(*offsets, [(0, 2), (2, 2), (4, 2), (6, 2)]);
+        }
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+    for maximum in [2, 3] {
+        let fs = IoFs::new(&storage, true);
+        let stream = run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                start: 3,
+                end_exclusive: Some(6),
+                chunk_size: 2,
+                max_bytes: Some(maximum),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let result = stream.collect::<Result<Vec<_>, _>>();
+        if maximum == 3 {
+            assert_eq!(result.unwrap().concat(), b"def");
+        } else {
+            assert!(result.unwrap_err().starts_with("EFBIG:"));
+        }
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+    let mut fs = IoFs::new(&storage, true);
+    fs.read_error = true;
+    let mut stream = run_fuse_future(read_fuse_file_stream(
+        &fs,
+        b"/file",
+        &FuseReadOptions {
+            start: 3,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert!(stream.next().unwrap().unwrap_err().starts_with("EIO:"));
+    assert!(stream.next().is_none());
+    assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+#[test]
+fn seekable_stream_byte_limit_applies_to_the_selected_extent() {
+    let fs = MemoryVfs::new().fuse();
+    run_fuse_future(write_fuse_file(
+        &fs,
+        b"/file",
+        b"abcdef",
+        &Default::default(),
+    ))
+    .unwrap();
+    for (start, end, maximum, expected) in [
+        (1, Some(3), 2, b"bc".as_slice()),
+        (6, None, 0, b""),
+        (9, None, 0, b""),
+    ] {
+        let stream = run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                start,
+                end_exclusive: end,
+                max_bytes: Some(maximum),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            stream.collect::<Result<Vec<_>, _>>().unwrap().concat(),
+            expected
+        );
+    }
+    assert!(
+        run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                start: 1,
+                end_exclusive: Some(3),
+                max_bytes: Some(1),
+                ..Default::default()
+            }
+        ))
+        .err()
+        .unwrap()
+        .starts_with("EFBIG:")
+    );
+    assert!(
+        run_fuse_future(read_fuse_file(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                max_bytes: Some(2),
+                ..Default::default()
+            }
+        ))
+        .unwrap_err()
+        .starts_with("EFBIG:")
+    );
 }

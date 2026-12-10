@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { exprCommands, createExprCommand, type ExprLimits } from "../../../src/commands/expr/index.js";
 import { run, deferred } from "./helpers.js";
 
@@ -44,7 +44,7 @@ test("regex capture output preserves partial C bytes and waits for backpressure"
 });
 
 test("actual Shell expr plugin evaluates regex in pipelines and redirections", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands());
   shell.use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
   try {
     const capture = await shell.exec("expr '/tmp/report.txt' : '.*/\\(.*\\)' > /name; cat /name");

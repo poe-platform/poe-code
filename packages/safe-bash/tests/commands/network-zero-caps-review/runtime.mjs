@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cases, defaults, huge, invalid } from './profile.mjs';
@@ -49,8 +50,8 @@ export async function runSuite(root, network, { baseline = false, select = () =>
 }
 
 async function runCase(root, network, spec, mode) {
-  const fs = new root.MemoryFileSystem();
-  await fs.writeFile('/upload', payload);
+  const fs = root.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/upload', payload);
   const stdout = [];
   const stderr = [];
   const requests = [];
@@ -61,7 +62,7 @@ async function runCase(root, network, spec, mode) {
   let uploadBytes = 0;
   let disposals = 0;
   let responseReads = 0;
-  const core = fs.fuse;
+  const core = fs;
   const native = { ...core,
     async open(...args) {
       assert.ok(args[1].signal instanceof AbortSignal);

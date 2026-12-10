@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { Budget } from "safe-bash-command-expr/internal";
 import { exprCommands, type ExprCommandsOptions, type ExprLimits } from "../../../src/commands/expr/index.js";
 import { RegexSession } from "../../../src/commands/regex-execution/client.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { run } from "./helpers.js";
 
@@ -32,7 +32,7 @@ function observe(context: TestContext) {
   return { encodes, jobs, budgets };
 }
 
-const noFileSystem = new Proxy(createMemoryFileSystem().fuse!, {
+const noFileSystem = new Proxy(createMemoryFuseFileSystem(), {
   get(target, property) {
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? () => { throw new Error("argv-only expr accessed the filesystem"); } : value;
@@ -214,7 +214,7 @@ for (const reason of [undefined, null, false, 0, "", Object.assign(new Error("ca
 
 test("actual Shell/registry preserves nested inactive calls and literal invoke dispatch", async context => {
   const observed = observe(context);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "unsupported-inactive-profile" } });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { LC_ALL: "unsupported-inactive-profile" } });
   shell.use(exprCommands({ limits: { maxNumericDigits: 1 } }));
   shell.use(async (invocation, next) => {
     if (invocation.command === "expr" && invocation.args[0] === "dispatch") {

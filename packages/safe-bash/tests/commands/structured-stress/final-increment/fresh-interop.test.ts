@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -12,7 +13,7 @@ for (const backend of writableAdapters) {
   test(`fresh numeric/split pipelines: ${backend}`, { timeout: 20000 }, async () => {
     await withFixture(backend, async ({ exec, fs, dispatched }) => {
       for (const fixture of fixtures) {
-        await fs.writeFile("/work/final-input.txt", Buffer.from(fixture.inputHex, "hex"));
+        await writeFuseFile(fs, "/work/final-input.txt", Buffer.from(fixture.inputHex, "hex"));
         const command = ["jq", ...fixture.argv.map(quote)].join(" ");
         for (const script of [
           `${command} final-input.txt`,
@@ -22,7 +23,7 @@ for (const backend of writableAdapters) {
           assert.deepEqual({ status: actual.exitCode, stdoutHex: Buffer.from(actual.stdout).toString("hex"),
             stderrHex: Buffer.from(actual.stderr).toString("hex") }, fixture.expected, `${backend}:${fixture.id}`);
         }
-        assert.equal(Buffer.from(await fs.readFile("/work/final-output.json")).toString("hex"), fixture.expected.stdoutHex);
+        assert.equal(Buffer.from(await readFuseFile(fs, "/work/final-output.json")).toString("hex"), fixture.expected.stdoutHex);
       }
       assert.ok(dispatched.includes("jq"));
       assert.ok(dispatched.includes("cat"));

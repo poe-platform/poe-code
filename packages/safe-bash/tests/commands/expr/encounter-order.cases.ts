@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { Budget } from "safe-bash-command-expr/internal";
 import { exprCommands } from "../../../src/commands/expr/index.js";
 import { RegexSession } from "../../../src/commands/regex-execution/client.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { run } from "./helpers.js";
 
@@ -111,7 +111,7 @@ test("encounter-order v2 forced tokens and left associativity retain grammar", a
 
 test("encounter-order v2 actual Shell invocation retains earlier error and completed job", async context => {
   const observed = observe(context);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(exprCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { LC_ALL: "C" } }).use(exprCommands());
   try {
     const result = await shell.exec("expr a : a / 0 late");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [2, "", "expr: division by zero\n"]);

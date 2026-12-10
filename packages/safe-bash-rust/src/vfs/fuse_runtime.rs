@@ -63,10 +63,6 @@ pub struct ResolvedFusePath<'a> {
 }
 
 impl ResolvedFusePath<'_> {
-    pub(crate) fn take_lookups(&mut self) -> Vec<FuseInode> {
-        std::mem::take(&mut self.references.owned)
-    }
-
     pub fn forget(&mut self) -> Result<(), String> {
         self.references.forget()
     }

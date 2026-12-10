@@ -648,7 +648,134 @@ fn null_leaf_preserves_retained_real_backing_siblings_and_directory_cookies() {
 }
 
 #[test]
-fn leaf_under_a_symlink_keeps_backing_siblings_and_the_selected_leaf() {
+fn directory_mount_ancestors_shadow_files_and_symlinks_but_merge_directories() {
+    for kind in ["file", "symlink", "directory"] {
+        let root = Arc::new(MemoryVfs::new().fuse());
+        let checkout = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(mkdir_fuse_path(
+            root.as_ref(),
+            b"/hidden",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            root.as_ref(),
+            b"/hidden/underlay",
+            b"shadowed",
+            &Default::default(),
+        ))
+        .unwrap();
+        match kind {
+            "file" => run_fuse_future(write_fuse_file(
+                root.as_ref(),
+                b"/git",
+                b"ordinary",
+                &Default::default(),
+            ))
+            .unwrap(),
+            "symlink" => run_fuse_future(symlink_fuse_path(
+                root.as_ref(),
+                b"hidden",
+                b"/git",
+                &Default::default(),
+            ))
+            .unwrap(),
+            _ => {
+                run_fuse_future(mkdir_fuse_path(root.as_ref(), b"/git", &Default::default()))
+                    .unwrap();
+                run_fuse_future(write_fuse_file(
+                    root.as_ref(),
+                    b"/git/underlay",
+                    b"visible",
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    root.as_ref(),
+                    b"/git/ans",
+                    b"covered",
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+        }
+        let fs = MountFuse::new(vec![
+            mount("/", root.clone(), false),
+            mount("/git/ans", checkout.clone(), false),
+        ])
+        .unwrap();
+        let git = fs.lookup(fs.root(), b"git", &Default::default()).unwrap();
+        assert_eq!(git.stat.metadata.kind, VfsEntryKind::Directory, "{kind}");
+        let dh = fs.opendir(git.ino, &Default::default()).unwrap();
+        let page = fs.readdir(git.ino, dh, 0, 8, &Default::default()).unwrap();
+        assert!(page.eof, "{kind}");
+        let mut names: Vec<_> = page.entries.into_iter().map(|entry| entry.name).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            if kind == "directory" {
+                vec![b"ans".to_vec(), b"underlay".to_vec()]
+            } else {
+                vec![b"ans".to_vec()]
+            },
+            "{kind}"
+        );
+        fs.releasedir(git.ino, dh).unwrap();
+        fs.forget(git.ino, 1).unwrap();
+        let read = run_fuse_future(read_fuse_file(&fs, b"/git/underlay", &Default::default()));
+        let write = run_fuse_future(write_fuse_file(
+            &fs,
+            b"/git/new",
+            b"new",
+            &Default::default(),
+        ));
+        if kind == "directory" {
+            assert_eq!(read.unwrap(), b"visible");
+            write.unwrap();
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    root.as_ref(),
+                    b"/git/new",
+                    &Default::default(),
+                ))
+                .unwrap(),
+                b"new"
+            );
+        } else {
+            assert!(read.unwrap_err().starts_with("ENOENT:"), "{kind}");
+            assert!(write.unwrap_err().starts_with("EROFS:"), "{kind}");
+        }
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/git/ans/public",
+            b"mounted",
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                checkout.as_ref(),
+                b"/public",
+                &Default::default(),
+            ))
+            .unwrap(),
+            b"mounted"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                root.as_ref(),
+                b"/hidden/underlay",
+                &Default::default(),
+            ))
+            .unwrap(),
+            b"shadowed"
+        );
+        run_fuse_future(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn leaf_under_a_symlink_shadows_backing_siblings_and_keeps_the_selected_leaf() {
     let storage = Arc::new(MemoryVfs::new().fuse());
     let devices = Arc::new(MemoryVfs::with_null_device().fuse());
     let dev = devices
@@ -706,17 +833,21 @@ fn leaf_under_a_symlink_keeps_backing_siblings_and_the_selected_leaf() {
     )
     .unwrap();
     devices.forget(dev.ino, 1).unwrap();
-    assert_eq!(
-        run_fuse_future(read_fuse_file(&fs, b"/alias/regular", &Default::default())).unwrap(),
-        b"before"
+    assert!(
+        run_fuse_future(read_fuse_file(&fs, b"/alias/regular", &Default::default()))
+            .unwrap_err()
+            .starts_with("ENOENT:")
     );
-    run_fuse_future(write_fuse_file(
-        &fs,
-        b"/alias/regular",
-        b"after",
-        &Default::default(),
-    ))
-    .unwrap();
+    assert!(
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/alias/regular",
+            b"after",
+            &Default::default(),
+        ))
+        .unwrap_err()
+        .starts_with("EROFS:")
+    );
     assert_eq!(
         run_fuse_future(read_fuse_file(
             storage.as_ref(),
@@ -724,7 +855,7 @@ fn leaf_under_a_symlink_keeps_backing_siblings_and_the_selected_leaf() {
             &Default::default()
         ))
         .unwrap(),
-        b"after"
+        b"before"
     );
     for path in [
         b"/alias/null".as_slice(),
@@ -742,14 +873,14 @@ fn leaf_under_a_symlink_keeps_backing_siblings_and_the_selected_leaf() {
                 .starts_with("EROFS:")
         );
     }
-    assert_eq!(
+    assert!(
         run_fuse_future(read_fuse_file(
             &fs,
             b"/root-alias/siblings/null",
             &Default::default()
         ))
-        .unwrap(),
-        b"ordinary"
+        .unwrap_err()
+        .starts_with("ENOENT:")
     );
     run_fuse_future(fs.destroy()).unwrap();
 }
@@ -797,7 +928,7 @@ fn root_symlink_can_reach_a_selected_readonly_leaf() {
 }
 
 #[test]
-fn resolved_route_rejects_retargeted_guards_and_releases_lookups() {
+fn ordinary_symlink_rejects_retargeted_guards_and_releases_lookups() {
     let backing = Arc::new(MemoryVfs::new().fuse());
     let devices = Arc::new(MemoryVfs::with_null_device().fuse());
     for (directory, file, bytes) in [
@@ -841,7 +972,7 @@ fn resolved_route_rejects_retargeted_guards_and_releases_lookups() {
     let fs = MountFuse::with_leaves(
         vec![mount("/", backing.clone(), false)],
         vec![FuseLeafMount {
-            mount: mount("/alias/null", devices.clone(), true),
+            mount: mount("/dev/null", devices.clone(), true),
             parent: dev.ino,
             name: b"null".to_vec(),
         }],
@@ -897,7 +1028,7 @@ fn resolved_route_rejects_retargeted_guards_and_releases_lookups() {
 }
 
 #[test]
-fn route_resolution_keeps_a_nested_provider_boundary() {
+fn synthetic_route_keeps_a_nested_provider_boundary() {
     let backing = Arc::new(MemoryVfs::new().fuse());
     let nested = Arc::new(MemoryVfs::new().fuse());
     let devices = Arc::new(MemoryVfs::with_null_device().fuse());
@@ -956,15 +1087,15 @@ fn route_resolution_keeps_a_nested_provider_boundary() {
     )
     .unwrap();
     devices.forget(dev.ino, 1).unwrap();
-    for path in [
-        b"/nested/escape/null".as_slice(),
-        b"/nested/provider-alias",
-        b"/provider-alias",
-    ] {
+    for path in [b"/nested/provider-alias".as_slice(), b"/provider-alias"] {
         let error = stat_fuse_path(&fs, path, &Default::default()).unwrap_err();
         assert!(error.starts_with("EACCES:"), "{error}");
     }
-    for path in [b"/nested/dev/null".as_slice(), b"/nested/null-alias"] {
+    for path in [
+        b"/nested/escape/null".as_slice(),
+        b"/nested/dev/null",
+        b"/nested/null-alias",
+    ] {
         assert!(
             run_fuse_future(read_fuse_file(&fs, path, &Default::default()))
                 .unwrap()

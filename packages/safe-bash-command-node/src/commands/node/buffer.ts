@@ -18,18 +18,6 @@ class Buffer extends Uint8Array {
     if (value && value.type === "Buffer" && Array.isArray(value.data)) return new Buffer(value.data);
     throw new TypeError("Buffer.from requires a string, byte array or ArrayBuffer");
   }
-  static alloc(size, fill = 0, encoding) {
-    if (typeof size !== "number") throw new TypeError("Buffer size must be a number");
-    if (!Number.isFinite(size) || size < 0) throw new RangeError("Invalid Buffer size");
-    const result = new Buffer(size);
-    if (fill === "") return result;
-    if (typeof fill === "string" || fill instanceof Uint8Array) {
-      const pattern = Buffer.from(fill, encoding);
-      if (pattern.length === 0 && size > 0) throw new TypeError("Invalid Buffer fill");
-      for (let i = 0; i < result.length; i++) result[i] = pattern[i % pattern.length];
-    } else result.fill(fill);
-    return result;
-  }
   static isBuffer(value) { return value instanceof Buffer; }
   static isEncoding = __safeBashBuffer.isEncoding;
   static byteLength(value, encoding) {
@@ -119,6 +107,18 @@ function bufferSearch(buffer, value, byteOffset, encoding, reverse) {
   return !stringValue && width === 2 && buffer.length % 2 ? length * 2 : -1;
 }
 Buffer.prototype.slice = Buffer.prototype.subarray;
+Buffer.alloc = function alloc(size, fill = 0, encoding) {
+  if (typeof size !== "number") throw new TypeError("Buffer size must be a number");
+  if (!Number.isFinite(size) || size < 0) throw new RangeError("Invalid Buffer size");
+  const result = new Buffer(size);
+  if (fill === "") return result;
+  if (typeof fill === "string" || fill instanceof Uint8Array) {
+    const pattern = Buffer.from(fill, encoding);
+    if (pattern.length === 0 && size > 0) throw new TypeError("Invalid Buffer fill");
+    for (let i = 0; i < result.length; i++) result[i] = pattern[i % pattern.length];
+  } else result.fill(fill);
+  return result;
+};
 Buffer.allocUnsafe = Buffer.alloc;
 Buffer.allocUnsafeSlow = Buffer.alloc;
 `;

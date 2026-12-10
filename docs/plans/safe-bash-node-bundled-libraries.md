@@ -977,3 +977,23 @@ support from import-only smoke tests or substitute APIs.
   constructability of Buffer.allocUnsafeSlow; the native library uses it with new.
   A focused native-comparison regression reproduces this in QuickJS and SafeJS.
   Published safe-bash remains 0.1.911, before the bundle API; no release claimed.
+
+- Loader cancellation and prepared-package export fixes are now verified on remote
+  main as e8e71bf967 and bb447dc875 after rebasing/pushing both atomic checkpoints.
+- Moved the existing Buffer allocation implementation from a class static method
+  to an ordinary function, preserving behavior while accepting constructor calls.
+  alloc/allocUnsafe/allocUnsafeSlow now match native constructor behavior in both
+  QuickJS and the explicit SafeJS adapter; bounds, fills and zero-size cases pass.
+  Unsafe allocations remain zero-filled. Real CBOR-X cyclic records/BigInt now work.
+- Verification passes 320 units, 77 integrations, 18 public boundary cases, scoped
+  lint/typecheck and maintained workspace build. Workerd runs BSON 7.3.4, CBOR
+  11.0.1, CBOR-X 1.6.9 and MessagePack/msgpackr 2.1.4, with native independent
+  decoding of returned bytes. BSON 64-bit integers/Decimal128, CBOR maps/BigInt,
+  and cyclic MessagePack/CBOR-X records retain their values. Native CBOR-X
+  acceleration stays disabled in the guest. Combined optional payload: 25,289,017
+  JS bytes, 7,497,976 compressed bytes, five WASM modules. No baseline additions.
+- Larger structural probes pass at default limits for a 100-page pdf-lib document,
+  PDF.js text extraction from 100 pages, a 1,000-paragraph/100-row DOCX and 10,000
+  React list items. A 50-slide deck and 1,000-file ZIP hit the default operation
+  ceiling; both pass with raised budgets. These checks verify structure/content,
+  not visual layout or deployed-worker CPU quotas. No npm release is claimed.

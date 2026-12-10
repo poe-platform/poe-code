@@ -431,39 +431,51 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     return { node, name };
   };
   const mutationOptions = <Options extends FuseMutationOptions>(options: Options, mount: Mount): Options => {
-    if (options.entries !== undefined) {
-      if (!Array.isArray(options.entries)) fail("EINVAL");
-      options = {...options, entries: options.entries.map(binding => {
-        const parent = inode(binding.parent), name = component(binding.name);
-        if (parent.mount !== mount || parent.backing === undefined || parent.route?.children.has(key(name))) fail("ENOTSUP");
-        return {...binding, parent: parent.backing, name};
-      })};
-    }
-    if (options.ancestors === undefined) return options;
-    if (!Array.isArray(options.ancestors)) fail("EINVAL");
     const guards: (() => void)[] = [];
     const inherited = (options as Options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
-    if (inherited) guards.push(inherited);
-    const ancestors = options.ancestors.flatMap(binding => {
-      const parent = inode(binding.parent), child = inode(binding.ino), name = component(binding.name);
-      const route = parent.route?.children.get(key(name));
-      if (route?.mount) {
-        if (child.route !== route) fail("EAGAIN");
-        return [];
-      }
-      if (parent.backing === undefined || child.backing === undefined || parent.mount !== child.mount) fail("ENOTSUP");
-      if (parent.mount !== mount) {
+    if (options.entries !== undefined) {
+      if (!Array.isArray(options.entries)) fail("EINVAL");
+      options = {...options, entries: options.entries.flatMap(binding => {
+        const parent = inode(binding.parent), name = component(binding.name), expected = binding.expected;
+        if (parent.backing === undefined || parent.route?.children.has(key(name))) fail("ENOTSUP");
+        if (parent.mount === mount) return [{...binding, parent: parent.backing, name}];
         const inspection = fuseAtomicInspections.get(parent.mount.core);
         if (!inspection || !fuseAtomicInspections.has(mount.core)) fail("ENOTSUP");
-        guards.push(() => { if (!inspection.matches(parent.backing!, name, child.backing!)) fail("EAGAIN"); });
+        if (expected === undefined) fail("EINVAL");
+        guards.push(() => {
+          const directory = inspection.getattr(parent.backing!);
+          if (directory.type !== "directory" || directory.nlink === 0n) fail("EAGAIN");
+          const current = inspection.lookup(parent.backing!, name);
+          if (expected === null ? current !== undefined : current?.revision !== expected) fail("EAGAIN");
+        });
         return [];
-      }
-      return [{ parent: parent.backing, name, ino: child.backing }];
-    });
-    if (!guards.length) return { ...options, ancestors };
+      })};
+    }
+    if (options.ancestors !== undefined) {
+      if (!Array.isArray(options.ancestors)) fail("EINVAL");
+      options = { ...options, ancestors: options.ancestors.flatMap(binding => {
+        const parent = inode(binding.parent), child = inode(binding.ino), name = component(binding.name);
+        const route = parent.route?.children.get(key(name));
+        if (route?.mount) {
+          if (child.route !== route) fail("EAGAIN");
+          return [];
+        }
+        if (parent.backing === undefined || child.backing === undefined || parent.mount !== child.mount) fail("ENOTSUP");
+        if (parent.mount !== mount) {
+          const inspection = fuseAtomicInspections.get(parent.mount.core);
+          if (!inspection || !fuseAtomicInspections.has(mount.core)) fail("ENOTSUP");
+          guards.push(() => { if (!inspection.matches(parent.backing!, name, child.backing!)) fail("EAGAIN"); });
+          return [];
+        }
+        return [{ parent: parent.backing, name, ino: child.backing }];
+      }) };
+    }
+    if (!guards.length && options.ancestors === undefined) return options;
+    if (inherited) guards.unshift(inherited);
+    if (!guards.length) return options;
     const guard = () => { for (const check of guards) check(); };
     guard();
-    return { ...options, ancestors, [fuseCommitGuard]: guard };
+    return { ...options, [fuseCommitGuard]: guard };
   };
   const backupOptions = <Options extends FuseMutationOptions & { readonly backup?: FusePublicationBackup }>(options: Options, mount: Mount): Options => {
     const controls = mutationOptions(options, mount), backup = options.backup;
@@ -556,7 +568,9 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.publish) fail("ENOTSUP");
-          for (const binding of options.remove ?? []) mutationParent(binding.parent, binding.name);
+          for (const binding of options.remove ?? []) {
+            if (mutationParent(binding.parent, binding.name).node.mount !== node.mount) fail("ENOTSUP");
+          }
           const controls = {...backupOptions(options, node.mount), ...(options.remove === undefined ? {} : {
             remove: mutationOptions({entries: options.remove}, node.mount).entries!,
           })};

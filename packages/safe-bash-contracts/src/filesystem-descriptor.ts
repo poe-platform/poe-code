@@ -1,5 +1,5 @@
 import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FsOptions, OpenFuseFileOptions, FuseReleaseOptions } from "@poe-code/safe-fs/runtime-core";
+import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FuseGetattrOptions, FsOptions, OpenFuseFileOptions, FuseReleaseOptions } from "@poe-code/safe-fs/runtime-core";
 import { assertCountedFileOutput, budgetedFileOutput, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
 import { addAbortSignalWaiter, isManagedAbortSignal, removeAbortSignalWaiter } from "./runtime-control.js";
 
@@ -8,7 +8,7 @@ export interface CommandFileDescriptor {
   readonly attr: FuseStat;
   /** Caller-owned authority, independent of release; close or remove it explicitly. */
   readonly cleanup?: FuseTreeCleanup;
-  getattr(options?: FsOptions): Promise<FuseStat>;
+  getattr(options?: FuseGetattrOptions): Promise<FuseStat>;
   fileInfo(options?: FsOptions): Promise<FuseFileInfo | undefined>;
   probeRead?(options?: FsOptions): Promise<FuseReadiness>;
   seekEnd(options?: FsOptions): Promise<bigint>;
@@ -136,7 +136,7 @@ export async function openCommandFile(
       ino: file.ino,
       attr: file.attr,
       ...(cleanup ? { cleanup } : {}),
-      getattr: (forwarded = {}) => run(forwarded, (held, controls) => fs.getattr(held.ino, held.fh, controls)),
+      getattr: (forwarded = {}) => run(forwarded, (held, controls) => fs.getattr(held.ino, held.fh, { ...forwarded, ...controls })),
       fileInfo: (forwarded = {}) => run(forwarded, async (held, controls) => {
         try { return await fs.fileInfo?.(held.ino, held.fh, controls); }
         catch (error) {

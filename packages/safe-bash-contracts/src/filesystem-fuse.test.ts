@@ -5,6 +5,29 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { openCommandFile } from "./filesystem-descriptor.js";
 import { openFileOutput } from "./filesystem-output.js";
 
+for (const route of ["descriptor", "output"] as const) {
+  test(`${route} metadata guards reject changes to the retained file`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Uint8Array.of(1));
+    const context = { fs, signal: new AbortController().signal };
+    const output = route === "output" ? await openFileOutput(context, "/file", { flag: "a" }) : undefined;
+    const descriptor = output?.descriptor ?? await openCommandFile(context, "/file", { flag: "r", access: "readwrite" });
+    try {
+      const before = await descriptor.getattr();
+      assert.ok(before.revision !== undefined);
+      const guarded = { expected: before.revision, signal: new AbortController().signal };
+      assert.equal((await descriptor.getattr(guarded)).size, 1n);
+      await descriptor.write(0n, Uint8Array.of(2));
+      await assert.rejects(descriptor.getattr(guarded), { code: "EAGAIN" });
+      assert.equal((await descriptor.getattr()).size, 1n);
+    } finally {
+      if (output) await output.abort("cleanup");
+      else await descriptor.release();
+      await fs.destroy();
+    }
+  });
+}
+
 test("command redirection keeps each open offset on its retained inode", async () => {
   const backing = createMemoryFuseFileSystem();
   const fs = backing;

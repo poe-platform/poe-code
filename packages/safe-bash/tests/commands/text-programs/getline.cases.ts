@@ -30,10 +30,10 @@ test("getline bounds retained file cursors and close permits reuse", async () =>
 test("getline closes partial files on successful early exit", async () => {
   const fs = await makeFileSystem({ extra: "first\nsecond\n" });
   let closed = false;
-  const release = fs.fuse!.release.bind(fs.fuse!);
-  fs.fuse!.release = async (...args) => { closed = true; await release(...args); };
+  const release = fs.release.bind(fs);
+  fs.release = async (...args) => { closed = true; await release(...args); };
   const definition = createTextProgramCommands().find(command => command.name === "awk")!;
-  const result = await definition.execute({ command: "awk", args: ['BEGIN{getline value < "extra";exit}'], cwd: "/work", env: {}, fs: fs.fuse!,
+  const result = await definition.execute({ command: "awk", args: ['BEGIN{getline value < "extra";exit}'], cwd: "/work", env: {}, fs,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
   assert.equal(result.exitCode, 0);
   assert.equal(closed, true);
@@ -49,12 +49,12 @@ for (const args of [
   const reason = new Error("cancel getline");
   let rejectRead!: (error: Error) => void, entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
-  fs.fuse!.read = async () => { entered(); return new Promise<Uint8Array>((_resolve, reject) => { rejectRead = reject; }); };
+  fs.read = async () => { entered(); return new Promise<Uint8Array>((_resolve, reject) => { rejectRead = reject; }); };
   let releases = 0;
-  const release = fs.fuse!.release.bind(fs.fuse!);
-  fs.fuse!.release = async (...args) => { releases++; await release(...args); };
+  const release = fs.release.bind(fs);
+  fs.release = async (...args) => { releases++; await release(...args); };
   const definition = createTextProgramCommands().find(command => command.name === "awk")!;
-  const execution = Promise.resolve(definition.execute({ command: "awk", args, cwd: "/work", env: {}, fs: fs.fuse!,
+  const execution = Promise.resolve(definition.execute({ command: "awk", args, cwd: "/work", env: {}, fs,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: controller.signal }));
   let settled = false;
   void execution.then(() => { settled = true; }, () => { settled = true; });

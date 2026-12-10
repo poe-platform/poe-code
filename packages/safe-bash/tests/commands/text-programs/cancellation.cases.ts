@@ -23,7 +23,7 @@ async function checkpointFixture(context: TestContext, fallback = false) {
     context.after(() => Object.defineProperty(globalThis, "setImmediate", descriptor));
   }
   const budget = new Budget({
-    command: "checkpoint", args: [], cwd: "/work", fs: fs.fuse!, env: {}, signal: controller.signal,
+    command: "checkpoint", args: [], cwd: "/work", fs, env: {}, signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, {});
   return { budget, clock, controller };
@@ -153,7 +153,7 @@ for (const [tool, args, expected] of [
     command: tool,
     // Cold runs need distinct source keys; warm runs share one prepared program.
     args: tool === "sed" ? [...args.slice(0, -1), `${args.at(-1)}\n# checkpoint-${cacheState}-${cacheState === "cold" ? ++execution : 0}`] : args,
-    cwd: "/work", env: {}, fs: fs.fuse!, signal: controller.signal,
+    cwd: "/work", env: {}, fs, signal: controller.signal,
     stdin: toByteSource("ab\n"), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} },
   });
   context.mock.method(Budget.prototype, "checkpointSync", () => {
@@ -202,7 +202,7 @@ for (const tool of ["sed", "awk"] as const) {
       const timer = setTimeout(() => controller.abort(reason), 10);
       try {
         await assert.rejects(async () => command.execute({
-          command: tool, args, cwd: "/work", fs: fs.fuse!, env: {}, signal: controller.signal,
+          command: tool, args, cwd: "/work", fs, env: {}, signal: controller.signal,
           stdin: blocked === "stdin" ? source : toByteSource("line\n"),
           stdout: { write: blocked === "stdout" ? never : async () => {} },
           stderr: { write: blocked === "stderr" ? never : async () => {} },

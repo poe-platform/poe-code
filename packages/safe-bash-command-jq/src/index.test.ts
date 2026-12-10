@@ -7,10 +7,15 @@ import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { Budget } from "safe-bash-query-engine/limits";
 import { createJqCommand } from "./index.js";
 
-for (const decline of [false, true]) test(`jq owns output and opens each input once (decline=${decline})`, async () => {
+for (const decline of [false, true]) test(`jq owns output and opens each input once (decline=${decline})`, async t => {
  const fs = createMemoryFuseFileSystem();
+ t.after(() => fs.destroy());
+ const commandFs = { ...fs };
+ const acquisitions = (["open", "openSnapshot", "openReadRange"] as const)
+  .filter(method => commandFs[method])
+  .map(method => t.mock.method(commandFs, method, {}));
  const retained: Uint8Array[] = [];
- let charges = 0, attempts = 0;
+ let attempts = 0;
  const stdout = {
   writeSync(bytes: Uint8Array) { attempts++; if (decline) return false; retained.push(bytes); return true; },
   async write(bytes: Uint8Array) { attempts++; retained.push(bytes); },
@@ -20,13 +25,13 @@ for (const decline of [false, true]) test(`jq owns output and opens each input o
   await writeFuseFile(fs, "/in", new TextEncoder().encode(`{"x":${x}}\n`));
   const values = createCommandArguments(["-c", "{a: (.x + 1)}", "/in"]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs, async open(...args: Parameters<typeof fs.open>) { charges++; return fs.open(...args); } },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: commandFs,
    stdin: toByteSource(""), stdout, stderr: { async write() {} }, signal: new AbortController().signal,
   };
   assert.equal((await command.execute(context)).exitCode, 0);
  }
  assert.equal(attempts, 2);
- assert.equal(charges, 2);
+ assert.equal(acquisitions.reduce((count, method) => count + method.mock.callCount(), 0), 2);
  assert.deepEqual(retained.map(bytes => new TextDecoder().decode(bytes)), ['{"a":2}\n', '{"a":9}\n']);
 });
 
@@ -127,17 +132,21 @@ for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq 
  }
 });
 
-for (const decline of [false, true]) test(`jq output owns bytes and opens each input once (decline=${decline})`, async () => {
+for (const decline of [false, true]) test(`jq output owns bytes and opens each input once (decline=${decline})`, async t => {
  const fs = createMemoryFuseFileSystem();
+ t.after(() => fs.destroy());
+ const commandFs = { ...fs };
+ const acquisitions = (["open", "openSnapshot", "openReadRange"] as const)
+  .filter(method => commandFs[method])
+  .map(method => t.mock.method(commandFs, method, {}));
  await writeFuseFile(fs, "/a", new TextEncoder().encode('{"x":1}\n'));
  await writeFuseFile(fs, "/b", new TextEncoder().encode('{"x":8}\n'));
  const retained: Uint8Array[] = [];
- let charges = 0;
  const command = createJqCommand();
  for (const file of ["/a", "/b"]) {
   const values = createCommandArguments(["-c", "{a: (.x + 1)}", file]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs, async open(...args: Parameters<typeof fs.open>) { charges++; return fs.open(...args); } },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: commandFs,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { writeSync(bytes: Uint8Array) { if (decline) return false; retained.push(bytes); return true; },
     async write(bytes: Uint8Array) { retained.push(bytes); } },
@@ -146,7 +155,7 @@ for (const decline of [false, true]) test(`jq output owns bytes and opens each i
   assert.equal((await command.execute(context)).exitCode, 0);
  }
  assert.deepEqual(retained.map(bytes => new TextDecoder().decode(bytes)), ['{"a":2}\n', '{"a":9}\n']);
- assert.equal(charges, 2);
+ assert.equal(acquisitions.reduce((count, method) => count + method.mock.callCount(), 0), 2);
 });
 
 for (const value of ["aaaaaaaa", "éééé"]) test(`jq value limit precedes output limit for ${value}`, async () => {
@@ -162,7 +171,7 @@ for (const value of ["aaaaaaaa", "éééé"]) test(`jq value limit precedes outp
  assert.match(stderr, /maxValueBytes/);
 });
 
-for (const separateFileSystem of [false, true]) test(`jq select/project reads reused input bytes and retains owned output (separate filesystem=${separateFileSystem})`, async () => {
+for (const separateFileSystem of [false, true]) test(`jq select/project reads reused input bytes and retains owned output (separate filesystem=${separateFileSystem})`, async t => {
  const encoder = new TextEncoder();
  const decoder = new TextDecoder();
  const original = '{"active":true,"id":0,"val":"item_0000000000"}\n'.repeat(128);
@@ -170,7 +179,9 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
  const probes = [0, reused.length >> 1, reused.length - 1];
  const before = probes.map(index => reused[index]);
  const firstFs = createMemoryFuseFileSystem();
+ t.after(() => firstFs.destroy());
  const secondFs = separateFileSystem ? createMemoryFuseFileSystem() : firstFs;
+ if (separateFileSystem) t.after(() => secondFs.destroy());
  const retained: Uint8Array[] = [];
  let reads = 0;
  let writes = 0;
@@ -182,9 +193,13 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
   }
   await writeFuseFile(fs, file, reused);
   assert.equal(decoder.decode(await readFuseFile(fs, file)), decoder.decode(reused));
+  const commandFs = { ...fs };
+  const acquisitions = (["open", "openSnapshot", "openReadRange"] as const)
+   .filter(method => commandFs[method])
+   .map(method => t.mock.method(commandFs, method, {}));
   const values = createCommandArguments(["-c", "select(.active) | {id, val}", file]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs, async open(...args: Parameters<typeof fs.open>) { reads++; return fs.open(...args); } },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: commandFs,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: {
     writeSync(bytes: Uint8Array) { writes++; retained.push(bytes); return true; },
@@ -193,6 +208,7 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
    stderr: { async write(bytes: Uint8Array) { assert.fail(decoder.decode(bytes)); } },
   };
   assert.equal((await command.execute(context)).exitCode, 0);
+  reads += acquisitions.reduce((count, method) => count + method.mock.callCount(), 0);
  }
  assert.equal(reads, 2);
  assert.ok(writes >= 2);

@@ -304,10 +304,10 @@ describe("WebDAV operation-owned deadlines", () => {
       });
       const pending = rmdirFusePath(remote, "/directory", { signal: caller.signal });
       if (mode === "success") await pending;
-      else if (mode === "setup") await expect(pending).rejects.toBe(primary);
+      else if (mode === "setup" || mode === "cancel") await expect(pending).rejects.toBe(primary);
       else
         await expect(pending).rejects.toMatchObject({
-          code: mode === "cancel" ? "ECANCELED" : "EIO"
+          code: "EIO"
         });
       expect(remove).toHaveBeenCalledTimes(mode === "setup" ? 0 : 1);
       if (request) expect(request.signal?.aborted).toBe(mode === "cancel");

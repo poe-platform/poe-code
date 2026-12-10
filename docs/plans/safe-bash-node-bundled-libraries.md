@@ -218,3 +218,25 @@ Use failing behavior tests first. Commit each verified atomic improvement,
 push to main, and monitor CI. Record local commits, remote verification, and
 release status separately. No release requested. Do not claim all-library
 support from import-only smoke tests or substitute APIs.
+
+### Further verification, December 10
+
+- Private standalone package is ready for review in poe-internal/poe PR #365;
+  its CI passes. The packed artifact passed 14 document/library cases and the
+  React icon → SVG → shell PNG renderer → PPTX workflow with runtime main.
+  Runtime 0.1.911 does not expose library registration, so publication and worker
+  activation require a runtime release first. Neither is claimed complete.
+- Binary stdin/stdout checkpoint c276b77bcf is on remote main, with 59 unit
+  tests and 22 integrations passing locally. Main CI was canceled by subsequent
+  main activity; the newer run is pending.
+- ECharts 6.1.0 SVG SSR chart creation/disposal and virtual-file output pass after
+  adding the standard guest `global` alias. ProtobufJS 8.8.1 schema/codegen,
+  signed varints, Unicode and binary roundtrips pass. xmldom 0.9.12 namespace,
+  CDATA, DOM mutation and serialization roundtrips pass.
+- SheetJS @e965/xlsx 0.20.3 currently stops at a missing `stream` builtin in
+  its CommonJS entry. Alternate browser entry and stream requirements need
+  investigation before any compatibility claim.
+- ExcelJS correction: direct Function-constructor evaluation now also fails;
+  inline evaluation still passes. Removing all source bridge callbacks and
+  using debug asyncify still reproduces memory faults. Synchronous-engine
+  comparison remains useful to isolate the engine/runtime boundary.

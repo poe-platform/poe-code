@@ -16,6 +16,15 @@ async function evaluate(source: string) {
   return stdout;
 }
 
+test('Node global aliases the guest global object across library Function wrappers', async () => {
+  assert.equal(await evaluate(`
+    console.log(global === globalThis, global.Buffer === Buffer, global.process === process);
+    global.libraryMarker = 17;
+    console.log(new Function('return global.libraryMarker')());
+    console.log(typeof global.__host, typeof global.__schedule);
+  `), 'true true true\n17\nundefined undefined\n');
+});
+
 test('NG hashes and HMAC preserve binary chunks and finalization semantics', async () => {
   const bytes = Buffer.from([0, 255, 128, 65]);
   const expected: string[] = [];

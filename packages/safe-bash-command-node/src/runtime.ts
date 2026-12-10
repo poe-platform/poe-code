@@ -13,6 +13,7 @@ const reportCallbackError = globalThis.__reportCallbackError;
 delete globalThis.__schedule;
 delete globalThis.__cancelTimer;
 delete globalThis.__reportCallbackError;
+globalThis.global = globalThis;
 const runCallback = (callback, args) => {
   try {
     const result = callback(...args);

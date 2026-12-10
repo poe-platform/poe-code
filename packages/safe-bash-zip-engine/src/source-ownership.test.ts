@@ -1,11 +1,13 @@
-import { readFuseDirectory, readFuseFile, setattrFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, setattrFusePath, renameFusePath, statFusePath, writeFuseFile, type FuseEntry, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { FsError, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, toByteSource, type CommandContext, type FuseFileSystem, type InvocationCleanup } from "safe-bash-contracts";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
-import { openZipSource, publishZip, ZipScope } from "./zip/safety.js";
+import { openZipSource, publishZip, spoolZipSource, ZipScope } from "./zip/safety.js";
+import { ZipLog } from "./zip/log.js";
+import { resolveZipVolumes } from "./zip/volumes.js";
 
 function context(fs: FuseFileSystem): CommandContext {
   return { command: "zip", args: [], cwd: "/", env: {}, fs, stdin: toByteSource(""),
@@ -170,4 +172,126 @@ for (const end of ["abort", "cleanup"] as const) test(`ZIP streaming input drain
   await Promise.all(cleanups.map(cleanup => cleanup()));
   assert.equal(released, 2);
   await fs.destroy();
+});
+
+function reissuedRevisions(backing: FuseFileSystem): FuseFileSystem {
+  const receipts = new WeakMap<FuseRevision, FuseRevision>();
+  const attributes = new Map<FuseEntry["ino"], FuseEntry["attr"]>();
+  const expose = (ino: FuseEntry["ino"], attr: FuseEntry["attr"]): FuseEntry["attr"] => {
+    const stable = attributes.get(ino) ?? attr;
+    attributes.set(ino, stable);
+    const revision = Object.freeze({}) as FuseRevision;
+    assert.ok(attr.revision);
+    receipts.set(revision, attr.revision);
+    // A changed receipt must be rejected even when every visible stat field stays equal.
+    return { ...stable, revision };
+  };
+  return { ...backing,
+    async lookup(...args) {
+      const entry = await backing.lookup(...args);
+      return { ...entry, attr: expose(entry.ino, entry.attr) };
+    },
+    async getattr(ino, fh, options) {
+      const attr = await backing.getattr(ino, fh, options?.expected
+        ? { ...options, expected: receipts.get(options.expected) ?? options.expected } : options);
+      return expose(ino, attr);
+    },
+    async setattr(ino, changes, fh, options) {
+      const attr = await backing.setattr!(ino, changes, fh, options?.expected
+        ? { ...options, expected: receipts.get(options.expected) ?? options.expected } : options);
+      return expose(ino, attr);
+    },
+  };
+}
+
+for (const mode of ["range", "stream", "spool"] as const) test(`ZIP ${mode} validates reissued receipts on retained handles`, async () => {
+  const backing = createMemoryFuseFileSystem(), fs = reissuedRevisions(backing);
+  const bytes = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(backing, "/a", bytes);
+  let mutate = false;
+  const read = fs.read;
+  fs.read = async (ino, fh, ...args) => {
+    const bytes = await read(ino, fh, ...args);
+    if (mutate) {
+      mutate = false;
+      const writer = await backing.open(ino, { access: "write" });
+      try { await backing.write!(ino, writer, 0n, Uint8Array.of(9)); }
+      finally { await backing.release(ino, writer); }
+    }
+    return bytes;
+  };
+  const scope = new ZipScope(context(fs), settings({}));
+  try {
+    const input = mode === "range" ? await openZipSource(scope, "/a")
+      : mode === "spool" ? await spoolZipSource(scope, "/", toByteSource(bytes), 3) : undefined;
+    const original = input ? undefined : (await scope.stat("/a"))!;
+    const consume = () => input ? input.source.read(0, 3) : collectBytes(scope.input("/a", false, original), {});
+    fs.lookup = async () => { throw new Error("retained reads must not resolve a pathname"); };
+    assert.deepEqual(await consume(), bytes);
+    mutate = true;
+    await assert.rejects(consume(), /changed/);
+    await input?.close();
+  } finally { await scope.close(); await backing.destroy(); }
+});
+
+for (const append of [false, true]) for (const mutation of [false, true]) test(`ZIP log ${append ? "append" : "truncate"} checks its original receipt, mutation=${mutation}`, async () => {
+  const backing = createMemoryFuseFileSystem(), fs = reissuedRevisions(backing);
+  await writeFuseFile(backing, "/log", Buffer.from("old"));
+  const ctx = context(fs), scope = new ZipScope(ctx, settings({}));
+  const log = new ZipLog(scope, true);
+  try {
+    await log.open("/log", append, []);
+    await log.sink(ctx.stdout).write(Buffer.from("new"));
+    if (mutation) {
+      await writeFuseFile(backing, "/log", Buffer.from("competitor"));
+      await assert.rejects(log.start(), /log path is unavailable or unsafe/);
+      assert.equal(Buffer.from(await readFuseFile(backing, "/log")).toString(), "competitor");
+    } else {
+      await log.start();
+      assert.equal(Buffer.from(await readFuseFile(backing, "/log")).toString(), append ? "oldnew" : "new");
+    }
+  } finally { await scope.close(); await backing.destroy(); }
+});
+
+for (const mutation of [false, true]) test(`ZIP volume receipts survive reissue and reject hidden metadata races, mutation=${mutation}`, async () => {
+  const backing = createMemoryFuseFileSystem(), fs = reissuedRevisions(backing);
+  const final = new Uint8Array(22), header = new DataView(final.buffer);
+  header.setUint32(0, 0x06054b50, true); header.setUint16(4, 1, true);
+  await writeFuseFile(backing, "/last.zip", final);
+  await writeFuseFile(backing, "/first", Uint8Array.of(1, 2, 3));
+  const read = fs.read;
+  let changed = false;
+  fs.read = async (ino, fh, ...args) => {
+    const bytes = await read(ino, fh, ...args);
+    if (mutation && !changed) {
+      changed = true;
+      await writeFuseFile(backing, "/first", Uint8Array.of(9, 2, 3));
+    }
+    return bytes;
+  };
+  const scope = new ZipScope(context(fs), settings({}));
+  try {
+    const resolved = resolveZipVolumes(scope, "/last.zip", final, { volume: async () => "/first" });
+    if (mutation) await assert.rejects(resolved, /input volume changed/);
+    else assert.deepEqual([...(await resolved).bytes], [1, 2, 3, ...final]);
+  } finally { await scope.close(); await backing.destroy(); }
+});
+
+for (const mode of ["range", "stream", "spool"] as const) test(`ZIP ${mode} preserves cancellation reasons from guarded getters`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const bytes = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/a", bytes);
+  const scope = new ZipScope({ ...context(fs), signal: controller.signal }, settings({}));
+  try {
+    const input = mode === "range" ? await openZipSource(scope, "/a")
+      : mode === "spool" ? await spoolZipSource(scope, "/", toByteSource(bytes), 3) : undefined;
+    const original = input ? undefined : (await scope.stat("/a"))!;
+    const reason = new FsError("EAGAIN");
+    fs.getattr = () => { controller.abort(reason); throw reason; };
+    await assert.rejects(
+      () => input ? input.source.read(0, 3) : collectBytes(scope.input("/a", false, original), {}),
+      error => error === reason,
+    );
+    await input?.close();
+  } finally { await scope.close(); await fs.destroy(); }
 });

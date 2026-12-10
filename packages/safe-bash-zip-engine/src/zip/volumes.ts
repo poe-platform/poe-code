@@ -1,4 +1,4 @@
-import { realpathFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, realpathFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { ZipMetadataMap } from "./metadata.js";
 import type { ZipMetadataFactory, ZipMetadataSpool } from "./metadata-types.js";
 import { ZipRanges, type ZipReadSource } from "./ranges.js";
@@ -90,14 +90,30 @@ export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limit
       if (size !== lengths[index]) fail("ZIP input volume changed while reading");
     }
     const before = stats[index]!, after = await scope.stat(paths[index]!);
-    try { if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading"); }
-    finally { if (after) await scope.forget(after); }
+    try {
+      if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading");
+      const revision = before.attr.revision;
+      if (!revision) fail("ZIP input volume revision unavailable");
+      await scope.operation(() => fs.getattr(before.ino, undefined, { signal, expected: revision }));
+    } catch (error) {
+      signal.throwIfAborted();
+      if (isFsError(error, "EAGAIN")) fail("ZIP input volume changed while reading");
+      throw error;
+    } finally { if (after) await scope.forget(after); }
   }
   // Resolver callbacks and reads may change an earlier disk or the final disk.
   for (let index = 0; index < paths.length; index++) {
     const before = stats[index]!, after = await scope.stat(paths[index]!);
-    try { if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading"); }
-    finally { if (after) await scope.forget(after); }
+    try {
+      if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading");
+      const revision = before.attr.revision;
+      if (!revision) fail("ZIP input volume revision unavailable");
+      await scope.operation(() => fs.getattr(before.ino, undefined, { signal, expected: revision }));
+    } catch (error) {
+      signal.throwIfAborted();
+      if (isFsError(error, "EAGAIN")) fail("ZIP input volume changed while reading");
+      throw error;
+    } finally { if (after) await scope.forget(after); }
   }
   return { bytes, disks: { starts, lengths }, paths, volumes: paths.map((path, index) => ({ path, stat: stats[index]! })) };
 }

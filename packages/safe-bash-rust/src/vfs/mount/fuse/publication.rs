@@ -68,6 +68,7 @@ impl MountFuse {
             mtime_ns: options.mtime_ns,
             own_cleanup: options.own_cleanup,
             preserve_identity: options.preserve_identity,
+            reserve_copy_up_capacity: options.reserve_copy_up_capacity,
             remove: &remove,
             backup: options.backup.as_ref().zip(backup.as_ref()).map(
                 |(original, (parent, entries, ancestors))| FusePublicationBackup {

@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeImage, readImageMetadata, decodeImageToStorage, readImageMetadataFromSource } from "./index.js";
 import fixtures from "../../../tests/fixtures/media/xwd-fixtures.json" with { type: "json" };
@@ -62,7 +63,9 @@ it("decodes wide padded rows using bounded source and backing chunks", async () 
   header.setUint32(16, width); header.setUint32(20, 2); header.setUint32(48, stride);
   for (let y = 0; y < 2; y++) for (let x = 0; x < width; x++) bytes.set([x % 256, y * 123, 17], 101 + y * stride + x * 3);
   const retained = source(bytes), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
+  const fixtureFs1 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs1.destroy());
+  const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal });
   const write = vi.spyOn(storage, "write");
   try {
     const decoded = await decodeImageToStorage(retained, storage, signal);

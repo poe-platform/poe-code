@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { deflateSync } from "node:zlib";
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { makeChunk, PNG_SIGNATURE } from "./png-chunks.js";
 import { readPngMetadata } from "./png.js";
@@ -35,7 +36,9 @@ for (const color of [0, 2, 3]) {
         expect(canvas.data).toEqual(expected);
       }
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+      const fixtureFs1 = createMemoryFuseFileSystem();
+      onTestFinished(() => fixtureFs1.destroy());
+      const storage = new PagedStorage({fs: fixtureFs1, cwd: "/", env: {}, signal}, 1);
       try {
         const image = await decodePngToStorage({size: png.length, read: async (offset, length) => png.slice(offset, offset + length)}, storage, signal);
         expect(await storage.read(image.position, 8)).toEqual(expected);

@@ -1,5 +1,6 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+
+import { onTestFinished, describe, expect, it } from "vitest";
 import { PdfDocument, createStandardFontHandle } from "@poe-code/pdf-ast";
 import sharp, {
   decodeImage,
@@ -1908,25 +1909,26 @@ describe("@poe-code/image-ast (sharp core)", () => {
     expect(Array.from(joinedGray.data)).toEqual([50, 50, 50, 100, 100, 100, 150, 150, 150, 200, 200, 200]);
   });
   it("supports file path inputs in sharp()/composite() and .toFile(fileOut) with extension inference (#103)", async () => {
-    const virtualFs = new MemoryFileSystem();
-    await virtualFs.mkdir("/mem");
+    const virtualFs = createMemoryFuseFileSystem();
+    onTestFinished(() => virtualFs.destroy());
+    await mkdirFusePath(virtualFs, "/mem");
       const info1 = await (sharp({
-        create: { width: 10, height: 8, channels: 3, background: { r: 200, g: 100, b: 50 } }, filesystem: virtualFs.fuse!
+        create: { width: 10, height: 8, channels: 3, background: { r: 200, g: 100, b: 50 } }, filesystem: virtualFs
       }) as any).toFile("/mem/input.png");
       expect(info1.format).toBe("png");
       expect(info1.width).toBe(10);
       expect(info1.height).toBe(8);
-      expect((await virtualFs.readFile("/mem/input.png")).length).toBeGreaterThan(0);
+      expect((await readFuseFile(virtualFs, "/mem/input.png")).length).toBeGreaterThan(0);
 
-      const info2 = await (sharp("/mem/input.png", { filesystem: virtualFs.fuse! }) as any)
+      const info2 = await (sharp("/mem/input.png", { filesystem: virtualFs }) as any)
         .resize(5, 4)
         .toFile("/mem/output.webp");
       expect(info2.format).toBe("webp");
       expect(info2.width).toBe(5);
       expect(info2.height).toBe(4);
-      expect((await virtualFs.readFile("/mem/output.webp")).length).toBeGreaterThan(0);
+      expect((await readFuseFile(virtualFs, "/mem/output.webp")).length).toBeGreaterThan(0);
 
-      await expect((sharp("/mem/input.png", { filesystem: virtualFs.fuse! }) as any).toFile("/mem/input.png")).rejects.toThrow(
+      await expect((sharp("/mem/input.png", { filesystem: virtualFs }) as any).toFile("/mem/input.png")).rejects.toThrow(
         /Cannot use same file for input and output/i
       );
   });
@@ -2159,10 +2161,11 @@ describe("@poe-code/image-ast (sharp core)", () => {
     expect(() => inst().clahe({ width: 4, height: 4, maxSlope: 150 })).toThrow(/maxSlope/);
 
     const alphaPng = await sharp(Buffer.from([128]), { raw: { width: 1, height: 1, channels: 1 } }).png().toBuffer();
-    const virtualFs = new MemoryFileSystem();
-    await virtualFs.mkdir("/virtual");
-    await virtualFs.writeFile("/virtual/alpha.png", alphaPng);
-      const joined = await sharp(rgb, { raw: { width: 1, height: 1, channels: 3 }, filesystem: virtualFs.fuse! }).joinChannel("/virtual/alpha.png").raw().toBuffer();
+    const virtualFs = createMemoryFuseFileSystem();
+    onTestFinished(() => virtualFs.destroy());
+    await mkdirFusePath(virtualFs, "/virtual");
+    await writeFuseFile(virtualFs, "/virtual/alpha.png", alphaPng);
+      const joined = await sharp(rgb, { raw: { width: 1, height: 1, channels: 3 }, filesystem: virtualFs }).joinChannel("/virtual/alpha.png").raw().toBuffer();
       expect(Array.from(joined)).toEqual([10, 20, 30, 128]);
   });
 

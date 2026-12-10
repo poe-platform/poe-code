@@ -1,13 +1,16 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {encodeStoredImage} from "../image-encode.js";
 import {inflateSync} from "node:zlib";
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {encodePngFromStorage, type StoredRgbaImage} from "./png-storage.js";
 
 it("encodes caller-backed wide rows through bounded chunks with independent zlib decoding", async () => {
   const signal = new AbortController().signal;
-  const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd:"/", env:{}, signal},1);
+  const fixtureFs1 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs1.destroy());
+  const storage = new PagedStorage({fs: fixtureFs1, cwd:"/", env:{}, signal},1);
   const width = 2051, height = 3, position = storage.allocate(width * height * 4);
   try {
     for(let offset=0;offset<width*height*4;offset+=4) await storage.write(position+offset,Uint8Array.of(12,34,56,78));

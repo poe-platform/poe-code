@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {createHash} from "node:crypto";
-import {expect, it, vi} from "vitest";
+import { onTestFinished, expect, it, vi } from "vitest";
 import {sha256} from "safe-bash-checksum-engine/sha256";
 import {PdfDocument, dictGet} from "@poe-code/pdf-ast";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {decodeJpegImage, encodeJpegImage} from "./codecs/jpeg.js";
 import {decodeJpegToStorage} from "./codecs/jpeg-input-storage.js";
@@ -61,7 +62,9 @@ for (const mode of ["unchanged", "profile", "dimensions", "alpha"] as const) {
 for (const operation of ["decode", "PDF"] as const) for (const failure of ["read", "cancel"] as const) {
   it(`releases retained JPEG hash state after ${operation} ${failure} failure`, async () => {
     const controller = new AbortController(), signal = controller.signal, stop = new Error("pixel source stopped");
-    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const storage = new PagedStorage({fs: fixtureFs1, cwd: "/", env: {}, signal}, 1);
     const position = storage.allocate(original.data.length);
     await storage.write(position, original.data, {signal});
     const jpegPosition = storage.allocate(encoded.length);

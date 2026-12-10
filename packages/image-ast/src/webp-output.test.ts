@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { buildExifApp1Segment } from "./codecs/exif.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import sharp from "./index.js";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import { encodeWebpImage, readWebpMetadata } from "./codecs/webp.js";
 import { encodeWebpFromStorage } from "./codecs/webp-storage.js";
 import type { RgbaImage } from "./ast.js";
@@ -395,13 +396,14 @@ it.each(vectors)("preserves frozen WebP output %j", async (v) => {
 it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
   "streams WebP output from %s through caller storage",
   async (format) => {
-    const fs = new MemoryFileSystem(),
-      pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
       bytes = sharp(pixels, { raw: { width: 37, height: 29, channels: 4 } })
         .toFormat(format)
         .toBufferSync();
-    await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", bytes);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -415,10 +417,10 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
       image.resize(19, 13).flip().rotate(17).webp({ quality: 83 });
     const expected = pipeline(sharp(bytes)).toBufferWithObjectSync(),
       info = await pipeline(sharp("/in", { filesystem: guarded })).toFile("/out");
-    const actual = await fs.readFile("/out");
+    const actual = await readFuseFile(fs, "/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
     expect(Buffer.compare(actual, expected.data)).toBe(0);
-    expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["in", "out"]);
   }
 );
 

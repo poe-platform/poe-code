@@ -1,7 +1,8 @@
-import { expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
 import sharp, { encodeImage } from "../index.js";
 import { encodeStoredImage } from "../image-encode.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import type { RgbaImage } from "../ast.js";
 import type { ImageByteStorage } from "./png-storage.js";
 
@@ -40,10 +41,11 @@ for (const [width, height] of [[1, 1], [255, 2], [256, 2], [1, 256], [1025, 3], 
 }
 
 it("infers OTB from the SDK output filename", async () => {
-  const filesystem = new MemoryFileSystem();
-  const info = await sharp(image.data, { raw: { width: 1, height: 1, channels: 4 }, filesystem: filesystem.fuse! }).toFile("/out.otb");
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  const info = await sharp(image.data, { raw: { width: 1, height: 1, channels: 4 }, filesystem: filesystem }).toFile("/out.otb");
   expect(info).toMatchObject({ format: "otb", channels: 1 });
-  expect([...(await filesystem.readFile("/out.otb"))]).toEqual([0, 1, 1, 1, 128]);
+  expect([...(await readFuseFile(filesystem, "/out.otb"))]).toEqual([0, 1, 1, 1, 128]);
 });
 
 it("rejects dimensions that cannot fit in an OTB header", () => {

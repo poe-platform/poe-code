@@ -1,16 +1,18 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff"] as const)(
   "streams GIF output from %s through caller storage",
   async (format) => {
-    const fs = new MemoryFileSystem(),
-      pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
       bytes = sharp(pixels, { raw: { width: 37, height: 29, channels: 4 } })
         .toFormat(format)
         .toBufferSync();
-    await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", bytes);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -28,10 +30,10 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff"] as const)(
         .gif({ delay: [12, 35], loop: 2 });
     const expected = pipeline(sharp(bytes)).toBufferWithObjectSync(),
       info = await pipeline(sharp("/in", { filesystem: guarded })).toFile("/out");
-    const actual = await fs.readFile("/out");
+    const actual = await readFuseFile(fs, "/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
     expect(Buffer.compare(actual, expected.data)).toBe(0);
-    expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["in", "out"]);
   }
 );
 
@@ -56,9 +58,10 @@ it.each([false, true])(
         hasAlpha: true
       },
       options = { ...(animated ? { pageHeight: 10 } : {}), delay: [12, 35], loop: 2 };
-    const fs = new MemoryFileSystem(),
-      signal = new AbortController().signal,
-      storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const signal = new AbortController().signal,
+      storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal });
     try {
       const position = storage.allocate(data.length);
       await storage.write(position, data);

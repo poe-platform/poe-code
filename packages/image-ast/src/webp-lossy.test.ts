@@ -1,8 +1,9 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
 import { decodeWebpToStorage } from "./codecs/webp-input-storage.js";
 import { decodeWebpImage } from "./codecs/webp.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import webpFixtures from "../../../tests/fixtures/media/webp-fixtures.json";
 
 for (const [width, height] of [[2, 2], [2, 1], [1, 2]] as const) {
@@ -52,9 +53,10 @@ for (const fixture of webpFixtures) {
     expect(decoded.data).toEqual(new Uint8Array(Buffer.from(fixture.rgba, "base64")));
   });
   it(`decodes native ${fixture.name} WebP through retained storage`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.webp", Buffer.from(fixture.webp, "base64"));
-    const image = sharp("/input.webp", { filesystem:fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.webp", Buffer.from(fixture.webp, "base64"));
+    const image = sharp("/input.webp", { filesystem:fs });
     try {
       const pixels = await image.ensureAlpha().raw().toBuffer();
       expect(new Uint8Array(pixels)).toEqual(new Uint8Array(Buffer.from(fixture.rgba, "base64")));
@@ -65,12 +67,13 @@ for (const fixture of webpFixtures) {
 }
 
 it("rejects incomplete lossy payloads instead of returning black pixels", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   for (const fixture of webpFixtures.slice(0, 2)) {
     const truncated = Buffer.from(fixture.webp, "base64").subarray(0, -2);
     expect(() => decodeWebpImage(truncated)).toThrow();
-    await fs.writeFile("/input.webp", truncated);
-    const image = sharp("/input.webp", { filesystem:fs.fuse! });
+    await writeFuseFile(fs, "/input.webp", truncated);
+    const image = sharp("/input.webp", { filesystem:fs });
     try {
       await expect(image.raw().toBuffer()).rejects.toThrow();
     } finally {
@@ -80,11 +83,12 @@ it("rejects incomplete lossy payloads instead of returning black pixels", async 
 });
 
 it("enforces input pixel limits before lossy decoding", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const input = Buffer.from(webpFixtures[0]!.webp, "base64");
-  await fs.writeFile("/input.webp", input);
+  await writeFuseFile(fs, "/input.webp", input);
   for (const source of [input, "/input.webp"]) {
-    const image = sharp(source, { filesystem:fs.fuse!, limitInputPixels: 100 });
+    const image = sharp(source, { filesystem:fs, limitInputPixels: 100 });
     try {
       await expect(image.raw().toBuffer()).rejects.toThrow("pixel limit");
     } finally {

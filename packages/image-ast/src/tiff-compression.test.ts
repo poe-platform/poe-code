@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import sharp from "./index.js";
 import { decodeTiffImage, encodeTiffImage } from "./codecs/netpbm.js";
 import { encodeTiffFromStorage } from "./codecs/tiff-storage.js";
@@ -10,18 +11,19 @@ for (const compression of ["none", "lzw", "deflate", "packbits", "jpeg"] as cons
   let seed = 12345;
   const pixels = Uint8Array.from({length: 137 * 101 * channels}, () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed >>> 24; });
   const input = sharp(pixels, {raw: {width: 137, height: 101, channels}}).png().toBufferSync();
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/in.png", input);
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/in.png", input);
   const buffered = sharp(input).tiff({compression}).toBufferWithObjectSync();
-  const info = await sharp("/in.png", {filesystem:filesystem.fuse!}).tiff({compression}).toFile("/out.tif");
-  const stored = await filesystem.readFile("/out.tif");
+  const info = await sharp("/in.png", {filesystem:filesystem}).tiff({compression}).toFile("/out.tif");
+  const stored = await readFuseFile(filesystem, "/out.tif");
   expect(stored).toEqual(buffered.data);
   expect(info).toEqual(buffered.info);
   expect(info.channels).toBe(compression === "jpeg" ? Math.min(channels, 3) : channels);
   const decoded = decodeTiffImage(stored);
   expect([decoded.width, decoded.height]).toEqual([137, 101]);
   if (compression !== "jpeg") expect(decoded.data).toEqual(decodeImage(input).data);
-  const retained = await sharp("/out.tif", {filesystem:filesystem.fuse!}).raw().toBuffer();
+  const retained = await sharp("/out.tif", {filesystem:filesystem}).raw().toBuffer();
   expect(retained).toEqual(sharp(stored).raw().toBufferSync());
  });
  it(`links multiple ${compression} TIFF pages`, () => {

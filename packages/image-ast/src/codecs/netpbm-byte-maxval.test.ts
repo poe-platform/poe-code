@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeNetpbmImage } from "./netpbm.js";
 import { decodeNetpbmToStorage } from "./netpbm-storage.js";
@@ -29,7 +30,9 @@ for (const magic of ["P2", "P3", "P5", "P6", "P7"]) {
       expect(Array.from(decoded.data)).toEqual(expected8);
       expect(decoded.data16 ? Array.from(decoded.data16) : Array.from(decoded.data, value => value * 257)).toEqual(expected16);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
+      const fixtureFs1 = createMemoryFuseFileSystem();
+      onTestFinished(() => fixtureFs1.destroy());
+      const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal }, 1);
       try {
         const image = await decodeNetpbmToStorage({ size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } }, storage, signal);
         const pixels = await storage.read(image.position, 4);

@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import sharp, { encodeImage, type RgbaImage } from "./index.js";
 import { encodePalmFromStorage } from "./codecs/palm-output.js";
 
@@ -16,11 +17,12 @@ for (const [shades, raster] of [
   const source = image(shades.length, 1, data);
   const bytes = encodeImage(source, { format: "palm" }).data;
   expect(Buffer.from(bytes.subarray(16)).toString("hex")).toBe(raster);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/in.png", encodeImage(source, { format: "png" }).data);
-  const info = await sharp("/in.png", { filesystem: filesystem.fuse! }).toFile("/out.palm");
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/in.png", encodeImage(source, { format: "png" }).data);
+  const info = await sharp("/in.png", { filesystem: filesystem }).toFile("/out.palm");
   expect(info).toMatchObject({ format: "palm", width: shades.length, height: 1, size: bytes.length });
-  expect(await filesystem.readFile("/out.palm")).toEqual(bytes);
+  expect(await readFuseFile(filesystem, "/out.palm")).toEqual(bytes);
   expect(sharp(encodeImage(source, { format: "png" }).data).toFormat("palm").toBufferSync()).toEqual(bytes);
 });
 

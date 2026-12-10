@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import sharp, { encodeImage, encodeStoredImage, type RgbaImage, type ImageByteStorage } from "../index.js";
 
 it.each([
@@ -48,9 +49,10 @@ it("rejects truncated storage and honors cancellation before reading", async () 
 });
 
 it("infers WBMP from the SDK output filename", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/in.pbm", Buffer.from("P1\n3 1\n0 1 0\n"));
-  const info = await sharp("/in.pbm", { filesystem: filesystem.fuse! }).toFile("/out.wbmp");
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/in.pbm", Buffer.from("P1\n3 1\n0 1 0\n"));
+  const info = await sharp("/in.pbm", { filesystem: filesystem }).toFile("/out.wbmp");
   expect(info).toMatchObject({ format: "wbmp", width: 3, height: 1, channels: 1, size: 5 });
-  expect(Buffer.from(await filesystem.readFile("/out.wbmp"))).toEqual(Buffer.from("00000301a0", "hex"));
+  expect(Buffer.from(await readFuseFile(filesystem, "/out.wbmp"))).toEqual(Buffer.from("00000301a0", "hex"));
 });

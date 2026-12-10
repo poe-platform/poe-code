@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import { inflateSync } from "node:zlib";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 import sharp from "./index.js";
 import { decodeImage, encodeImage } from "./codecs/index.js";
 import { encodeTiffFromStorage } from "./codecs/tiff-storage.js";
@@ -36,9 +37,10 @@ for (const compression of ["lzw", "deflate"] as const) {
                 expect(image.data).toEqual(original);
                 expect(memory.subarray(0, original.length)).toEqual(original);
                 expect(decodeImage(buffered).data).toEqual(original);
-                const filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/predicted.tif", retained);
-                expect(await sharp("/predicted.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).toEqual(sharp(source).raw().toBufferSync());
+                const filesystem = createMemoryFuseFileSystem();
+                onTestFinished(() => filesystem.destroy());
+                await writeFuseFile(filesystem, "/predicted.tif", retained);
+                expect(await sharp("/predicted.tif", { filesystem: filesystem }).raw().toBuffer()).toEqual(sharp(source).raw().toBufferSync());
             });
         }
     }
@@ -60,11 +62,12 @@ it.each(["lsb", "msb"] as const)("differences whole 16-bit samples with wrapping
 
 it.each(["none", "horizontal"] as const)("honors the SDK TIFF %s predictor", async predictor => {
     const source = Buffer.concat([Buffer.from("P6\n3 1\n255\n"), Buffer.from("123456234567345678", "hex")]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.ppm", source);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.ppm", source);
     const buffered = sharp(source).tiff({ compression: "deflate", predictor }).toBufferSync();
-    await sharp("/in.ppm", { filesystem: filesystem.fuse! }).tiff({ compression: "deflate", predictor }).toFile("/out.tif");
-    expect(await filesystem.readFile("/out.tif")).toEqual(buffered);
+    await sharp("/in.ppm", { filesystem: filesystem }).tiff({ compression: "deflate", predictor }).toFile("/out.tif");
+    expect(await readFuseFile(filesystem, "/out.tif")).toEqual(buffered);
     const view = new DataView(buffered.buffer, buffered.byteOffset, buffered.byteLength), ifd = view.getUint32(4, true);
     let tag: number | undefined;
     for (let i = 0; i < view.getUint16(ifd, true); i++) {

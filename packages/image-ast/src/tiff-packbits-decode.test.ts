@@ -1,5 +1,6 @@
-import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {decodeTiffImage} from "./codecs/netpbm.js";
 import {decodeTiffToStorage} from "./codecs/tiff-input-storage.js";
@@ -34,8 +35,10 @@ for (const mode of ["buffered", "retained"] as const) {
     {input: [0, 10, 128], error: "Truncated TIFF PackBits pixels"}
   ])(`preserves PackBits clipping and truncation in ${mode} ($input)`, async item => {
     const bytes = fixture(Uint8Array.from(item.input), 2), original = Buffer.from(bytes);
-    const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal});
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const signal = new AbortController().signal;
+    const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal});
     const decode = async () => {
       if (mode === "buffered") return decodeTiffImage(bytes).data;
       const image = await decodeTiffToStorage({size: bytes.length, async read(at, length) {return bytes.subarray(at, at + length);}}, storage, signal);

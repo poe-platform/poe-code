@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it, vi } from "vitest";
+
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { isOtbBytes } from "./codecs/otb-input.js";
 import { decodeImage, readImageMetadata, decodeImageToStorage, readImageMetadataFromSource } from "./index.js";
@@ -16,7 +17,9 @@ it("reports OTB dimensions and bilevel metadata through both readers", async () 
 for (const retained of [false, true]) {
   async function decode(bytes: Uint8Array) {
     if (!retained) return decodeImage(bytes);
-    const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
+    const fixtureFs1 = createMemoryFuseFileSystem();
+    onTestFinished(() => fixtureFs1.destroy());
+    const signal = new AbortController().signal, storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal });
     try {
       const image = await decodeImageToStorage(source(bytes), storage, signal);
       return { ...image, data: await storage.read(image.position, image.width * image.height * 4) };
@@ -69,7 +72,9 @@ it("decodes wide OTB rows in bounded chunks from borrowed source pages", async (
     scratch.fill(0); scratch.set(bytes.subarray(position, position + length));
     return scratch.subarray(0, length);
   });
-  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
+  const fixtureFs2 = createMemoryFuseFileSystem();
+  onTestFinished(() => fixtureFs2.destroy());
+  const storage = new PagedStorage({ fs: fixtureFs2, cwd: "/", env: {}, signal });
   const write = vi.spyOn(storage, "write");
   try {
     const image = await decodeImageToStorage(retained, storage, signal), expected = decodeImage(bytes).data;

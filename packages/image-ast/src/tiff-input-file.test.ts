@@ -1,7 +1,8 @@
-import {expect,it} from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import {deflateSync} from "node:zlib";
 import sharp from "./index.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+
 function fixture(compression:number):Uint8Array {
  const width=37,height=29,raw=Uint8Array.from({length:width*height*4},(_,i)=>i*43%256);
  let payload:Uint8Array=raw;
@@ -19,19 +20,24 @@ function fixture(compression:number):Uint8Array {
  entries.forEach(([tag,value],i)=>{const at=ifd+2+i*12;view.setUint16(at,tag!,true);view.setUint16(at+2,4,true);view.setUint32(at+4,1,true);view.setUint32(at+8,value!,true);});return bytes;
 }
 it.each([1,8,32946,32773,5])("decodes TIFF compression %s through retained caller storage",async compression=>{
- const fs=new MemoryFileSystem(),bytes=fixture(compression);await fs.writeFile("/in",bytes);
- const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const bytes=fixture(compression);
+await writeFuseFile(fs, "/in", bytes);
+ const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const pipeline=(image:ReturnType<typeof sharp>)=>image.resize(19,13).flip().rotate(17).png();
  const expected=pipeline(sharp(bytes)).toBufferWithObjectSync(),info=await pipeline(sharp("/in",{filesystem:guarded})).toFile("/out");
- const actual=await fs.readFile("/out");expect(info).toEqual({...expected.info,size:actual.length});expect(Buffer.compare(sharp(actual).raw().toBufferSync(),sharp(expected.data).raw().toBufferSync())).toBe(0);expect(sharp(actual).metadataSync()).toEqual({...sharp(expected.data).metadataSync(),size:actual.length});
- expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["in","out"]);
+ const actual=await readFuseFile(fs, "/out");expect(info).toEqual({...expected.info,size:actual.length});expect(Buffer.compare(sharp(actual).raw().toBufferSync(),sharp(expected.data).raw().toBufferSync())).toBe(0);expect(sharp(actual).metadataSync()).toEqual({...sharp(expected.data).metadataSync(),size:actual.length});
+ expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in","out"]);
 });
 
 import {decodeTiffToStorage} from "./codecs/tiff-input-storage.js";
 import {decodeTiffImage} from "./codecs/netpbm.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 it.each([1,8,32946,32773,5])("matches TIFF decoder pixels and metadata for %s",async compression=>{
- const bytes=fixture(compression),fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/",env:{},signal});
+ const bytes=fixture(compression),fs=createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs,cwd:"/",env:{},signal});
  try {const image=await decodeTiffToStorage({size:bytes.length,async read(at,length){return bytes.subarray(at,at+length);}},storage,signal),{data,...metadata}=decodeTiffImage(bytes),{position,...actual}=image;
  expect(actual).toEqual(metadata);expect(Buffer.compare(await storage.read(position,data.length),data)).toBe(0);
  }finally{await storage.close();}

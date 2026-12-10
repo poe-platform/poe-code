@@ -1,17 +1,19 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { legacyHeifFixture } from "./legacy-heif-fixture.js";
 import { decodeImage } from "./codecs/index.js";
-import { expect, it } from "vitest";
+import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+
 it.each(["heic", "heif", "avif"] as const)(
   "uses injected retained file I/O for %s input, output, metadata and overlays",
   async (format) => {
-    const fs = new MemoryFileSystem(),
-      pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
       bytes = legacyHeifFixture(decodeImage(pixels, { raw: { width: 37, height: 29, channels: 4 } }), { format });
-    await fs.writeFile("/in", bytes);
-    await fs.writeFile("/overlay", bytes);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", bytes);
+    await writeFuseFile(fs, "/overlay", bytes);
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -29,27 +31,28 @@ it.each(["heic", "heif", "avif"] as const)(
         .png();
     const expected = pipeline(sharp(bytes), bytes).toBufferWithObjectSync(),
       info = await pipeline(sharp("/in", { filesystem: guarded }), "/overlay").toFile("/out");
-    const actual = await fs.readFile("/out");
+    const actual = await readFuseFile(fs, "/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
     expect(sharp(actual).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
     expect(await sharp("/out", { filesystem: guarded }).metadata()).toEqual(
       sharp(actual).metadataSync()
     );
-    expect((await fs.readdir("/")).map((e) => e.name).sort()).toEqual(["in", "out", "overlay"]);
+    expect((await readFuseDirectory(fs, "/")).map((e) => new TextDecoder().decode(e.name)).sort()).toEqual(["in", "out", "overlay"]);
   }
 );
 
 it.each(["cancel", "write"])(
   "keeps the destination and cleans retained storage after %s failure",
   async (phase) => {
-    const fs = new MemoryFileSystem(),
-      input = legacyHeifFixture(decodeImage(undefined, { create: { width: 531, height: 513, channels: 4, background: "red" } })),
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const input = legacyHeifFixture(decodeImage(undefined, { create: { width: 531, height: 513, channels: 4, background: "red" } })),
       controller = new AbortController(),
       reason = new Error(phase);
-    await fs.writeFile("/in", input);
-    await fs.writeFile("/out", Uint8Array.of(42));
+    await writeFuseFile(fs, "/in", input);
+    await writeFuseFile(fs, "/out", Uint8Array.of(42));
     let closed = 0;
-    const guarded = new Proxy(fs.fuse!, {
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -64,9 +67,9 @@ it.each(["cancel", "write"])(
     await expect(
       sharp("/in", { filesystem: guarded, signal: controller.signal }).png().toFile("/out")
     ).rejects.toBe(reason);
-    expect(await fs.readFile("/out")).toEqual(Uint8Array.of(42));
+    expect(await readFuseFile(fs, "/out")).toEqual(Uint8Array.of(42));
     expect(closed).toBeGreaterThanOrEqual(1);
-    expect((await fs.readdir("/")).map((e) => e.name).sort()).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((e) => new TextDecoder().decode(e.name)).sort()).toEqual(["in", "out"]);
   }
 );
 

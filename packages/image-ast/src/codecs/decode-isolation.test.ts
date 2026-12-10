@@ -1,5 +1,6 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, removeFusePath } from "@poe-code/safe-fs/core";
+
+import { onTestFinished, describe, expect, it } from "vitest";
 import { decodeImage } from "./index.js";
 
 function ppm(red: number, blue: number): Uint8Array {
@@ -27,14 +28,16 @@ describe("decode isolation", () => {
   });
 
   it("isolates tenants after a safe-fs file is deleted", async () => {
-    const tenantA = new MemoryFileSystem();
-    await tenantA.writeFile("/image.ppm", ppm(255, 0));
-    const viewA = await tenantA.readFile("/image.ppm");
+    const tenantA = createMemoryFuseFileSystem();
+    onTestFinished(() => tenantA.destroy());
+    await writeFuseFile(tenantA, "/image.ppm", ppm(255, 0));
+    const viewA = await readFuseFile(tenantA, "/image.ppm");
     expect([...decodeImage(viewA).data]).toEqual([255, 0, 0, 255]);
-    await tenantA.unlink("/image.ppm");
-    const tenantB = new MemoryFileSystem();
-    await tenantB.writeFile("/image.ppm", ppm(0, 255));
-    const viewB = await tenantB.readFile("/image.ppm");
+    await removeFusePath(tenantA, "/image.ppm");
+    const tenantB = createMemoryFuseFileSystem();
+    onTestFinished(() => tenantB.destroy());
+    await writeFuseFile(tenantB, "/image.ppm", ppm(0, 255));
+    const viewB = await readFuseFile(tenantB, "/image.ppm");
     expect([...decodeImage(viewB).data]).toEqual([0, 0, 255, 255]);
   });
 });

@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
 import type { RgbaImage } from "../ast.js";
 import { encodeImage } from "./index.js";
 import { encodeStoredImage } from "../image-encode.js";
@@ -46,15 +47,16 @@ it.each([false, true])("rejects truncated storage and honors cancellation (abort
 
 it("selects UIL through the sharp API and filename", async () => {
   const { default: sharp } = await import("../index.js");
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs/core");
-  const filesystem = new MemoryFileSystem();
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
   const input = encodeImage({ width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 255, 0, 0, 255),
     format: "raw", space: "srgb", channels: 3, depth: "uchar", hasAlpha: false, density: 72 }, { format: "png" }).data;
   const output = sharp(input, {
-    filesystem: filesystem.fuse!
+    filesystem: filesystem
   });
   await output.toFile("/app-icon.uil");
-  expect(new TextDecoder().decode(await filesystem.readFile("/app-icon.uil"))).toContain("app_icon_ct : color_table(");
+  expect(new TextDecoder().decode(await readFuseFile(filesystem, "/app-icon.uil"))).toContain("app_icon_ct : color_table(");
   const text = new TextDecoder().decode(await output.toFormat("uil").toBuffer());
   expect(text).toContain("image_ct : color_table(");
   expect(text).toContain("color('#FF0000FF',background) = ' '");

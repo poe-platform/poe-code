@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+
 import sharp, { decodeImage, encodeImage, type RgbaImage } from "./index.js";
 import { encodeStoredImage } from "./image-encode.js";
 
@@ -21,11 +22,12 @@ it.each([undefined, "/icons/app-icon.xbm"])("names both XBM encoders from %s", a
 });
 
 it("uses the file name without leaking it into buffer output", async () => {
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
   const output = sharp(encodeImage(image, { format: "xbm" }).data, {
-    filesystem: filesystem.fuse!
+    filesystem: filesystem
   });
   await output.toFile("/app-icon.xbm");
-  expect(new TextDecoder().decode(await filesystem.readFile("/app-icon.xbm"))).toContain("static char app_icon_bits[]");
+  expect(new TextDecoder().decode(await readFuseFile(filesystem, "/app-icon.xbm"))).toContain("static char app_icon_bits[]");
   expect(new TextDecoder().decode(await output.toBuffer())).toContain("static char image_bits[]");
 });

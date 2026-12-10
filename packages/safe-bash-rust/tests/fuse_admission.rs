@@ -187,8 +187,113 @@ fn overlay_does_not_claim_cross_storage_guards_for_a_mount_layer() {
 #[test]
 fn synthetic_devices_do_not_advertise_memory_namespace_mutations() {
     let fs = MemoryVfs::new().fuse();
-    for path in [b"/dev".as_slice(), b"/dev/null", b"/dev/zero", b"/dev/random"] {
+    for path in [
+        b"/dev".as_slice(),
+        b"/dev/null",
+        b"/dev/zero",
+        b"/dev/random",
+    ] {
         assert_eq!(admission(&stat(&fs, path)), [false; 7], "{path:?}");
     }
     block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn prospective_link_admission_uses_both_routes_before_creating_names() {
+    let backing = Arc::new(MemoryVfs::new().fuse());
+    let mounted = MountFuse::new(vec![
+        mount("/", backing.clone(), false),
+        mount("/nested/readonly", Arc::new(MemoryVfs::new().fuse()), true),
+    ])
+    .unwrap();
+    let ro = resolve_fuse_path(&mounted, b"/nested/readonly", &Default::default()).unwrap();
+    let opts = FuseOptions::default();
+    let root = mounted.root();
+    mounted
+        .check_link(root, b"first", root, b"second", &opts)
+        .unwrap();
+    for (from, to) in [(root, ro.entry.ino), (ro.entry.ino, root)] {
+        assert!(
+            mounted
+                .check_link(from, b"first", to, b"second", &opts)
+                .unwrap_err()
+                .starts_with("EROFS:")
+        );
+    }
+    assert!(
+        backing
+            .lookup(backing.root(), b"first", &opts)
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    assert!(
+        backing
+            .lookup(backing.root(), b"second", &opts)
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+}
+
+#[test]
+fn prospective_overlay_links_require_admitted_upper_parents_and_source() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    block_on(mkdir_fuse_path(
+        lower.as_ref(),
+        b"/dst",
+        &Default::default(),
+    ))
+    .unwrap();
+    block_on(write_fuse_file(
+        lower.as_ref(),
+        b"/lower",
+        b"original",
+        &Default::default(),
+    ))
+    .unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let opts = FuseOptions::default();
+    let dir = fs.lookup(fs.root(), b"dst", &opts).unwrap();
+    assert!(
+        fs.check_link(dir.ino, b"first", dir.ino, b"second", &opts)
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.check_link(fs.root(), b"lower", fs.root(), b"second", &opts)
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    fs.check_link(fs.root(), b"planned", fs.root(), b"second", &opts)
+        .unwrap();
+    for name in [b"dst".as_slice(), b"lower", b"planned", b"second"] {
+        assert!(
+            upper
+                .lookup(upper.root(), name, &opts)
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
+    }
+    block_on(write_fuse_file(
+        upper.as_ref(),
+        b"/planned",
+        b"content",
+        &Default::default(),
+    ))
+    .unwrap();
+    fs.check_link(fs.root(), b"planned", fs.root(), b"second", &opts)
+        .unwrap();
+    block_on(link_fuse_path(
+        &fs,
+        b"/planned",
+        b"/second",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(
+        block_on(read_fuse_file(&fs, b"/second", &Default::default())).unwrap(),
+        b"content"
+    );
+    fs.forget(dir.ino, 1).unwrap();
 }

@@ -800,6 +800,22 @@ impl FuseFileSystem for HostFs {
             )
         })
     }
+    fn check_link(
+        &self,
+        source_parent: FuseInode,
+        source_name: &[u8],
+        target_parent: FuseInode,
+        target_name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        self.request("checkLink", |w| {
+            w.ino(source_parent);
+            w.bytes(source_name)?;
+            w.ino(target_parent);
+            w.bytes(target_name)
+        }, |_| Ok(()))
+    }
     fn link<'a>(
         &'a self,
         i: FuseInode,

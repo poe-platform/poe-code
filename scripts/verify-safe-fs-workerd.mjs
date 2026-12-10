@@ -156,7 +156,7 @@ async function runFixture(consumerDirectory) {
     if (failures.length > 1) throw new AggregateError(failures, 'Worker fixture and disposal failed');
     if (failures.length) throw failures[0];
   }
-  console.log('Installed safe-fs Workerd profile, unknown identity, retained bytes, cancellation, unsupported seek, close, and cleanup verified');
+  console.log('Verified Workerd native host acquisition returns ENOTSUP and portable FUSE retains files and directories across rename');
   console.log('Installed Cloudflare standard tracing-start/navigation/stop across separate retained-DO requests produced a native ZIP with recorded action content; compressed-byte refusal and producer failure retired private artifacts');
 }
 

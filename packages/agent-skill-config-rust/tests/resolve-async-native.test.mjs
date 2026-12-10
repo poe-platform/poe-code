@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createMemoryFileSystem} from '@poe-code/safe-fs';
+import {memory, observe} from './native-memory.mjs';
+import {mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import {resolveSkillReferenceAsync as reference} from '@poe-code/agent-skill-config/node';
 import {resolveSkillReferenceAsync as own} from '../dist/index.js';
 
@@ -9,19 +10,12 @@ test('async reference resolution belongs to the native package', () => {
 });
 
 async function fixture(paths = [], settings = {}) {
-  const backing = createMemoryFileSystem();
-  for (const path of paths) await backing.mkdir(path, {recursive: true});
-  if (settings.file) await backing.writeFile(settings.file, new Uint8Array());
-  const events = [], controller = new AbortController();
-  const fs = new Proxy(backing, {get(target, name) {
-    const value = Reflect.get(target, name, target);
-    if (typeof value !== 'function') return value;
-    return async (...args) => {
-      events.push([name, ...args]);
-      await settings.call?.(name, args, controller);
-      return value.apply(target, args);
-    };
-  }});
+  const backing = await memory();
+  for (const path of paths) await mkdirFusePath(backing, path, {recursive: true});
+  if (settings.file) await writeFuseFile(backing, settings.file, new Uint8Array());
+  const {fs, events, controller} = observe(backing, {
+    before: (name, args, _backing, controller) => settings.call?.(name, args, controller)
+  });
   return {events, controller, options: {fs, cwd: '/work', homeDir: '/home', signal: controller.signal}};
 }
 
@@ -55,12 +49,12 @@ test('async resolution preserves malformed admission, aliases and ordered search
 
 test('async resolution preserves provider failures and cancellation boundaries', async () => {
   for (const code of ['ENOENT', 'ENOTDIR', 'EACCES']) {
-    await compare('demo', [], {call(name) {if (name === 'stat') throw Object.assign(new Error('injected'), {code});}});
+    await compare('demo', [], {call(name) {if (name === 'lookup') throw Object.assign(new Error('injected'), {code});}});
   }
   for (const failed of [false, true]) {
     const reason = new Error('cancelled');
     await compare('demo', ['/work/.poe-code/skills/demo'], {call(name, args, controller) {
-      if (name === 'stat') {controller.abort(reason); if (failed) throw new Error('host failure');}
+      if (name === 'lookup') {controller.abort(reason); if (failed) throw new Error('host failure');}
     }});
   }
   for (const fn of [own, reference]) {

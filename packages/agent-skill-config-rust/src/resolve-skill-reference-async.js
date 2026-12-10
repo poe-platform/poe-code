@@ -1,5 +1,4 @@
-import {createFsBridge} from '@poe-code/safe-fs/bridge';
-import {posixPath as path} from '@poe-code/safe-fs/runtime-core';
+import {posixPath as path, statFusePath} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 
 export async function resolveSkillReferenceAsync(ref, options) {
@@ -11,17 +10,10 @@ export async function resolveSkillReferenceAsync(ref, options) {
   });
   if (Object.hasOwn(plan, 'foreignError')) throw errors[plan.foreignError];
   if (Object.hasOwn(plan, 'result')) return plan.result;
-  const fs = createFsBridge(options.fs, {
-    cwd: options.cwd, root: '/', signal: options.signal,
-    codec: {
-      isEncoding: encoding => encoding === 'utf8' || encoding === 'utf-8',
-      encode: text => new TextEncoder().encode(text),
-      decode: bytes => new TextDecoder('utf-8', {ignoreBOM: true}).decode(bytes)
-    }
-  });
+  const fs = options.fs;
   for (const candidate of plan.candidates) {
     try {
-      if ((await fs.stat(candidate.path)).isDirectory()) return candidate.result;
+      if ((await statFusePath(fs, candidate.path, {signal: options.signal})).type === 'directory') return candidate.result;
     } catch (error) {
       options.signal?.throwIfAborted();
       if (!(error instanceof Error && Object.hasOwn(error, 'code') && error.code === 'ENOENT') &&

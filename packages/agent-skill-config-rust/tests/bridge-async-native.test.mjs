@@ -1,18 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createMemoryFileSystem} from '@poe-code/safe-fs';
+import {memory, observe, snapshot} from './native-memory.mjs';
+import {mkdirFusePath, writeFuseFile, removeFusePath, symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
 import * as reference from '@poe-code/agent-skill-config/node';
 import * as own from '../dist/index.js';
 
-function normalize(value) {
-  if (value instanceof Uint8Array) return Array.from(value);
-  if (value instanceof AbortSignal) return {aborted: value.aborted};
-  if (Array.isArray(value)) return value.map(normalize);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
-  return value;
-}
 async function fixture(settings = {}) {
-  const backing = createMemoryFileSystem(), events = [], controller = new AbortController();
+  const backing = await memory();
   for (const [path, content] of Object.entries({
     '/work/.poe-code/skills/alpha/SKILL.md': '# Alpha',
     '/work/.poe-code/skills/alpha/assets/data.bin': new Uint8Array([0, 255, 128, 1]),
@@ -21,33 +15,15 @@ async function fixture(settings = {}) {
     '/work/.claude/skills/self/SKILL.md': '# Self',
     '/work/.git/info/exclude': 'sentinel\n'
   })) {
-    await backing.mkdir(path.slice(0, path.lastIndexOf('/')), {recursive: true});
-    await backing.writeFile(path, typeof content === 'string' ? new TextEncoder().encode(content) : content);
+    await mkdirFusePath(backing, path.slice(0, path.lastIndexOf('/')), {recursive: true});
+    await writeFuseFile(backing, path, typeof content === 'string' ? new TextEncoder().encode(content) : content);
   }
   await settings.setup?.(backing);
-  const fs = new Proxy(backing, {get(target, name) {
-    const value = Reflect.get(target, name, target);
-    if (typeof value !== 'function') return value;
-    return async (...args) => {
-      events.push(normalize([name, ...args]));
-      await settings.before?.(name, args, backing, controller);
-      const result = await value.apply(target, args);
-      await settings.after?.(name, args, backing, controller);
-      return result;
-    };
-  }});
-  async function snapshot(root = '/') {
-    const result = {};
-    for (const entry of await backing.readdir(root)) {
-      const path = root === '/' ? root + entry.name : root + '/' + entry.name;
-      const stat = await backing.lstat(path);
-      if (stat.type === 'directory') Object.assign(result, await snapshot(path));
-      else if (stat.type === 'symlink') result[path] = {link: await backing.readlink(path)};
-      else result[path] = Array.from(await backing.readFile(path));
-    }
-    return result;
-  }
-  return {events, snapshot, backing, options: {fs, cwd: '/work', homeDir: '/home', signal: controller.signal}};
+  const {fs, events, controller} = observe(backing, {
+    before: settings.before,
+    after: settings.after
+  });
+  return {events, snapshot: () => snapshot(backing, '/', true), backing, options: {fs, cwd: '/work', homeDir: '/home', signal: controller.signal}};
 }
 async function compare(action, settings = {}) {
   const outputs = [], original = Object.getOwnPropertyDescriptor(globalThis.crypto, 'randomUUID');
@@ -97,7 +73,7 @@ test('async bridges preserve caller changes and source changes without reusing a
     const first = await api.bridgeActiveSkillsAsync('claude', ['alpha'], 'first', f.options);
     const target = changed === 'source' ? '/work/.poe-code/skills/alpha/SKILL.md'
       : '/work/.claude/skills/alpha/' + (changed === 'token' ? '.poe-code-bridge-owner' : 'SKILL.md');
-    await f.backing.writeFile(target, new TextEncoder().encode('caller change'));
+    await writeFuseFile(f.backing, target, new TextEncoder().encode('caller change'));
     const second = await api.bridgeActiveSkillsAsync('claude', ['alpha'], 'second', f.options);
     await api.cleanupBridgedSkillsAsync(first, f.options);
     await api.cleanupBridgedSkillsAsync(second, f.options);
@@ -112,19 +88,19 @@ test('async bridges retain unsupported, resolution, symlink and collision admiss
     await compare((api, f) => api.bridgeActiveSkillsAsync(agent, refs, 'run', f.options));
   }
   await compare((api, f) => api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options), {async setup(fs) {
-    await fs.symlink('/work/.codex/skills/alpha', '/work/.poe-code/skills/alpha/link');
+    await symlinkFusePath(fs, '/work/.codex/skills/alpha', '/work/.poe-code/skills/alpha/link');
   }});
   for (const root of ['/work', '/home']) await compare((api, f) => api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options), {async setup(fs) {
-    await fs.mkdir(root + '/.claude/skills/alpha', {recursive: true});
+    await mkdirFusePath(fs, root + '/.claude/skills/alpha', {recursive: true});
   }});
 });
 test('async bridges roll back owned copies on copy, token and exclude failures', async () => {
   for (const operation of ['copyFile', 'writeToken', 'exclude']) {
    const actual = await compare((api, f) => api.bridgeActiveSkillsAsync('claude', ['alpha', 'user'], 'run', f.options), {
-    before(name, args) {
-      if ((operation === 'copyFile' && name === 'copyFile') ||
-          (operation === 'writeToken' && name === 'writeFile' && args[0].endsWith('.poe-code-bridge-owner')) ||
-          (operation === 'exclude' && name === 'writeFile' && args[0].includes('/exclude.'))) throw new Error(operation + ' failed');
+    before(name, args, backing, controller, path) {
+      if ((operation === 'copyFile' && name === 'write' && path.endsWith('/SKILL.md')) ||
+          (operation === 'writeToken' && name === 'write' && path.endsWith('.poe-code-bridge-owner')) ||
+          (operation === 'exclude' && name === 'write' && path.includes('/exclude.'))) throw new Error(operation + ' failed');
     }
    });
    assert.ok(actual.outcome.error);
@@ -132,12 +108,12 @@ test('async bridges roll back owned copies on copy, token and exclude failures',
    assert.ok(actual.files['/work/.poe-code/skills/alpha/SKILL.md']);
   }
   await compare((api, f) => api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options), {after(name, args, backing, controller) {
-    if (name === 'copyFile') controller.abort(new Error('cancel copy'));
+    if (name === 'write') controller.abort(new Error('cancel copy'));
   }});
-  await compare((api, f) => api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options), {async before(name, args, backing) {
-    if (name === 'mkdir' && args[0] === '/work/.claude/skills/alpha') {
-      await backing.mkdir(args[0]);
-      await backing.writeFile(args[0] + '/caller', new TextEncoder().encode('keep'));
+  await compare((api, f) => api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options), {async before(name, args, backing, controller, path) {
+    if (name === 'mkdir' && path === '/work/.claude/skills/alpha') {
+      await mkdirFusePath(backing, path);
+      await writeFuseFile(backing, path + '/caller', new TextEncoder().encode('keep'));
       throw Object.assign(new Error('racing target'), {code: 'EEXIST'});
     }
   }});
@@ -145,9 +121,9 @@ test('async bridges roll back owned copies on copy, token and exclude failures',
 test('async cleanup protects provider identity and removes excludes before releasing copies', async () => {
   await compare(async (api, f) => {
     const manifest = await api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options);
-    await assert.rejects(api.cleanupBridgedSkillsAsync(manifest, {...f.options, fs: createMemoryFileSystem()}), {message: 'Bridge manifest filesystem conflicts with cleanup filesystem'});
-    await f.backing.rm('/work/.git/info/exclude');
-    await f.backing.symlink('/work/.poe-code/skills/alpha/SKILL.md', '/work/.git/info/exclude');
+    await assert.rejects(api.cleanupBridgedSkillsAsync(manifest, {...f.options, fs: await memory()}), {message: 'Bridge manifest filesystem conflicts with cleanup filesystem'});
+    await removeFusePath(f.backing, '/work/.git/info/exclude');
+    await symlinkFusePath(f.backing, '/work/.poe-code/skills/alpha/SKILL.md', '/work/.git/info/exclude');
     return api.cleanupBridgedSkillsAsync(manifest, f.options);
   });
 });
@@ -178,7 +154,7 @@ test('async bridge rollback retains foreign error identity without examining its
   for (const api of [reference, own]) {
     let reads = 0;
     const failure = Object.defineProperty(new Error('copy denied'), 'code', {get() {reads++; throw new Error('unexpected code read');}});
-    const f = await fixture({before(name) {if (name === 'copyFile') throw failure;}});
+    const f = await fixture({before(name) {if (name === 'write') throw failure;}});
     await assert.rejects(api.bridgeActiveSkillsAsync('claude', ['alpha'], 'run', f.options), error => error === failure);
     assert.equal(reads, 0);
     assert.equal((await f.snapshot())['/work/.claude/skills/alpha/SKILL.md'], undefined);

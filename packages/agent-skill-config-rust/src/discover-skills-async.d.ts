@@ -1,6 +1,6 @@
-import type {FileSystem} from '@poe-code/safe-fs';
+import type {FuseFileSystem} from '@poe-code/safe-fs';
 export type SkillRuntimeOptions = {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   cwd: string;
   homeDir: string;
   signal?: AbortSignal;
@@ -12,5 +12,5 @@ export interface DiscoveredSkill {
 }
 export declare function discoverSkillsAsync(
   directories: readonly string[],
-  options: SkillRuntimeOptions & {nativePaths?: boolean}
+  options: SkillRuntimeOptions
 ): Promise<DiscoveredSkill[]>;

@@ -3,6 +3,7 @@ const root=new URL('../',import.meta.url),dist=new URL('dist/',root);mkdirSync(d
 const mutations=new URL('mutations/',dist),mutationSource=new URL('../config-mutations-rust/src/',root);
 mkdirSync(mutations,{recursive:true});
 for(const name of readdirSync(mutationSource))if((name.endsWith('.js')||name.endsWith('.d.ts'))&&name!=='native.js')copyFileSync(new URL(name,mutationSource),new URL(name,mutations));
+for(const name of ['transaction.js','transaction.d.ts'])copyFileSync(new URL('../config-mutations-rust/dist/'+name,root),new URL(name,mutations));
 copyFileSync(new URL('src/mutations/native.js',root),new URL('native.js',mutations));
 const design=new URL('design/',mutations);mkdirSync(design,{recursive:true});
 for(const name of ['engine.js','data.js'])copyFileSync(new URL('../toolcraft-template-rust/src/'+name,root),new URL(name,design));

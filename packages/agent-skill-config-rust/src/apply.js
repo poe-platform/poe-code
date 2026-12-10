@@ -1,4 +1,5 @@
 import {native} from './native.js';
+import {readFuseFile, statFusePath} from '@poe-code/safe-fs/runtime-core';
 import {runMutations} from './mutations/execution.js';
 import {loadTemplate}from'./templates.js';
 export class UnsupportedAgentError extends Error {
@@ -10,9 +11,9 @@ async function preflight(machine,fs,agent){
  while(true){
   if(Object.hasOwn(request,'error')){if(request.unsupported)throw new UnsupportedAgentError(agent);const error=new Error(request.error);if(request.user){error.name='UserError';error.hint=undefined;}throw error;}
   if(request.kind==='done')return request;
-  if(request.kind==='read'){request=machine.content(await fs.readFile(request.path,'utf8'));continue;}
+  if(request.kind==='read'){request=machine.content(new TextDecoder('utf-8',{ignoreBOM:true}).decode(await readFuseFile(fs,request.path)));continue;}
   if(request.kind==='template'){request=machine.template(await loadTemplate(request.id));continue;}
-  try{await fs.stat(request.path);request=machine.exists(true);}catch(error){if(!(error instanceof Error&&Object.hasOwn(error,'code')&&error.code==='ENOENT'))throw error;request=machine.exists(false);}
+  try{await statFusePath(fs,request.path);request=machine.exists(true);}catch(error){if(!(error instanceof Error&&Object.hasOwn(error,'code')&&error.code==='ENOENT'))throw error;request=machine.exists(false);}
  }
 }
 export async function configure(agent,options){

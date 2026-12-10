@@ -1,16 +1,8 @@
-import {createFsBridge} from '@poe-code/safe-fs/bridge';
-import {posixPath as path} from '@poe-code/safe-fs/runtime-core';
+import {posixPath as path, statFusePath, readFuseDirectory, readFuseFile} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 
 export async function discoverSkillsAsync(directories, options) {
-  const fs = options.nativePaths ? options.fs : createFsBridge(options.fs, {
-    cwd: options.cwd, root: '/', signal: options.signal,
-    codec: {
-      isEncoding: encoding => encoding === 'utf8' || encoding === 'utf-8',
-      encode: text => new TextEncoder().encode(text),
-      decode: bytes => new TextDecoder('utf-8', {ignoreBOM: true}).decode(bytes)
-    }
-  });
+  const fs = options.fs;
   const machine = new native.SkillDiscoveryMachine(), skills = [];
   for (const directory of directories) {
     options.signal?.throwIfAborted();
@@ -22,32 +14,32 @@ export async function discoverSkillsAsync(directories, options) {
         switch (operation) {
           case 'root': {
             options.signal?.throwIfAborted();
-            const stat = await fs.lstat(request.path);
-            request = machine.root(Boolean('isSymbolicLink' in stat ? stat.isSymbolicLink() : stat.type === 'symlink'));
+            const stat = await statFusePath(fs, request.path, {signal: options.signal, followFinal: false});
+            request = machine.root(stat.type === 'symlink');
             break;
           }
           case 'names': {
-            const entries = await fs.readdir(request.path);
-            request = machine.names(entries.map(entry => typeof entry === 'string' ? entry : entry.name));
+            const entries = await readFuseDirectory(fs, request.path, {signal: options.signal});
+            request = machine.names(entries.map(entry => new TextDecoder().decode(entry.name)));
             break;
           }
           case 'child': {
             options.signal?.throwIfAborted();
             folder = path.join(request.root, request.name);
-            const stat = await fs.lstat(folder);
-            request = machine.directory(Boolean('isDirectory' in stat ? stat.isDirectory() : stat.type === 'directory'));
+            const stat = await statFusePath(fs, folder, {signal: options.signal, followFinal: false});
+            request = machine.directory(stat.type === 'directory');
             break;
           }
           case 'filePath': request = machine.file(path.join(folder, 'SKILL.md')); break;
           case 'file': {
-            const stat = await fs.lstat(request.path);
-            request = machine.regular(Boolean('isFile' in stat ? stat.isFile() : stat.type === 'file'));
+            const stat = await statFusePath(fs, request.path, {signal: options.signal, followFinal: false});
+            request = machine.regular(stat.type === 'file');
             break;
           }
           case 'read': {
-            const raw = await fs.readFile(request.file);
+            const raw = await readFuseFile(fs, request.file, {signal: options.signal});
             options.signal?.throwIfAborted();
-            const content = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+            const content = new TextDecoder().decode(raw);
             skills.push({name: request.name, file: request.file, content});
             request = machine.loaded();
             break;

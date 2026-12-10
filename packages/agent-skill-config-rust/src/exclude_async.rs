@@ -123,10 +123,10 @@ impl Machine {
             _ => Err(u("Unexpected missing async exclude response")),
         }
     }
-    /// Only a completed write owns the temporary file. Cleanup failures replace
-    /// any rename error, as with the reference host's finally block.
+    /// A failed write may own partial content; failed renames own the completed
+    /// temporary file. The host excludes failed exclusive acquisition.
     pub fn failed(&mut self) -> Option<Request> {
-        if matches!(self.stage, Stage::Rename) {
+        if matches!(self.stage, Stage::Write | Stage::Rename) {
             self.stage = Stage::Cleanup;
             Some(Request::Cleanup(self.temporary.clone()))
         } else {
@@ -255,11 +255,7 @@ impl Machine {
                     to: self.target.clone(),
                 }
             }
-            (Stage::Rename, Response::Unit) => {
-                self.stage = Stage::Cleanup;
-                Request::Cleanup(self.temporary.clone())
-            }
-            (Stage::Cleanup, Response::Unit) => {
+            (Stage::Rename | Stage::Cleanup, Response::Unit) => {
                 self.stage = Stage::Done;
                 Request::Done(self.block.clone())
             }

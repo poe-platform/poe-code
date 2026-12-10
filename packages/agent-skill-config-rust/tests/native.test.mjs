@@ -1,3 +1,5 @@
+import {memory, snapshot} from './native-memory.mjs';
+import {readFuseFile} from '@poe-code/safe-fs/runtime-core';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import * as native from '../dist/index.js';import * as sdk from '../../agent-skill-config/dist/node.js';
 test('own skill catalog aliases and independent configuration objects match SDK',()=>{
@@ -14,27 +16,26 @@ test('filesystem missing codes are classified only on same-realm Error instances
 });
 test('native skill apply preserves SDK byte output, observers, user files and dry runs',async()=>{
  assert.equal(typeof native.configure,'function');assert.equal(typeof native.installSkill,'function');
- const {Volume}=await import('memfs');
  for(const agent of native.supportedAgents)for(const scope of ['local','global'])for(const dryRun of [false,true]){
   const results=[];
   for(const api of [sdk,native]){
-   const vol=new Volume();vol.fromJSON({'/repo/.keep':'repo','/home/.keep':'home'},'/');const fs=vol.promises,events=[];
+   const fs=await memory({'/repo/.keep':'repo','/home/.keep':'home'}),events=[];
    const observers={onStart:details=>events.push(['start',details]),onComplete:(details,outcome)=>events.push(['complete',details,outcome]),onError:(details,error)=>events.push(['error',details,error.message])};
    const options={fs,cwd:'/repo',homeDir:'/home',scope,dryRun,observers};
    await api.configure(agent,options);await api.configure(agent,options);
    const result=await api.installSkill(agent,{name:'😀',content:'---\nname: 😀\n---\nbody\n'},options);
-   await api.unconfigure(agent,{...options,force:true});results.push({files:vol.toJSON(),events,result});
+   await api.unconfigure(agent,{...options,force:true});results.push({files:await snapshot(fs),events,result});
   }
   assert.deepEqual(results[1],results[0]);
  }
  for(const api of [sdk,native]){
-  const vol=new Volume();vol.fromJSON({'/repo/.claude/skills/poe-generate.md':'user','/home/.keep':'home'},'/');
-  const options={fs:vol.promises,cwd:'/repo',homeDir:'/home',scope:'local'};
+  const fs=await memory({'/repo/.claude/skills/poe-generate.md':'user','/home/.keep':'home'});
+  const options={fs,cwd:'/repo',homeDir:'/home',scope:'local'};
   await assert.rejects(api.configure('claude',options),error=>error.name==='UserError'&&error.message.includes('Move or delete'));
-  await api.unconfigure('claude',{...options,force:false});assert.equal(vol.readFileSync('/repo/.claude/skills/poe-generate.md','utf8'),'user');
+  await api.unconfigure('claude',{...options,force:false});assert.equal(new TextDecoder().decode(await readFuseFile(fs,'/repo/.claude/skills/poe-generate.md')),'user');
   await assert.rejects(api.installSkill('claude',{name:'../escape',content:'body'},options),/Invalid skill name/);
   await assert.rejects(api.configure('unknown',options),api.UnsupportedAgentError);
-  const fault=new Error('denied');await assert.rejects(api.configure('claude',{...options,fs:{...options.fs,stat:async()=>{throw fault;}}}),error=>error===fault);
+  const fault=new Error('denied');await assert.rejects(api.configure('claude',{...options,fs:{...options.fs,lookup:async()=>{throw fault;}}}),error=>error===fault);
  }
 });
 test('native template loader retains bundled byte content and missing-template admission',async()=>{

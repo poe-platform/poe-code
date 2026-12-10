@@ -1,6 +1,5 @@
 import {Buffer} from 'node:buffer';
-import {createFsBridge} from '@poe-code/safe-fs/bridge';
-import {posixPath as path} from '@poe-code/safe-fs/runtime-core';
+import {posixPath as path, statFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, mkdirFusePath, writeFuseFile, removeFusePath, rmdirFusePath} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 import {resolveSkillDir} from './configs.js';
 import {resolveSkillReferenceAsync} from './resolve-skill-reference-async.js';
@@ -29,14 +28,7 @@ async function drive(machine, options, context) {
       switch (request.operation) {
         case 'acquire': {
           const selected = args[0] ? {...options, signal: undefined} : options;
-          const fs = createFsBridge(selected.fs, {
-            cwd: selected.cwd, root: '/', signal: selected.signal,
-            codec: {
-              isEncoding: encoding => encoding === 'utf8' || encoding === 'utf-8',
-              encode: text => new TextEncoder().encode(text),
-              decode: bytes => new TextDecoder('utf-8', {ignoreBOM: true}).decode(bytes)
-            }
-          });
+          const fs = selected.fs;
           result = filesystems.push({fs, options: selected}) - 1;
           await Promise.resolve();
           break;
@@ -53,23 +45,23 @@ async function drive(machine, options, context) {
         case 'skillPath': result = path.join(resolveSkillDir(args[0], args[1], options.cwd, options.homeDir, path), args[2]); break;
         case 'join': result = path.join(...args); break;
         case 'dirname': result = path.dirname(args[0]); break;
-        case 'existsStat': await io.fs.lstat(args[0]); break;
-        case 'symbolic': result = Boolean((await io.fs.lstat(args[0])).isSymbolicLink()); break;
+        case 'existsStat': await statFusePath(io.fs, args[0], {signal: io.options.signal, followFinal: false}); break;
+        case 'symbolic': result = (await statFusePath(io.fs, args[0], {signal: io.options.signal, followFinal: false})).type === 'symlink'; break;
         case 'kind': {
-          const stat = await io.fs.lstat(args[0]);
-          result = stat.isDirectory() ? 'directory' : stat.isFile() ? 'file' : 'other';
+          const stat = await statFusePath(io.fs, args[0], {signal: io.options.signal, followFinal: false});
+          result = stat.type === 'directory' ? 'directory' : stat.type === 'file' ? 'file' : 'other';
           break;
         }
-        case 'names': result = await io.fs.readdir(args[0]); break;
+        case 'names': result =  (await readFuseDirectory(io.fs, args[0], {signal: io.options.signal})).map(entry => new TextDecoder().decode(entry.name)); break;
         case 'readBytes': {
-          const bytes = await io.fs.readFile(args[0]);
+          const bytes = await readFuseFile(io.fs, args[0], {signal: io.options.signal});
           request = machine.bytes(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
           continue;
         }
-        case 'readText': result = await io.fs.readFile(args[0], 'utf8'); break;
-        case 'mkdir': if (args[1]) await io.fs.mkdir(args[0], {recursive: true}); else await io.fs.mkdir(args[0]); break;
+        case 'readText': result = new TextDecoder('utf-8', {ignoreBOM: true}).decode(await readFuseFile(io.fs, args[0], {signal: io.options.signal})); break;
+        case 'mkdir': await mkdirFusePath(io.fs, args[0], {signal: io.options.signal, ...(args[1] ? {recursive: true} : {})}); break;
         case 'readEntries': {
-          const entries = await io.fs.readdir(args[0], {withFileTypes: true}), iterator = entries[Symbol.iterator]();
+          const entries = await readFuseDirectory(io.fs, args[0], {signal: io.options.signal}), iterator = entries[Symbol.iterator]();
           result = collectionId++;
           collections.set(result, {iterator, next: iterator.next, inBody: false});
           break;
@@ -81,8 +73,8 @@ async function drive(machine, options, context) {
           if (item.done) {collections.delete(args[0]); break;}
           const entry = item.value;
           current.inBody = true;
-          const from = path.join(args[1], entry.name), to = path.join(args[2], entry.name);
-          result = {from, to, kind: entry.isDirectory() ? 'directory' : entry.isFile() ? 'file' : 'other'};
+          const from = path.join(args[1], new TextDecoder().decode(entry.name)), to = path.join(args[2], new TextDecoder().decode(entry.name));
+          result = {from, to, kind: entry.type === 'directory' ? 'directory' : entry.type === 'file' ? 'file' : 'other'};
           break;
         }
         case 'closeEntries': {
@@ -94,10 +86,10 @@ async function drive(machine, options, context) {
           }
           break;
         }
-        case 'copyFile': await io.fs.copyFile(...args); break;
-        case 'writeToken': await io.fs.writeFile(args[0], args[1], {encoding: 'utf8', flag: 'wx'}); break;
-        case 'removeTree': await io.fs.rm(args[0], {recursive: true, force: true}); break;
-        case 'rmdir': await io.fs.rmdir(args[0]); break;
+        case 'copyFile': await writeFuseFile(io.fs, args[1], readFuseFileStream(io.fs, args[0], {signal: io.options.signal}), {signal: io.options.signal, mode: (await statFusePath(io.fs, args[0], {signal: io.options.signal})).mode & 0o7777}); break;
+        case 'writeToken': await writeFuseFile(io.fs, args[0], new TextEncoder().encode(args[1]), {signal: io.options.signal, flag: 'wx'}); break;
+        case 'removeTree': await removeFusePath(io.fs, args[0], {signal: io.options.signal, recursive: true, force: true}); break;
+        case 'rmdir': await rmdirFusePath(io.fs, args[0], {signal: io.options.signal}); break;
         case 'admit': {
           const error = Object.hasOwn(args[0], 'foreignError') ? errors[args[0].foreignError] : new Error(args[0].error);
           io.options.signal?.throwIfAborted();

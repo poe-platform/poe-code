@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createMemoryFileSystem} from '@poe-code/safe-fs';
+import {memory, observe, snapshot} from './native-memory.mjs';
+import {mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
 import * as reference from '@poe-code/agent-skill-config/node';
 import * as own from '../dist/index.js';
 
@@ -13,33 +14,18 @@ function normalize(value) {
   return value;
 }
 async function fixture(settings = {}) {
-  const backing = createMemoryFileSystem(), events = [], controller = new AbortController();
-  await backing.mkdir('/work/nested', {recursive: true});
-  if (settings.git !== false) await backing.mkdir('/work/.git/info', {recursive: true});
-  if (settings.content !== undefined) await backing.writeFile('/work/.git/info/exclude', new TextEncoder().encode(settings.content));
+  const backing = await memory();
+  await mkdirFusePath(backing, '/work/nested', {recursive: true});
+  if (settings.git !== false) await mkdirFusePath(backing, '/work/.git/info', {recursive: true});
+  if (settings.content !== undefined) await writeFuseFile(backing, '/work/.git/info/exclude', new TextEncoder().encode(settings.content));
   await settings.setup?.(backing);
-  const fs = new Proxy(backing, {get(target, name) {
-    const value = Reflect.get(target, name, target);
-    if (typeof value !== 'function') return value;
-    return async (...args) => {
-      events.push(normalize([name, ...args]));
-      if (settings.partial && name === 'writeFile') await value.apply(target, args);
+  const {fs, events, controller} = observe(backing, {
+    async before(name, args, _backing, controller) {
+      if (settings.partial && name === 'write') await backing.write(...args);
       await settings.call?.(name, args, controller);
-      return value.apply(target, args);
-    };
-  }});
-  async function snapshot(root = '/') {
-    const result = {};
-    for (const entry of await backing.readdir(root)) {
-      const path = root === '/' ? root + entry.name : root + '/' + entry.name;
-      const stat = await backing.lstat(path);
-      if (stat.type === 'directory') Object.assign(result, await snapshot(path));
-      else if (stat.type === 'symlink') result[path] = {link: await backing.readlink(path)};
-      else result[normalize(path)] = new TextDecoder().decode(await backing.readFile(path));
     }
-    return result;
-  }
-  return {events, snapshot, backing, options: {fs, cwd: '/work/nested', homeDir: '/home', signal: controller.signal}};
+  });
+  return {events, snapshot: async () => Object.fromEntries(Object.entries(await snapshot(backing)).map(([path, value]) => [normalize(path), value])), backing, options: {fs, cwd: '/work/nested', homeDir: '/home', signal: controller.signal}};
 }
 async function compare(action, settings = {}) {
   const a = await fixture(settings), b = await fixture(settings);
@@ -74,14 +60,14 @@ test('async excludes preserve queued ownership, incomplete markers and exact pro
 test('async excludes search parent directories and parse gitdir files without following metadata links', async () => {
   for (const text of ['gitdir: ../metadata\n', 'gitdir: /metadata\u00A0', 'invalid', 'gitdir: ']) {
     await compare((api, options) => api.appendExcludeBlockAsync(options, 'run', ['entry']), {git: false, async setup(fs) {
-      await fs.writeFile('/work/.git', new TextEncoder().encode(text));
+      await writeFuseFile(fs, '/work/.git', new TextEncoder().encode(text));
     }});
   }
   for (const link of ['.git', '.git/info', '.git/info/exclude']) {
     await compare((api, options) => api.appendExcludeBlockAsync(options, 'run', ['entry']), {async setup(fs) {
-      await fs.mkdir('/outside', {recursive: true});
-      await fs.rm('/work/' + link, {recursive: true, force: true});
-      await fs.symlink('/outside', '/work/' + link);
+      await mkdirFusePath(fs, '/outside', {recursive: true});
+      await removeFusePath(fs, '/work/' + link, {recursive: true, force: true});
+      await symlinkFusePath(fs, '/outside', '/work/' + link);
     }});
   }
 });
@@ -111,7 +97,7 @@ test('async excludes validate before filesystem access but read entries again wh
   }
 });
 test('async excludes preserve partial writes, rename cleanup and cleanup error precedence', async () => {
-  for (const method of ['lstat', 'readFile', 'mkdir', 'writeFile', 'rename', 'rm']) {
+  for (const method of ['lookup', 'read', 'mkdir', 'write', 'rename', 'unlink']) {
     for (const code of ['ENOENT', 'EACCES']) {
       await compare((api, options) => api.appendExcludeBlockAsync(options, 'run', ['entry']), {content: 'user\n', call(name) {
         if (name === method) throw Object.assign(new Error('injected ' + method), {code});
@@ -119,25 +105,25 @@ test('async excludes preserve partial writes, rename cleanup and cleanup error p
     }
   }
   await compare((api, options) => api.appendExcludeBlockAsync(options, 'run', ['entry']), {partial: true, call(name) {
-    if (name === 'writeFile') throw new Error('partial write');
+    if (name === 'write') throw new Error('partial write');
   }});
   await compare((api, options) => api.appendExcludeBlockAsync(options, 'run', ['entry']), {call(name) {
-    if (name === 'rename' || name === 'rm') throw new Error(name + ' failed');
+    if (name === 'rename' || name === 'unlink') throw new Error(name + ' failed');
   }});
 });
 test('async excludes retain cancellation timing and allow work after a failed queued operation', async () => {
-  for (const operation of ['lstat', 'readFile', 'writeFile', 'rename']) {
+  for (const operation of ['lookup', 'read', 'write', 'rename']) {
     await compare((api, options) => api.appendExcludeBlockAsync(options, 'run', ['entry']), {call(name, args, controller) {
       if (name === operation) controller.abort(new Error('cancel ' + operation));
     }});
   }
   for (const api of [own, reference]) {
     let failed = false;
-    const f = await fixture({call(name) {if (name === 'writeFile' && !failed) {failed = true; throw new Error('first write');}}});
+    const f = await fixture({call(name) {if (name === 'write' && !failed) {failed = true; throw new Error('first write');}}});
     const first = api.appendExcludeBlockAsync(f.options, 'run', ['first']);
     const second = api.appendExcludeBlockAsync(f.options, 'run', ['second']);
     await assert.rejects(first, {message: 'first write'});
     assert.equal(await second, 'run');
-    assert.match(new TextDecoder().decode(await f.backing.readFile('/work/.git/info/exclude')), /second/);
+    assert.match(new TextDecoder().decode(await readFuseFile(f.backing, '/work/.git/info/exclude')), /second/);
   }
 });

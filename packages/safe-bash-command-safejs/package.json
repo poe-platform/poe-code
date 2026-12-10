@@ -31,10 +31,6 @@
       "types": "./dist/render.d.ts",
       "import": "./dist/render.js"
     },
-    "./filesystem": {
-      "types": "./dist/filesystem.d.ts",
-      "import": "./dist/filesystem.js"
-    },
     "./values": {
       "types": "./dist/values.d.ts",
       "import": "./dist/values.js"

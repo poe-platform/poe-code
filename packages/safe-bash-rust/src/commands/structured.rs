@@ -18854,7 +18854,7 @@ fn eval_xmllint_xpath(
     match val {
         XPathVal::NodeSet(items) => {
             if items.is_empty() {
-                return err_out("xmllint: XPath set is empty\n", 11);
+                return err_out("xmllint: XPath set is empty\n", 10);
             }
             let mut out = String::new();
             let limit = budget.limits.max_output_bytes;

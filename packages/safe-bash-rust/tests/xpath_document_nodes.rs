@@ -80,3 +80,24 @@ fn root_xpath_does_not_accept_missing_path_steps() {
         assert!(!result.used_typescript_bridge);
     }
 }
+
+
+#[test]
+fn empty_xpath_sets_keep_the_documented_status() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for query in ["//missing", "//@id/child::node()", "(//r)[0]"] {
+        let result = shell
+            .exec_with_options(
+                &format!("xmllint --xpath '{query}' -"),
+                ExecOptions {
+                    stdin: Some("<r id=\"a\"/>".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, 10, "{query}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert_eq!(result.stderr, "xmllint: XPath set is empty\n");
+        assert!(!result.used_typescript_bridge);
+    }
+}

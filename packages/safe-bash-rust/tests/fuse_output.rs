@@ -2331,7 +2331,7 @@ fn apply_patch_ordinary_writes_preserve_aliases_modes_and_live_readers() {
     let new = inner
         .lookup(inner.root(), b"new", &Default::default())
         .unwrap();
-    assert_eq!(new.stat.metadata.mode, 0o100666);
+    assert_eq!(new.stat.metadata.mode, 0o100644);
     assert_eq!(
         run_fuse_future(read_fuse_file(&inner, b"/new", &Default::default(),)).unwrap(),
         b"new\n"

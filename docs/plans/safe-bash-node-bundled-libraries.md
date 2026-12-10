@@ -340,3 +340,8 @@ support from import-only smoke tests or substitute APIs.
   package alone cannot support it. Existing shell image commands remain the
   usable path; exact Sharp support still requires a separately qualified bridge
   or a compatible non-threaded engine build, not a renamed partial facade.
+- The combined post-rebase rerun exposed a cancellation-test startup race:
+  its 250 ms command deadline could win before the host's cancellation timer.
+  The test now schedules cancellation after guest Promise-loop readiness and
+  checks exact caller-reason identity. The resulting 92-case unit run and scoped
+  lint/typecheck pass; the post-rebase 27 integrations and packaging test pass.

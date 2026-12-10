@@ -42,14 +42,23 @@ test('a rejected asynchronous entry reports its actual error', async () => {
 test('caller cancellation interrupts a self-scheduling Promise chain', async () => {
   const controller = new AbortController();
   const reason = new Error('stop document generation');
-  const timer = setTimeout(() => controller.abort(reason), 20);
+  const fs = createMemoryFuseFileSystem();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stdout = '';
   try {
-    await assert.rejects(async () => createNodeCommand({ limits: { timeoutMs: 250 } }).execute({
-      command: 'node', args: ['-e', `function again() { Promise.resolve().then(again); } again();`],
-      fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: controller.signal,
-      stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} },
+    await assert.rejects(async () => createNodeCommand().execute({
+      command: 'node', args: ['-e', `
+        function again() { Promise.resolve().then(again); }
+        Promise.resolve().then(() => { console.log('ready'); again(); });
+      `],
+      fs, cwd: '/', env: {}, signal: controller.signal,
+      stdin: toByteSource(''), stdout: { async write(bytes) {
+        stdout += new TextDecoder().decode(bytes);
+        timer = setTimeout(() => controller.abort(reason), 0);
+      } }, stderr: { async write() {} },
     }), error => error === reason);
-  } finally { clearTimeout(timer); }
+    assert.equal(stdout, 'ready\n');
+  } finally { clearTimeout(timer); await fs.destroy(); }
 });
 
 test('a caught output limit in a Promise continuation still fails the command', async () => {

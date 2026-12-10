@@ -79,6 +79,10 @@ pub struct FuseAccessOptions<'a> {
     /// Providers refuse unsupported operations without acquiring output handles
     /// or changing data; overlays use this before creating copy-up ancestors.
     pub write_operation: Option<FuseWriteOperation>,
+    /// Check known append growth against enforced quotas before acquiring or
+    /// copying data. On a directory this is the size of a prospective child.
+    /// Subsequent mutations still check the live quota.
+    pub append_bytes: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug)]

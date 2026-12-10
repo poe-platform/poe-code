@@ -36,14 +36,14 @@ pub async fn open_fuse_output<'a>(
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
-    open_fuse_output_checked(fs, path, options, |_| Ok(())).await
+    open_fuse_output_checked(fs, path, options, |_, _| Ok(())).await
 }
 
 pub(crate) async fn open_fuse_output_checked<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
-    check: impl Fn(&FuseEntry) -> Result<(), String>,
+    check: impl Fn(FuseInode, Option<&FuseEntry>) -> Result<(), String>,
 ) -> Result<OpenedFuseFile<'a>, String> {
     if options.sync && !fs.supports_fsync() {
         return Err("ENOTSUP: synchronization unavailable".into());
@@ -75,7 +75,7 @@ pub(crate) async fn open_fuse_output_checked<'a>(
             if exclusive {
                 return combine_cleanup(Err("EEXIST: output entry exists".into()), path.forget());
             }
-            if let Err(error) = check(&path.entry) {
+            if let Err(error) = check(path.entry.ino, Some(&path.entry)) {
                 return combine_cleanup(Err(error), path.forget());
             }
             return open_resolved(
@@ -108,7 +108,7 @@ pub(crate) async fn open_fuse_output_checked<'a>(
                 references.forget(),
             );
         }
-        if let Err(error) = check(&entry) {
+        if let Err(error) = check(entry.ino, Some(&entry)) {
             return combine_cleanup(Err(error), references.forget());
         }
         let path = ResolvedFusePath {
@@ -184,6 +184,9 @@ pub(crate) async fn open_fuse_output_checked<'a>(
         }
         return Ok(file);
     }
+    if let Err(error) = check(parent, None) {
+        return combine_cleanup(Err(error), references.forget());
+    }
     let creating = fs
         .create(
             parent,
@@ -245,7 +248,16 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
     pub(crate) async fn open(
         fs: &'fs dyn FuseFileSystem,
         path: &[u8],
+        options: OpenFuseOutputOptions<'operation>,
+    ) -> Result<Self, String> {
+        Self::open_for_payload(fs, path, options, None).await
+    }
+
+    async fn open_for_payload(
+        fs: &'fs dyn FuseFileSystem,
+        path: &[u8],
         mut options: OpenFuseOutputOptions<'operation>,
+        length: Option<u64>,
     ) -> Result<Self, String> {
         if options.access == FuseAccess::Read {
             return Err("EINVAL: output requires write access".into());
@@ -254,7 +266,25 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
             FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => FuseWriteOperation::Append,
             FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
         });
-        let file = open_fuse_output(fs, path, &options).await?;
+        let file = if options.write_operation == Some(FuseWriteOperation::Append) && let Some(bytes) = length {
+            open_fuse_output_checked(fs, path, &options, |ino, entry| {
+                if entry.is_some_and(|entry| entry.stat.metadata.mode & 0o170000 != 0o100000) {
+                    return Ok(());
+                }
+                fs.access(
+                    ino,
+                    if entry.is_some() { 2 } else { 3 },
+                    &FuseAccessOptions {
+                        operation: options.resolution.operation.clone(),
+                        synchronization: options.sync.then_some(FuseSynchronization::All),
+                        write_operation: options.write_operation,
+                        append_bytes: Some(bytes),
+                    },
+                )
+            }).await?
+        } else {
+            open_fuse_output(fs, path, &options).await?
+        };
         Ok(Self::from_opened(file, options, 0))
     }
 
@@ -310,7 +340,7 @@ pub async fn write_fuse_file(
     bytes: &[u8],
     options: &OpenFuseOutputOptions<'_>,
 ) -> Result<(), String> {
-    let mut output = FuseOutputStream::open(fs, path, options.clone()).await?;
+    let mut output = FuseOutputStream::open_for_payload(fs, path, options.clone(), Some(bytes.len() as u64)).await?;
     let result = output.push(bytes);
     output.finish(result).await
 }

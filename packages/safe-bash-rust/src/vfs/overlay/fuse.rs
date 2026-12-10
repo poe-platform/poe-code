@@ -572,7 +572,7 @@ impl OverlayFuse {
         options: &FuseAccessOptions<'_>,
     ) -> Result<(), String> {
         options.operation.check()?;
-        if mask > 7 {
+        if mask > 7 || options.append_bytes.is_some() && mask & 2 == 0 {
             return Err("EINVAL: invalid overlay access mask".into());
         }
         let (layer, backing) = node.selected();
@@ -599,7 +599,14 @@ impl OverlayFuse {
         if options.synchronization.is_some() && !self.shared.layers[0].supports_fsync() {
             return Err("ENOTSUP: upper synchronization unavailable".into());
         }
-        self.shared.layers[0].access(destination, 3, options)?;
+        let stat = self.shared.layers[1].getattr(backing, None, &options.operation)?;
+        let mut upper_options = options.clone();
+        if let Some(bytes) = options.append_bytes
+            && stat.metadata.mode & 0o170000 == 0o100000
+        {
+            upper_options.append_bytes = Some(stat.metadata.size.checked_add(bytes).ok_or("EFBIG: append size overflow")?);
+        }
+        self.shared.layers[0].access(destination, 3, &upper_options)?;
         self.shared.layers[1].access(
             backing,
             mask & !2,
@@ -608,7 +615,6 @@ impl OverlayFuse {
                 ..Default::default()
             },
         )?;
-        let stat = self.shared.layers[1].getattr(backing, None, &options.operation)?;
         if (stat.metadata.mode >> 6) & mask != mask {
             return Err("EACCES: overlay access denied".into());
         }
@@ -1055,6 +1061,7 @@ impl FuseFileSystem for OverlayFuse {
                         operation: controls.clone(),
                         synchronization: open.synchronization,
                         write_operation: open.write_operation,
+                        append_bytes: None,
                     },
                 )?;
                 if open.access.writable() && node.upper.is_none() {

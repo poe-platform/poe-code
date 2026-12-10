@@ -730,12 +730,27 @@ impl FuseFileSystem for MemoryFuse {
         let session = self.admit()?;
         let inode = self.inode(&session, ino)?;
         options.operation.check()?;
-        if mask > 7 {
+        if mask > 7 || options.append_bytes.is_some() && mask & 2 == 0 {
             return Err("EINVAL: invalid access mask".into());
         }
-        let stat = self.stat(inode)?;
+        let storage = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
+        let stat = inode.pin.stat(&self.storage, &storage)?;
         if (stat.mode >> 6) & mask != mask {
             return Err("EACCES: access denied".into());
+        }
+        if let Some(bytes) = options.append_bytes {
+            match &inode.pin {
+                Pin::Directory(_) => storage.admit_new_file(usize::try_from(bytes).map_err(|_| "EFBIG: append size overflow")?)?,
+                Pin::File(_) => {
+                    if stat.size.checked_add(bytes).is_none_or(|size| size > storage.limits.max_file_bytes as u64) {
+                        return Err("EFBIG: file size budget exceeded".into());
+                    }
+                    if bytes > storage.limits.max_total_bytes.saturating_sub(storage.total_bytes) as u64 {
+                        return Err("ENOSPC: file system byte budget exceeded".into());
+                    }
+                }
+                _ => {}
+            }
         }
         Ok(())
     }

@@ -292,6 +292,7 @@ impl FuseFileSystem for HostFs {
                 w.u32(m);
                 w.sync(o.synchronization);
                 w.write_op(o.write_operation);
+                if let Some(bytes) = o.append_bytes { w.u64(bytes); }
                 Ok(())
             },
             |_| Ok(()),

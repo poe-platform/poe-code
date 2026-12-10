@@ -901,7 +901,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.operation.check()?;
         let node = self.node(&state, ino)?.clone();
-        if mask > 7 {
+        if mask > 7 || options.append_bytes.is_some() && mask & 2 == 0 {
             return Err(error("EINVAL", "invalid access mask"));
         }
         if mask & 2 != 0 && (self.mounts[node.mount].read_only || node.backing.is_none()) {

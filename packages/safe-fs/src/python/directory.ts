@@ -40,7 +40,7 @@ export class PythonDirectory {
    const value=this.#first??await this.#iterator!.next();this.#first=undefined;
    if(value.done)return null;
    if(++this.#count>this.#limit)throw new FsError('EFBIG',{syscall:'readdir'});
-   return {name:new TextDecoder("utf-8", {fatal:true}).decode(value.value.name),type:value.value.type};
+   return {name:new TextDecoder("utf-8", {fatal:true,ignoreBOM:true}).decode(value.value.name),type:value.value.type};
   });
  }
  stat(){

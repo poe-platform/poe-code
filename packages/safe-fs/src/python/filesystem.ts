@@ -271,7 +271,7 @@ export class PythonFileSystem {
       case "realpath": return realpathFusePath(fs, this.#path(request.args[0]), options);
       case "readdir": {
         const entries = await readFuseDirectory(fs, this.#path(request.args[0]), { ...options, maxEntries: this.#directoryLimit });
-        return entries.map(entry => ({ name: new TextDecoder("utf-8", { fatal: true }).decode(entry.name), type: entry.type }));
+        return entries.map(entry => ({ name: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name), type: entry.type }));
       }
       case "access": return accessFusePath(fs, this.#path(request.args[0]), request.args[1], options);
       case "mkdir": return mkdirFusePath(fs, this.#path(request.args[0]), { ...request.args[1], ...options });

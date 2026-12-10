@@ -34,6 +34,29 @@ function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise
   return { ...native, memory, text, vector, streams, freed };
 }
 
+for(const name of ['entry','entry-with-more-than-16-bytes'])test(`native paths and symlink targets preserve leading U+FEFF: ${name}`, async () => {
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/'+name, Uint8Array.of(1));
+  await writeFuseFile(backend, '/work/\uFEFF'+name, Uint8Array.of(2));
+  const filesystem = new PythonFileSystem(backend, {cwd:'/work'});
+  const metadata = new PythonStatTranslator();
+  const native = fixture(async request => {
+    const result = await filesystem.dispatch(request);
+    return request.op === 'fstat' ? metadata.translate(result as Parameters<typeof metadata.translate>[0]) : result;
+  });
+  try {
+    const fd = await native.invoke('__syscall_openat', [-100,native.text('\uFEFF'+name),0,0]);
+    assert.ok(fd >= 3, String(fd));
+    native.vector(1024, 1);
+    assert.equal(await native.invoke('fd_read', [fd,512,1,600]), 0);
+    assert.equal(native.memory[1024], 2);
+    assert.equal(await native.invoke('fd_close', [fd]), 0);
+    assert.equal(await native.invoke('__syscall_symlinkat', [native.text('\uFEFF'+name),-100,native.text('link',256)]), 0);
+    assert.equal(await filesystem.dispatch({op:'readlink',args:['/work/link']}), '\uFEFF'+name);
+  } finally { await native.close(); await filesystem.close(); await backend.destroy(); }
+});
+
 test('native directory scans retain their lookup root, share duplicate offsets and rewind', async () => {
   const backend = createMemoryFuseFileSystem();
   await mkdirFusePath(backend, '/work/fonts', {recursive:true});

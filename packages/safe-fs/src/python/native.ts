@@ -54,7 +54,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     range(pointer, 1);
     const end = heap().indexOf(0, pointer);
     if (end < 0) fail('EINVAL');
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(heap().subarray(pointer, end)); }
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(heap().subarray(pointer, end)); }
     catch { return fail('EINVAL'); }
   };
   const integer = (value: number | bigint): number => {

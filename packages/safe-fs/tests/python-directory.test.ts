@@ -3,6 +3,22 @@ import {expect,it,vi} from 'vitest';
 import {createMemoryFuseFileSystem} from '../src/fs/memory/index.js';
 import {PythonFileSystem} from '../src/python/index.js';
 
+for(const name of ['entry','entry-with-more-than-16-bytes'])for(const cursor of [false,true])it(`Python directory names preserve leading U+FEFF; name: ${name}, cursor: ${cursor}`,async()=>{
+ const fs=createMemoryFuseFileSystem();
+ for(const value of [name,'\uFEFF'+name])await writeFuseFile(fs,'/'+value,new Uint8Array());
+ const service=new PythonFileSystem(fs,{cwd:'/'});
+ try{
+  let entries;
+  if(cursor){
+   const id=await service.dispatch({op:'directoryOpen',args:['/']});
+   entries=[await service.dispatch({op:'directoryNext',args:[id]}),await service.dispatch({op:'directoryNext',args:[id]})];
+   expect(await service.dispatch({op:'directoryNext',args:[id]})).toBeNull();
+   await service.dispatch({op:'close',args:[id]});
+  }else entries=await service.dispatch({op:'readdir',args:['/']});
+  expect(entries).toEqual([{name,type:'file'},{name:'\uFEFF'+name,type:'file'}]);
+ }finally{await service.close();await fs.destroy();}
+});
+
 it('Python directory cursors consume lazily and close the caller iterator on early exit',async()=>{
  const fs=createMemoryFuseFileSystem();let consumed=0,closed=0;
  const core=fs;

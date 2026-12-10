@@ -28,6 +28,38 @@ use crate::vfs::SafeBashFs;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+pub(crate) struct FuseBytesSource<'a> {
+    remaining: &'a [u8],
+}
+
+impl<'a> FuseBytesSource<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self { remaining: bytes }
+    }
+}
+
+impl crate::vfs::fuse::FuseByteSource for FuseBytesSource<'_> {
+    fn poll_next(
+        &mut self,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+        if self.remaining.is_empty() {
+            return std::task::Poll::Ready(None);
+        }
+        let (chunk, rest) = self.remaining.split_at(self.remaining.len().min(64 * 1024));
+        self.remaining = rest;
+        std::task::Poll::Ready(Some(Ok(chunk.to_vec())))
+    }
+
+    fn poll_close(
+        &mut self,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), String>> {
+        self.remaining = &[];
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
 fn operand_stat(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,

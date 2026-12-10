@@ -354,6 +354,7 @@ const operations = {
   release: [[inode, file, record([["discard", bool, false]])], empty],
   opendir: [[inode], directory],
   readdir: [[inode, directory, u64, u32], record([["entries", array(dirent)], ["eof", bool]])],
+  fsyncdir: [[inode, directory, bool], empty],
   releasedir: [[inode, directory], empty],
   confirmFollow: [[record([
     ["root", inode], ["link", record([["parent", inode], ["name", bytes], ["ino", inode]])],

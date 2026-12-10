@@ -9,6 +9,36 @@ const start = () => ({ signal: new AbortController().signal,
   invocation: {args:['-c','pass'],cwd:'/',env:{}},runtimeMount:'/.runtime',maxTransferBytes:64,
   dispatch:async () => undefined, onReady() {} });
 
+test('JSPI relocation preserves preloaded native library identity',async context=>{
+  for (const [name,value] of Object.entries({
+    Suspending:function(fn:unknown){return fn;},promising:(fn:unknown)=>fn,
+    Instance:function(this:{exports:unknown},_module:unknown,imports:{original?:unknown}){this.exports=imports.original??{};},
+    Table:function(){return {set(){}};},
+  })) {
+    const previous=Object.getOwnPropertyDescriptor(WebAssembly,name);
+    Object.defineProperty(WebAssembly,name,{configurable:true,writable:true,value});
+    context.after(()=>{if(previous)Object.defineProperty(WebAssembly,name,previous);else Reflect.deleteProperty(WebAssembly,name);});
+  }
+  const library={},external={},libraries:Record<string,object>={'/lib/python3.14/site-packages/library.so':library,'/caller/library.so':external};
+  const stop=new Error('relocation inspected');let observed:unknown;
+  const executor=createPythonJspiExecutor({trampoline:{},nativeCall:{},statResult:{},async loadRuntime(configuration){
+    configuration.bindImports({env:{fd_read:()=>0,fd_write:()=>0,__syscall_openat:()=>3}});
+    configuration.bindInstance({exports:{syscall_syncify:()=>0}});
+    configuration.bindScheduler({scheduleCallback(){}});
+    return {version:'314.0.6',_api:{config:{}},_module:{jspiSupported:true,LDSO:{loadedLibsByName:libraries},_Py_FinalizeEx:()=>0},
+      globals:{set(){},delete(){}},FS:{root:{},filesystems:{MEMFS:{}},mount(){},mkdir(){}},
+      runPython(source:string){if(source.includes('_rebase_runtime_path')){observed=libraries['/.runtime/lib/python3.14/site-packages/library.so'];throw stop;}},
+      async runPythonAsync(){},
+    };
+  }});
+  await assert.rejects(executor.run(start()),error=>error===stop);
+  assert.equal(observed,library);
+  assert.equal(libraries['/lib/python3.14/site-packages/library.so'],library);
+  assert.equal(libraries['/.runtime/caller/library.so'],undefined);
+  assert.equal(libraries['/caller/library.so'],external);
+  await executor.terminate();
+});
+
 test('JSPI executor retires before admission without acquiring or disposing a borrowed loader', async () => {
   let acquisitions = 0;
   const executor = createPythonJspiExecutor({trampoline:new WebAssembly.Module(createPythonJspiTrampoline()),

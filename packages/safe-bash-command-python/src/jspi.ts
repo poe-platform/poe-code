@@ -123,6 +123,10 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
       filesystem.mount(filesystem.filesystems.MEMFS, {}, '/');
       filesystem.mkdir(start.runtimeMount);
       filesystem.mount({mount:() => bootstrap}, {}, start.runtimeMount);
+      const libraries = runtime._module.LDSO?.loadedLibsByName ?? {};
+      for (const [name, library] of Object.entries(libraries)) {
+        if (name.startsWith('/lib/')) libraries[start.runtimeMount + name] = library;
+      }
       const {pythonRuntimeRelocation, pythonImportMetadata, pythonDirectoryEntries, pythonStatProjection, pythonTreeCleanup, pythonMetadataDiscovery} = await loadPythonRuntimePrograms();
       runtime.runPython(pythonRuntimeRelocation);
       filesystem.currentPath = start.invocation.cwd;

@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FsOptions } from "poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -14,9 +15,9 @@ async function fixture(options: {
   write?: (bytes: Uint8Array, offset: bigint, options: FsOptions) => Promise<number>;
   close?: () => Promise<void>;
 } = {}) {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/retained", Uint8Array.of(10, 20, 30));
-  const native = memory.fuse!, controller = new AbortController(), cleanups: InvocationCleanup[] = [];
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/retained", Uint8Array.of(10, 20, 30));
+  const native = memory, controller = new AbortController(), cleanups: InvocationCleanup[] = [];
   const resource = { closes: 0, charged: 0, reservations: [] as number[],
     retainedCalls: [] as { buffer: Uint8Array; position: bigint }[], backendCalls: 0 };
   const fs = { ...native,
@@ -60,7 +61,7 @@ for (const route of routes) {
     assert.equal(host.resource.backendCalls, 2);
     assert.deepEqual(host.resource.reservations, [0, 0]);
     assert.equal(host.resource.charged, 0);
-    assert.deepEqual(await host.memory.readFile("/retained"), route.name === "command" ? Uint8Array.of(10, 20, 30) : new Uint8Array());
+    assert.deepEqual(await readFuseFile(host.memory, "/retained"), route.name === "command" ? Uint8Array.of(10, 20, 30) : new Uint8Array());
     await assert.rejects(opened.descriptor.write(0n, Uint8Array.of(1)), { message: "fixture quota" });
     assert.equal(host.resource.backendCalls, 2);
   });
@@ -83,7 +84,7 @@ for (const route of routes) {
     assert.equal(host.resource.backendCalls, 1);
     assert.deepEqual(host.resource.reservations, [0]);
     assert.equal(host.resource.charged, 0);
-    assert.deepEqual(await host.memory.readFile("/retained"), route.name === "command" ? Uint8Array.of(10, 20, 30) : new Uint8Array());
+    assert.deepEqual(await readFuseFile(host.memory, "/retained"), route.name === "command" ? Uint8Array.of(10, 20, 30) : new Uint8Array());
   });
 
   for (const reason of [undefined, null, false, 0, "", new FsError("ENOSPC"), new FsError("EIO"), new FsError("EPIPE")]) test(`${route.name} retains empty-write backend failure ${String(reason)} without masking or byte charges`, async context => {

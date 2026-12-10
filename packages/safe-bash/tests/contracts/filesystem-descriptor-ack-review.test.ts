@@ -1,6 +1,7 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "poe-code/safe-fs";
 import { commandRuntimeIdentity, type InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -10,7 +11,7 @@ function deferred() {
   return { promise, resolve };
 }
 function owner(failure?: { reason: unknown; wait?: Promise<void> }) {
-  const memory = createMemoryFileSystem(), native = memory.fuse!, controller = new AbortController();
+  const memory = createMemoryFuseFileSystem(), native = memory, controller = new AbortController();
   const cleanups: InvocationCleanup[] = [], resource = { releases: 0 };
   const fs = { ...native, async release(...args: Parameters<typeof native.release>) {
     resource.releases++; await failure?.wait; await native.release(...args);
@@ -71,7 +72,7 @@ test("pending native release cannot acknowledge and cleanup joins borrowed write
   retired.resolve(); await Promise.all([checked, cleanupChecked]);
   assert.equal(descriptor.acknowledgeReleaseFailure(reason), true);
   await context.cleanups[0]!();
-  assert.deepEqual(await context.memory.readFile("/output"), bytes);
+  assert.deepEqual(await readFuseFile(context.memory, "/output"), bytes);
 });
 test("shared failure identity does not acknowledge another native descriptor or a rejected write", async () => {
   const reason = new FsError("EIO"), context = owner({ reason });
@@ -141,7 +142,7 @@ for (const failure of ["cancellation", "budget"] as const) test(`actual Shell ${
   try {
     await assert.rejects(shell.exec("write", { signal: context.signal }), error => failure === "cancellation" ? error === false : error instanceof ShellLimitError && error.limit === "maxOutputBytes");
     assert.equal(context.resource.releases, 1);
-    assert.deepEqual(await context.memory.readFile("/output"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(context.memory, "/output"), new Uint8Array());
   } finally { await shell.dispose(); }
 });
 for (const maxOutputBytes of [2, 3]) test(`Shell recovery retains native write charges at limit ${maxOutputBytes}`, async () => {
@@ -160,6 +161,6 @@ for (const maxOutputBytes of [2, 3]) test(`Shell recovery retains native write c
     if (maxOutputBytes === 2) await assert.rejects(execution, error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
     else { const result = await execution; assert.equal(result.exitCode, 0); assert.equal(result.stdout, "R"); }
     assert.equal(context.resource.releases, 1);
-    assert.deepEqual(await context.memory.readFile("/output"), Uint8Array.of(255, 0));
+    assert.deepEqual(await readFuseFile(context.memory, "/output"), Uint8Array.of(255, 0));
   } finally { await shell.dispose(); }
 });

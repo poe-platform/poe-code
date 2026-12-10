@@ -152,9 +152,6 @@ FS.open = function (inputPath: string, flags: number | string, mode = 438) {
   }
   if (typeof flags !== 'number') return originalOpen(inputPath, flags, mode);
   if (flags & synchronizationFlags) throw new FS.ErrnoError(errno.ENOTSUP);
-  // Atomic exclusive creation already refuses symlinks and all existing entries.
-  const exclusive = (flags & 192) === 192;
-  if ((flags & 131072) && !exclusive) throw new FS.ErrnoError(138);
   if (flags & 65536) throw new FS.ErrnoError(54);
   const handle = rpc('open', absolute, flags, mode & ~(options.getUmask?.() ?? 0));
   try {

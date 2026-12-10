@@ -2,6 +2,29 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Node Python open forwards O_NOFOLLOW to the authoritative filesystem', () => {
+ const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream,
+  ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
+ for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ const request=vi.fn((operation:string,path?:string|number) => {
+  if (operation==='realpath') return '/work';
+  if (operation==='open') {
+   if (path==='/work/link') throw new FS.ErrnoError(32);
+   return 7;
+  }
+  if (operation==='fileInfo') return {seekable:true};
+  return {type:'file',mode:0o644};
+ });
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,
+  errno:{ENOTSUP:138},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ request.mockClear();
+ assert.equal(FS.open('file',131072).handle,7);
+ assert.deepEqual(request.mock.calls,[['open','/work/file',131072,0o666],['fileInfo',7],['fstat',7]]);
+ request.mockClear();
+ assert.throws(()=>FS.open('link',131072|64|512|2),{errno:32});
+ assert.deepEqual(request.mock.calls,[['open','/work/link',131072|64|512|2,0o666]]);
+});
+
 test('Python file open reports EISDIR and releases the acquired directory handle', () => {
  const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},
   ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};

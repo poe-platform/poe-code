@@ -200,8 +200,36 @@ describe("Python canonical filesystem service", () => {
     const fd = await service.dispatch({ op: "open", args: ["file", 1024 | 1] }) as number;
     expect(await service.dispatch({ op: "write", args: [fd, bytes("b"), null] })).toBe(1);
     expect(await readFuseFile(fs, "/file")).toEqual(bytes("ab"));
-    expect(() => translatePythonOpenFlags(131072)).toThrowError(expect.objectContaining({ code: "ENOTSUP" }));
+    expect(() => translatePythonOpenFlags(2048)).toThrowError(expect.objectContaining({ code: "ENOTSUP" }));
     await service.close();
+  });
+  it("honors O_NOFOLLOW on ordinary opens without following or truncating final symlinks", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/directory");
+    await writeFuseFile(fs, "/directory/file", bytes("retained"));
+    await symlinkFusePath(fs, "/directory", "/parent");
+    await symlinkFusePath(fs, "/directory/file", "/link");
+    await symlinkFusePath(fs, "/missing", "/dangling");
+    const service = new PythonFileSystem(fs, { cwd: "/" });
+    try {
+      const fd = await service.dispatch({ op: "open", args: ["/parent/file", 131072] }) as number;
+      expect(await service.dispatch({ op: "read", args: [fd, 8, 0] })).toEqual(bytes("retained"));
+      await service.dispatch({ op: "close", args: [fd] });
+      for (const path of ["/link", "/dangling"]) {
+        for (const flags of [131072, 131072 | 2 | 64 | 512]) {
+          await expect(service.dispatch({ op: "open", args: [path, flags] })).rejects.toMatchObject({ code: "ELOOP" });
+        }
+      }
+      const created = await service.dispatch({ op: "open", args: ["/created", 131072 | 2 | 64] }) as number;
+      await service.dispatch({ op: "write", args: [created, bytes("new"), 0] });
+      await service.dispatch({ op: "close", args: [created] });
+      expect(await readFuseFile(fs, "/created")).toEqual(bytes("new"));
+      expect(await readFuseFile(fs, "/directory/file")).toEqual(bytes("retained"));
+      await expect(statFusePath(fs, "/missing")).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await service.close();
+      await fs.destroy();
+    }
   });
   it("refuses oversized transfers before backend work and preserves read-only errors", async () => {
     const fs = createMemoryFuseFileSystem();

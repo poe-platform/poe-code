@@ -24,7 +24,6 @@ on:
       - packages/safe-bash-command-pdftoppm/**
       - packages/safe-bash-command-pdftotext/**
       - packages/safe-bash-command-python/**
-      - packages/safe-bash-command-rsvg-convert/**
       - packages/safe-bash-command-soffice/**
       - packages/safe-bash-command-soxi/**
       - packages/safe-bash-command-ssconvert/**

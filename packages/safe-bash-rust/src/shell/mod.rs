@@ -327,6 +327,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn integration_state_survives_execution_filesystem_views() {
+        use crate::vfs::{FuseMount, MountFuse};
+
+        let (shell, _) = Shell::with_memory_fs();
+        let run = |script: &str| {
+            let mut fork = shell.clone();
+            fork.fs = Arc::new(MountFuse::new(vec![FuseMount {
+                path: "/".into(),
+                core: shell.fs.clone(),
+                read_only: false,
+            }]).unwrap());
+            fork.exec(script).unwrap()
+        };
+        for script in [
+            "op vault create Demo",
+            "op item create --vault Demo --category login --title Item password=fixture",
+            "gh alias set retained 'repo view'",
+        ] {
+            let result = run(script);
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        }
+        let secret = run("op read op://Demo/Item/password");
+        assert_eq!(secret.exit_code, 0, "{}", secret.stderr);
+        assert_eq!(secret.stdout, "fixture\n");
+        assert!(run("gh alias list").stdout.contains("retained"));
+    }
+
+    #[test]
+    fn integration_state_is_private_to_independent_shells_on_the_same_filesystem() {
+        let (mut first, _) = Shell::with_memory_fs();
+        let mut second = Shell::new(first.fs.clone(), ShellOptions::default());
+        for script in [
+            "op vault create Private",
+            "gh alias set private 'repo view'",
+        ] {
+            let result = first.exec(script).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        }
+        let vaults = second.exec("op vault list --format=json").unwrap();
+        assert_eq!(vaults.exit_code, 0, "{}", vaults.stderr);
+        assert_eq!(vaults.stdout, "[]\n");
+        assert!(!second.exec("gh alias list").unwrap().stdout.contains("private"));
+        assert!(first.exec("op vault list --format=json").unwrap().stdout.contains("Private"));
+        assert!(first.exec("gh alias list").unwrap().stdout.contains("private"));
+    }
+
+    #[test]
     fn host_cancellation_preserves_preceding_effects_and_stops_later_commands() {
         let (mut shell, fs) = Shell::with_memory_fs();
         let token = CancellationToken::new();

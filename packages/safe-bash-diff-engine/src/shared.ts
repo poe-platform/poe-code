@@ -165,9 +165,14 @@ export class Budget {
     const handle = await openFuseFile(fs, path, { flag: "r", signal });
     try {
       signal.throwIfAborted();
+      let exactGuardUnsupported = false;
       const stat = await fs.getattr(handle.ino, handle.fh, { ...(expected.attr.revision ? { expected: expected.attr.revision } : {}), signal }).catch(error => {
         signal.throwIfAborted();
         if (isFsError(error) && error.code === "EAGAIN") throw new ToolError("diff input changed while opening");
+        if (expected.attr.revision && isFsError(error) && error.code === "ENOTSUP") {
+          exactGuardUnsupported = true;
+          return fs.getattr(handle.ino, handle.fh, { signal });
+        }
         throw error;
       });
       signal.throwIfAborted();
@@ -193,6 +198,8 @@ export class Budget {
       const after = await fs.getattr(handle.ino, handle.fh, { ...(expected.attr.revision ? { expected: expected.attr.revision } : {}), signal }).catch(error => {
         signal.throwIfAborted();
         if (isFsError(error) && error.code === "EAGAIN") throw new ToolError("diff input changed while reading");
+        if (exactGuardUnsupported && isFsError(error) && error.code === "ENOTSUP")
+          return fs.getattr(handle.ino, handle.fh, { signal });
         throw error;
       });
       signal.throwIfAborted();

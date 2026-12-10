@@ -49,6 +49,10 @@ This internal workspace ships inside Safe Bash. Consumers use the public exports
 above, without installing a separate diff package. It uses injected filesystem and
 stream capabilities and does not invoke a host diff process. The bounded brief
 path requires identity-checked retained reads from the injected filesystem.
+When supported, exact revision guards also reject content changes during reads.
+Backends that cannot compare exact revisions still check retained identity,
+ancestry, size, and any revision changes they can detect. These reads do not
+promise an immutable snapshot of concurrently edited files.
 Indexed comparisons stage data and output in bounded page caches. Larger inputs
 spill through retained handles in your filesystem under `TMPDIR` (or the working
 directory); use external storage for large workloads, since memory filesystems

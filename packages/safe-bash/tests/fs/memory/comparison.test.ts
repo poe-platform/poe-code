@@ -1,16 +1,18 @@
 import { compareEntries } from "../public-comparison.js";
-import { linkFusePath, readFuseDirectory, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
+import { compareFuseInodes, linkFusePath, readFuseDirectory, readFuseFile, registerFuseIdentity, resolveFuseIdentity, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
-
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
-
 import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
 import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
-import { createS3Transport,MockS3Client,createS3FuseFileSystem,S3ServiceError } from "../../../src/fs/s3/index.js";
+import { createS3Transport, MockS3Client, createS3FuseFileSystem, S3ServiceError } from "../../../src/fs/s3/index.js";
 import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { MockDav } from "../webdav/mock.js";
@@ -28,65 +30,87 @@ test("public DAV protocol identity never grants unrelated Memory authority", asy
   await writeFuseFile(remote, "/target", previous);
   const before = mock.requests.length;
   assert.equal(await compareEntries(memory, "/source", remote, "/target"), "unknown");
-  await assert.rejects(mounted(memory, remote).copyFile("/memory/source", "/remote/target"), { code: "ENOTSUP" });
+  const result = await runCopy(mounted(memory, remote), "/memory/source", "/remote/target");
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /ENOTSUP/u);
   assert.ok(mock.requests.slice(before).every(request => request.init.method === "PROPFIND"));
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
 });
 
-test("explicit DAV fixture comparison grants only its configured independent Memory store", async () => {
+test("host-owned DAV fixture identity proves separation from independently owned Memory stores", async () => {
   const mock = new MockDav();
   const memory = createMemoryFuseFileSystem();
   const unrelated = createMemoryFuseFileSystem();
-  const remote = createWebDavFuseFileSystem({ baseUrl, fetch: mock.createFetch(), requestStreamSupport: true, compareEntry: mock.compareDisjointMemory(memory) });
+  const remote = mock.createIsolatedFileSystem({ baseUrl, requestStreamSupport: true });
   await writeFuseFile(memory, "/source", payload);
   await writeFuseFile(unrelated, "/source", sentinel);
   await writeFuseFile(remote, "/target", previous);
-  assert.equal(await compareEntries(remote, "/target", unrelated, "/source"), "unknown");
-  await mounted(memory, remote).copyFile("/memory/source", "/remote/target");
+  assert.equal(await compareEntries(remote, "/target", unrelated, "/source"), "distinct");
+  const copied = await runCopy(mounted(memory, remote), "/memory/source", "/remote/target");
+  assert.equal(copied.exitCode, 0, copied.stderr);
+  assert.equal(copied.stderr, "");
   assert.deepEqual(await readFuseFile(remote, "/target"), payload);
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(unrelated, "/source"), sentinel);
-  await assert.rejects(mounted(memory, createReadOnlyFuseFileSystem(remote)).copyFile("/memory/source", "/remote/target"), { code: "EROFS" });
+  const denied = await runCopy(mounted(memory, createReadOnlyFuseFileSystem(remote)), "/memory/source", "/remote/target");
+  assert.equal(denied.exitCode, 1);
+  assert.match(denied.stderr, /EROFS/u);
+  assert.deepEqual(await readFuseFile(remote, "/target"), payload);
   const reason = new Error("explicit comparison cancelled");
   await assert.rejects(compareEntries(remote, "/target", memory, "/source", { signal: AbortSignal.abort(reason) }), error => error === reason);
 });
 type Kind = "s3" | "webdav";
 
-test("explicit DAV grant preserves conflicting authority and exact cancellation before effects", async () => {
+test("native comparison validates host authority and exact cancellation before effects", async () => {
   const mock = new MockDav();
   const memory = createMemoryFuseFileSystem();
-  const remote = createWebDavFuseFileSystem({ baseUrl, fetch: mock.createFetch(), requestStreamSupport: true, compareEntry: mock.compareDisjointMemory(memory) });
+  const remote = mock.createIsolatedFileSystem({ baseUrl, requestStreamSupport: true });
   await writeFuseFile(memory, "/source", payload);
   await writeFuseFile(remote, "/target", previous);
   const before = mock.requests.length;
   let calls = 0;
-  memory.compareEntry = async () => { calls++; return "same"; };
-  await assert.rejects(mounted(memory, remote).copyFile("/memory/source", "/remote/target"), { code: "EIO" });
-  assert.equal(calls, 1);
+  const filesystem = mounted(memory, remote);
+  Object.defineProperty(filesystem, "sameInode", { value: async () => { calls++; return "same"; } });
+  const invalid = await runCopy(filesystem, "/memory/source", "/remote/target");
+  assert.equal(invalid.exitCode, 1);
+  assert.match(invalid.stderr, /EIO/u);
+  assert.equal(calls, 2, "preflight and execution both consult the host comparison");
   assert.ok(mock.requests.slice(before).every(request => request.init.method === "PROPFIND"));
   const reason = new FsError("ENOENT", { path: "/cancelled" });
   const controller = new AbortController();
-  memory.compareEntry = async () => { controller.abort(reason); return "unknown"; };
-  await assert.rejects(mounted(memory, remote).copyFile("/memory/source", "/remote/target", { signal: controller.signal }), error => error === reason);
+  filesystem.sameInode = async () => { controller.abort(reason); return undefined; };
+  const source = await resolveFusePath(filesystem, "/memory/source");
+  const target = await resolveFusePath(filesystem, "/remote/target");
+  try {
+    await assert.rejects(compareFuseInodes(filesystem, source.ino, filesystem, target.ino, { signal: controller.signal }), error => error === reason);
+  } finally { await source.forget(); await target.forget(); }
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
 });
 
-function qualified(kind: Kind, memory?: ReturnType<typeof createMemoryFuseFileSystem>) {
+function qualified(kind: Kind, client?: MockS3Client) {
   if (kind === "s3") {
-    const service = new MockS3Client({ buckets: ["bucket"] });
-    const filesystem = createS3FuseFileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
+    const service = client ?? new MockS3Client({ buckets: ["bucket"] });
+    const core = createS3FuseFileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
+    const filesystem = { ...core };
+    registerFuseIdentity(filesystem, async (ino, options) => {
+      const identity = await resolveFuseIdentity(core, ino, options);
+      return identity && { domain: service, node: identity.node, isolated: true };
+    });
     return { filesystem, operations: () => service.requests.map(request => request.operation) };
   }
   const service = new MockDav();
-  const filesystem = createWebDavFuseFileSystem({ baseUrl, fetch: service.createFetch(), requestStreamSupport: true,
-    ...(memory ? { compareEntry: service.compareDisjointMemory(memory) } : {}) });
+  const filesystem = service.createIsolatedFileSystem({ baseUrl, requestStreamSupport: true });
   return { filesystem, operations: () => service.requests.map(request => request.init.method ?? "") };
 }
 
 function mounted(memory: FuseFileSystem, remote: FuseFileSystem) {
-  return createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/memory",core:memory,readOnly:false},{path:"/remote",core:remote,readOnly:false}]);
+  return createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/memory", core: memory, readOnly: false },
+    { path: "/remote", core: remote, readOnly: false },
+  ]);
 }
 
 function metadataOnly(operations: readonly string[]) {
@@ -98,13 +122,12 @@ for (const existing of [false, true]) for (const option of ["", "--remove-destin
   test(`Memory-to-WebDAV cp respects destination modes: existing=${existing}, option=${option || "ordinary"}`, async () => {
     const memory = createMemoryFuseFileSystem();
     const service = new MockDav();
-    const remote = createWebDavFuseFileSystem({ baseUrl, fetch: service.createFetch(), requestStreamSupport: true,
-      compareEntry: service.compareDisjointMemory(memory) });
+    const remote = service.createIsolatedFileSystem({ baseUrl, requestStreamSupport: true });
     await writeFuseFile(memory, "/source", payload);
     await setattrFusePath(memory, "/source", {mode:0o640});
     if (existing) await writeFuseFile(remote, "/target", previous);
     const start = service.requests.length;
-    const shell = new Shell({ fs: (mounted(memory, remote)) }).use(standardCommands());
+    const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
     try {
       const result = await shell.exec(`cp ${option} /memory/source /remote/target`);
       if (option === "--preserve=mode") {
@@ -126,10 +149,10 @@ for (const existing of [false, true]) for (const option of ["", "--remove-destin
 
 test("mixed Memory/WebDAV mounts preserve supported Memory destination modes", async () => {
   const memory = createMemoryFuseFileSystem();
-  const { filesystem: remote } = qualified("webdav", memory);
+  const { filesystem: remote } = qualified("webdav");
   await writeFuseFile(memory, "/source", payload);
   await setattrFusePath(memory, "/source", {mode:0o640});
-  const shell = new Shell({ fs: (mounted(memory, remote)) }).use(standardCommands());
+  const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
   try {
     const result = await shell.exec("cp /memory/source /memory/copy");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -140,10 +163,10 @@ test("mixed Memory/WebDAV mounts preserve supported Memory destination modes", a
 
 for (const kind of ["s3", "webdav"] as const) {
   for (const direction of ["to-remote", "from-remote"] as const) {
-    for (const action of ["copyFile", "cp", "mv"] as const) {
+    for (const action of ["direct-cp", "cp", "mv"] as const) {
       test(`qualified ${kind} comparison preserves existing-target ${action} capability boundaries ${direction}`, async context => {
         const memory = createMemoryFuseFileSystem();
-        const { filesystem: remote, operations } = qualified(kind, memory);
+        const { filesystem: remote, operations } = qualified(kind);
         const source = direction === "to-remote" ? memory : remote;
         const target = direction === "to-remote" ? remote : memory;
         await writeFuseFile(source, "/source", payload);
@@ -160,7 +183,11 @@ for (const kind of ["s3", "webdav"] as const) {
         const sourcePath = direction === "to-remote" ? "/memory/source" : "/remote/source";
         const targetPath = direction === "to-remote" ? "/remote/target" : "/memory/target";
         const moved = action === "mv";
-        if (action === "copyFile") await filesystem.copyFile(sourcePath, targetPath);
+        if (action === "direct-cp") {
+          const result = await runCopy(filesystem, sourcePath, targetPath);
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, "");
+        }
         else {
           const shell = new Shell({ fs: filesystem }).use(standardCommands());
           context.after(() => shell.dispose());
@@ -174,19 +201,19 @@ for (const kind of ["s3", "webdav"] as const) {
         assert.deepEqual(await readFuseFile(target, "/target"), payload);
         assert.deepEqual(await readFuseFile(source, "/sentinel"), sentinel);
         assert.deepEqual(await readFuseFile(target, "/sentinel"), sentinel);
-        assert.deepEqual((await readFuseDirectory(source, "/")).map(entry => entry.name), moved ? ["sentinel"] : ["sentinel", "source"]);
-        assert.deepEqual((await readFuseDirectory(target, "/")).map(entry => entry.name), ["sentinel", "target"]);
+        assert.deepEqual((await readFuseDirectory(source, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), moved ? ["sentinel"] : ["sentinel", "source"]);
+        assert.deepEqual((await readFuseDirectory(target, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["sentinel", "target"]);
       });
     }
   }
 
   test(`qualified ${kind} streams mv to a missing destination and removes the source`, async context => {
     const memory = createMemoryFuseFileSystem();
-    const { filesystem: remote } = qualified(kind, memory);
+    const { filesystem: remote } = qualified(kind);
     await writeFuseFile(memory, "/source", payload);
     await writeFuseFile(memory, "/sentinel", sentinel);
     await writeFuseFile(remote, "/sentinel", sentinel);
-    const shell = new Shell({ fs: (mounted(memory, remote)) }).use(standardCommands());
+    const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("mv /memory/source /remote/target");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -194,17 +221,17 @@ for (const kind of ["s3", "webdav"] as const) {
     assert.deepEqual(await readFuseFile(remote, "/target"), payload);
     assert.deepEqual(await readFuseFile(memory, "/sentinel"), sentinel);
     assert.deepEqual(await readFuseFile(remote, "/sentinel"), sentinel);
-    assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => entry.name), ["sentinel"]);
-    assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => entry.name), ["sentinel", "target"]);
+    assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["sentinel"]);
+    assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["sentinel", "target"]);
   });
 
   test(`qualified ${kind} refuses explicit mode preservation before changing the destination`, async context => {
     const memory = createMemoryFuseFileSystem();
-    const { filesystem: remote, operations } = qualified(kind, memory);
+    const { filesystem: remote, operations } = qualified(kind);
     await writeFuseFile(memory, "/source", payload);
     await writeFuseFile(remote, "/target", previous);
     const start = operations().length;
-    const shell = new Shell({ fs: (mounted(memory, remote)) }).use(standardCommands());
+    const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("cp --preserve=mode /memory/source /remote/target");
     assert.equal(result.exitCode, 1);
@@ -212,73 +239,88 @@ for (const kind of ["s3", "webdav"] as const) {
     metadataOnly(operations().slice(start));
     assert.deepEqual(await readFuseFile(memory, "/source"), payload);
     assert.deepEqual(await readFuseFile(remote, "/target"), previous);
-    assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => entry.name), ["source"]);
-    assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => entry.name), ["target"]);
+    assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source"]);
+    assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["target"]);
   });
 
-  test(`qualified ${kind} comparison cannot grant unsupported overlay retained reads`, async () => {
+  test(`qualified ${kind} comparison permits overlay retained reads and preserves read-only destinations`, async () => {
     const memory = createMemoryFuseFileSystem();
-    const { filesystem: remote, operations } = qualified(kind, memory);
+    const { filesystem: remote, operations } = qualified(kind);
     await writeFuseFile(memory, "/source", payload);
     await writeFuseFile(remote, "/target", previous);
-    const nested = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/nested",core:createReadOnlyFuseFileSystem(memory),readOnly:false}]);
+    const nested = createMountFuseFileSystem([
+      { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+      { path: "/nested", core: createReadOnlyFuseFileSystem(memory), readOnly: false },
+    ]);
     const upper = createMemoryFuseFileSystem();
     const overlay = createOverlayFuseFileSystem({ lower: remote, upper });
     const filesystem = mounted(nested, overlay);
     const start = operations().length;
-    await assert.rejects(mounted(memory, overlay).copyFile("/remote/target", "/memory/source"), { code: "ENOTSUP" });
-    metadataOnly(operations().slice(start));
-    assert.deepEqual(await readFuseFile(memory, "/source"), payload);
+    const copied = await runCopy(mounted(memory, overlay), "/remote/target", "/memory/source");
+    assert.equal(copied.exitCode, 0, copied.stderr);
+    assert.equal(copied.stderr, "");
+    assert.equal(operations().slice(start).filter(operation => operation === (kind === "s3" ? "getObject" : "GET")).length,
+      kind === "webdav" ? 2 : 1, "DAV probes read access before opening the retained content stream");
+    assert.deepEqual(await readFuseFile(memory, "/source"), previous);
     assert.deepEqual(await readFuseFile(remote, "/target"), previous);
     assert.deepEqual(await readFuseDirectory(upper, "/"), []);
-    await assert.rejects(filesystem.copyFile("/remote/target", "/memory/nested/source"), { code: "EROFS" });
-    assert.deepEqual(await readFuseFile(memory, "/source"), payload);
+    const denied = await runCopy(filesystem, "/remote/target", "/memory/nested/source");
+    assert.equal(denied.exitCode, 1);
+    assert.match(denied.stderr, /EROFS/u);
+    assert.deepEqual(await readFuseFile(memory, "/source"), previous);
+    assert.deepEqual(await readFuseFile(remote, "/target"), previous);
+    assert.deepEqual(await readFuseDirectory(upper, "/"), []);
   });
 
-  test(`qualified ${kind} overlay overwrite does not read unsupported lower content`, async () => {
+  test(`qualified ${kind} overlay overwrite streams into upper and preserves lower content`, async () => {
     const memory = createMemoryFuseFileSystem();
-    const { filesystem: remote, operations } = qualified(kind, memory);
+    const { filesystem: remote, operations } = qualified(kind);
     await writeFuseFile(memory, "/source", payload);
     await writeFuseFile(remote, "/target", previous);
-    const nested = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/nested",core:createReadOnlyFuseFileSystem(memory),readOnly:false}]);
+    const nested = createMountFuseFileSystem([
+      { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+      { path: "/nested", core: createReadOnlyFuseFileSystem(memory), readOnly: false },
+    ]);
     const upper = createMemoryFuseFileSystem();
     const overlay = createOverlayFuseFileSystem({ lower: remote, upper });
     const start = operations().length;
-    await mounted(nested, overlay).copyFile("/memory/nested/source", "/remote/target");
-    metadataOnly(operations().slice(start));
+    const copied = await runCopy(mounted(nested, overlay), "/memory/nested/source", "/remote/target");
+    assert.equal(copied.exitCode, 0, copied.stderr);
+    assert.equal(copied.stderr, "");
+    assert.ok(operations().slice(start).every(operation => ["headObject", "listObjectsV2", "getObject", "PROPFIND", "GET"].includes(operation)));
+    assert.equal(operations().slice(start).filter(operation => operation === (kind === "s3" ? "getObject" : "GET")).length, 1);
     assert.deepEqual(await readFuseFile(memory, "/source"), payload);
     assert.deepEqual(await readFuseFile(remote, "/target"), previous);
     assert.deepEqual(await readFuseFile(upper, "/target"), payload);
     assert.deepEqual(await readFuseFile(overlay, "/target"), payload);
-    assert.deepEqual((await readFuseDirectory(upper, "/")).map(entry => entry.name), ["target"]);
+    assert.deepEqual((await readFuseDirectory(upper, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["target"]);
   });
 
-
-
-  test(`unchanged inherited Memory operation mapping remains qualified with ${kind}`, async () => {
-    class InheritedMemory extends createMemoryFuseFileSystem {}
-    const memory = new InheritedMemory();
-    const { filesystem: remote } = qualified(kind, memory);
+  test(`registered inherited Memory operations preserve native identity with ${kind}`, async () => {
+    const core = createMemoryFuseFileSystem();
+    const memory: FuseFileSystem = Object.create(core);
+    registerFuseIdentity(memory, (ino, options) => resolveFuseIdentity(core, ino, options));
+    const { filesystem: remote } = qualified(kind);
     await writeFuseFile(memory, "/source", payload);
     await writeFuseFile(remote, "/target", previous);
-    assert.notEqual((await statFusePath(memory, "/source")).identityScope, undefined);
-    assert.equal(await memory.compareEntry("/source", remote, "/target"), "distinct");
-    await mounted(memory, remote).copyFile("/memory/source", "/remote/target");
+    assert.notEqual((await statFusePath(memory, "/source")).identityDomain, undefined);
+    assert.equal(await compareEntries(memory, "/source", remote, "/target"), "distinct");
+    const copied = await runCopy(mounted(memory, remote), "/memory/source", "/remote/target");
+    assert.equal(copied.exitCode, 0, copied.stderr);
+    assert.equal(copied.stderr, "");
     assert.deepEqual(await readFuseFile(memory, "/source"), payload);
     assert.deepEqual(await readFuseFile(remote, "/target"), payload);
   });
-
-
 }
 
 test("qualified S3 permits a retained-source move to a missing remote target", async context => {
   const memory = createMemoryFuseFileSystem();
-  const { filesystem: remote, operations } = qualified("s3", memory);
+  const { filesystem: remote, operations } = qualified("s3");
   await writeFuseFile(memory, "/source", payload);
   await writeFuseFile(memory, "/sentinel", sentinel);
   await writeFuseFile(remote, "/sentinel", sentinel);
   const start = operations().length;
-  const shell = new Shell({ fs: (mounted(memory, remote)) }).use(standardCommands());
+  const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mv /memory/source /remote/target");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -289,8 +331,8 @@ test("qualified S3 permits a retained-source move to a missing remote target", a
   assert.deepEqual(await readFuseFile(remote, "/target"), payload);
   assert.deepEqual(await readFuseFile(memory, "/sentinel"), sentinel);
   assert.deepEqual(await readFuseFile(remote, "/sentinel"), sentinel);
-  assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => entry.name), ["sentinel"]);
-  assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => entry.name), ["sentinel", "target"]);
+  assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["sentinel"]);
+  assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["sentinel", "target"]);
 });
 
 test("qualified comparison retains known Memory hardlink and symlink identity", async () => {
@@ -300,7 +342,9 @@ test("qualified comparison retains known Memory hardlink and symlink identity", 
   await symlinkFusePath(memory, "/source", "/symlink");
   for (const path of ["/source", "/hardlink", "/symlink"]) {
     assert.equal(await compareEntries(memory, "/source", memory, path), "same");
-    await assert.rejects(mounted(memory, memory).copyFile("/memory/source", `/remote${path}`), { code: "EINVAL" });
+    const result = await runCopy(mounted(memory, memory), "/memory/source", `/remote${path}`);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /are the same file/u);
   }
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
 });
@@ -319,23 +363,28 @@ for (const failure of ["metadata", "cancel", "write"] as const) {
         throw new S3ServiceError("AccessDenied", 403);
       }
     } });
-    const remote = createS3FuseFileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
+    const { filesystem: remote } = qualified("s3", service);
     await writeFuseFile(remote, "/target", previous);
     const start = service.requests.length;
     armed = true;
-    await assert.rejects(mounted(memory, remote).copyFile("/memory/source", "/remote/target", { signal: controller.signal }),
-      { code: failure === "cancel" ? "ECANCELED" : "EACCES", path: "/memory/source", dest: "/remote/target" });
+    if (failure === "cancel") {
+      await assert.rejects(runCopy(mounted(memory, remote), "/memory/source", "/remote/target", controller.signal), error => error === reason);
+    } else {
+      const result = await runCopy(mounted(memory, remote), "/memory/source", "/remote/target", controller.signal);
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /EACCES/u);
+    }
     if (failure === "cancel") assert.equal(controller.signal.reason, reason);
     if (failure !== "write") metadataOnly(service.requests.slice(start).map(request => request.operation));
     armed = false;
     assert.deepEqual(await readFuseFile(memory, "/source"), payload);
     assert.deepEqual(await readFuseFile(remote, "/target"), previous);
-    assert.deepEqual(await readFuseDirectory(memory, "/"), [{ name: "source", type: "file" }]);
-    assert.deepEqual(await readFuseDirectory(remote, "/"), [{ name: "target", type: "file" }]);
+    assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: "source", type: "file" }]);
+    assert.deepEqual((await readFuseDirectory(remote, "/")).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: "target", type: "file" }]);
   });
 }
 
-test("qualified S3 missing destination race keeps exclusive creation and source bytes", async () => {
+test("S3 ordinary cp preserves competing creation and source bytes on a conditional write conflict", async () => {
   const memory = createMemoryFuseFileSystem();
   await writeFuseFile(memory, "/source", payload);
   let armed = false;
@@ -346,10 +395,19 @@ test("qualified S3 missing destination race keeps exclusive creation and source 
     }
   } });
   const remote = createS3FuseFileSystem({ bucket: "bucket", transport: createS3Transport(service, service.capabilities) });
+  const create = remote.create!;
+  const flags: string[] = [];
+  remote.create = (...args) => { flags.push(args[2].flag); return create(...args); };
   armed = true;
-  await assert.rejects(mounted(memory, remote).copyFile("/memory/source", "/remote/target"), { code: "EEXIST" });
+  const result = await runCopy(mounted(memory, remote), "/memory/source", "/remote/target");
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(flags, ["w"]);
+  const attempts = service.requests.filter(request => request.operation === "putObject" && "IfNoneMatch" in request.input);
+  assert.equal(attempts.length, 1);
+  assert.equal(Reflect.get(attempts[0]!.input, "IfNoneMatch"), "*");
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
+  assert.equal(result.stderr, "cp: EAGAIN: resource temporarily unavailable '/remote/target'\n");
 });
 
 test("Memory authority preserves exact cancellation during peer observation", async () => {
@@ -372,18 +430,70 @@ test("Memory authority preserves exact cancellation during peer observation", as
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
 });
 
-test("explicit Memory comparison authority is not shadowed by constructor registration", async () => {
+test("explicit native comparison authority is not shadowed by backing identity registration", async () => {
   let calls = 0;
   const denied = new FsError("EACCES", { message: "configured comparison policy" });
-  class NegotiatedMemory extends createMemoryFuseFileSystem {
-    override async compareEntry(): Promise<never> { calls++; throw denied; }
-  }
-  const memory = new NegotiatedMemory();
+  const memory = createMemoryFuseFileSystem();
   const { filesystem: remote } = qualified("s3");
   await writeFuseFile(memory, "/source", payload);
   await writeFuseFile(remote, "/target", previous);
-  await assert.rejects(mounted(memory, remote).copyFile("/memory/source", "/remote/target"), { code: "EACCES" });
-  assert.equal(calls, 1);
+  const filesystem = mounted(memory, remote);
+  filesystem.sameInode = async () => { calls++; throw denied; };
+  const result = await runCopy(filesystem, "/memory/source", "/remote/target");
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /EACCES/u);
+  assert.equal(calls, 2, "preflight and execution both consult the host comparison");
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
 });
+
+for (const target of ["distinct", "hardlink", "symlink"] as const) {
+  test(`Memory cp matches host inode and byte effects for ${target} destinations`, async context => {
+    const output = fileURLToPath(new URL("../../../../../out/", import.meta.url));
+    await mkdir(output, { recursive: true });
+    const root = await mkdtemp(`${output}memory-comparison-`);
+    context.after(() => rm(root, { recursive: true, force: true }));
+    const memory = createMemoryFuseFileSystem();
+    context.after(() => memory.destroy());
+    await writeFile(`${root}/source`, payload);
+    await writeFuseFile(memory, "/source", payload);
+    if (target === "distinct") {
+      await writeFile(`${root}/target`, previous);
+      await writeFuseFile(memory, "/target", previous);
+    } else if (target === "hardlink") {
+      await link(`${root}/source`, `${root}/target`);
+      await linkFusePath(memory, "/source", "/target");
+    } else {
+      await symlink("source", `${root}/target`);
+      await symlinkFusePath(memory, "source", "/target");
+    }
+    await link(`${root}/target`, `${root}/alias`);
+    await linkFusePath(memory, "/target", "/alias");
+    const hostBefore = await stat(`${root}/target`, { bigint: true });
+    const memoryBefore = await statFusePath(memory, "/target");
+    const sourceStat = await stat(`${root}/source`, { bigint: true });
+    assert.equal(await compareEntries(memory, "/source", memory, "/target"),
+      hostBefore.dev === sourceStat.dev && hostBefore.ino === sourceStat.ino ? "same" : "distinct");
+    const host = spawnSync("cp", ["--", "source", "target"], { cwd: root, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    assert.equal(host.error, undefined);
+    assert.equal(host.signal, null);
+    assert.equal(host.status, target === "distinct" ? 0 : 1, host.stderr);
+    assert.equal(host.stdout, "");
+    const result = await runCopy(memory, "/source", "/target");
+    assert.equal(result.exitCode, host.status, result.stderr);
+    if (target === "distinct") {
+      assert.equal(host.stderr, "");
+      assert.equal(result.stderr, "");
+    } else {
+      assert.match(host.stderr, /are the same file/u);
+      assert.match(result.stderr, /are the same file/u);
+    }
+    for (const name of ["source", "target", "alias"]) {
+      assert.deepEqual(new Uint8Array(await readFile(`${root}/${name}`)), payload);
+      assert.deepEqual(await readFuseFile(memory, `/${name}`), payload);
+    }
+    assert.equal((await stat(`${root}/target`, { bigint: true })).ino, hostBefore.ino);
+    assert.equal((await statFusePath(memory, "/target")).ino, memoryBefore.ino);
+    assert.equal(await compareEntries(memory, "/target", memory, "/alias"), "same");
+  });
+}

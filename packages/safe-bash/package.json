@@ -11,9 +11,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -21,10 +21,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-metadata-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.1"
           },
           "portable": true
         },
@@ -32,10 +32,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-metadata-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.1"
           },
           "portable": true
         },
@@ -43,10 +43,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-metadata-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.1"
           },
           "portable": true
         },
@@ -54,11 +54,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-text-stream-engine": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -97,10 +97,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -121,9 +121,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-table-text-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.1"
           },
           "portable": true
         },
@@ -131,10 +131,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-base-encoding-engine": "*",
-            "safe-bash-byte-input-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.1",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1"
           },
           "portable": true
         },
@@ -195,11 +195,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-calendar-engine": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.1",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -217,10 +217,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "safe-bash-pager-engine": "*",
-            "safe-bash-command-more": "*",
-            "@poe-code/safe-fs": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.1",
+            "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "portable": true
         },
@@ -241,11 +241,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-regex-engine": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-byte-codec-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true
         },
@@ -253,10 +253,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-text-stream-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -278,11 +278,11 @@
           },
           "portable": true,
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-command-shuf": "*",
-            "safe-bash-io-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           }
         },
         "safe-bash-command-apply-patch": {
@@ -325,12 +325,12 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-xml-engine": "*",
-            "safe-bash-query-engine": "*",
-            "safe-bash-command-jq": "*",
-            "safe-bash-io-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.1",
+            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.1",
+            "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -338,11 +338,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-query-engine": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.1",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -350,10 +350,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -361,10 +361,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -372,11 +372,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-mime-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.1"
           },
           "portable": true
         },
@@ -384,9 +384,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true,
           "optionalModules": {
@@ -421,9 +421,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -492,9 +492,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -530,9 +530,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -540,8 +540,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "portable": true
         },
@@ -611,10 +612,10 @@
             "./dist/width-data.ts"
           ],
           "devDependencies": {
-            "safe-bash-io-engine": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-text-stream-engine": "*",
-            "@poe-code/safe-fs": "*"
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           }
         },
         "safe-bash-command-uname": {
@@ -670,10 +671,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-calendar-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -692,10 +693,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -703,10 +704,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-byte-codec-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true,
           "optionalModules": {
@@ -727,10 +728,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-input-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true,
           "assets": [
@@ -763,11 +764,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-input-engine": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-byte-codec-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true
         },
@@ -784,12 +785,12 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-text-stream-engine": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-regex-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -806,11 +807,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-regex-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -863,9 +864,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -893,10 +894,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-text-stream-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -904,9 +905,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -914,9 +915,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-table-text-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.1"
           },
           "portable": true
         },
@@ -945,10 +946,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-markdown-engine": "*",
-            "safe-bash-regex-engine": "*",
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*"
+            "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "portable": true
         },
@@ -1054,12 +1055,12 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "safe-bash-search-engine": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-regex-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1067,9 +1068,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true,
           "optionalModules": {
@@ -1086,9 +1087,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1096,9 +1097,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*",
-            "@poe-code/safe-fs": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "portable": true
         },
@@ -1150,7 +1151,7 @@
         "safe-bash-markdown-engine": {
           "version": "0.0.1",
           "dependencies": {
-            "@poe-code/document-converter-rust": "*"
+            "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.0"
           },
           "devDependencies": {},
           "portable": true
@@ -1198,10 +1199,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-text-stream-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1231,10 +1232,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-base-encoding-engine": "*",
-            "safe-bash-byte-input-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.1",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1"
           },
           "portable": true
         },
@@ -1260,10 +1261,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-byte-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1283,10 +1284,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-table-text-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1325,11 +1326,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "safe-bash-search-engine": "*",
-            "safe-bash-regex-engine": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1346,9 +1347,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1395,10 +1396,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-byte-input-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1"
           },
           "portable": true,
           "optionalModules": {
@@ -1411,9 +1412,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1481,9 +1482,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1491,10 +1492,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-text-stream-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1527,10 +1528,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-byte-codec-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true,
           "optionalModules": {
@@ -1627,11 +1628,11 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-calendar-engine": "*",
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-regex-engine": "*"
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.1",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1"
           },
           "portable": true
         },
@@ -1639,10 +1640,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-regex-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1"
           },
           "portable": true
         },
@@ -1675,9 +1676,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1734,9 +1735,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -1766,9 +1767,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -2051,9 +2052,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1"
           },
           "portable": true
         },
@@ -2061,10 +2062,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-query-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.1"
           },
           "portable": true
         },
@@ -2265,9 +2266,9 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*",
-            "@poe-code/safe-fs": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "portable": true
         },
@@ -2311,10 +2312,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*",
-            "safe-bash-base-encoding-engine": "*",
-            "safe-bash-byte-input-engine": "*"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.1",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.1"
           },
           "portable": true
         },
@@ -2439,10 +2440,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {
-            "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*",
-            "safe-bash-calendar-engine": "*"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.1"
           },
           "portable": true
         },

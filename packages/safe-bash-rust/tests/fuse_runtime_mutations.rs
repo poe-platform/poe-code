@@ -433,7 +433,8 @@ struct RacingRemoval {
     storage: MemoryVfs,
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     cancel: Option<safe_bash_rust::CancellationToken>,
-    disappear_on_open: bool,
+    disappear_on: Option<&'static str>,
+    injected_faults: std::sync::Mutex<Vec<&'static str>>,
     sub: std::sync::Mutex<Option<FuseInode>>,
     missing_root: bool,
     fail_child_cleanup: Option<&'static str>,
@@ -508,6 +509,7 @@ impl FuseFileSystem for RacingRemoval {
             return Err(format!("{}: parent walk cleanup failed", self.cleanup_code));
         }
         if self.fail_child_cleanup == Some("forget") && Some(ino) == *self.sub.lock().unwrap() {
+            self.injected_faults.lock().unwrap().push("forget");
             return Err(format!("{}: child forget failed", self.cleanup_code));
         }
         Ok(())
@@ -517,7 +519,7 @@ impl FuseFileSystem for RacingRemoval {
         ino: FuseInode,
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryHandle, String> {
-        if self.disappear_on_open && Some(ino) == *self.sub.lock().unwrap() {
+        if self.disappear_on == Some("opendir") && Some(ino) == *self.sub.lock().unwrap() {
             run_fuse_future(remove_fuse_path(
                 &self.storage.fuse(),
                 b"/tree/sub",
@@ -527,6 +529,7 @@ impl FuseFileSystem for RacingRemoval {
                 },
             ))
             .unwrap();
+            self.injected_faults.lock().unwrap().push("opendir");
             return Err("ENOENT: child disappeared before opendir".into());
         }
         self.inner.opendir(ino, options)
@@ -540,6 +543,7 @@ impl FuseFileSystem for RacingRemoval {
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryPage, String> {
         if self.fail_child_cleanup == Some("releasedir") && Some(ino) == *self.sub.lock().unwrap() {
+            self.injected_faults.lock().unwrap().push("readdir");
             return Err("ENOENT: child disappeared during readdir".into());
         }
         self.inner.readdir(ino, dh, offset, max_entries, options)
@@ -547,6 +551,7 @@ impl FuseFileSystem for RacingRemoval {
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
         self.inner.releasedir(ino, dh)?;
         if self.fail_child_cleanup == Some("releasedir") && Some(ino) == *self.sub.lock().unwrap() {
+            self.injected_faults.lock().unwrap().push("releasedir");
             return Err(format!("{}: child releasedir failed", self.cleanup_code));
         }
         Ok(())
@@ -558,7 +563,14 @@ impl FuseFileSystem for RacingRemoval {
         options: &'a FuseRemoveOptions<'a>,
     ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
         Box::pin(async move {
-            if name == b"sub" {
+            if name == b"sub"
+                && (self.disappear_on == Some("opendir")
+                    || self.fail_child_cleanup == Some("releasedir"))
+            {
+                // Reach the directory hooks despite the runtime's early rmdir attempt.
+                return Err("ENOTEMPTY: child must be traversed before the injected fault".into());
+            }
+            if name == b"sub" && self.disappear_on == Some("rmdir") {
                 run_fuse_future(remove_fuse_path(
                     &self.storage.fuse(),
                     b"/tree/sub",
@@ -568,6 +580,7 @@ impl FuseFileSystem for RacingRemoval {
                     },
                 ))
                 .unwrap();
+                self.injected_faults.lock().unwrap().push("rmdir");
             }
             self.inner.rmdir(parent, name, options).await
         })
@@ -582,6 +595,7 @@ impl FuseFileSystem for RacingRemoval {
             let result = self.inner.unlink(parent, name, options).await?;
             if let Some(token) = &self.cancel {
                 token.cancel();
+                self.injected_faults.lock().unwrap().push("unlink");
             }
             Ok(result)
         })
@@ -600,7 +614,7 @@ impl FuseFileSystem for RacingRemoval {
 }
 #[test]
 fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
-    for disappear_on_open in [false, true] {
+    for disappear_on in ["rmdir", "opendir"] {
         let storage = MemoryVfs::new();
         run_fuse_future(mkdir_fuse_path(
             &storage.fuse(),
@@ -636,7 +650,8 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
             inner: storage.fuse(),
             storage: storage.clone(),
             cancel: None,
-            disappear_on_open,
+            disappear_on: Some(disappear_on),
+            injected_faults: Default::default(),
             sub: Default::default(),
             missing_root: false,
             fail_child_cleanup: None,
@@ -655,6 +670,7 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
             },
         ))
         .unwrap();
+        assert_eq!(*fs.injected_faults.lock().unwrap(), [disappear_on]);
         assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
         assert_eq!(
             fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
@@ -721,7 +737,8 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
         inner: storage.fuse(),
         storage: storage.clone(),
         cancel: Some(cancel.clone()),
-        disappear_on_open: false,
+        disappear_on: None,
+        injected_faults: Default::default(),
         sub: Default::default(),
         missing_root: false,
         fail_child_cleanup: None,
@@ -747,11 +764,26 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
         },
     ));
     assert!(result.unwrap_err().starts_with("ECANCELED:"));
+    assert_eq!(*fs.injected_faults.lock().unwrap(), ["unlink"]);
+    assert!(cancel.is_cancelled());
     assert_eq!(
         fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
         fs.forgets.load(std::sync::atomic::Ordering::Relaxed)
     );
-    assert!(stat_fuse_path(&storage.fuse(), b"/tree/sub/second", &Default::default()).is_ok());
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/tree/sub/first", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/tree/sub/second",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"data"
+    );
 }
 #[test]
 fn recursive_removal_reopens_bounded_batches_after_namespace_changes() {
@@ -815,7 +847,8 @@ fn recursive_mkdir_stops_when_its_root_has_disappeared() {
             inner: storage.fuse(),
             storage,
             cancel: None,
-            disappear_on_open: false,
+            disappear_on: None,
+            injected_faults: Default::default(),
             sub: Default::default(),
             missing_root: true,
             fail_child_cleanup: None,
@@ -866,7 +899,8 @@ fn vanished_children_do_not_hide_cleanup_failures() {
             inner: storage.fuse(),
             storage,
             cancel: None,
-            disappear_on_open: false,
+            disappear_on: (cleanup == "forget").then_some("rmdir"),
+            injected_faults: Default::default(),
             sub: Default::default(),
             missing_root: false,
             fail_child_cleanup: Some(cleanup),
@@ -888,6 +922,14 @@ fn vanished_children_do_not_hide_cleanup_failures() {
         .unwrap_err();
         assert!(error.starts_with(&format!("{code}:")), "{cleanup}: {error}");
         assert!(error.contains(cleanup));
+        assert_eq!(
+            *fs.injected_faults.lock().unwrap(),
+            if cleanup == "forget" {
+                ["rmdir", "forget"]
+            } else {
+                ["readdir", "releasedir"]
+            }
+        );
         assert_eq!(
             fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
             fs.forgets.load(std::sync::atomic::Ordering::Relaxed)
@@ -912,7 +954,8 @@ fn forceful_removal_preserves_failed_parent_walk_cleanup() {
             inner: storage.fuse(),
             storage,
             cancel: None,
-            disappear_on_open: false,
+            disappear_on: None,
+            injected_faults: Default::default(),
             sub: Default::default(),
             missing_root: false,
             fail_child_cleanup: None,
@@ -945,7 +988,8 @@ fn removal_root_admission_preserves_cancellation_precedence() {
             inner: storage.fuse(),
             storage,
             cancel: Some(cancel.clone()),
-            disappear_on_open: false,
+            disappear_on: None,
+            injected_faults: Default::default(),
             sub: Default::default(),
             missing_root: true,
             fail_child_cleanup: None,
@@ -992,7 +1036,8 @@ fn recursive_mkdir_preserves_missing_walk_cleanup_without_creating_parents() {
             inner: storage.fuse(),
             storage: storage.clone(),
             cancel: None,
-            disappear_on_open: false,
+            disappear_on: None,
+            injected_faults: Default::default(),
             sub: Default::default(),
             missing_root: false,
             fail_child_cleanup: None,

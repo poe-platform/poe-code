@@ -8,6 +8,26 @@ import { MockDav } from "./migration/fs/webdav/mock.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const [name, code] of [["missing", "ENOENT"], ["file", "ENOTDIR"]]) test(`WebDAV atomic rmdir rejects ${name} before invoking the host`, async () => {
+  const server = new MockDav();
+  server.files.set("/file", bytes("keep"));
+  let calls = 0;
+  const baseUrl = "https://example.test/dav/";
+  const fs = createWebDavFuseFileSystem({ baseUrl, fetch: server.fetch, atomicEmptyDirectory: {
+    namespaceUrl: baseUrl,
+    async removeEmptyDirectory(request) {
+      calls++;
+      return { operation: request.operation, namespaceUrl: request.namespaceUrl, path: request.path, outcome: "removed" };
+    },
+  } });
+  try {
+    await assert.rejects(fs.rmdir!(fs.root, bytes(name!)), { code });
+    assert.equal(calls, 0);
+    assert.deepEqual(server.files.get("/file"), bytes("keep"));
+    assert.ok(server.requests.every(request => request.init.method === "PROPFIND"));
+  } finally { await fs.destroy(); }
+});
+
 for (const versioned of [false, true]) for (const populated of [false, true]) test(`WebDAV recursive removal keeps sibling prefixes: populated=${populated}, validator=${versioned}`, async () => {
   const server = new MockDav();
   if (!versioned) {

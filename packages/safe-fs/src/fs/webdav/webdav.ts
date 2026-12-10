@@ -638,8 +638,8 @@ class WebDavTransport {
       async rmdir(parent, input, options = {}) {
         mutation(options); if (options.expected !== undefined || options.returnReceipt) return error("ENOTSUP");
         const path = child(inode(parent), component(input));
+        if ((await inspect(path, options)).type !== "directory") return error("ENOTDIR");
         if (!host.atomicEmptyDirectory) {
-          if ((await inspect(path, options)).type !== "directory") return error("ENOTDIR");
           if ((await host.entries(path, "1", options, true, host.maxEntries)).size > 1) return error("ENOTEMPTY");
           return error("ENOTSUP");
         }

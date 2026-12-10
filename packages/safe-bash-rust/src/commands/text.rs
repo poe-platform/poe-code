@@ -193,6 +193,7 @@ impl SedFile<'_> {
         self.unterminated = record.unterminated;
         if self.unbuffered {
             self.flush()?;
+            self.stream.flush()?;
         }
         Ok(())
     }
@@ -4511,15 +4512,21 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 .first()
                 .map(|a| eval_awk_text(a, state))
                 .unwrap_or_default();
-            if name.is_empty() || name == "/dev/stdout" {
-                if !state.output.flush() {
-                    state.runtime_err = Some(String::new());
-                }
-            } else if name != "/dev/stderr"
-                && !state
-                    .redirects
-                    .contains_key(&absolute_operand(&state.cwd, &name))
-            {
+            if (name.is_empty() || name == "/dev/stdout") && !state.output.flush() {
+                state.runtime_err = Some(String::new());
+                return Some(Scalar::Number(-1.0));
+            }
+            let result = if name.is_empty() {
+                state.redirects.values_mut().try_for_each(FuseOutputStream::flush)
+            } else if name == "/dev/stdout" || name == "/dev/stderr" {
+                Ok(())
+            } else if let Some(stream) = state.redirects.get_mut(&absolute_operand(&state.cwd, &name)) {
+                stream.flush()
+            } else {
+                return Some(Scalar::Number(-1.0));
+            };
+            if let Err(error) = result {
+                state.set_var("ERRNO", Scalar::Text(error));
                 return Some(Scalar::Number(-1.0));
             }
             Some(Scalar::Number(0.0))

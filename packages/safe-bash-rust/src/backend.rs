@@ -155,7 +155,7 @@ impl HybridBackend {
         limits: &ShellLimits,
         fs: Arc<dyn FuseFileSystem>,
     ) -> Option<Result<CommandResult, String>> {
-        self.execute_native_input(script, cwd, env, Some(stdin), None, timeout_ms, limits, fs)
+        self.execute_native_input(script, cwd, env, Some(stdin), None, timeout_ms, limits, fs, None)
     }
 
     pub(crate) fn execute_native_input(
@@ -168,9 +168,10 @@ impl HybridBackend {
         timeout_ms: Option<u64>,
         limits: &ShellLimits,
         fs: Arc<dyn FuseFileSystem>,
+        cancel: Option<crate::CancellationToken>,
     ) -> Option<Result<CommandResult, String>> {
         self.used_typescript_bridge.store(false, Ordering::Relaxed);
-        let mut budget = ExecutionBudget::new(limits.clone(), timeout_ms);
+        let mut budget = ExecutionBudget::with_token(limits.clone(), timeout_ms, cancel.unwrap_or_default());
         budget.sleep_wait.clone_from(&self.sleep_wait);
         let allow_fallback = self.mode == BackendMode::Hybrid && stream.is_none();
         let mut shell_cwd = shell_text(cwd).into_owned();

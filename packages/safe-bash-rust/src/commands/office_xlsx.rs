@@ -1865,6 +1865,9 @@ pub(in crate::commands) fn read_xlsx(
 
 #[cfg(test)]
 mod tests {
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
+    };
     #[test]
     fn empty_string_and_blank_database_cells_survive_reopening() {
         use crate::commands::structured::{JVal, parse_json_stream};
@@ -1930,8 +1933,8 @@ mod tests {
     }
 
     use super::*;
+    use crate::MemoryVfs;
     use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
-    use crate::{MemoryVfs, SafeBashFs};
 
     #[test]
     fn array_string_semantics_survive_xlsx_reopening() {
@@ -2577,25 +2580,58 @@ mod tests {
             ("xl/worksheets/sheet1.xml", b"<worksheet>".as_slice()),
         ]));
         let fs = MemoryVfs::new();
-        fs.mkdir_all("/output").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            b"/output",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         for input in invalid {
             assert!(export_xlsx(&input, 100_000).is_err());
-            fs.write_file("/input.ods", &input).unwrap();
-            fs.write_file("/output/input.xlsx", b"keep destination")
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.ods",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/output/input.xlsx",
+                b"keep destination",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = crate::commands::archive::try_run_archive_command(
                 "soffice",
                 &["--convert-to", "xlsx", "--outdir", "/output", "/input.ods"].map(String::from),
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert!(!result.stderr.is_empty());
-            assert_eq!(fs.read_file("/input.ods").unwrap(), input);
             assert_eq!(
-                fs.read_file("/output/input.xlsx").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.ods",
+                    &Default::default()
+                ))
+                .unwrap(),
+                input
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output/input.xlsx",
+                    &Default::default()
+                ))
+                .unwrap(),
                 b"keep destination"
             );
         }

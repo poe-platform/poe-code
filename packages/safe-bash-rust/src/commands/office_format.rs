@@ -362,13 +362,17 @@ pub(in crate::commands) fn archive(
 #[cfg(test)]
 mod tests {
     use super::super::super::cmd_soffice;
+    use crate::MemoryVfs;
     use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
-    use crate::{MemoryVfs, SafeBashFs};
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
+    };
 
     fn assert_pdf_matches(actual: &[u8], expected: &[u8], context: &str) {
         let read = super::super::super::pdf_reader::read;
         let (actual, _) = read(actual, "").unwrap_or_else(|e| panic!("{context}: actual: {e}"));
-        let (expected, _) = read(expected, "").unwrap_or_else(|e| panic!("{context}: expected: {e}"));
+        let (expected, _) =
+            read(expected, "").unwrap_or_else(|e| panic!("{context}: expected: {e}"));
         assert_eq!(actual.version, expected.version, "{context}");
         assert_eq!(actual.info, expected.info, "{context}");
         assert_eq!(actual.page_w, expected.page_w, "{context}");
@@ -448,10 +452,36 @@ mod tests {
                     target.split(':').next().unwrap()
                 };
                 let dest = format!("/out/{}.{}", name.rsplit_once('.').unwrap().0, extension);
-                fs.mkdir_all("/out").unwrap();
-                fs.write_file(&path, &bytes).unwrap();
-                fs.write_file(&dest, b"destination sentinel").unwrap();
-                fs.write_file("/unrelated", b"keep").unwrap();
+                run_fuse_future(mkdir_fuse_path(
+                    &fs.fuse(),
+                    b"/out",
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path.as_bytes(),
+                    &bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    dest.as_bytes(),
+                    b"destination sentinel",
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/unrelated",
+                    b"keep",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let cat = text("target") == "cat";
                 let args = if cat {
                     vec!["--cat".into(), path.clone()]
@@ -460,12 +490,18 @@ mod tests {
                         .map(String::from)
                         .to_vec()
                 };
-                let result = cmd_soffice(&args, "/", &fs);
+                let result =
+                    cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
                 let expected = decode(text("hex"));
                 let actual = if cat {
                     result.stdout.as_bytes().to_vec()
                 } else {
-                    fs.read_file(&dest).unwrap()
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        dest.as_bytes(),
+                        &Default::default(),
+                    ))
+                    .unwrap()
                 };
                 let parts = crate::commands::structured::read_office_archive(&expected);
                 let same = if target == "pdf" && expected.starts_with(b"%PDF-") {
@@ -502,13 +538,34 @@ mod tests {
                 }
                 if cat || !text("stderr").is_empty() {
                     assert_eq!(
-                        fs.read_file(&dest).unwrap(),
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            dest.as_bytes(),
+                            &Default::default()
+                        ))
+                        .unwrap(),
                         b"destination sentinel",
                         "{name}"
                     );
                 }
-                assert_eq!(fs.read_file(&path).unwrap(), bytes);
-                assert_eq!(fs.read_file("/unrelated").unwrap(), b"keep");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        path.as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    bytes
+                );
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/unrelated",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"keep"
+                );
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -562,10 +619,36 @@ mod tests {
                 let destination = text("dest");
                 let context = format!("{path} {target}");
                 let fs = MemoryVfs::new();
-                fs.mkdir_all("/out").unwrap();
-                fs.write_file(path, &bytes).unwrap();
-                fs.write_file(destination, b"existing output").unwrap();
-                fs.write_file("/unrelated", b"keep").unwrap();
+                run_fuse_future(mkdir_fuse_path(
+                    &fs.fuse(),
+                    b"/out",
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path.as_bytes(),
+                    &bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    destination.as_bytes(),
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/unrelated",
+                    b"keep",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let args = if target == "cat" {
                     vec!["--cat".into(), path.into()]
                 } else {
@@ -573,7 +656,8 @@ mod tests {
                         .map(String::from)
                         .to_vec()
                 };
-                let result = cmd_soffice(&args, "/", &fs);
+                let result =
+                    cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("exitCode")
                 };
@@ -584,7 +668,12 @@ mod tests {
                 );
                 assert_eq!(result.stdout, text("stdout"), "{context}");
                 assert_eq!(result.stderr, text("stderr"), "{context}");
-                let actual = fs.read_file(destination).unwrap();
+                let actual = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    destination.as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap();
                 let expected = super::super::super::hex_dec(text("hex"));
                 if target == "pdf" && expected.starts_with(b"%PDF-") {
                     assert_pdf_matches(&actual, &expected, &context);
@@ -597,8 +686,24 @@ mod tests {
                 } else {
                     assert_eq!(actual, expected, "{context}");
                 }
-                assert_eq!(fs.read_file(path).unwrap(), bytes);
-                assert_eq!(fs.read_file("/unrelated").unwrap(), b"keep");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        path.as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    bytes
+                );
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/unrelated",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"keep"
+                );
             }
         }
     }

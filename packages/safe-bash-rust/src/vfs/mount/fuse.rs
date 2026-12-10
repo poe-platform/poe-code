@@ -18,10 +18,19 @@ pub struct FuseMount {
     pub read_only: bool,
 }
 
+/// Select a non-directory inode by lookup from a retained source parent.
+/// The mount acquires and owns its reference; the caller keeps its own tokens.
+pub struct FuseLeafMount {
+    pub mount: FuseMount,
+    pub parent: FuseInode,
+    pub name: Vec<u8>,
+}
+
 #[derive(Default)]
 struct Route {
     children: Vec<(Vec<u8>, usize)>,
     mount: Option<usize>,
+    leaf: bool,
 }
 #[derive(Clone)]
 struct Node {
@@ -155,6 +164,38 @@ impl State {
     }
 }
 impl MountFuse {
+    pub fn with_leaves(mut mounts: Vec<FuseMount>, leaves: Vec<FuseLeafMount>) -> Result<Self, String> {
+        let mut sources = Vec::with_capacity(leaves.len());
+        for leaf in leaves {
+            component(&leaf.name)?;
+            sources.push((mounts.len(), leaf.parent, leaf.name));
+            mounts.push(leaf.mount);
+        }
+        let mut fs = Self::new(mounts)?;
+        for (mount, parent, name) in sources {
+            let state = fs.state.get_mut().unwrap();
+            let id = fs.roots[mount];
+            let node = state.nodes.get_mut(&id).unwrap();
+            let route = node.route.unwrap();
+            if route == 0 || !fs.routes[route].children.is_empty() {
+                return Err(error("ENOTDIR", "leaf mount cannot contain mount routes"));
+            }
+            let core = &fs.mounts[mount].core;
+            core.access(parent, 1, &Default::default())?;
+            let entry = core.lookup(parent, &name, &Default::default())?;
+            state.identities.remove(&(mount, node.backing, node.route, id));
+            node.backing = Some(entry.ino);
+            node.backing_references = 1;
+            node.kind = entry.stat.metadata.kind;
+            state.identities.insert((mount, node.backing, node.route, id), id);
+            fs.routes[route].leaf = true;
+            if node.kind == VfsEntryKind::Directory {
+                return Err(error("EISDIR", "leaf mount source is a directory"));
+            }
+        }
+        Ok(fs)
+    }
+
     pub fn new(mounts: Vec<FuseMount>) -> Result<Self, String> {
         let mut routes = vec![Route::default()];
         let mut mount_routes = Vec::new();
@@ -535,15 +576,16 @@ impl MountFuse {
         while position.synthetic < children.len() && entries.len() < maximum {
             options.check()?;
             let (name, route) = &children[position.synthetic];
-            if let Some(mount) = self.routes[*route].mount {
+            let kind = if let Some(mount) = self.routes[*route].mount {
                 let core = &self.mounts[mount].core;
-                if core.getattr(core.root(), None, options)?.metadata.kind
-                    != VfsEntryKind::Directory
-                {
+                let backing = self.state.lock().unwrap().nodes[&self.roots[mount]].backing.unwrap();
+                let kind = core.getattr(backing, None, options)?.metadata.kind;
+                if !self.routes[*route].leaf && kind != VfsEntryKind::Directory {
                     return Err(error("ENOTDIR", "mounted root is not a directory"));
                 }
                 options.check()?;
-            }
+                kind
+            } else { VfsEntryKind::Directory };
             position.ordinal = position
                 .ordinal
                 .checked_add(1)
@@ -551,7 +593,7 @@ impl MountFuse {
             position.synthetic += 1;
             entries.push(FuseDirectoryEntry {
                 name: name.clone(),
-                kind: VfsEntryKind::Directory,
+                kind,
                 cookie: position.ordinal,
             });
         }
@@ -832,10 +874,10 @@ impl FuseFileSystem for MountFuse {
         let route = self.route_child(&node, name);
         if let Some(mount) = route.and_then(|route| self.routes[route].mount) {
             let core = &self.mounts[mount].core;
-            let backing = core.root();
+            let backing = self.state.lock().unwrap().nodes[&self.roots[mount]].backing.unwrap();
             let stat = core.getattr(backing, None, options)?;
             options.check()?;
-            if stat.metadata.kind != VfsEntryKind::Directory {
+            if !self.routes[route.unwrap()].leaf && stat.metadata.kind != VfsEntryKind::Directory {
                 return Err(error("ENOTDIR", "mounted root is not a directory"));
             }
             return self.retain_entry(

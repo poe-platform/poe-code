@@ -407,3 +407,4 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
   }
   return Object.freeze(cases);
 }
+export { fuseAtomicInspections, fuseCommitGuard } from "../fs/fuse-atomic.js";

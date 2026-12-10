@@ -7,8 +7,7 @@ import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { mkdirFusePath, rmdirFusePath } from "../src/fs/fuse-path-mutations.js";
 import { statFusePath } from "../src/fs/fuse-runtime.js";
-import { Shell } from "../../safe-bash/src/core.js";
-import { findCommands } from "safe-bash-command-find";
+
 
 it("retains the S3 directory-removal profile through mounts and read-only views", async () => {
   const storage = createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["test"] }), bucket: "test" });
@@ -27,27 +26,6 @@ it("retains the S3 directory-removal profile through mounts and read-only views"
   } finally { await mount.destroy(); await readonly.destroy(); await storage.destroy(); await strict.destroy(); }
 });
 
-it("find refuses snapshot directory removal before delegating while strict paths still work", async () => {
-  const storage = createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["test"] }), bucket: "test" });
-  const strict = createMemoryFuseFileSystem();
-  await mkdirFusePath(storage, "/empty");
-  await mkdirFusePath(strict, "/empty");
-  const mount = createMountFuseFileSystem([
-    { path: "/", core: strict, readOnly: false },
-    { path: "/remote", core: storage, readOnly: false }
-  ]);
-  const remove = vi.spyOn(storage, "rmdir");
-  const shell = new Shell({ fs: mount }).use(findCommands());
-  try {
-    const refused = await shell.exec("find /remote/empty -delete");
-    expect(refused.exitCode).toBe(1);
-    expect(remove).not.toHaveBeenCalled();
-    expect((await statFusePath(storage, "/empty")).type).toBe("directory");
-    const deleted = await shell.exec("find /empty -delete");
-    expect(deleted.exitCode, deleted.stderr).toBe(0);
-    await expect(statFusePath(strict, "/empty")).rejects.toMatchObject({ code: "ENOENT" });
-  } finally { await shell.dispose(); await mount.destroy(); await storage.destroy(); await strict.destroy(); }
-});
 
 for (const side of ["upper", "lower"] as const) for (const late of [false, true]) {
   it(`overlay refuses snapshot upper removal of a ${side} directory with late profile=${late}`, async () => {
@@ -74,6 +52,7 @@ for (const side of ["upper", "lower"] as const) for (const late of [false, true]
     } finally { await overlay.destroy(); await upper.destroy(); await lower.destroy(); }
   });
 }
+
 
 it("a strict overlay upper can hide a snapshot lower without delegating lower removal", async () => {
   const upper = createMemoryFuseFileSystem();

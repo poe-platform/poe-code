@@ -1,6 +1,7 @@
 import { getSystemErrorName } from "node:util";
 import { FsError, isErrnoCode } from "../contracts/errors.js";
 import type { NativeSeekBinding } from "#safe-fs-native-seek";
+export type { NativeRealBinding, NativeRealStat, NativeSeekBinding } from "#safe-fs-native-seek";
 
 export async function loadNativeSeekBinding(signal?: AbortSignal): Promise<NativeSeekBinding> {
   signal?.throwIfAborted();

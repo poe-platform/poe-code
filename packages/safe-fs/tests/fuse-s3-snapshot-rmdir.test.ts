@@ -5,8 +5,7 @@ import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { mkdirFusePath, rmdirFusePath } from "../src/fs/fuse-path-mutations.js";
 import { readFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
-import { Shell } from "../../safe-bash/src/core.js";
-import { findCommands } from "safe-bash-command-find";
+
 
 it("mounts retain the S3 removal profile only for writable routes", async () => {
   const storage = createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["test"] }), bucket: "test" });
@@ -22,19 +21,6 @@ it("mounts retain the S3 removal profile only for writable routes", async () => 
   } finally { await mount.destroy(); await readonly.destroy(); await storage.destroy(); }
 });
 
-it("find refuses the S3 snapshot-removal profile before deleting a directory", async () => {
-  const storage = createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["test"] }), bucket: "test" });
-  const shell = new Shell({ fs: storage }).use(findCommands());
-  try {
-    await mkdirFusePath(storage, "/empty");
-    expect(await statFusePath(storage, "/")).toMatchObject({ snapshotRmdir: true });
-    const remove = vi.spyOn(storage, "rmdir");
-    const result = await shell.exec("find /empty -delete");
-    expect(result.exitCode).toBe(1);
-    expect(remove).not.toHaveBeenCalled();
-    expect((await statFusePath(storage, "/empty")).type).toBe("directory");
-  } finally { await shell.dispose(); await storage.destroy(); }
-});
 
 it("S3 marker removal preserves a child arriving after the emptiness snapshot", async () => {
   const transport = new MockS3Client({ buckets: ["test"] });
@@ -54,6 +40,7 @@ it("S3 marker removal preserves a child arriving after the emptiness snapshot", 
   } finally { await storage.destroy(); }
 });
 
+
 it("S3 marker removal requires the marker in its completed listing", async () => {
   const transport = new MockS3Client({ buckets: ["test"] });
   await transport.putObject({ Bucket: "test", Key: "empty/", Body: new Uint8Array() });
@@ -66,6 +53,7 @@ it("S3 marker removal requires the marker in its completed listing", async () =>
     await expect(transport.headObject({ Bucket: "test", Key: "empty/" })).resolves.toMatchObject({ ContentLength: 0 });
   } finally { await storage.destroy(); }
 });
+
 
 it("S3 marker removal bounds empty listing pages before deletion", async () => {
   const transport = new MockS3Client({ buckets: ["test"] });

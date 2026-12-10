@@ -1,14 +1,17 @@
-import { mkdirFusePath, setattrFusePath, renameFusePath } from '../src/fs/fuse-path-mutations.js';
-import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from '../src/fs/fuse-runtime.js';
+import { mkdirFusePath, setattrFusePath, renameFusePath } from "@poe-code/safe-fs";
+import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from "@poe-code/safe-fs";
 import { expect, test, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
-import type { FuseFileSystem } from "../src/contracts/index.js";
-import { Shell } from "../../safe-bash/src/index.js";
-import { diffPatchCommands } from "../../safe-bash/src/commands/diff-patch/index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/fs/mount";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { Shell } from "../../src/shell/shell.js";
+import { diffPatchCommands } from "../../src/commands/diff-patch/index.js";
+
 
 const bytes = (text: string) => new TextEncoder().encode(text);
+
 const change = "--- target\n+++ target\n@@ -1 +1 @@\n-old\n+new\n";
+
 async function fixture(mounted: boolean) {
   const backend = createMemoryFuseFileSystem();
   const fs: FuseFileSystem = mounted ? createMountFuseFileSystem([{path: "/", core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/work", core: backend, readOnly: false}]) : backend;
@@ -20,6 +23,7 @@ async function fixture(mounted: boolean) {
   const shell = new Shell({ fs: fs }).use(diffPatchCommands());
   return { fs, backend, core: backend, shell, root: mounted ? "" : "/work" };
 }
+
 for (const mounted of [false, true]) {
   for (const piped of [false, true]) test(`${mounted ? "mounted" : "direct"} native patch ${piped ? "pipeline" : "input"} preserves mode and reverses`, async () => {
     const { fs, shell } = await fixture(mounted);
@@ -47,6 +51,7 @@ for (const mounted of [false, true]) {
     } finally { await shell.dispose(); }
   });
 }
+
 for (const conflict of ["target", "ancestor", "failure", "cancel"] as const) test(`native patch handles ${conflict} before publication`, async () => {
   const { fs, backend, core, shell, root } = await fixture(false);
   const original = core.publish!.bind(core);
@@ -72,6 +77,7 @@ for (const conflict of ["target", "ancestor", "failure", "cancel"] as const) tes
   } finally { await shell.dispose(); }
 });
 
+
 test("native patch preserves UTF-8 bytes and missing final newlines", async () => {
   const { fs, shell } = await fixture(false);
   await writeFuseFile(fs, "/work/target", bytes("old☃"));
@@ -82,6 +88,7 @@ test("native patch preserves UTF-8 bytes and missing final newlines", async () =
     expect(await readFuseFile(fs, "/work/target")).toEqual(bytes("new★"));
   } finally { await shell.dispose(); }
 });
+
 
 test("native patch preserves the published prefix when a later file fails", async () => {
   const { fs, core, shell } = await fixture(false);
@@ -100,6 +107,7 @@ test("native patch preserves the published prefix when a later file fails", asyn
     expect((await readFuseDirectory(fs, "/work")).some(entry => new TextDecoder().decode(entry.name).startsWith(".patch-"))).toBe(false);
   } finally { await shell.dispose(); }
 });
+
 
 for (const operation of ["create", "delete"] as const) test(`native patch refuses a competing ${operation} entry`, async () => {
   const { fs, backend, core, shell, root } = await fixture(false);
@@ -127,6 +135,7 @@ for (const operation of ["create", "delete"] as const) test(`native patch refuse
   } finally { await shell.dispose(); }
 });
 
+
 test("patch refuses absent native publication without changing the target", async () => {
   const { backend, shell } = await fixture(false);
   await shell.dispose();
@@ -140,6 +149,7 @@ test("patch refuses absent native publication without changing the target", asyn
     expect(await readFuseFile(backend, "/work/target")).toEqual(bytes("old\n"));
   } finally { await unsupported.dispose(); }
 });
+
 
 test("native patch preserves unmatched non-UTF-8 target bytes and records the reject", async () => {
   const { fs, shell } = await fixture(false);

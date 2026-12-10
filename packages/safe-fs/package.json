@@ -170,6 +170,10 @@
       "browser": "./dist/storage.js",
       "worker": "./dist/storage.js",
       "import": "./dist/storage.js"
+    },
+    "./testing/native": {
+      "types": "./dist/node/native-seek.d.ts",
+      "import": "./dist/node/native-seek.js"
     }
   },
   "files": [

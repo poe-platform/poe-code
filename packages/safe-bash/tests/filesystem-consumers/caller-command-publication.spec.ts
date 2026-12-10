@@ -1,11 +1,12 @@
-import { mkdirFusePath, setattrFusePath } from '../src/fs/fuse-path-mutations.js';
-import { writeFuseFile, readFuseFile, readFuseDirectory, statFusePath } from '../src/fs/fuse-runtime.js';
+import { mkdirFusePath, setattrFusePath } from "@poe-code/safe-fs";
+import { writeFuseFile, readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs";
 import { expect, test, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "../src/index.js";
-import { Shell } from "../../safe-bash/src/core.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { Shell } from "../../src/shell/shell.js";
 import { zipCommands } from "safe-bash-command-zip";
 import { unzipCommands } from "safe-bash-command-unzip";
 import { applyPatchCommands } from "safe-bash-command-apply-patch";
+
 
 test("caller-backed ZIP creation and update preserve binary members", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -30,6 +31,7 @@ test("caller-backed ZIP creation and update preserve binary members", async () =
   } finally { await shell.dispose(); }
 });
 
+
 test("caller-backed apply_patch updates conditional targets", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/target", new TextEncoder().encode("old\n"));
@@ -44,6 +46,7 @@ test("caller-backed apply_patch updates conditional targets", async () => {
     expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["target"]);
   } finally { await shell.dispose(); }
 });
+
 
 for (const command of ["zip", "apply_patch"] as const) test(`caller-backed ${command} preserves targets on publication failure`, async () => {
   const fs = createMemoryFuseFileSystem();
@@ -61,6 +64,7 @@ for (const command of ["zip", "apply_patch"] as const) test(`caller-backed ${com
     expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["target"]);
   } finally { publish.mockRestore(); await shell.dispose(); }
 });
+
 
 for (const failure of ["conflict", "limit", "cancel"] as const) test(`caller apply_patch rejects ${failure} without replacing bytes`, async () => {
   const fs = createMemoryFuseFileSystem();

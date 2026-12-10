@@ -1,12 +1,16 @@
 import { expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { readFuseDirectory, resolveFusePath } from "../src/fs/fuse-runtime.js";
-import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseDirectory, resolveFusePath } from "@poe-code/safe-fs";
+import { descriptorFileSystem } from "../../src/shell/descriptor-filesystem.js";
+
 const sink = { async write() { } };
+
 const input = () => ({ stdin: (async function* () { })(), stdout: sink, stderr: sink });
+
 const names = (entries: readonly {
     name: Uint8Array;
 }[]) => entries.map(e => new TextDecoder().decode(e.name));
+
 it("enumerates the caller's live sparse fd map and filters closed descriptors", async () => {
     const memory = createMemoryFuseFileSystem(), io = input();
     const a = { output: sink, closed: false }, b = { output: sink, closed: true };
@@ -32,6 +36,7 @@ it("enumerates the caller's live sparse fd map and filters closed descriptors", 
         expect(cleanupFailures).toEqual([]);
     }
 });
+
 it("enumerates default stdin stdout and stderr without materializing another fd table", async () => {
     const cleanupFailures: unknown[] = [];
     const memory = createMemoryFuseFileSystem(), core = descriptorFileSystem(memory, input(), 100, () => { throw new Error("limit"); }, cleanupFailures);

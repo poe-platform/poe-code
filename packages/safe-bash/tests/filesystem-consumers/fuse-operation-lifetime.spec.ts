@@ -1,20 +1,23 @@
-import { mkdirFusePath, removeFusePath } from '../src/fs/fuse-path-mutations.js';
-import { writeFuseFile } from '../src/fs/fuse-runtime.js';
-import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import { mkdirFusePath, removeFusePath } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { gzipSync } from "node:zlib";
-import { readFuseDirectory } from "../src/runtime-core.js";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { decodedContext } from "../../safe-bash-compression-engine/src/decoded-input.js";
-import { collect, input } from "../../safe-bash-io-engine/src/internal.js";
-import { FileOperation } from "../../safe-bash-compression-engine/src/file-operation.js";
-import { createCommandArguments } from "../../safe-bash-contracts/src/command.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { decodedContext } from "safe-bash-compression-engine/decoded-input";
+import { collect, input } from "safe-bash-io-engine/internal";
+import { FileOperation } from "safe-bash-compression-engine/file-operation";
+import { createCommandArguments } from "safe-bash-contracts/command";
+
 const bytes = (value: string) => new TextEncoder().encode(value);
+
 function operation(fs: FuseFileSystem) {
     return new FileOperation({ command: "probe", args: createCommandArguments([]).args, fs: fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () { })(),
         stdout: { async write() { } }, stderr: { async write() { } }, });
 }
+
 it("rejects cached native operations after compression retirement has cleaned up", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -26,6 +29,7 @@ it("rejects cached native operations after compression retirement has cleaned up
     await expect(core.release(entry.ino, fh)).rejects.toMatchObject({ code: "EBADF" });
     await expect(core.forget(entry.ino, 1)).rejects.toMatchObject({ code: "EBADF" });
 });
+
 it("waits for a late native acquisition and cleans it before compression retirement settles", async () => {
     let memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -51,6 +55,7 @@ it("waits for a late native acquisition and cleans it before compression retirem
     await closing;
     expect(forget).toHaveBeenCalledOnce();
 });
+
 it("retirement waits for cleanup of a native open acquired after cancellation", async () => {
     let memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -83,6 +88,7 @@ it("retirement waits for cleanup of a native open acquired after cancellation", 
     expect(release).toHaveBeenCalledOnce();
     await expect(core.forget(entry.ino, 1)).rejects.toMatchObject({ code: "EBADF" });
 });
+
 it("owns a Buffer lookup name before deferring the compression operation", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -95,6 +101,7 @@ it("owns a Buffer lookup name before deferring the compression operation", async
     await core.forget(entry.ino, 1);
     await work.close();
 });
+
 it("snapshots native compression options before deferring admission", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -114,6 +121,7 @@ it("snapshots native compression options before deferring admission", async () =
     await core.forget(entry.ino, 1);
     await work.close();
 });
+
 it("decoded command input cannot bypass decompression through the backing native core", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file.gz", gzipSync(bytes("needle\n")));
@@ -124,6 +132,7 @@ it("decoded command input cannot bypass decompression through the backing native
     }, {});
     expect(await collect(input(context, "/file.gz"), context.signal)).toEqual(bytes("needle\n"));
 });
+
 it("decoded directory listing retains native pages without decoding unopened files", async () => {
     const memory = createMemoryFuseFileSystem();
     await mkdirFusePath(memory, "/directory");
@@ -147,6 +156,7 @@ it("decoded directory listing retains native pages without decoding unopened fil
     }
     expect(destroy).not.toHaveBeenCalled();
 });
+
 it("native compression destruction releases owned pins but preserves its shared backend", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -167,6 +177,7 @@ it("native compression destruction releases owned pins but preserves its shared 
     await expect(raw.getattr(independent.ino)).resolves.toMatchObject({ size: 6n });
     await raw.forget(independent.ino, 1);
 });
+
 it("compression owns directory handles and retires only its own native authority", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
@@ -184,6 +195,7 @@ it("compression owns directory handles and retires only its own native authority
     expect(await raw.readdir(raw.root, independent, 0n, 1)).toMatchObject({ entries: [{ name: bytes("file") }] });
     await raw.releasedir(raw.root, independent);
 });
+
 it("compression retirement drains a directory acquisition and its delayed cleanup", async () => {
     let memory = createMemoryFuseFileSystem();
 const raw = memory;
@@ -213,6 +225,7 @@ const raw = memory;
     await closing;
     expect(releasedir).toHaveBeenCalledOnce();
 });
+
 it("compression snapshots directory options and drains a pending directory page", async () => {
     let memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));

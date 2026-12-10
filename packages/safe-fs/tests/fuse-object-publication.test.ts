@@ -9,11 +9,12 @@ import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { compareFuseInodes } from "../src/fs/fuse-identity.js";
 import { objectPublicationFixture as fixture } from "./helpers/object-publication.js";
-import { createPrivateSqliteStorage } from "../../safe-bash-sqlite-engine/src/sqlite-private.js";
-import { openFileOutput } from "../../safe-bash-contracts/src/filesystem-output.js";
 import { PythonFileSystem } from "../src/python/filesystem.js";
+
 const bytes = (text: string) => new TextEncoder().encode(text);
+
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+
 
 test("native object publication handles write admission without in-place backend mutations", async () => {
   const { fs } = await fixture(true, 4, store => { delete store.write; delete store.append; });
@@ -22,16 +23,6 @@ test("native object publication handles write admission without in-place backend
   expect(text(await readFuseFile(fs, "/new"))).toBe("onetwo");
 });
 
-test("native object output cannot finish successfully after unfinished cleanup discarded it", async () => {
-  const { fs, namespace } = await fixture(true);
-  const cleanups: Array<() => void | Promise<void>> = [];
-  const output = await openFileOutput({ fs, signal: new AbortController().signal,
-    registerCleanup(cleanup) { cleanups.push(cleanup); } }, "/file", { flag: "a" });
-  await output.sink.write(bytes("suffix"));
-  for (const cleanup of cleanups) await cleanup();
-  await expect(output.finish()).rejects.toMatchObject({ code: "EBADF" });
-  expect(text(await readFuseFile(namespace, "/file"))).toBe("original");
-});
 
 test.each(["guest", "teardown"] as const)("Python %s close discards a cancelled private suffix", async route => {
   const { fs, namespace } = await fixture(true);
@@ -45,6 +36,7 @@ test.each(["guest", "teardown"] as const)("Python %s close discards a cancelled 
   expect(text(await readFuseFile(namespace, "/file"))).toBe("original");
 });
 
+
 test("Python successful teardown publishes an unclosed writable descriptor", async () => {
   const { fs, namespace } = await fixture(true);
   const python = new PythonFileSystem(fs, { cwd: "/" });
@@ -53,6 +45,7 @@ test("Python successful teardown publishes an unclosed writable descriptor", asy
   await python.close();
   expect(text(await readFuseFile(namespace, "/file"))).toBe("originalsuffix");
 });
+
 
 
 test.each(["fsync", "data", "all", "truncate"] as const)("native object %s waits for backend durability after publication", async operation => {
@@ -75,6 +68,7 @@ test.each(["fsync", "data", "all", "truncate"] as const)("native object %s waits
   await writer.release();
 });
 
+
 test("native object refuses unsupported durability before publishing private bytes", async () => {
   const { fs, events } = await fixture(true, 4, store => { delete store.fsync; });
   const writer = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
@@ -85,6 +79,7 @@ test("native object refuses unsupported durability before publishing private byt
   await expect(fs.lookup(fs.root, bytes("new"))).rejects.toMatchObject({ code: "ENOENT" });
   await writer.release();
 });
+
 
 test("native object handles pin versions and publish private bytes conditionally", async () => {
   const { fs, namespace, events } = await fixture();
@@ -102,6 +97,7 @@ test("native object handles pin versions and publish private bytes conditionally
   await writer.release(); await reader.release();
 });
 
+
 test("native object discard retires only unpublished changes", async () => {
   const { fs, namespace } = await fixture(true);
   const entry = await fs.lookup(fs.root, bytes("file")), fh = await fs.open(entry.ino, { access: "readwrite" });
@@ -111,18 +107,13 @@ test("native object discard retires only unpublished changes", async () => {
   expect(text(await readFuseFile(namespace, "/file"))).toBe("saved!!!");
 });
 
+
 test("native object failed whole-file append discards its private suffix", async () => {
   const { fs, namespace } = await fixture(true), reason = new Error("producer failed");
   await expect(writeFuseFile(fs, "/file", (async function* () { yield bytes("suffix"); throw reason; })(), { flag: "a" })).rejects.toBe(reason);
   expect(text(await readFuseFile(namespace, "/file"))).toBe("original");
 });
 
-test("native object aborted command output discards its private suffix", async () => {
-  const { fs, namespace } = await fixture(true), reason = new Error("command failed");
-  const output = await openFileOutput({ fs, signal: new AbortController().signal }, "/file", { flag: "a" });
-  await output.sink.write(bytes("suffix")); await output.abort(reason);
-  expect(text(await readFuseFile(namespace, "/file"))).toBe("original");
-});
 
 test.each(["direct", "scope", "mount", "devices", "overlay", "quota"])("native object %s destruction discards outstanding private writes", async wrapper => {
   const { fs, namespace, events } = await fixture(true), lower = createMemoryFuseFileSystem();
@@ -137,16 +128,6 @@ test.each(["direct", "scope", "mount", "devices", "overlay", "quota"])("native o
   await lower.destroy();
 });
 
-test("native object SQLite private storage forwards discarded release", async () => {
-  const { fs, events } = await fixture(true);
-  const storage = await createPrivateSqliteStorage({ fs, directory: "/", signal: new AbortController().signal, maxFiles: 2 });
-  const file = await openFuseFile(storage.fs, storage.directory + "/db", { flag: "wx", access: "readwrite" });
-  await storage.fs.write!(file.ino, file.fh, 0n, bytes("private"));
-  await storage.fs.release(file.ino, file.fh, { discard: true });
-  await storage.fs.forget(file.ino, 1);
-  expect(events.publications).toBe(0);
-  await storage.close();
-});
 
 test.each([false, true])("native object deferred mount release preserves discard=%s", async discard => {
   const { fs, namespace } = await fixture(true);
@@ -156,6 +137,7 @@ test.each([false, true])("native object deferred mount release preserves discard
   await file.release({ discard }); await quota.destroy(); await mounted.destroy();
   expect(text(await readFuseFile(namespace, "/file"))).toBe(discard ? "original" : "originalsuffix");
 });
+
 
 test("native object quota over mount reports publication conflicts from release", async () => {
   const { fs } = await fixture(true);
@@ -172,18 +154,6 @@ test("native object quota over mount reports publication conflicts from release"
   expect(cleanup).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
 });
 
-test("native object SQLite failed private truncation discards its image", async () => {
-  const { fs } = await fixture(true), reason = new Error("private truncation failed"); let failing = false;
-  const backing = { ...fs, async setattr(...args: Parameters<NonNullable<typeof fs.setattr>>) {
-    const stat = await fs.setattr!(...args); if (failing) throw reason; return stat;
-  } };
-  const storage = await createPrivateSqliteStorage({ fs: backing, directory: "/", signal: new AbortController().signal, maxFiles: 2 });
-  await writeFuseFile(storage.fs, storage.directory + "/db", bytes("saved"));
-  const parent = await storage.fs.lookup(storage.fs.root, bytes(storage.directory.slice(1))); failing = true;
-  await expect(storage.fs.create!(parent.ino, bytes("db"), { flag: "w", access: "write" })).rejects.toBe(reason);
-  expect(text(await readFuseFile(storage.fs, storage.directory + "/db"))).toBe("saved");
-  await storage.fs.forget(parent.ino, 1); await storage.close();
-});
 
 test("native object spill storage bounds working pages and publishes once on release", async () => {
   const { fs, namespace, events } = await fixture(true);
@@ -197,6 +167,7 @@ test("native object spill storage bounds working pages and publishes once on rel
   expect(events.publications).toBe(1);
   expect(events.largestChunk).toBe(4);
 });
+
 
 test.each(["rename", "unlink", "replacement", "hardlink"])("native object publication retains its inode after %s", async change => {
   const { fs, namespace } = await fixture();
@@ -219,6 +190,7 @@ test.each(["rename", "unlink", "replacement", "hardlink"])("native object public
   await writer.release(); await reader.release();
 });
 
+
 test("native object pinned content does not pin an obsolete link count", async () => {
   const { fs } = await fixture();
   const reader = await openFuseFile(fs, "/file", { flag: "r" });
@@ -227,6 +199,7 @@ test("native object pinned content does not pin an obsolete link count", async (
   expect(text(await fs.read(reader.ino, reader.fh, 0n, 8))).toBe("original");
   await reader.release();
 });
+
 
 test("native object stale publication poisons its writer without overwriting another generation", async () => {
   const { fs, namespace, events } = await fixture();
@@ -241,6 +214,7 @@ test("native object stale publication poisons its writer without overwriting ano
   expect(events.publications).toBe(0);
 });
 
+
 test("native object truncating opens publish the empty generation before returning", async () => {
   const { fs, namespace, events } = await fixture();
   const writer = await openFuseFile(fs, "/file", { flag: "w" });
@@ -248,6 +222,7 @@ test("native object truncating opens publish the empty generation before returni
   expect(events.publications).toBe(1);
   await writer.release();
 });
+
 
 test.each(["scope", "mount", "devices"])("native object publication remains visible through %s", async wrapper => {
   const { fs, namespace } = await fixture();
@@ -263,6 +238,7 @@ test.each(["scope", "mount", "devices"])("native object publication remains visi
   } finally { await view.destroy(); }
 });
 
+
 test.each([false, true])("native object private shrink and growth zero removed data with spill=%s", async spill => {
   const { fs, namespace } = await fixture(spill);
   const writer = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
@@ -273,6 +249,7 @@ test.each([false, true])("native object private shrink and growth zero removed d
   await writer.release();
   expect(await readFuseFile(namespace, "/file")).toEqual(Uint8Array.of(111, 0, 0, 0, 0, 0, 0, 0));
 });
+
 
 test("native object read preserves the cancellation reason when its lease also fails", async () => {
   let started!: () => void, reject!: (reason: unknown) => void;
@@ -292,6 +269,7 @@ test("native object read preserves the cancellation reason when its lease also f
   await assertion; await reader.release();
 });
 
+
 test("native object retains store methods at construction", async () => {
   const { fs, store } = await fixture();
   store.acquireVersion = async () => { throw new Error("replaced acquisition"); };
@@ -300,6 +278,7 @@ test("native object retains store methods at construction", async () => {
   await fs.write!(writer.ino, writer.fh, 0n, bytes("held"));
   await writer.release();
 });
+
 
 test.each(["acquireVersion", "publishVersion"] as const)("native object rejects a foreign inode receipt from %s", async operation => {
   const { fs } = await fixture(false, 4, store => {
@@ -327,12 +306,14 @@ test.each(["acquireVersion", "publishVersion"] as const)("native object rejects 
   }
 });
 
+
 test("native object without publication rejects creation before changing the namespace", async () => {
   const { fs, namespace } = await fixture(false, 4, store => { delete store.publishVersion; });
   await expect(openFuseFile(fs, "/new", { flag: "wx" })).rejects.toMatchObject({ code: "ENOTSUP" });
   await expect(namespace.lookup(namespace.root, bytes("new"))).rejects.toMatchObject({ code: "ENOENT" });
   expect(text(await readFuseFile(fs, "/file"))).toBe("original");
 });
+
 
 test("native object failed acquisition removes its owned creation", async () => {
   const failure = new Error("lease failed");
@@ -343,6 +324,7 @@ test("native object failed acquisition removes its owned creation", async () => 
   await expect(namespace.lookup(namespace.root, bytes("new"))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+
 test("native object retained reads expose current permission metadata", async () => {
   const { fs } = await fixture();
   const reader = await openFuseFile(fs, "/file", { flag: "r" });
@@ -351,6 +333,7 @@ test("native object retained reads expose current permission metadata", async ()
   expect(text(await fs.read(reader.ino, reader.fh, 0n, 8))).toBe("original");
   await reader.release();
 });
+
 
 test("native object malformed publication remains poisoned when cancellation accompanies the receipt", async () => {
   const controller = new AbortController(), reason = new Error("cancelled malformed receipt");
@@ -369,6 +352,7 @@ test("native object malformed publication remains poisoned when cancellation acc
   expect(events.publications).toBe(1);
 });
 
+
 test("native object truncation returns its committed private size after cancellation", async () => {
   const controller = new AbortController();
   const { fs } = await fixture(true, 4, store => {
@@ -386,6 +370,7 @@ test("native object truncation returns its committed private size after cancella
   expect(text(await fs.read(writer.ino, writer.fh, 0n, 8))).toBe("m");
   await writer.release();
 });
+
 
 test.each(["direct", "scope", "mount", "devices", "overlay", "quota"])("native object failed truncating open discards unpublished bytes through %s", async wrapper => {
   const controller = new AbortController(), reason = new Error("cancelled truncation");
@@ -406,6 +391,7 @@ test.each(["direct", "scope", "mount", "devices", "overlay", "quota"])("native o
   await lower.destroy();
 });
 
+
 test("native object identity is preserved through independent scoped views", async () => {
   const { fs } = await fixture();
   const left = scopeFuseFileSystem(fs, () => {}, new AbortController().signal);
@@ -416,6 +402,7 @@ test("native object identity is preserved through independent scoped views", asy
     await left.forget(a.ino, 1); await right.forget(b.ino, 1);
   } finally { await left.destroy(); await right.destroy(); }
 });
+
 
 test("native object retains acquired staging methods and their receiver", async () => {
   let mutate!: () => void;
@@ -434,6 +421,7 @@ test("native object retains acquired staging methods and their receiver", async 
   expect(text(await fs.read(writer.ino, writer.fh, 0n, 8))).toBe("mineinal");
   await writer.release();
 });
+
 
 test.each(["read", "acquire"])("native object destruction cancels and drains a cooperative %s", async operation => {
   let entered!: () => void, finish!: () => void, signal: AbortSignal | undefined;
@@ -464,6 +452,7 @@ test.each(["read", "acquire"])("native object destruction cancels and drains a c
   expect(await result).toMatchObject({ code: "EBADF" });
 });
 
+
 test("native object adopts an acknowledged publication before reporting cancellation", async () => {
   const controller = new AbortController(), reason = new Error("cancelled after commit");
   const { fs, namespace, events } = await fixture(false, 4, store => {
@@ -481,6 +470,7 @@ test("native object adopts an acknowledged publication before reporting cancella
   expect(events.publications).toBe(1);
   await writer.release();
 });
+
 
 test("native object spill write reports acknowledged progress after cancellation and remains usable", async () => {
   const controller = new AbortController(), reason = new Error("cancelled after page");
@@ -500,6 +490,7 @@ test("native object spill write reports acknowledged progress after cancellation
   expect(text(await readFuseFile(namespace, "/file"))).toBe("doneinal");
 });
 
+
 test("native object private stats do not reuse the published content revision", async () => {
   const { fs, namespace } = await fixture();
   const writer = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
@@ -514,6 +505,7 @@ test("native object private stats do not reuse the published content revision", 
   await writer.release();
 });
 
+
 test("native object refuses a published revision guard after private content changes", async () => {
   const { fs } = await fixture();
   const writer = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
@@ -522,6 +514,7 @@ test("native object refuses a published revision guard after private content cha
   expect(text(await fs.read(writer.ino, writer.fh, 0n, 8))).toBe("mineinal");
   await writer.release();
 });
+
 
 test.each(["read", "write", "setattr"])("native object %s requires bigint offsets and sizes", async operation => {
   const { fs } = await fixture();
@@ -536,6 +529,7 @@ test.each(["read", "write", "setattr"])("native object %s requires bigint offset
   await writer.release();
 });
 
+
 test("native object staging admission preserves earlier writes and destruction retires its backend", async () => {
   const { fs, namespace } = await fixture();
   const writer = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
@@ -548,6 +542,7 @@ test("native object staging admission preserves earlier writes and destruction r
   expect(Reflect.get(fs, "acquireVersion")).toBeUndefined();
   expect(Reflect.get(fs, "publishVersion")).toBeUndefined();
 });
+
 
 test.each([false, true])("native object quota reserves pinned versions during namespace publication, lateReader=%s", async lateReader => {
   const { fs } = await fixture(true);
@@ -563,6 +558,7 @@ test.each([false, true])("native object quota reserves pinned versions during na
     if (reader) expect(text(await quota.read(reader.ino, reader.fh, 0n, 8))).toBe("original");
   } finally { await reader?.release(); await quota.forget(entry.ino, 1); await quota.destroy(); }
 });
+
 
 test("native object namespace publication charges shared retained content once across aliases", async () => {
   const { fs } = await fixture(true);
@@ -586,6 +582,7 @@ test("native object namespace publication charges shared retained content once a
   }
 });
 
+
 test.each(["data", "all"] as const)("native object quota refreshes synchronized %s publication accounting", async synchronization => {
   const { fs } = await fixture(true);
   const quota = createQuotaFuseFileSystem(fs, { maxBytes: 20 });
@@ -600,6 +597,7 @@ test.each(["data", "all"] as const)("native object quota refreshes synchronized 
   } finally { await reader.release(); await writer.release(); await quota.destroy(); }
 });
 
+
 test("native object quota reserves private growth separately for concurrent writers", async () => {
   const { fs } = await fixture(false, 8);
   const quota = createQuotaFuseFileSystem(fs, { maxBytes: 20 });
@@ -613,6 +611,7 @@ test("native object quota reserves private growth separately for concurrent writ
     await quota.destroy();
   }
 });
+
 
 test("native object quota keeps a releasing writer charged during a namespace scan", async () => {
   let releaseDuringScan: (() => void) | undefined;
@@ -642,6 +641,7 @@ test("native object quota keeps a releasing writer charged during a namespace sc
   finally { finish(); await closing; await quota.forget(writer.ino, 1); await quota.destroy(); }
 });
 
+
 test("native object quota truncation retains old bytes without reserving them twice", async () => {
   const { fs } = await fixture(true);
   const quota = createQuotaFuseFileSystem(fs, { maxBytes: 8 });
@@ -655,6 +655,7 @@ test("native object quota truncation retains old bytes without reserving them tw
     expect(await quota.write!(writer.ino, writer.fh, 0n, bytes("released"))).toBe(8);
   } finally { await reader.release(); await writer.release(); await quota.destroy(); }
 });
+
 
 test("native object quota restarts a scan whose writer finishes releasing during observation", async () => {
   let releaseDuringScan: (() => Promise<void>) | undefined;
@@ -676,6 +677,7 @@ test("native object quota restarts a scan whose writer finishes releasing during
   finally { await quota.forget(writer.ino, 1); await quota.destroy(); }
 });
 
+
 test("native object quota reserves the old generation pinned by another reader before writing", async () => {
   const { fs } = await fixture(false, 8);
   const quota = createQuotaFuseFileSystem(fs, { maxBytes: 16 });
@@ -687,6 +689,7 @@ test("native object quota reserves the old generation pinned by another reader b
     expect(await quota.write!(writer.ino, writer.fh, 8n, bytes("grow"))).toBe(4);
   } finally { await Promise.allSettled([reader.release(), writer.release()]); await quota.destroy(); }
 });
+
 
 test("native object quota reserves retention when a reader opens after private growth", async () => {
   const { fs } = await fixture(false, 8);
@@ -701,6 +704,7 @@ test("native object quota reserves retention when a reader opens after private g
     await current.release();
   } finally { await writer.release(); await quota.destroy(); }
 });
+
 
 test("native object quota keeps an old published generation charged until its reader closes", async () => {
   const { fs } = await fixture(false, 8);
@@ -717,6 +721,7 @@ test("native object quota keeps an old published generation charged until its re
   } finally { await Promise.allSettled([reader.release(), writer.release()]); await quota.destroy(); }
 });
 
+
 test("native object quota reserves retention before a pending private write settles", async () => {
   const { fs } = await fixture(false, 8);
   const write = fs.write!;
@@ -731,6 +736,7 @@ test("native object quota reserves retention before a pending private write sett
   try { await expect(openFuseFile(quota, "/file", { flag: "r" })).rejects.toMatchObject({ code: "ENOSPC" }); }
   finally { finish(); await pending; await writer.release(); await quota.destroy(); }
 });
+
 
 test("native object quota charges a reader acquired across a completed publication", async () => {
   let entered!: () => void, finish!: () => void;
@@ -757,6 +763,7 @@ test("native object quota charges a reader acquired across a completed publicati
   finally { await writer.release(); await quota.destroy(); }
 });
 
+
 test("native object quota reserves pinned content before a handle-less resize", async () => {
   const { fs } = await fixture(false, 8);
   const quota = createQuotaFuseFileSystem(fs, { maxBytes: 12 });
@@ -769,6 +776,7 @@ test("native object quota reserves pinned content before a handle-less resize", 
     expect((await quota.setattr!(entry.ino, { size: 12n })).size).toBe(12n);
   } finally { await reader.release(); await quota.forget(entry.ino, 1); await quota.destroy(); }
 });
+
 
 test("native object quota counts alias growth and one shared retained generation", async () => {
   const { fs } = await fixture(false, 8);
@@ -787,6 +795,7 @@ test("native object quota counts alias growth and one shared retained generation
     await writeFuseFile(quota, "/a/extra", bytes("free"));
   } finally { await Promise.allSettled([writer.release(), reader.release()]); await quota.destroy(); await mounted.destroy(); await root.destroy(); }
 });
+
 
 test("native object quota keeps unlinked current and pinned older generations charged", async () => {
   const { fs } = await fixture(false, 8);

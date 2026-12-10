@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { objectPublicationFixture as fixture, createObjectPublicationTestStore } from "./helpers/object-publication.js";
 import { createObjectFilePublicationConformanceCases } from "../src/testing/object-publication.js";
-import { openFuseFile, readFuseFile, writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
+import { openFuseFile, readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { removeFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
@@ -10,15 +10,17 @@ import { PythonFileSystem } from "../src/python/index.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 import { FsError } from "../src/contracts/errors.js";
 import type { ObjectPublicationVersion } from "../src/fs/object-publication/fuse.js";
-import { Shell } from "../../safe-bash/src/shell/shell.js";
-import { createArchiveCommands } from "../../safe-bash/src/commands/archive/index.js";
+
 const bytes = (text: string) => new TextEncoder().encode(text);
+
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
+
 
 for (const conformance of createObjectFilePublicationConformanceCases({ async createFixture() {
   const { store, events } = await createObjectPublicationTestStore();
   return { store, dispose() { expect(events.released).toBe(events.acquired); } };
 } })) it(conformance.name, conformance.run);
+
 
 it("supports Python reads over a native object backend", async () => {
   const fs = createS3FuseFileSystem({ bucket: "objects", transport: new MockS3Client({ buckets: ["objects"] }) });
@@ -29,6 +31,7 @@ it("supports Python reads over a native object backend", async () => {
     expect(text(await service.dispatch({ op: "read", args: [descriptor, 15, 0] }) as Uint8Array)).toBe("canonical input");
   } finally { await service.close(); await fs.destroy(); }
 });
+
 
 it("keeps Python null descriptors outside the object publication store", async () => {
   const { fs, events, namespace } = await fixture();
@@ -51,6 +54,7 @@ it("keeps Python null descriptors outside the object publication store", async (
   } finally { await service.close(); await devices.destroy(); }
 });
 
+
 it("pins old reads and publishes private changes on sync and release", async () => {
   const { fs, namespace } = await fixture();
   const reader = await openFuseFile(fs, "/file", { flag: "r" });
@@ -65,6 +69,7 @@ it("pins old reads and publishes private changes on sync and release", async () 
   expect(text(await readFuseFile(namespace, "/file"))).toBe("NEWg");
 });
 
+
 it("rejects conflicting writers without replacing the acknowledged publication", async () => {
   const { fs, namespace } = await fixture(false, 8);
   const first = await openFuseFile(fs, "/file", { flag: "r", access: "write" });
@@ -75,6 +80,7 @@ it("rejects conflicting writers without replacing the acknowledged publication",
   await expect(second.release()).rejects.toMatchObject({ code: "EAGAIN" });
   expect(text(await readFuseFile(namespace, "/file"))).toBe("one!inal");
 });
+
 
 it("bounds aggregate dirty pages and restores capacity after retirement", async () => {
   const { fs, namespace } = await fixture(false, 8);
@@ -90,6 +96,7 @@ it("bounds aggregate dirty pages and restores capacity after retirement", async 
   expect(await readFuseFile(namespace, "/first")).toEqual(Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0));
 });
 
+
 it("adopts a committed receipt before reporting cancellation and releases all leases", async () => {
   const controller = new AbortController(), reason = new Error("cancelled publication");
   const { fs, namespace, events } = await fixture(false, 4, store => {
@@ -103,6 +110,7 @@ it("adopts a committed receipt before reporting cancellation and releases all le
   expect(text(await readFuseFile(namespace, "/file"))).toBe("NEW!inal");
   expect(events.released).toBe(events.acquired);
 });
+
 
 it("creates exclusively, appends to captured contents, and zero-fills regrowth", async () => {
   const { fs, namespace } = await fixture(false, 8);
@@ -120,6 +128,7 @@ it("creates exclusively, appends to captured contents, and zero-fills regrowth",
   expect(await readFuseFile(namespace, "/new")).toEqual(Uint8Array.of(1, 2, 0, 0, 0, 0, 7));
 });
 
+
 it("preserves readonly policy and refuses missing publication authority before lease acquisition", async () => {
   const { fs, events } = await fixture(false, 4, store => { delete store.publishVersion; });
   const readonly = createReadOnlyFuseFileSystem(fs);
@@ -129,6 +138,7 @@ it("preserves readonly policy and refuses missing publication authority before l
   const reader = await openFuseFile(fs, "/file", { flag: "r" }); await reader.release();
   expect(events.released).toBe(1); await readonly.destroy();
 });
+
 
 it("updates a large immutable binary using bounded reads and one dirty page", async () => {
   const { fs, namespace, events } = await fixture(false, 65536, store => {
@@ -146,12 +156,14 @@ it("updates a large immutable binary using bounded reads and one dirty page", as
   expect(events.largestRead).toBeLessThanOrEqual(65536);
 });
 
+
 it("bounds dirty-page metadata independently of payload bytes", async () => {
   const { fs, namespace } = await fixture(false, 1024, undefined, { chunkBytes: 1, maxStagedPages: 2 });
   const file = await openFuseFile(fs, "/file", { flag: "r", access: "write" });
   await expect(fs.write!(file.ino, file.fh, 0n, Uint8Array.of(1, 2, 3))).rejects.toMatchObject({ code: "ENOSPC" });
   await file.release(); expect(text(await readFuseFile(namespace, "/file"))).toBe("original");
 });
+
 
 it("drains an admitted publication-body read before retiring its lease", async () => {
   let finish!: () => void, entered!: () => void, publishing = false;
@@ -176,6 +188,7 @@ it("drains an admitted publication-body read before retiring its lease", async (
   finish(); await expect(closing).rejects.toBe(conflict); await Promise.allSettled([pending]);
 });
 
+
 it("forwards distinct lease tokens while keeping shared generation receipts", async () => {
   let next = 0; const forwarded: (string | undefined)[] = [], acquisitions: ObjectPublicationVersion[] = [];
   const wrap = (lease: ObjectPublicationVersion) => ({ ...lease, publicationToken: `lease-${++next}` });
@@ -197,6 +210,7 @@ it("forwards distinct lease tokens while keeping shared generation receipts", as
   await second.release(); await expect(first.release()).rejects.toMatchObject({ code: "EAGAIN" });
 });
 
+
 it("retains immutable reads after replacement and unlink with bounded oversized requests", async () => {
   const { fs, namespace } = await fixture(false, 4, undefined, { maxFileBytes: 64, maxOpenFiles: 2 });
   const file = await openFuseFile(fs, "/file", { flag: "r" });
@@ -209,18 +223,6 @@ it("retains immutable reads after replacement and unlink with bounded oversized 
   await file.release(); await expect(async () => fs.read(file.ino, file.fh, 0n, 1)).rejects.toMatchObject({ code: "EBADF" });
 });
 
-it("supports zip and tar creation through the native object backend", async () => {
-  const fs = createS3FuseFileSystem({ bucket: "objects", transport: new MockS3Client({ buckets: ["objects"] }) });
-  await writeFuseFile(fs, "/hello.txt", bytes("archive payload"));
-  const errors: unknown[] = [], shell = new Shell({ fs, onInternalError: error => { errors.push(error); } });
-  for (const command of createArchiveCommands()) shell.commands.register(command);
-  try {
-    const result = await shell.exec("zip /archive.zip hello.txt && tar -cf /archive.tar hello.txt");
-    expect(errors).toEqual([]); expect(result.stderr).toBe(""); expect(result.exitCode).toBe(0);
-    expect((await statFusePath(fs, "/archive.zip")).size).toBeGreaterThan(0n);
-    expect((await statFusePath(fs, "/archive.tar")).size).toBeGreaterThan(0n);
-  } finally { await shell.dispose(); await fs.destroy(); }
-});
 
 it("enforces no-follow in native traversal before acquiring an object lease", async () => {
   const { fs, namespace, events } = await fixture();

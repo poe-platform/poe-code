@@ -9,12 +9,9 @@ import { createQuotaFuseFileSystem } from "@poe-code/safe-fs/fs/quota";
 import { readFuseFile, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { mkdirFusePath, removeFusePath, resolveFuseParent, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { Shell } from "../../safe-bash/src/shell/shell.js";
-import { filesystemCommands } from "../../safe-bash/src/commands/filesystem.js";
-import { CommandRegistry } from "../../safe-bash/src/contracts/index.js";
 
-const kinds = ["overlay", "quota", "unversioned", "external"] as const;
-async function fixture(kind: typeof kinds[number]) {
+
+async function fixture(kind: "overlay" | "quota" | "unversioned" | "external") {
   const base = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), root = createMemoryFuseFileSystem();
   await mkdirFusePath(base, "/folder"); await mkdirFusePath(base, "/empty"); await mkdirFusePath(root, "/outer");
   for (const path of ["/folder/file", "/file", "/untouched"]) await writeFuseFile(base, path, Uint8Array.of(1));
@@ -32,19 +29,6 @@ async function fixture(kind: typeof kinds[number]) {
   return { backend, native, trashPut, async close() { await native.destroy(); await backend.destroy(); if (backend !== base) await base.destroy(); await upper.destroy(); await root.destroy(); } };
 }
 
-for (const kind of kinds) for (const [command, path] of [["rm file", "/file"], ["rm -f file", "/file"], ["rm -r file", "/file"],
-  ["rm -r folder", "/folder"], ["rm -rf folder", "/folder"], ["rm -ri folder", "/folder"], ["rm -d empty", "/empty"]] as const) {
-  test(`ordinary ${command} works on mounted ${kind}`, async () => {
-    const { backend, native, trashPut, close } = await fixture(kind);
-    const shell = new Shell({ fs: native, cwd: "/outer/org", commands: new CommandRegistry(filesystemCommands()) });
-    try {
-      const result = await shell.exec(command, { stdin: "y\ny\ny\n" }); assert.equal(result.exitCode, 0, result.stderr);
-      await assert.rejects(statFusePath(backend, path), { code: "ENOENT" });
-      assert.deepEqual(await readFuseFile(backend, "/untouched"), Uint8Array.of(1));
-      assert.equal(trashPut.mock.calls.length, 0);
-    } finally { await shell.dispose(); await close(); }
-  });
-}
 
 for (const kind of ["external", "unversioned"] as const) test(`cross-backend ancestor comparison refuses unqualified ${kind} without mutation`, async () => {
   const { backend, native, close } = await fixture(kind);
@@ -54,6 +38,7 @@ for (const kind of ["external", "unversioned"] as const) test(`cross-backend anc
     assert.deepEqual(await readFuseFile(backend, "/file"), Uint8Array.of(1));
   } finally { await parent.forget(); await close(); }
 });
+
 
 for (const kind of ["overlay", "quota"] as const) for (const recursive of [false, true]) test(`mounted ${kind} rejects stale removal revision, recursive=${recursive}`, async () => {
   const { backend, native, close } = await fixture(kind);
@@ -65,14 +50,6 @@ for (const kind of ["overlay", "quota"] as const) for (const recursive of [false
   } finally { await close(); }
 });
 
-test("recursive removal of a file works without atomic tree removal", async () => {
-  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/file", Uint8Array.of(1)); delete memory.removeTree;
-  const shell = new Shell({ fs: memory, commands: new CommandRegistry(filesystemCommands()) });
-  try {
-    const result = await shell.exec("rm -r /file"); assert.equal(result.exitCode, 0, result.stderr);
-    await assert.rejects(statFusePath(memory, "/file"), { code: "ENOENT" });
-  } finally { await shell.dispose(); await memory.destroy(); }
-});
 
 for (const kind of ["overlay", "quota"] as const) for (const mounted of [false, true]) for (const condition of ["guard", "ancestors"] as const) {
   test(`${kind} refuses stale ${condition}-only removal, mounted=${mounted}`, async () => {

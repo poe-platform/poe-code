@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
-import { Shell } from "../../safe-bash/src/shell/index.js";
-import { diffPatchCommands } from "../../safe-bash/src/commands/diff-patch/index.js";
-import { createDocxCommand, createDocxCommands, docxCommands } from "../../safe-bash/src/commands/docx/index.js";
-import { createPptxCommand, createPptxCommands, pptxCommands } from "../../safe-bash/src/commands/pptx/index.js";
+import { Shell } from "../../src/shell/index.js";
+import { diffPatchCommands } from "../../src/commands/diff-patch/index.js";
+import { createDocxCommand, createDocxCommands, docxCommands } from "../../src/commands/docx/index.js";
+import { createPptxCommand, createPptxCommands, pptxCommands } from "../../src/commands/pptx/index.js";
+
 
 for (const overlay of [false, true]) test(`patch publishes root files (overlay=${overlay})`, async () => {
   const lower = createMemoryFuseFileSystem();
@@ -22,6 +23,7 @@ for (const overlay of [false, true]) test(`patch publishes root files (overlay=$
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/in.md")), "new\n");
   } finally { await shell.dispose(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
 
 test("document factories supply usable default engines", async () => {
   assert.equal(createDocxCommand().name, "docx");
@@ -40,14 +42,14 @@ test("document factories supply usable default engines", async () => {
     }
   } finally { await shell.dispose(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+import { archiveCommands } from "../../src/commands/archive/index.js";
+import { csplitCommands } from "../../src/commands/csplit/index.js";
+import { applyPatchCommands } from "../../src/commands/apply-patch/index.js";
+import { mmdcCommands } from "../../src/commands/mmdc/index.js";
+import { wkhtmltopdfCommands } from "../../src/commands/wkhtmltopdf/index.js";
+import { htmlqCommands } from "../../src/commands/htmlq/index.js";
+import { pandocCommands } from "../../src/commands/pandoc/index.js";
 
-import { archiveCommands } from "../../safe-bash/src/commands/archive/index.js";
-import { csplitCommands } from "../../safe-bash/src/commands/csplit/index.js";
-import { applyPatchCommands } from "../../safe-bash/src/commands/apply-patch/index.js";
-import { mmdcCommands } from "../../safe-bash/src/core.js";
-import { wkhtmltopdfCommands } from "../../safe-bash/src/commands/wkhtmltopdf/index.js";
-import { htmlqCommands } from "../../safe-bash/src/commands/htmlq/index.js";
-import { pandocCommands } from "../../safe-bash/src/commands/pandoc/index.js";
 
 test("overlay supports command output publication and archive extraction", async () => {
   const lower = createMemoryFuseFileSystem();

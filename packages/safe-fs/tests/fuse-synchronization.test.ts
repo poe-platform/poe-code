@@ -3,7 +3,9 @@ import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
+
 const bytes = (s: string) => new TextEncoder().encode(s);
+
 for (const nested of [false, true]) for (const existing of [false, true]) {
   test(`mixed mount sync admission (nested=${nested}, existing=${existing})`, async () => {
     const root = createMemoryFuseFileSystem(), data = createMemoryFuseFileSystem(), outer = createMemoryFuseFileSystem();
@@ -43,7 +45,6 @@ for (const nested of [false, true]) for (const existing of [false, true]) {
     } finally { await fs.destroy(); await inner.destroy(); await root.destroy(); await data.destroy(); await outer.destroy(); }
   });
 }
-
 import { expect, vi } from "vitest";
 import type { FuseFileSystem, FuseOpenOptions } from "../src/contracts/fuse.js";
 import { openFuseFile } from "../src/fs/fuse-runtime.js";
@@ -51,9 +52,7 @@ import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
-import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
-import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
-import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
+
 
 const wrappers: Record<string, (fs: FuseFileSystem) => FuseFileSystem> = {
   scope: fs => scopeFuseFileSystem(fs, () => {}, new AbortController().signal),
@@ -61,6 +60,7 @@ const wrappers: Record<string, (fs: FuseFileSystem) => FuseFileSystem> = {
   quota: fs => createQuotaFuseFileSystem(fs, { maxBytes: 1024 }),
   mount: fs => createMountFuseFileSystem([{ path: "/", core: fs, readOnly: false }]),
 };
+
 for (const [name, wrap] of Object.entries(wrappers)) for (const synchronization of ["data", "all"] as const) {
   test(`${name} preserves ${synchronization} admission for both acquisition paths`, async () => {
     const backing = createMemoryFuseFileSystem();
@@ -90,50 +90,7 @@ for (const [name, wrap] of Object.entries(wrappers)) for (const synchronization 
     } finally { await fs.destroy(); await mount.destroy(); await root.destroy(); await backing.destroy(); }
   });
 }
-for (const synchronization of ["data", "all"] as const) {
-  test(`overlay refuses ${synchronization} before copying a lower file`, async () => {
-    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
-    await writeFuseFile(lower, "/file", bytes("lower"));
-    const unsupported = { ...upper }; delete unsupported.fsync;
-    const fs = createOverlayFuseFileSystem({ upper: unsupported, lower });
-    const publish = vi.spyOn(unsupported, "publish");
-    try {
-      await expect(openFuseFile(fs, "/file", { flag: "w", synchronization })).rejects.toMatchObject({ code: "ENOTSUP" });
-      await expect(openFuseFile(fs, "/new", { flag: "w", synchronization })).rejects.toMatchObject({ code: "ENOTSUP" });
-      expect(publish).not.toHaveBeenCalled();
-      await expect(readFuseFile(upper, "/file")).rejects.toMatchObject({ code: "ENOENT" });
-      expect(await readFuseFile(lower, "/file")).toEqual(bytes("lower"));
-    } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
-  });
-  test(`read-only wrapper preserves ${synchronization} admission on reads`, async () => {
-    const backing = createMemoryFuseFileSystem();
-    await writeFuseFile(backing, "/file", bytes("data"));
-    const open = vi.spyOn(backing, "open"), fs = createReadOnlyFuseFileSystem(backing);
-    try {
-      const file = await openFuseFile(fs, "/file", { flag: "r", synchronization });
-      await file.release();
-      expect(open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ synchronization }));
-    } finally { await fs.destroy(); await backing.destroy(); }
-  });
-  test(`WebDAV refuses ${synchronization} before transport or acquisition`, async () => {
-    const fetch = vi.fn();
-    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch });
-    try {
-      await expect(Promise.resolve().then(() => fs.open(fs.root, { synchronization }))).rejects.toMatchObject({ code: "ENOTSUP" });
-      await expect(fs.create!(fs.root, bytes("new"), { flag: "w", synchronization })).rejects.toMatchObject({ code: "ENOTSUP" });
-      expect(fetch).not.toHaveBeenCalled();
-    } finally { await fs.destroy(); }
-  });
-  test(`descriptor ${synchronization} refusal never acquires an input iterator or writes output`, async () => {
-    const backing = createMemoryFuseFileSystem(), iterator = vi.fn(), write = vi.fn();
-    const devices = createDeviceFuseFileSystem(backing);
-    const fs = descriptorFileSystem(devices, { stdin: { [Symbol.asyncIterator]: iterator }, stdout: { write }, stderr: { write } }, 1024, () => { throw new Error("limit"); }, []);
-    try {
-      for (const path of ["/dev/stdin", "/dev/stdout", "/dev/null"]) await expect(openFuseFile(fs, path, { flag: "r", synchronization })).rejects.toMatchObject({ code: "ENOTSUP" });
-      expect(iterator).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
-    } finally { await fs.destroy(); await devices.destroy(); await backing.destroy(); }
-  });
-}
+
 test("memory rejects invalid synchronization before create or truncate", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/old", bytes("old"));
@@ -144,6 +101,7 @@ test("memory rejects invalid synchronization before create or truncate", async (
     await expect(readFuseFile(fs, "/new")).rejects.toMatchObject({ code: "ENOENT" });
   } finally { await fs.destroy(); }
 });
+
 test("overlay refuses synchronization before copy-up into an unsupported mounted upper", async () => {
   const root = createMemoryFuseFileSystem(), target = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
   const unsupported = { ...target }; delete unsupported.fsync;
@@ -158,6 +116,7 @@ test("overlay refuses synchronization before copy-up into an unsupported mounted
     expect(await readFuseFile(lower, "/target/file")).toEqual(bytes("preserved"));
   } finally { await fs.destroy(); await upper.destroy(); await root.destroy(); await target.destroy(); await lower.destroy(); }
 });
+
 for (const synchronization of ["data", "all"] as const) test(`nested overlays admit supported ${synchronization} copy-up without requiring lower synchronization`, async () => {
   const root = createMemoryFuseFileSystem(), target = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem(), empty = createMemoryFuseFileSystem();
   const { mkdirFusePath } = await import("../src/fs/fuse-path-mutations.js");
@@ -176,6 +135,7 @@ for (const synchronization of ["data", "all"] as const) test(`nested overlays ad
     expect(await readFuseFile(target, "/file")).toEqual(bytes("preserved"));
   } finally { await fs.destroy(); await inner.destroy(); await mount.destroy(); await root.destroy(); await target.destroy(); await lower.destroy(); await empty.destroy(); }
 });
+
 test("flush output requests all synchronization before acquisition and performs fsync after writing", async () => {
   const fs = createMemoryFuseFileSystem(), create = vi.spyOn(fs, "create"), fsync = vi.spyOn(fs, "fsync");
   try {
@@ -185,6 +145,7 @@ test("flush output requests all synchronization before acquisition and performs 
     expect(await readFuseFile(fs, "/file")).toEqual(bytes("payload"));
   } finally { await fs.destroy(); }
 });
+
 for (const synchronization of ["data", "all"] as const) test(`creating ${synchronization} output copies missing upper directories without requiring lower synchronization`, async () => {
   const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
   const { mkdirFusePath } = await import("../src/fs/fuse-path-mutations.js");

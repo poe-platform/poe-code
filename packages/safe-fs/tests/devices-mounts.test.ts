@@ -9,13 +9,17 @@ import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
-import { Shell } from "../../safe-bash/src/shell/index.js";
+
 
 vi.mock("poe-code/safe-fs/core", () => import("../src/core.js"));
 
+
 const bytes = (value: string) => new TextEncoder().encode(value);
+
 const owned: FuseFileSystem[] = [];
+
 afterEach(async () => { for (const fs of owned.splice(0).reverse()) await fs.destroy(); });
+
 
 async function fixture(historical = true) {
   const root = createMemoryFuseFileSystem();
@@ -37,6 +41,7 @@ async function fixture(historical = true) {
   const spies = mutations.map(method => vi.spyOn(root, method));
   return { root, mounted, untouched() { for (const spy of spies) expect(spy).not.toHaveBeenCalled(); } };
 }
+
 
 it("masks aliases in a mixed mount with a read-only route", async () => {
   const { root, mounted, untouched } = await fixture();
@@ -60,6 +65,7 @@ it("masks aliases in a mixed mount with a read-only route", async () => {
   expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
 });
 
+
 for (const quota of [false, true]) it(`discards alias writes and copies without historical-row mutations, quota=${quota}`, async () => {
   const { root, mounted, untouched } = await fixture();
   const backing = quota ? createQuotaFuseFileSystem(mounted, { maxBytes: 0 }) : mounted;
@@ -78,6 +84,7 @@ for (const quota of [false, true]) it(`discards alias writes and copies without 
   expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
 });
 
+
 for (const historical of [false, true]) it(`resolves readonly existing aliases with symlink creation disabled, historical=${historical}`, async () => {
   const { root, mounted, untouched } = await fixture(historical);
   const readonly = createReadOnlyFuseFileSystem(mounted);
@@ -94,6 +101,7 @@ for (const historical of [false, true]) it(`resolves readonly existing aliases w
   if (historical) expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
   else await expect(statFusePath(root, "/dev")).rejects.toMatchObject({ code: "ENOENT" });
 });
+
 
 it("preserves ordinary routing and final symlink entry mutations in a mixed mount", async () => {
   const { root, mounted } = await fixture();
@@ -117,6 +125,7 @@ it("preserves ordinary routing and final symlink entry mutations in a mixed moun
   expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
 });
 
+
 for (const code of ["ENOTSUP", "ENOENT"] as const) it(`fails closed for a discovered symlink with ${code} readlink`, async () => {
   const backing = createMemoryFuseFileSystem();
   await symlinkFusePath(backing, "/dev/null", "/alias");
@@ -128,6 +137,7 @@ for (const code of ["ENOTSUP", "ENOENT"] as const) it(`fails closed for a discov
   await expect(writeFuseFile(view, "/alias", bytes("discard"))).rejects.toMatchObject({ code });
   expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
 });
+
 
 it("does not fall back when metadata becomes unsupported after a discovered alias", async () => {
   const backing = createMemoryFuseFileSystem();
@@ -143,21 +153,4 @@ it("does not fall back when metadata becomes unsupported after a discovered alia
   await expect(readFuseFile(view, "/alias")).rejects.toMatchObject({ code: "ENOTSUP" });
   await expect(writeFuseFile(view, "/alias", bytes("discard"))).rejects.toMatchObject({ code: "ENOTSUP" });
   expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
-});
-
-it("protects mixed-mount aliases at the actual Shell filesystem boundary", async () => {
-  const { root, mounted, untouched } = await fixture();
-  const shell = new Shell({ fs: mounted });
-  shell.register({ name: "probe", async execute({ fs, stdout }) {
-    await stdout.write(await readFuseFile(fs, "/alias"));
-    await writeFuseFile(fs, "/alias", bytes("must-discard"));
-    return { exitCode: 0 };
-  } });
-  shell.register({ name: "emit", async execute({ stdout }) { await stdout.write(bytes("must-discard")); return { exitCode: 0 }; } });
-  try {
-    const result = await shell.exec("probe; emit >> /alias");
-    expect(result.exitCode).toBe(0); expect(result.stdout).toBe(""); expect(result.stderr).toBe("");
-    untouched();
-    expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
-  } finally { await shell.dispose(); }
 });

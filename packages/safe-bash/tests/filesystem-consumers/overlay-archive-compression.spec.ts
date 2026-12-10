@@ -4,14 +4,16 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
-import { Shell } from "../../safe-bash/src/shell/index.js";
-import { archiveCommands } from "../../safe-bash/src/commands/archive/index.js";
-import { gzipCommands } from "../../safe-bash/src/commands/gzip/index.js";
-import { bzip2Commands } from "../../safe-bash/src/commands/bzip2/index.js";
-import { xzCommands } from "../../safe-bash/src/commands/xz/index.js";
-import { sedCommands } from "../../safe-bash/src/commands/sed/index.js";
+import { Shell } from "../../src/shell/index.js";
+import { archiveCommands } from "../../src/commands/archive/index.js";
+import { gzipCommands } from "../../src/commands/gzip/index.js";
+import { bzip2Commands } from "../../src/commands/bzip2/index.js";
+import { xzCommands } from "../../src/commands/xz/index.js";
+import { sedCommands } from "../../src/commands/sed/index.js";
+
 
 const bytes = (text: string) => new TextEncoder().encode(text);
+
 
 for (const directory of ["/", "/nested/work"]) {
   test(`zip publishes a readable archive under ${directory} without explicit ancestry`, async () => {
@@ -33,6 +35,7 @@ for (const directory of ["/", "/nested/work"]) {
     } finally { await shell.dispose(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   });
 }
+
 
 for (const compression of ["", "z", "j", "J"]) {
   test(`tar -x${compression}f extracts files, directories and symlinks into a lower overlay directory`, async () => {
@@ -65,6 +68,7 @@ for (const compression of ["", "z", "j", "J"]) {
   });
 }
 
+
 for (const [compress, decompress, suffix] of [
   ["gzip", "gunzip", ".gz"], ["bzip2", "bunzip2", ".bz2"], ["xz", "unxz", ".xz"],
 ] as const) {
@@ -90,6 +94,7 @@ for (const [compress, decompress, suffix] of [
     });
   }
 }
+
 
 test("sed -i preserves lower files and replaces nested lower backups", async () => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();

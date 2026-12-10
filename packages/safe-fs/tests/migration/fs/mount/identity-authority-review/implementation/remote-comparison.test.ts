@@ -1,18 +1,18 @@
 import { expect, onTestFinished, test } from "vitest";
 import type { FuseFileSystem } from "../../../../../../src/contracts/fuse.js";
-import { createMemoryFuseFileSystem } from "../../../../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../../../../src/fs/mount/index.js";
 import { createReadOnlyFuseFileSystem } from "../../../../../../src/fs/readonly/index.js";
-import { MockS3Client, S3ServiceError, createS3FuseFileSystem, createS3Transport } from "../../../../../../src/fs/s3/index.js";
-import type { S3Transport } from "../../../../../../src/fs/s3/transport.js";
+import { MockS3Client, S3ServiceError, createS3FuseFileSystem } from "../../../../../../src/fs/s3/index.js";
 import { createWebDavFuseFileSystem } from "../../../../../../src/fs/webdav/index.js";
 import { compareFuseInodes } from "../../../../../../src/fs/fuse-identity.js";
-import { readFuseFile, resolveFusePath, writeFuseFile } from "../../../../../../src/fs/fuse-runtime.js";
-import { Shell } from "../../../../../../../safe-bash/src/shell/shell.js";
+import { resolveFusePath, writeFuseFile } from "../../../../../../src/fs/fuse-runtime.js";
 import { MockDav } from "../../../webdav/mock.js";
 
+
 const bytes = (value: string) => new TextEncoder().encode(value);
+
 function own(fs: FuseFileSystem) { onTestFinished(() => fs.destroy()); return fs; }
+
 
 // Comparisons retain both entries for the full operation; no pathname or
 // metadata tuple is accepted as an identity proof.
@@ -24,6 +24,7 @@ async function compare(left: FuseFileSystem, leftPath: string, right: FuseFileSy
     finally { await target.forget(); }
   } finally { await source.forget(); }
 }
+
 
 test("S3 aliases within one native owner compare through mount and readonly views without reading content", async () => {
   const store = new MockS3Client({ buckets: ["bucket"] });
@@ -37,6 +38,7 @@ test("S3 aliases within one native owner compare through mount and readonly view
   expect(await compare(mount, "/source", mount, "/alias/target")).toBe(false);
   expect(store.requests.slice(start).every(request => ["headObject", "listObjectsV2"].includes(request.operation))).toBe(true);
 });
+
 
 for (const shared of [false, true]) test(`independent S3 providers prove ${shared ? "shared" : "separate"} owned object identity`, async () => {
   const firstStore = new MockS3Client({ buckets: ["bucket"] });
@@ -52,6 +54,7 @@ for (const shared of [false, true]) test(`independent S3 providers prove ${share
     .every(request => ["headObject", "listObjectsV2"].includes(request.operation))).toBe(true);
 });
 
+
 for (const code of ["NoSuchKey", "AccessDenied", "InternalError"] as const) test(`S3 ${code} during inode acquisition propagates before content operations`, async () => {
   let armed = false;
   const store = new MockS3Client({ buckets: ["bucket"], authorize: request => {
@@ -64,30 +67,6 @@ for (const code of ["NoSuchKey", "AccessDenied", "InternalError"] as const) test
   expect(store.requests.slice(start).every(request => ["headObject", "listObjectsV2"].includes(request.operation))).toBe(true);
 });
 
-test("S3 remapped content does not gain local inode authority from unrelated HEAD metadata", async () => {
-  const memory = own(createMemoryFuseFileSystem());
-  await writeFuseFile(memory, "/source", bytes("sentinel"));
-  const store = new MockS3Client({ buckets: ["bucket"] });
-  await store.putObject({ Bucket: "bucket", Key: "source", Body: bytes("sentinel") });
-  const effects: string[] = [];
-  const transport: S3Transport = {
-    ...createS3Transport(store, store.capabilities),
-    capabilities: { ...store.capabilities, streamingRead: false, streamingWrite: false },
-    // An opaque response carries metadata without the store's private ownership proof.
-    headObject: async (input, options) => ({ ...await store.headObject(input, options) }),
-    getObject: async () => { effects.push("GET"); return { Body: await readFuseFile(memory, "/source") }; },
-    putObject: async () => { effects.push("PUT"); await writeFuseFile(memory, "/source", bytes("damaged")); throw new S3ServiceError("InternalError", 500); },
-  };
-  const remote = own(createS3FuseFileSystem({ transport, bucket: "bucket" }));
-  const mount = own(createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/remote", core: remote, readOnly: false }]));
-  expect(await compare(mount, "/source", mount, "/remote/source")).toBeUndefined();
-  expect(await compare(mount, "/remote/source", mount, "/source")).toBeUndefined();
-  const shell = new Shell({ fs: mount });
-  const result = await shell.exec("cp /source /remote/source");
-  expect(result.exitCode).not.toBe(0);
-  expect(effects).toEqual([]);
-  expect(await readFuseFile(memory, "/source")).toEqual(bytes("sentinel"));
-});
 
 test("WebDAV native resource IDs compare cloned responses across hosts and rooted views", async () => {
   const store = new MockDav();
@@ -99,6 +78,7 @@ test("WebDAV native resource IDs compare cloned responses across hosts and roote
   expect(await compare(first, "/nested/source", second, "/target")).toBe(false);
   expect(store.requests.every(request => request.init.method === "PROPFIND")).toBe(true);
 });
+
 
 for (const reason of [false, null, new Error("identity cancelled")]) test(`WebDAV first-query cancellation prevents peer identity lookup: ${String(reason)}`, async () => {
   const store = new MockDav();

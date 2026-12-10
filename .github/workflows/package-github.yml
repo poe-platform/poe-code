@@ -40,6 +40,11 @@ jobs:
       - name: Install Rust WebAssembly target
         if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
         run: rustup target add wasm32-unknown-unknown
+      - name: Install native filesystem headers
+        if: inputs.package == 'safe-fs'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse3-dev
       - name: Identify compiler runtime
         run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
       - name: Restore package task cache
@@ -49,7 +54,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
       - name: Build, lint, and test this package
-        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE"
+        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
       - name: Prepare publication manifest
         if: inputs.publish
         run: node scripts/isolated-package.mjs pack "$PACKAGE"

@@ -1,12 +1,13 @@
-import { writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { writeFuseFile } from "@poe-code/safe-fs";
 import { expect, it } from "vitest";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { csvcut } from "../../safe-bash-command-csvcut/src/command.js";
-import { csvgrep } from "../../safe-bash-command-csvgrep/src/command.js";
-import { fold } from "../../safe-bash-command-fold/src/command.js";
-import { fmt } from "../../safe-bash-command-fmt/src/command.js";
-import { input } from "../../safe-bash-io-engine/src/internal.js";
-import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { csvcut } from "safe-bash-command-csvcut";
+import { csvgrep } from "safe-bash-command-csvgrep";
+import { fold } from "safe-bash-command-fold";
+import { fmt } from "safe-bash-command-fmt";
+import { input } from "safe-bash-io-engine/internal";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+
 
 // The filesystem generates payloads in one reusable window. No payload file,
 // output collection, RAM spool or host filesystem participates in this fixture.

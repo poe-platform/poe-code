@@ -7664,6 +7664,57 @@ test("standalone filesystem factories validate schemes and preserve factory inpu
 });
 
 
+test("native gh state follows logical per-call filesystems while op state follows the shell", { skip: !WebAssembly.Suspending }, async () => {
+  const { scopeFuseFileSystem } = await import("@poe-code/safe-fs/runtime-core");
+  const bash = new RustWasmBash({ cwd: "/" });
+  const first = createMemoryFuseFileSystem();
+  const second = createMemoryFuseFileSystem();
+  const view = scopeFuseFileSystem(first, () => {});
+  try {
+    for (const script of ["gh alias set default-only version", "op vault create Shared"]) {
+      const result = await bash.exec(script);
+      assert.equal(result.exitCode, 0, result.stderr);
+    }
+    const login = await bash.exec("gh auth login --with-token", { stdin: "default-fixture-token" });
+    assert.equal(login.exitCode, 0, login.stderr);
+    for (const fs of [first, second]) {
+      const aliases = await bash.exec("gh alias list", { fs });
+      assert.equal(aliases.exitCode, 0, aliases.stderr);
+      assert.doesNotMatch(aliases.stdout, /default-only/);
+      assert.notEqual((await bash.exec("gh auth token", { fs })).stdout.trim(), "default-fixture-token");
+    }
+    const alias = await bash.exec("gh alias set first-only version", { fs: first });
+    assert.equal(alias.exitCode, 0, alias.stderr);
+    const firstLogin = await bash.exec("gh auth login --with-token", { fs: first, stdin: "first-fixture-token" });
+    assert.equal(firstLogin.exitCode, 0, firstLogin.stderr);
+    for (const fs of [first, view]) {
+      const aliases = await bash.exec("gh alias list", { fs });
+      assert.equal(aliases.exitCode, 0, aliases.stderr);
+      assert.match(aliases.stdout, /first-only/);
+      assert.doesNotMatch(aliases.stdout, /default-only/);
+      const token = await bash.exec("gh auth token", { fs });
+      assert.equal(token.exitCode, 0, token.stderr);
+      assert.equal(token.stdout.trim(), "first-fixture-token");
+    }
+    const otherAliases = await bash.exec("gh alias list", { fs: second });
+    assert.equal(otherAliases.exitCode, 0, otherAliases.stderr);
+    assert.doesNotMatch(otherAliases.stdout, /first-only|default-only/);
+    const defaultAliases = await bash.exec("gh alias list");
+    assert.equal(defaultAliases.exitCode, 0, defaultAliases.stderr);
+    assert.match(defaultAliases.stdout, /default-only/);
+    assert.doesNotMatch(defaultAliases.stdout, /first-only/);
+    assert.equal((await bash.exec("gh auth token")).stdout.trim(), "default-fixture-token");
+    const vaults = await bash.exec("op vault list --format=json", { fs: second });
+    assert.equal(vaults.exitCode, 0, vaults.stderr);
+    assert.match(vaults.stdout, /Shared/);
+  } finally {
+    await bash.dispose();
+    await view.destroy();
+    await first.destroy();
+    await second.destroy();
+  }
+});
+
 test("per-call filesystems never redirect writes into the default Wasm filesystem", async () => {
   const main = new RustWasmBash({ files: { "/file": "original" } });
   const other = new RustWasmBash({ files: { "/file": "other" } });

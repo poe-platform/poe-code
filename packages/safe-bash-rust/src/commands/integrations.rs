@@ -17,7 +17,7 @@ use crate::vfs::{
     stream_string_to_bytes,
 };
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 type Value = JVal;
 
@@ -645,8 +645,14 @@ struct GhHostAuthEntry {
     active: bool,
 }
 
+#[derive(Default)]
+pub struct IntegrationStates {
+    op: OnceLock<Mutex<IntegrationState>>,
+    gh: Mutex<BTreeMap<u32, Arc<OnceLock<Mutex<IntegrationState>>>>>,
+}
+
 #[derive(Clone, Debug)]
-pub struct IntegrationState {
+struct IntegrationState {
     op_seq: u64,
     op_vaults: Vec<OpVault>,
     op_groups: Vec<OpGroupRecord>,
@@ -1400,7 +1406,8 @@ ADDITIONAL COMMANDS
 ";
 
 pub fn try_run_integration_command<F>(
-    integration_state: &OnceLock<Mutex<IntegrationState>>,
+    integration_states: &IntegrationStates,
+    gh_state_owner: u32,
     cmd: &str,
     args: &[String],
     stdin: &str,
@@ -1421,7 +1428,7 @@ where
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
             Some(cmd_op(
-                integration_state,
+                &integration_states.op,
                 args,
                 stdin,
                 cwd,
@@ -1431,7 +1438,11 @@ where
                 &mut exec_sub,
             ))
         }
-        "gh" => Some(cmd_gh(integration_state, args, stdin, cwd, env, fs, budget)),
+        "gh" => {
+            let state = integration_states.gh.lock().unwrap()
+                .entry(gh_state_owner).or_default().clone();
+            Some(cmd_gh(&state, args, stdin, cwd, env, fs, budget))
+        },
         _ => None,
     }
 }

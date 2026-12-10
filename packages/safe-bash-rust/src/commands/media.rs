@@ -6985,7 +6985,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     };
     let publish = |operand: &str, bytes: &[u8]| {
         let path = crate::vfs::path::absolute_operand(cwd, operand);
-        budget.fuse_path_options(&crate::vfs::dirname_posix_path(&path)).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(&path)), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: Some(0o755), ..Default::default() }))).map(|_| ())
+        budget.fuse_path_options(&crate::vfs::dirname_posix_path(&path)).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(&path)), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: Some(0o755) }))).map(|_| ())
             .and_then(|()| {
                 use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
                 use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};

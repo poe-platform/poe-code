@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -15,13 +15,13 @@ for (const type of [2, 10]) {
       bytes[16] = depth;
       bytes[17] = (top ? 32 : 0) | (depth === 32 ? 8 : 0);
       if (type === 10) bytes[18] = 128 | 35;
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.tga", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.tga", bytes);
       const args = ["-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt", "-of", "json", "/input.tga"];
       let output = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(args),
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

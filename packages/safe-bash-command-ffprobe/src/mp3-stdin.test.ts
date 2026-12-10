@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -15,11 +15,11 @@ for (const target of ["-", "pipe:", "pipe:0", "/dev/stdin", "/dev/fd/0", "/input
       const expected = file
         ? { streams: [{ duration: "0.360000", bit_rate: "64000" }], format: { duration: "0.360000", size: "2924", bit_rate: "64977" } }
         : { streams: [{ bit_rate: "64000" }], format: { bit_rate: "64000" } };
-      const fs = new MemoryFileSystem();
-      if (file) await fs.writeFile(target, bytes);
+      const fs = createMemoryFuseFileSystem();
+      if (file) await writeFuseFile(fs, target, bytes);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

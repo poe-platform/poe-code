@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { wavAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe, formatFfprobeResult } from "./media.js";
@@ -13,8 +13,8 @@ const bytes = new Uint8Array(Buffer.concat([
 
 for (const unit of [false, true]) for (const sexagesimal of [false, true]) {
   it(`formats stream and container units=${unit}, sexagesimal=${sexagesimal}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/large.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/large.wav", bytes);
     const duration = sexagesimal ? "0:00:00.256000" : `0.256000${unit ? " s" : ""}`;
     const sampleRate = `8000${unit ? " Hz" : ""}`;
     const size = `4166${unit ? " byte" : ""}`;
@@ -23,7 +23,7 @@ for (const unit of [false, true]) for (const sexagesimal of [false, true]) {
         "-of", writer, "-show_entries", "stream=sample_rate,duration:format=size", "/large.wav"];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

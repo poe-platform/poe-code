@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { cafAst } from "@poe-code/mp4-ast";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -21,11 +21,11 @@ for (const { name, duration, hex } of cases) {
     expect(cafAst().probe(bytes, { showPackets: true })).toMatchObject(expected);
     const args = ["-v", "error", "-show_entries", "packet=pts,duration,size:stream=sample_rate,duration_ts,nb_frames", "-of", "json", `/${name}`];
     expect(JSON.parse(evalSyncFfprobe(undefined, args, () => bytes)!)).toMatchObject(expected);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(`/${name}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, `/${name}`, bytes);
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

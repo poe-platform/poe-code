@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createSyntheticMp4, parseMp4, serializeDashDocument, dashAst, MediaBudgetTracker, hlsAst } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import native from "./fixtures/dash-partial.json" with { type: "json" };
@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
 
 for (const fixture of ["synthetic", "native"]) for (const missing of ["chunk-stream0-00001.m4s", "chunk-stream0-00002.m4s", "init-stream0.m4s"]) {
   it(`copies a partial DASH ${fixture} recording with missing ${missing}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const base = parseMp4(createSyntheticMp4({ width: 32, height: 24, fps: 4, frameCount: 12, includeAudio: true }));
     const synthetic = { ...base, tracks: base.tracks.map(track => ({ ...track,
       samples: track.samples.map((sample, index) => ({ ...sample, isKeyframe: track.type === "audio" || index % 4 === 0 }))
@@ -18,13 +18,13 @@ for (const fixture of ["synthetic", "native"]) for (const missing of ["chunk-str
       resources = new Map(Object.entries(native.files).map(([uri, data]) => [uri, new Uint8Array(Buffer.from(data, "base64"))]));
       manifest = resources.get("in.mpd")!;
     }
-    await fs.writeFile("/input.mpd", manifest);
-    for (const [uri, bytes] of resources) if (uri !== missing) await fs.writeFile(`/${uri}`, bytes);
+    await writeFuseFile(fs, "/input.mpd", manifest);
+    for (const [uri, bytes] of resources) if (uri !== missing) await writeFuseFile(fs, `/${uri}`, bytes);
     let diagnostic = "";
     const command = createFfmpegCommand();
     const context: Parameters<typeof command.execute>[0] = {
       command: "ffmpeg", ...createCommandArguments(["-y", "-i", "/input.mpd", "-map", "0", "-c", "copy", "/output.mp4"]),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -33,18 +33,18 @@ for (const fixture of ["synthetic", "native"]) for (const missing of ["chunk-str
     if (missing.startsWith("init")) {
       expect(result.exitCode).toBe(1);
       expect(diagnostic).toContain("ENOENT");
-      await expect(fs.readFile("/output.mp4")).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(readFuseFile(fs, "/output.mp4")).rejects.toMatchObject({ code: "ENOENT" });
       return;
     }
     expect(result.exitCode, diagnostic).toBe(0);
-    const output = parseMp4(await fs.readFile("/output.mp4"));
+    const output = parseMp4(await readFuseFile(fs, "/output.mp4"));
     if (fixture === "native") {
       expect(output.tracks.map(track => track.samples.length)).toEqual([8, 24]);
       expect(output.tracks[1]!.language).toBe("fra");
     }
-    await fs.writeFile(`/${missing}`, resources.get(missing)!);
+    await writeFuseFile(fs, `/${missing}`, resources.get(missing)!);
     expect((await command.execute(context)).exitCode, diagnostic).toBe(0);
-    const source = parseMp4(await fs.readFile("/output.mp4"));
+    const source = parseMp4(await readFuseFile(fs, "/output.mp4"));
     const start = missing.includes("00001") ? 0 : 4;
     for (const track of source.tracks) {
       const actual = output.tracks.find(candidate => candidate.type === track.type)!;

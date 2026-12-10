@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -16,11 +16,11 @@ for (const annotation of [Buffer.alloc(0), Buffer.from("note\0\0\0\0")]) {
         const args = ["-v", "error", ...(mode === "hash"
           ? ["-show_data_hash", "sha256", "-show_entries", "packet=data_hash"]
           : ["-show_packets", "-show_data"]), "-of", "json"];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.au", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.au", bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments([...args, "/in.au"]), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments([...args, "/in.au"]), cwd: "/", env: {}, fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

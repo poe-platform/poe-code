@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parseMp4, scanMp4Packets } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -33,10 +33,10 @@ for (const route of ["file", "explicit", "stdin", "sync"]) {
         let output = "", diagnostic = "";
         if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes) ?? "";
         else {
-          const fs = new MemoryFileSystem();
-          await fs.writeFile("/art.m4a", bytes);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, "/art.m4a", bytes);
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -59,14 +59,14 @@ for (const route of ["file", "explicit", "stdin", "sync"]) {
 
 for (const interval of [false, true]) {
   it(`preserves every AAC payload alongside the artwork, interval=${interval}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/art.m4a", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/art.m4a", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", "json",
         "-show_data_hash", "sha256", "-show_entries", "packet=stream_index,size,data_hash:packet_side_data=",
         ...(interval ? ["-read_intervals", "%+#20"] : []), "/art.m4a"]),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

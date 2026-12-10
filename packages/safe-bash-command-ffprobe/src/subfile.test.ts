@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
 import { createFfprobeCommand } from "./media.js";
@@ -31,10 +31,10 @@ for (const route of ["retained", "short-read"]) {
   ] as const) {
     for (const mode of ["probe", "packets", "decode", "seek"]) {
       it(`${mode} respects ${input} via ${route}`, async () => {
-        const base = new MemoryFileSystem();
-        await base.writeFile("/clip.wav", clip);
-        await base.writeFile("/bundle.bin", Buffer.concat([Buffer.alloc(13, 0xaa), clip, Buffer.alloc(47, 0xbb)]));
-        const core = base.fuse!, inputs = new Set<Awaited<ReturnType<typeof core.open>>>();
+        const base = createMemoryFuseFileSystem();
+        await writeFuseFile(base, "/clip.wav", clip);
+        await writeFuseFile(base, "/bundle.bin", Buffer.concat([Buffer.alloc(13, 0xaa), clip, Buffer.alloc(47, 0xbb)]));
+        const core = base, inputs = new Set<Awaited<ReturnType<typeof core.open>>>();
         const fs = new Proxy(core, { get(target, key) {
           if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
           if (key === "read") return async (...args: Parameters<typeof core.read>) => {
@@ -75,7 +75,7 @@ for (const route of ["retained", "short-read"]) {
             data_hash: `MD5:${createHash("md5").update(clip.subarray(44, 44 + frames * 4)).digest("hex")}`
           }]);
         }
-        else expect(Buffer.from(await base.readFile("/out.pcm"))).toEqual(
+        else expect(Buffer.from(await readFuseFile(base, "/out.pcm"))).toEqual(
           clip.subarray(44 + (mode === "seek" ? 24 : 0) * 4, 44 + Math.min(frames, mode === "seek" ? 40 : frames) * 4));
       });
     }

@@ -1,16 +1,16 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 async function run(bytes: Uint8Array, options: string[] = [], pipe = false) {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/rgb.raw", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/rgb.raw", bytes);
   let stdout = "", stderr = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24",
       "-video_size", "3x2", "-framerate", "5", "-of", "json", ...options, pipe ? "pipe:0" : "/rgb.raw"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () { if (pipe) for (const byte of bytes) yield Uint8Array.of(byte); })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

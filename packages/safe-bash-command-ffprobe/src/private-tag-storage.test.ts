@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeId3, probeId3Source } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { SourceAudioTags } from "./source-tags.js";
 
 it("replays private tags with long, case-sensitive owners and significant spaces", async () => {
@@ -13,7 +13,7 @@ it("replays private tags with long, case-sensitive owners and significant spaces
     expect(length).toBeLessThanOrEqual(16384);
     return bytes.slice(offset, offset + length);
   } };
-  const fs = new MemoryFileSystem(), tags = new SourceAudioTags(source, { fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal });
+  const fs = createMemoryFuseFileSystem(), tags = new SourceAudioTags(source, { fs, cwd: "/", env: {}, signal: new AbortController().signal });
   try {
     await probeId3Source(source, { onTag: span => tags.add(span) });
     const values: Record<string, string> = {};
@@ -26,5 +26,5 @@ it("replays private tags with long, case-sensitive owners and significant spaces
       "id3v2_priv.com.example.Take": "B\\x00\\x5c\\xff  ", "id3v2_priv.com.example.take": "C\\x00\\x5c\\xff  ", "id3v2_priv.empty": "" });
     expect(tags.count).toBe(5);
   } finally { await tags.close(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

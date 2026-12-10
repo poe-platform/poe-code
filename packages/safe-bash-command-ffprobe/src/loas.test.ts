@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -17,13 +17,13 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
       let output = "", diagnostic = "";
       if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes)!;
       else {
-        const base = new MemoryFileSystem();
-        await base.writeFile("/input", bytes);
-        const fs = route === "stream" ? new Proxy(base.fuse!, { get(target, key) {
+        const base = createMemoryFuseFileSystem();
+        await writeFuseFile(base, "/input", bytes);
+        const fs = route === "stream" ? new Proxy(base, { get(target, key) {
                     if (key === "fileInfo") return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
           const value = Reflect.get(target, key, target);
           return typeof value === "function" ? value.bind(target) : value;
-        } }) : base.fuse!;
+        } }) : base;
         const result = await createFfprobeCommand().execute({
           command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,

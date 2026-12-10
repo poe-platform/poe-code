@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -12,11 +12,11 @@ for (const before of [false, true]) {
   for (const input of ["/in.wav", "pipe:0", "-"]) {
     it(`ffprobe imports ${before ? "leading" : "trailing"} cues from ${input}`, async () => {
       const args = ["-v", "error", "-show_format", "-show_chapters", "-of", "json", input];
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.wav", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.wav", bytes);
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {
           for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);

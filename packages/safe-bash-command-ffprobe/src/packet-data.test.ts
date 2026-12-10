@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -14,9 +14,9 @@ for (const route of ["file", "stdin", "explicit", "sync"]) {
     let output = "", error = "";
     if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes) ?? "";
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -36,11 +36,11 @@ it("pads a partial row and prints only ASCII printable bytes", async () => {
 
 for (const fields of ["data", "size"]) it(`honors output limits and field selection for ${fields}`, async () => {
   const bytes = encodeWav({ sampleRate: 44100, channels: [new Float64Array(8192)] });
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
   let output = "", error = "";
   const result = await createFfprobeCommand({ limits: { maxOutputBytes: 256 } }).execute({
     command: "ffprobe", ...createCommandArguments(["-of", "json", "-show_data", "-show_entries", `packet=${fields}`, "/input.wav"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { error += new TextDecoder().decode(chunk); } }
@@ -57,11 +57,11 @@ it("reads encoded MP3 packet bytes after ID3 metadata", async () => {
   const bytes = new Uint8Array(10 + 417 * 2);
   bytes.set([73, 68, 51, 4, 0, 0, 0, 0, 0, 0]);
   bytes.set([255, 251, 144, 0], 10); bytes.set([255, 251, 144, 0], 427);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.mp3", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.mp3", bytes);
   let output = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-of", "json", "-show_data", "-show_entries", "packet=data,size", "/input.mp3"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

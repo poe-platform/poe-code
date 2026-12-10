@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { webvttAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -21,11 +21,11 @@ for (const stdin of [false, true]) for (const optional of ["auto", "always", "ne
   it(`reports unknown WebVTT stream statistics with stdin=${stdin}, optional=${optional}`, async () => {
     const args = ["-v", "error", "-show_entries", "stream=duration,duration_ts,bit_rate", "-of", "json",
       "-show_optional_fields", optional, stdin ? "-" : "/voices.vtt"];
-    const fs = new MemoryFileSystem();
-    if (!stdin) await fs.writeFile("/voices.vtt", bytes);
+    const fs = createMemoryFuseFileSystem();
+    if (!stdin) await writeFuseFile(fs, "/voices.vtt", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

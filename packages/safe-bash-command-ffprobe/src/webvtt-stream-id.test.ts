@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { mp4Ast, serializeMp4, webvttAst } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -8,12 +8,12 @@ const bytes = new TextEncoder().encode("WEBVTT\n\na\n00:01.250 --> 00:02.750 ali
 const args = ["-v", "error", "-show_entries", "stream=index,id", "-of", "json"];
 
 it.each(["voices.vtt", "-"])("omits the synthetic stream ID for standalone WebVTT from %s", async target => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/voices.vtt", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/voices.vtt", bytes);
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments([...args, target]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

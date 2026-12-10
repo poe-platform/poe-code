@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -9,13 +9,13 @@ for (const [fixture, audioPackets, videoFrames] of [
 ] as const) for (const route of ['file', 'stdin', 'stream']) for (const showFrames of [false, true]) {
   it(`excludes AAC priming from decoded frames: ${fixture}, ${route}, frames=${showFrames}`, async () => {
     const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
-    const base = new MemoryFileSystem();
-    await base.writeFile('/input.mp4', bytes);
-    const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+    const base = createMemoryFuseFileSystem();
+    await writeFuseFile(base, '/input.mp4', bytes);
+    const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
             if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
       const value = Reflect.get(target, key, target);
       return typeof value === 'function' ? value.bind(target) : value;
-    } }) : base.fuse!;
+    } }) : base;
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments([
@@ -45,13 +45,13 @@ for (const [fixture, audioPackets, videoFrames] of [
 
 for (const route of ['file', 'stdin', 'stream']) it(`reports AAC priming packet metadata: ${route}`, async () => {
   const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url));
-  const base = new MemoryFileSystem();
-  await base.writeFile('/input.mp4', bytes);
-  const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, '/input.mp4', bytes);
+  const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
         if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;
-  } }) : base.fuse!;
+  } }) : base;
   let output = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe', ...createCommandArguments([

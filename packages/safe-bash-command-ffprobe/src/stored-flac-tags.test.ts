@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 import { probe } from "./probe.js";
@@ -13,10 +13,10 @@ function fixture(groups: string[][]) {
   return join([encoder.encode("fLaC"), ...blocks.flatMap((bytes, i) => [Uint8Array.of((i ? 4 : 0) | (i === blocks.length - 1 ? 128 : 0), bytes.length >>> 16, bytes.length >>> 8 & 255, bytes.length & 255), bytes]), new Uint8Array(100000)]);
 }
 async function run(bytes: Uint8Array, writer: string, route: "retained" | "stream" | "stdin", extra: string[] = [], fallback = false) {
-  const base = new MemoryFileSystem(); await base.writeFile("/input.flac", bytes);
+  const base = createMemoryFuseFileSystem(); await writeFuseFile(base, "/input.flac", bytes);
   let output = "", closed = false, opened = 0, retired = 0; const decoder = new TextDecoder();
   async function* chunks() { const borrowed = new Uint8Array(8191); try { for (let at = 0; at < bytes.length; at += borrowed.length) { const size = Math.min(borrowed.length, bytes.length - at); borrowed.set(bytes.subarray(at, at + size)); yield borrowed.subarray(0, size); } } finally { closed = true; } }
-  const core = base.fuse!;
+  const core = base;
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
   const scratch = new Set<Awaited<ReturnType<typeof core.open>>>();
   const fs = new Proxy(core, { get(target, key) {
@@ -43,7 +43,7 @@ async function run(bytes: Uint8Array, writer: string, route: "retained" | "strea
     stdin: route === "stdin" ? chunks() : { async *[Symbol.asyncIterator]() {} }, stdout: { async write(chunk) { expect(closed).toBe(true); expect(opened - retired).toBeLessThanOrEqual(1); output += decoder.decode(chunk, { stream: true }); } }, stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }
   });
   output += decoder.decode(); expect(result.exitCode).toBe(0); expect(output).toBe(fallback ? evalSyncFfprobe(bytes, args, () => bytes) : probe(bytes, args)); expect(opened).toBe(retired);
-  expect(await base.readdir("/")).toEqual([{ name: "input.flac", type: "file" }]);
+  expect((await readFuseDirectory(base, "/")).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }))).toEqual([{ name: "input.flac", type: "file" }]);
 }
 for (const route of ["retained", "stream", "stdin"] as const) for (const writer of ["json", "default", "flat", "compact", "csv"]) {
   it(`stores FLAC keys and values with ${writer} via ${route}`, async () => {

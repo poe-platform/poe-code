@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { probeMp4Source } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -9,12 +9,12 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 const bytes = readFileSync(new URL("../../safe-bash-command-ffmpeg/src/fixtures/m4a-cover.m4a", import.meta.url));
 for (const explicit of [false, true]) for (const selection of [[], ["-select_streams", "v"], ["-select_streams", "v:0"]]) {
   it(`reports MP4 cover artwork explicit=${explicit} with selection ${selection.join(" ") || "all"}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/art.m4a", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/art.m4a", bytes);
     const args = [...(explicit ? ["-f", "mp4"] : []), "-v", "error", "-show_streams", "-show_format", "-of", "json", ...selection, "/art.m4a"];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

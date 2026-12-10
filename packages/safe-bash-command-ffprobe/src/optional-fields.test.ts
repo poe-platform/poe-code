@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -12,10 +12,10 @@ for (const mode of [undefined, "auto", "always", "never"]) {
     const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []),
       "-of", "json", "-of", writer, ...(mode ? ["-show_optional_fields", mode] : []),
       "-show_entries", "stream=nb_frames,nb_read_frames,sample_rate,not_a_field", stdin ? "-" : "/input.wav"];
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
     let output = "", error = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -46,7 +46,7 @@ it("rejects invalid optional-field modes before reading input", async () => {
   expect(evalSyncFfprobe(bytes, args)).toBeUndefined();
   let error = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("must not read input"); } },
     stdout: { async write() { throw new Error("must not publish output"); } },

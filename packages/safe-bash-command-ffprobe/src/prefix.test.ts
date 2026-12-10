@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { prefixRow } from "./probe-text.js";
@@ -15,14 +15,14 @@ for (const explicit of [false, true]) for (const prefix of [false, true]) {
       "-show_entries", "stream=sample_rate,duration:format=size", "/large.wav"], () => bytes)!);
     expect(withUnits).toMatchObject({ streams: [{ sample_rate: "8 KHz", duration: "0.256000 s" }],
       format: { size: "4.166000 Kbyte" } });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/large.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/large.wav", bytes);
     for (const writer of ["default=nw=1", "json", "csv", "compact", "flat", "ini", "xml"]) {
       const args = ["-v", "error", ...(prefix ? ["-prefix"] : []), ...(explicit ? ["-f", "wav"] : []),
         "-of", writer, "-show_entries", "stream=sample_rate,duration,bit_rate:format=size", "/large.wav"];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

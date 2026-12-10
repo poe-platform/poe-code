@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -30,14 +30,14 @@ for (const name of ["tone.ogg", "tone.m4a"]) {
 }
 
 it.each(cases)("reports decoded sample format for $name", async ({ name, bytes, sampleFormat }) => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const path = `/${name}`;
-  await fs.writeFile(path, bytes);
+  await writeFuseFile(fs, path, bytes);
   for (const selection of [["-show_streams"], ["-show_entries", "stream=sample_fmt"]]) {
     const args = ["-of", "json", ...selection, path];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },

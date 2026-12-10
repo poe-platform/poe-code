@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -12,14 +12,14 @@ const bytes = Buffer.concat([
 
 for (const explicit of [false, true]) for (const prefix of [false, true]) for (const binary of [false, true]) {
   it(`formats byte counts (explicit=${explicit}, prefix=${prefix}, binary=${binary})`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/large.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/large.wav", bytes);
     const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []),
       ...(prefix ? ["-prefix"] : []), ...(binary ? ["-byte_binary_prefix"] : []),
       "-of", "default=nw=1", "-show_entries", "stream=sample_rate,duration:format=size", "/large.wav"];
     let output = "", error = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -35,14 +35,14 @@ for (const explicit of [false, true]) for (const prefix of [false, true]) for (c
 
 for (const input of ["/large.wav", "-"]) for (const unit of [false, true]) {
   it(`preserves packet fields and composes prefixes with units (input=${input}, unit=${unit})`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/large.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/large.wav", bytes);
     for (const writer of ["json", "default", "csv", "compact", "flat", "ini", "xml"]) {
       const args = ["-v", "error", "-prefix", "-byte_binary_prefix", ...(unit ? ["-unit"] : []),
         "-max_size", "4096", "-of", writer, "-show_entries", "packet=pts,duration,duration_time,size,pos", input];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

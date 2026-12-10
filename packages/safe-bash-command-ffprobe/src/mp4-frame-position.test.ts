@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { probeMp4 } from '@poe-code/mp4-ast';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -14,14 +14,14 @@ for (const [layout, start, positions] of [
   const expected = positions.map((pkt_pos, i) => ({ pts: start + i * 2048, pkt_pos }));
   for (const selected of [false, true]) it(`reports native MP4 frame positions: ${layout}, selected=${selected}`, async () => {
     const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/packet-positions-${layout}.mp4`, import.meta.url));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/input.mp4', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/input.mp4', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe',
       ...createCommandArguments(['-v', 'error', '-select_streams', 'v:0', '-show_frames',
         ...(selected ? ['-show_entries', 'frame=pts,pkt_pos'] : []), '-of', 'json', '/input.mp4']),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

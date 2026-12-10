@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -23,10 +23,10 @@ for (const fixture of ["attachments", "data-absent"]) {
           let output = "", diagnostic = "";
           if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes)!;
           else {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile(filename, bytes);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, filename, bytes);
             const result = await createFfprobeCommand().execute({
-              command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+              command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
               signal: new AbortController().signal,
               stdin: { async *[Symbol.asyncIterator]() { if (route === "stdin") yield bytes; } },
               stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

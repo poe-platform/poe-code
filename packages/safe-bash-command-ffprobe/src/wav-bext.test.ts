@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
 import { probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -35,13 +35,13 @@ for (const info of [false, true]) {
       expect((await probeWavStream((async function* () {
         for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
       })())).format.tags).toEqual(expected);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.wav", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.wav", bytes);
       for (const target of ["/input.wav", "-"]) {
         const args = ["-v", "error", "-show_entries", "format_tags", "-of", "json", target];
         let output = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

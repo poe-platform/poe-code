@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -26,12 +26,12 @@ for (const [fixture, fieldOrder, order, interlaced] of [
       bytes[orderOffset + 2] = order;
       bytes[interlacedOffset + 2] = interlaced;
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/clip.mkv', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/clip.mkv', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_entries', 'stream=width,height,field_order', '-of', 'json', '/clip.mkv']),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

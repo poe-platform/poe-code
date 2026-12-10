@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
@@ -15,12 +15,12 @@ for (const route of ["file", "stdin"]) {
     const section = grouped ? "packets" : kind;
     const bytes = grouped ? groupedBytes : audioBytes;
     it(`reports native Matroska ${kind} positions via ${route}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/meeting.mka", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/meeting.mka", bytes);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", "json", `-show_${section}`, route === "stdin" ? "-" : "/meeting.mka"]),
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

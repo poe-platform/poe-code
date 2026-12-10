@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { mp4Ast, serializeMp4, wavAst } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -11,11 +11,11 @@ for (const flag of ["default", "forced"]) for (const target of ["/simple.wav", "
   it(`reports zero WAV ${flag} disposition from ${target} (explicit WAV: ${explicit}) through async and sync probing`, async () => {
     const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), "-of", "default", "-show_entries", `stream_disposition=${flag}`, target];
     const expected = `[STREAM]\nDISPOSITION:${flag}=0\n[/STREAM]\n`;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/simple.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/simple.wav", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

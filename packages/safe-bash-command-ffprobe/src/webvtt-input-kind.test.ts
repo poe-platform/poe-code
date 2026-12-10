@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -7,11 +7,11 @@ const bytes = new TextEncoder().encode("WEBVTT\n\nscene-A\n00:00.125 --> 00:00.6
 for (const kind of ["subtitles", "captions", "descriptions", "metadata"]) {
   it(`probes WebVTT ${kind} through both execution paths`, async () => {
     const args = ["-kind", kind, "-show_streams", "-show_packets", "-of", "json", "/cues.vtt"];
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/cues.vtt", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/cues.vtt", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

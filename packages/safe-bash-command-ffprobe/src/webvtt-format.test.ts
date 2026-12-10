@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -12,11 +12,11 @@ for (const route of ["file", "stdin"]) {
       const args = ["-v", "error", "-show_entries",
         "format=size,start_time,duration,bit_rate:packet=pts_time,dts_time,duration_time:packet_side_data=",
         "-show_optional_fields", optional, "-of", "json", route === "file" ? "/voices.vtt" : "-"];
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/voices.vtt", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/voices.vtt", bytes);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (route === "stdin") yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav, parseAudio } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -12,11 +12,11 @@ const audio = parseAudio(bytes);
 const tags = { count: 0, async *entries() {} };
 
 async function execute(args: string[]) {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/sample.wav", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/sample.wav", bytes);
   let stdout = "", stderr = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

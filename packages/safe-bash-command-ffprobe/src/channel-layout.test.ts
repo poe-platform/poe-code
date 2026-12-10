@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -16,15 +16,15 @@ for (const codec of ["flac", "mp3"]) for (const [channels, layout] of [[1, "mono
         bytes.set([255, 251, 144, channels === 1 ? 192 : 0]);
         bytes.set(bytes.subarray(0, 4), 417);
       }
-      const fs = new MemoryFileSystem();
-      await fs.writeFile(`/input.${codec}`, bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, `/input.${codec}`, bytes);
       for (const writer of ["json", "default", "csv", "flat", "compact"]) for (const selection of [["-show_entries", "stream=channel_layout"], ["-show_streams"]]) {
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
           command: "ffprobe", ...createCommandArguments([
             ...extra, ...selection, "-of", writer,
             route === "stdin" ? "-" : `/input.${codec}`
-          ]), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+          ]), cwd: "/", env: {}, fs, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -52,14 +52,14 @@ for (const [name, mask, layout] of [
   it(`reports ${name} layout with mask ${mask}`, async () => {
     const bytes = new Uint8Array(readFileSync(new URL(`../../safe-bash-command-audio/fixtures/${name}`, import.meta.url)));
     if (mask !== undefined) new DataView(bytes.buffer).setUint32(40, mask, true);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(`/input.${name.split(".").at(-1)}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, `/input.${name.split(".").at(-1)}`, bytes);
     for (const selection of [["-show_entries", "stream=channels,channel_layout"], ["-show_streams"]]) {
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments([
           ...selection, "-of", "json", `/input.${name.split(".").at(-1)}`
-        ]), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        ]), cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

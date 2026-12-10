@@ -1,16 +1,16 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 async function run(mode = "success") {
-  const base = new MemoryFileSystem(), head = new Uint8Array(44), size = 4 * 1024 * 1024 + 44, view = new DataView(head.buffer);
+  const base = createMemoryFuseFileSystem(), head = new Uint8Array(44), size = 4 * 1024 * 1024 + 44, view = new DataView(head.buffer);
   for (const [offset, text] of [[0, "RIFF"], [8, "WAVE"], [12, "fmt "], [36, "data"]] as const) head.set(new TextEncoder().encode(text), offset);
   view.setUint32(4, size - 8, true); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
   view.setUint32(24, 8000, true); view.setUint32(28, 16000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); view.setUint32(40, size - 44, true);
-  await base.writeFile("/input.wav", head);
+  await writeFuseFile(base, "/input.wav", head);
   const controller = new AbortController(); let opened = 0, closed = 0, inputClosed = 0, largest = 0, transfers = 0, output = "", diagnostic = "";
-  const core = base.fuse!, inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), scratch = new Set<Awaited<ReturnType<typeof core.open>>>();
+  const core = base, inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), scratch = new Set<Awaited<ReturnType<typeof core.open>>>();
   const fs = new Proxy(core, { get(target, key) {
     if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
     if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => {
@@ -44,7 +44,7 @@ async function run(mode = "success") {
       output += new TextDecoder().decode(bytes);
     } }, stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }
   })).catch(error => { thrown = error; });
-  return { result, thrown, opened, closed, inputClosed, largest, transfers, output, diagnostic, remaining: (await base.readdir("/")).map(entry => entry.name) };
+  return { result, thrown, opened, closed, inputClosed, largest, transfers, output, diagnostic, remaining: (await readFuseDirectory(base, "/")).map(entry => new TextDecoder().decode(entry.name)) };
 }
 
 it("stages lazy packet/frame JSON in caller backing and writes bounded chunks", async () => {

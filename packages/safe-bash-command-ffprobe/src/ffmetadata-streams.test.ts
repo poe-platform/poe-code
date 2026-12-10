@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -14,13 +14,13 @@ for (const stdin of [false, true]) {
     for (const selection of [undefined, "0", "1", "a"]) {
       it(`reports FFmetadata streams with stdin=${stdin}, count=${indices.length}, selection=${selection}`, async () => {
         const bytes = new TextEncoder().encode(";FFMETADATA1\n" + sections);
-        const fs = new MemoryFileSystem();
-        if (!stdin) await fs.writeFile("/input.ffmeta", bytes);
+        const fs = createMemoryFuseFileSystem();
+        if (!stdin) await writeFuseFile(fs, "/input.ffmeta", bytes);
         const args = ["-v", "error", "-show_entries", "stream=index,codec_type:format=nb_streams", "-of", "json",
           ...(selection ? ["-select_streams", selection] : []), stdin ? "-" : "/input.ffmeta"];
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

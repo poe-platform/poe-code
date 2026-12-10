@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -16,11 +16,11 @@ for (const format of ["le", "be", "long", "wav", "bad"]) {
       if (format === "bad") bytes.write("FAIL");
     }
     const args = ["-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels,duration_ts:packet=pts,pos,size,duration:format=format_name", "-of", "json", "/in"];
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

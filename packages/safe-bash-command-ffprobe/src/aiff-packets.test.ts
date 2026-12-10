@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -18,8 +18,8 @@ for (const frames of [5, 2048, 2049, 5000]) {
       packets.push({ pos, size, pts, duration });
       decoded.push({ pkt_pos: pos, pkt_size: size, pts, duration, nb_samples: duration });
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.aiff", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.aiff", bytes);
     for (const [entries, expected] of [
       ["packet=pos,size,pts,duration", { packets }],
       ["frame=nb_samples,pkt_pos,pkt_size,duration,pts", { frames: decoded }],
@@ -29,7 +29,7 @@ for (const frames of [5, 2048, 2049, 5000]) {
       expect(JSON.parse(evalSyncFfprobe(bytes, [...args, "pipe:0"])!)).toEqual(expected);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments([...args, "/in.aiff"]), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments([...args, "/in.aiff"]), cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { mp4Ast, serializeMp4, webvttAst } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -12,12 +12,12 @@ it.each([
   ["-", []],
   ["voices.vtt", ["-f", "webvtt"]]
 ] as const)("omits undeclared WebVTT language from %s with %j", async (target, inputOptions) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/voices.vtt", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/voices.vtt", bytes);
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments([...args, ...inputOptions, target]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

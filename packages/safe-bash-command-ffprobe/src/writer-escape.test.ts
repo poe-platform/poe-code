@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
 import { wavAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { formatFfprobeResult, formatFfprobeSourceChunks } from "./media.js";
@@ -28,9 +28,9 @@ const cases = [
 
 for (const [writer, expected] of cases) {
   for (const route of ["audio", "media"] as const) it(`writes literal ${writer} output through ${route}`, async () => {
-    const base = new MemoryFileSystem();
-    await base.writeFile("/input.wav", bytes);
-    const fs = base.fuse!;
+    const base = createMemoryFuseFileSystem();
+    await writeFuseFile(base, "/input.wav", bytes);
+    const fs = base;
     const args = [...(route === "media" ? ["-f", "wav"] : []), "-v", "error", "-of", writer, "-show_entries", "format_tags=title", "/input.wav"];
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
@@ -56,11 +56,11 @@ for (const [writer, expected] of cases) {
 }
 
 for (const writer of ["compact=e=invalid", "csv=escape=invalid"]) it(`rejects ${writer} without publishing output`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.wav", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.wav", bytes);
   let stdout = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(["-of", writer, "-show_format", "/input.wav"]), cwd: "/", env: {}, fs:fs.fuse!,
+    command: "ffprobe", ...createCommandArguments(["-of", writer, "-show_format", "/input.wav"]), cwd: "/", env: {}, fs,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

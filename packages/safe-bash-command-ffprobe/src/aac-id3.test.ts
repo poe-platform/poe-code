@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { encodeId3, id3HeaderSize } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -21,10 +21,10 @@ for (const [name, bytes] of [["plain", plain], ["ID3v2.3", tagged], ["ID3v2.4", 
       let output = "", diagnostic = "";
       if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes) ?? "";
       else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/no-extension", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/no-extension", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { for (let at = 0; at < bytes.length; at += 7) yield bytes.subarray(at, at + 7); } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 import fixtures from "./fixtures/id3-priv.json" with { type: "json" };
@@ -12,13 +12,13 @@ const privateTags = {
 for (const [name, hex] of Object.entries(fixtures)) {
   for (const stdin of [false, true]) {
     it(`reads native PRIV format tags from ${name}, stdin=${stdin}`, async () => {
-      const bytes = Buffer.from(hex, "hex"), fs = new MemoryFileSystem();
-      await fs.writeFile("/" + name, bytes);
+      const bytes = Buffer.from(hex, "hex"), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/" + name, bytes);
       const args = ["-v", "error",
         "-show_format", "-of", "json", stdin ? "-" : "/" + name];
       let output = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

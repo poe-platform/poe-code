@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
@@ -8,8 +8,8 @@ const gif = Uint8Array.from(Buffer.from("R0lGODlhBAAEAPAAAP8AAAAAACH/C05FVFNDQVB
 
 for (const selected of [false, true]) {
   it(`reports native GIF frame durations with selected fields=${selected}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.gif", gif);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.gif", gif);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe",
@@ -18,7 +18,7 @@ for (const selected of [false, true]) {
         ...(selected ? ["-show_entries", "frame=pts_time,duration,duration_time,width,height"] : []),
         "-of", "json", "/input.gif"
       ]),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

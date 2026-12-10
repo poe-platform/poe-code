@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { probeMp4 } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, formatFfprobeResult, formatFfprobeSourceChunks } from "./media.js";
 
@@ -13,12 +13,12 @@ for (const [name, bytes, videoIndex] of [["artwork", artwork, 1], ["video", vide
   for (const selector of ["v", "v:0", "v:1", "V", "V:0", "V:1"]) {
     for (const stdin of [false, true]) {
       it(`selects ${selector} from ${name}, stdin=${stdin}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.mp4", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.mp4", bytes);
         const args = ["-v", "error", "-select_streams", selector, "-show_entries", "stream=index", "-of", "json", stdin ? "-" : "/input.mp4"];
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -66,14 +66,14 @@ it.each([
 
 for (const [name, bytes] of [["artwork", artwork], ["video", video]] as const) {
   it.each(["V", "V:0", "V:1"])(`reads selected video intervals from ${name} with %s`, async selector => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.mp4", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.mp4", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments(["-v", "error", "-select_streams", selector,
         "-read_intervals", "%+#1", "-count_packets", "-show_entries", "stream=index,nb_read_packets:packet=stream_index",
         "-of", "json", "/input.mp4"]),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

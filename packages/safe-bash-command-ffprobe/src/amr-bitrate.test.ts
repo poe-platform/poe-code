@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -10,12 +10,12 @@ for (const [fixture, ticks, timescale, bitrate] of [
 ] as const) {
   it(`reports AMR bitrate independently of presentation trimming through ffprobe: ${fixture}`, async () => {
     const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-bitrate-${fixture}.3gp`, import.meta.url));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/clip.mp4', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_entries', 'stream=bit_rate,duration_ts,time_base:packet=size,duration', '-of', 'json', '/clip.mp4']),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

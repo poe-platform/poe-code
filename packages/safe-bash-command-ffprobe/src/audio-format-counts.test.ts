@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
@@ -14,13 +14,13 @@ for (const fixture of ["s16.wav", "tone.flac", "cbr.mp3"]) {
       ["-show_entries", "format=nb_streams,nb_programs,nb_stream_groups"]
     ]) {
       it(`matches native format counts for ${fixture} via ${mode} with ${selection.join(" ")}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile(`/input.${fixture}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, `/input.${fixture}`, bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
           command: "ffprobe",
           ...createCommandArguments(["-v", "quiet", ...selection, "-of", "json", "-i", mode === "stdin" ? "-" : `/input.${fixture}`]),
-          cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

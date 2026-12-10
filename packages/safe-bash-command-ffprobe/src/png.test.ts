@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
@@ -22,13 +22,13 @@ it.each([
   { colorType: 6, depth: 8, pixFmt: "rgba", png: "iVBORw0KGgoAAAANSUhEUgAAAAwAAAADCAYAAACnI+4yAAAADElEQVR4nGNgGHQAAACTAAHib6TYAAAAAElFTkSuQmCC" },
   { colorType: 6, depth: 16, pixFmt: "rgba64be", png: "iVBORw0KGgoAAAANSUhEUgAAAAwAAAADEAYAAAD3szJxAAAADUlEQVR4nGNgGAUEAAABIwABjQO/kwAAAABJRU5ErkJggg==" }
 ])("reports PNG color type $colorType at depth $depth as $pixFmt", async ({ png, pixFmt }) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.bin", Buffer.from(png, "base64"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.bin", Buffer.from(png, "base64"));
   let output = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe",
     ...createCommandArguments(["-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt", "-of", "json", "/input.bin"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

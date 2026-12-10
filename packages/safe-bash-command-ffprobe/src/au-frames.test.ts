@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { auAst } from "@poe-code/mp4-ast";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -20,11 +20,11 @@ for (const [samples, offset] of [[97, 32], [5001, 32], [97, 48]] as const) {
     expect(JSON.parse(evalSyncFfprobe(bytes, [...args, "pipe:0"])!)).toEqual({ frames });
     expect(auAst().probe(bytes, { showFrames: true }).frames).toMatchObject(frames);
 
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.au", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.au", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments([...args, "/in.au"]), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments([...args, "/in.au"]), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

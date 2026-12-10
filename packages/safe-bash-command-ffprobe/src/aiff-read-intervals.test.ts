@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
@@ -18,13 +18,13 @@ for (const [interval, samples] of [
   ["1%+#1", []],
   ["0.25%+#0", []]
 ] as const) it(`reads AIFF PCM intervals from exact samples (${interval})`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/long.aiff", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/long.aiff", bytes);
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-read_intervals", interval,
       "-show_entries", "packet=pos,size,pts,duration:stream=nb_read_packets", "-count_packets", "-of", "json", "/long.aiff"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });

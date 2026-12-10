@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 import { parseArguments } from "./probe.js";
@@ -21,10 +21,10 @@ for (const mode of ["file", "stdin", "sync"]) {
       let output = "";
       if (mode === "sync") output = evalSyncFfprobe(bytes, args)!;
       else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/tone.wav", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/tone.wav", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -72,10 +72,10 @@ for (const mode of ["file", "stdin", "sync"]) {
         let output = "";
         if (mode === "sync") output = evalSyncFfprobe(undefined, args, () => taggedWav)!;
         else {
-          const fs = new MemoryFileSystem();
-          await fs.writeFile("/simple.wav", taggedWav);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, "/simple.wav", taggedWav);
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield taggedWav; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -160,6 +160,7 @@ impl FuseFileSystem for ZipCheckerDescriptor {
         Ok(FuseEntry {
             ino: self.ino,
             stat: self.stat(options)?,
+            boundary: None,
         })
     }
 

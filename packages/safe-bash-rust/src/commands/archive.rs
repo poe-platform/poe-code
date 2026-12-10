@@ -115,18 +115,6 @@ pub fn try_run_archive_command(
             }
             Some(result)
         }
-        "zip" => Some(cmd_zip(
-            args,
-            super::CommandInput {
-                text: &mut stdin.to_owned(),
-                file: None,
-            },
-            cwd,
-            fs, budget,
-            false,
-            &mut super::capture_write,
-            &mut |words| words[0] == "unzip" && cmd_unzip(&words[1..], "", cwd, fs, budget).exit_code == 0,
-        )),
         "unzip" => Some(cmd_unzip(args, stdin, cwd, fs, budget)),
         "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs, budget)),
         "gpg" => Some(cmd_gpg(args, stdin, cwd, env, fs, budget)),
@@ -14006,7 +13994,7 @@ mod tests {
                 &vfs.fuse(), &ExecutionBudget::default(),
                 false,
                 &mut super::super::capture_write,
-                &mut |_| unreachable!(),
+                &mut |_, _, _, _| unreachable!(),
             );
             assert_eq!(result.exit_code, 0, "{flags:?} {}", result.stderr);
             let bytes = collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/out.zip").unwrap();
@@ -14092,7 +14080,7 @@ mod tests {
                     &fs.fuse(), &ExecutionBudget::default(),
                     false,
                     &mut super::super::capture_write,
-                    &mut |_| unreachable!()
+                    &mut |_, _, _, _| unreachable!()
                 )
                 .exit_code,
                 0
@@ -14110,7 +14098,7 @@ mod tests {
                 &fs.fuse(), &ExecutionBudget::default(),
                 false,
                 &mut super::super::capture_write,
-                &mut |_| unreachable!(),
+                &mut |_, _, _, _| unreachable!(),
             );
             if conflict {
                 assert_eq!(result.exit_code, 16, "{operands:?}");
@@ -14152,7 +14140,7 @@ mod tests {
             &fs.fuse(), &ExecutionBudget::default(),
             false,
             &mut super::super::capture_write,
-            &mut |_| unreachable!(),
+            &mut |_, _, _, _| unreachable!(),
         );
         assert_eq!(
             r.stdout,
@@ -14186,7 +14174,7 @@ mod tests {
                 &vfs.fuse(), &ExecutionBudget::default(),
                 false,
                 &mut super::super::capture_write,
-                &mut |_| unreachable!(),
+                &mut |_, _, _, _| unreachable!(),
             );
             assert_eq!(
                 (result.exit_code, result.stderr.as_str()),
@@ -14855,20 +14843,18 @@ mod tests {
             "tar: exactly one tar operation is required (-c, -t, -x, -r, -u, -d, --delete, -A)\n"
         );
 
-        let zip_v =
-            try_run_archive_command("zip", &args(&["-v"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
+        let mut shell = crate::Shell::new(
+            std::sync::Arc::new(vfs.fuse()),
+            crate::ShellOptions {
+                cwd: Some("/work".into()),
+                ..Default::default()
+            },
+        );
+        let zip_v = shell.exec("zip -v").unwrap();
         assert_eq!(zip_v.exit_code, 0);
         assert!(zip_v.stdout.starts_with("safe-bash zip (virtual-bash)\n"));
 
-        let zip_err = try_run_archive_command(
-            "zip",
-            &args(&["-r", "-R", "a.zip", "*.txt"]),
-            "",
-            "/work",
-            &env,
-            &vfs.fuse(), &ExecutionBudget::default(),
-        )
-        .unwrap();
+        let zip_err = shell.exec("zip -r -R a.zip '*.txt'").unwrap();
         assert_eq!(zip_err.exit_code, 16);
         assert_eq!(
             zip_err.stdout,

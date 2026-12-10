@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import { contractRuntime, execute, operation } from "./test-helpers.js";
 
 test("command environment is a prototype-free data copy with literal special keys", async () => {
@@ -99,9 +100,9 @@ test("one leading source BOM is stripped without replaying source as guest input
 });
 
 test("script loading reads bounded native chunks without a facade", async () => {
-  const memory = new MemoryFileSystem(); await memory.mkdir("/work"); await memory.writeFile("/work/script", Buffer.from("program"));
+  const memory = createMemoryFuseFileSystem(); await mkdirFusePath(memory, "/work"); await writeFuseFile(memory, "/work/script", Buffer.from("program"));
   let reads = 0;
-  const core = memory.fuse!;
+  const core = memory;
   const fs = { ...core,
     async read(...args: Parameters<typeof core.read>) {
       assert.ok(args[3] <= 65536); reads++;
@@ -114,7 +115,7 @@ test("script loading reads bounded native chunks without a facade", async () => 
 });
 
 test("runtime receives the exact native filesystem authority", async () => {
-  const core = new MemoryFileSystem().fuse!;
+  const core = createMemoryFuseFileSystem();
   const runtime = contractRuntime(async () => {});
   const injected = { ...runtime, makeFsModule({ adapter }: Parameters<typeof runtime.makeFsModule>[0]) { assert.equal(adapter, core); return {}; } };
   assert.equal((await execute(["-e", "program"], { runtime: injected }, "", { fs: core })).exitCode, 0);

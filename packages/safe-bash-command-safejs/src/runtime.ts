@@ -3,7 +3,6 @@ import { byteLength, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { toByteSource, writeBytes, type CommandDefinition } from "safe-bash-contracts";
 import { writeDiagnostic } from "safe-bash-query-engine/escaping";
-import { makeSafeJsFsModule } from "./filesystem.js";
 import { record, withSignal } from "./values.js";
 import { pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { GuestInput, GuestOutput } from "./io.js";
@@ -165,7 +164,7 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
         }
         if (Number.isFinite(deadline)) budgetOptions.deadline = deadline;
         const budget = runtime.createBudget(budgetOptions);
-        const modules = { fs: makeSafeJsFsModule(runtime.makeFsModule, context.fs, { cwd: context.cwd, signal }), stdio, command };
+        const modules = { fs: runtime.makeFsModule({ adapter: context.fs, cwd: context.cwd, signal }), stdio, command };
         const prepared = await dialect.prepare?.(source, { ...parsed, file: filename }, modules, { fs: context.fs, signal, fail, sourceBytes,
           async readSource(path, maxBytes = limits.maxSourceBytes) {
             const reader = new GuestInput(readFuseFileStream(context.fs, path, { signal, chunkSize: 65536 }),

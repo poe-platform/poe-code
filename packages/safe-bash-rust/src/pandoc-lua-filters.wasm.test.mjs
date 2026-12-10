@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {dirname} from "node:path";
@@ -13,11 +13,11 @@ for (const fixture of cases) {
     const bash = await createRustWasmBash({forceNative: true, cwd});
     const fs = bash.fs;
     try {
-      await fs.mkdir(dirname(path), {recursive: true});
-      await fs.mkdir(cwd, {recursive: true});
-      await fs.writeFile("/a.md", new TextEncoder().encode("a"));
-      await fs.writeFile(path, typeof fixture.script === "string" ? new TextEncoder().encode(fixture.script) : Uint8Array.from(fixture.script));
-      await fs.writeFile("/saved", new TextEncoder().encode("KEEP"));
+      await mkdirFusePath(fs, dirname(path), {recursive: true});
+      await mkdirFusePath(fs, cwd, {recursive: true});
+      await writeFuseFile(fs, "/a.md", new TextEncoder().encode("a"));
+      await writeFuseFile(fs, path, typeof fixture.script === "string" ? new TextEncoder().encode(fixture.script) : Uint8Array.from(fixture.script));
+      await writeFuseFile(fs, "/saved", new TextEncoder().encode("KEEP"));
       const control = await bash.exec("pandoc -f markdown -t plain /a.md");
       assert.equal(control.exitCode, 0, control.stderr);
       assert.equal(control.stdout, "a\n");
@@ -27,9 +27,9 @@ for (const fixture of cases) {
         assert.equal(result.exitCode, fixture.status, result.stderr);
         assert.equal(result.stdout, fixture.status === 0 && output === "" ? (fixture.stdout ?? "A\n") : "");
         assert.equal(result.stderr, fixture.stderr ?? "");
-        assert.deepEqual(await fs.readFile("/saved"), new TextEncoder().encode(fixture.status === 0 && output !== "" ? (fixture.stdout ?? "A\n") : "KEEP"));
+        assert.deepEqual(await readFuseFile(fs, "/saved"), new TextEncoder().encode(fixture.status === 0 && output !== "" ? (fixture.stdout ?? "A\n") : "KEEP"));
         if (Object.hasOwn(fixture, "dumpResult")) {
-          const hex = output === "" ? result.stdout : new TextDecoder().decode(await fs.readFile("/saved"));
+          const hex = output === "" ? result.stdout : new TextDecoder().decode(await readFuseFile(fs, "/saved"));
           const bytes = Uint8Array.from(Buffer.from(hex.trim(), "hex"));
           const state = lua.lauxlib.luaL_newstate();
           try {

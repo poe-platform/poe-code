@@ -119,11 +119,12 @@ DDE/OLE and built-in EXTERNNAME records remain separately unsupported.
 ## Virtual command
 
 ```ts
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { ssconvertCommands } from "@poe-platform/safe-bash/commands/ssconvert";
-const fs = new MemoryFileSystem();
-await fs.writeFile("/input.csv", new TextEncoder().encode("a,b\n1,2\n"));
-const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a,b\n1,2\n"));
+const shell = new Shell({ fs }).use(ssconvertCommands({
   codecs: [],
   environment: { env: {}, locale: "C", timezone: "UTC" },
   limits: {
@@ -138,6 +139,7 @@ try {
   console.log(result.exitCode, result.stdout, result.stderr);
 } finally {
   await shell.dispose();
+  await fs.destroy();
 }
 ```
 

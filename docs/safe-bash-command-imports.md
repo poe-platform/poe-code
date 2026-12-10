@@ -7,13 +7,14 @@ these command implementations. The root package also exposes them through
 
 ```ts
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { arraysExtension } from "@poe-platform/safe-bash/arrays";
 import { readExtension } from "@poe-platform/safe-bash/read";
 import { yesCommands } from "@poe-platform/safe-bash/yes";
 
+const fs = createMemoryFuseFileSystem();
 const shell = new Shell({
-  fs: createMemoryFileSystem().fuse!,
+  fs,
   extensions: [arraysExtension(), readExtension({ nonTerminalInput: true })],
 }).use(agentCommands()).use(yesCommands());
 try {
@@ -21,6 +22,7 @@ try {
   console.log(result.stdout);
 } finally {
   await shell.dispose();
+  await fs.destroy();
 }
 ```
 
@@ -34,8 +36,8 @@ explicitly when using yq. Missing YAML produces an explicit command failure.
 
 `arraysExtension`, `jobsExtension`, `mapfileExtension`, `readExtension`, and
 `trapExtension` opt into shell features through `Shell`'s `extensions` option.
-`createDeviceFileSystem()` creates a separate device filesystem for explicit
-mounting. When mounting it at `/dev`, construct `Shell` with `deviceView: "provided"`
+`createDeviceFuseFileSystem(fs)` adds device entries to the supplied filesystem.
+Construct `Shell` with `deviceView: "provided"`
 to retain its canonical descriptors and readiness observations. This option uses
 the supplied filesystem as-is, including `exec` filesystem overrides; ordinary
 files at `/dev/null` remain ordinary files and missing devices are not added.

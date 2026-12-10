@@ -7,14 +7,17 @@ It has no standalone executable. See the [package README](../../packages/safe-ba
 ## Discover operations
 
 ```js
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(docxCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(docxCommands());
 try {
   console.log((await shell.exec("docx schema text replace")).stdout);
 } finally {
   await shell.dispose();
+  await fs.destroy();
 }
 ```
 

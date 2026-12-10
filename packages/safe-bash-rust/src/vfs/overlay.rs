@@ -1034,18 +1034,18 @@ mod tests {
         seed_file(&upper, "/dir/upper", b"keep").unwrap();
         let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
         assert!(
-            run_fuse_future(rmdir_fuse_path(&fs, b"/dir", &Default::default()))
+            run_fuse_future(rmdir_fuse_path(&fs, b"/dir", None, &Default::default()))
                 .unwrap_err()
                 .starts_with("ENOTEMPTY")
         );
         run_fuse_future(remove_fuse_path(&fs, b"/dir/upper", &Default::default())).unwrap();
         assert!(
-            run_fuse_future(rmdir_fuse_path(&fs, b"/dir", &Default::default()))
+            run_fuse_future(rmdir_fuse_path(&fs, b"/dir", None, &Default::default()))
                 .unwrap_err()
                 .starts_with("ENOTEMPTY")
         );
         run_fuse_future(remove_fuse_path(&fs, b"/dir/lower", &Default::default())).unwrap();
-        run_fuse_future(rmdir_fuse_path(&fs, b"/dir", &Default::default())).unwrap();
+        run_fuse_future(rmdir_fuse_path(&fs, b"/dir", None, &Default::default())).unwrap();
         assert!(!stat_fuse_path(&fs, b"/dir", &Default::default()).is_ok());
         assert!(!stat_fuse_path(&upper.fuse(), b"/dir", &Default::default()).is_ok());
         assert_eq!(contents(&lower, "/dir/lower").unwrap(), b"keep");

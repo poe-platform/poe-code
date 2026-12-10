@@ -5,10 +5,11 @@ merges files side by side. It uses the supplied virtual filesystem and byte
 streams, never a native process or an implicit host-file fallback.
 
 ```ts
-import { Shell, createMemoryFileSystem, prCommands } from "poe-code/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "poe-code/safe-fs/core";
+import { Shell, prCommands } from "poe-code/safe-bash";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/input", new TextEncoder().encode("alpha\nbeta\ngamma\ndelta\n"));
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/input", new TextEncoder().encode("alpha\nbeta\ngamma\ndelta\n"));
 const shell = new Shell({ fs, env: { LC_ALL: "C", TZ: "UTC" } })
   .use(prCommands({ limits: { maxColumns: 8 } }));
 try {

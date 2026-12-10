@@ -8,7 +8,7 @@ Requires native `qpdf` and Poppler's `pdftoppm`. Keep generated files in the che
    - Both pages at (0, 0).
    - Base at (10, 20), stamp at (30, 40), with drawing coordinates shifted by their respective origins.
 4. For each case, generate the native reference with `qpdf out/base.pdf out/native.pdf --overlay out/stamp.pdf --` (substitute `--underlay` when appropriate).
-5. Run the same arguments through `runQpdfCli` with an input byte map, and through `createQpdfCommand().execute` with `createMemoryFileSystem`. Read both resulting PDFs and require exit code 0.
+5. Run the same arguments through `runQpdfCli` with an input byte map, and through `createQpdfCommand().execute` with `createMemoryFuseFileSystem`. Read both resulting PDFs and require exit code 0.
 6. Render all three PDFs with `pdftoppm -r 72 -singlefile INPUT.pdf` and compare the returned PPM bytes. Require pixel-identical output for both command paths against native qpdf: 192 cases, 384 comparisons.
 7. Inspect a rendered smaller-stamp example visually. The blue rectangle must retain its original size and be centered with the stamp page; oversized stamps must shrink to fit. Confirm the red stripe's layering differs where the stamp overlaps it.
 

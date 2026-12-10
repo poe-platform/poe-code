@@ -49,10 +49,11 @@ There is no host filesystem fallback or external entity resolution.
 ## SDK configuration
 
 ```ts
-import { Shell, createMemoryFileSystem, agentCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/catalog.xml", new TextEncoder().encode(
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/catalog.xml", new TextEncoder().encode(
   "<catalog><book><title>Example</title></book></catalog>",
 ));
 const shell = new Shell({ fs }).use(agentCommands({

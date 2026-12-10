@@ -32,11 +32,12 @@ without duplicating argument ownership identities.
 ## Configuration
 
 ```ts
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import {
-  Shell, MemoryFileSystem, portableAgentCommands,
+  Shell, portableAgentCommands,
 } from "@poe-platform/safe-bash/portable";
 
-const shell = new Shell({ fs: new MemoryFileSystem() }).use(
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(
   portableAgentCommands(),
 );
 try {
@@ -119,7 +120,7 @@ definitions-only portable factory with an invisible disposal obligation.
 
 ## Public-runtime family matrix
 
-Use a fresh MemoryFileSystem and Shell for each row, with
+Use a fresh native memory filesystem and Shell for each row, with
 `portableAgentCommands({ provider: createBoundedRegexProvider() })`. Each row is
 `[family, source, expectedStdout]`; expect exit code 0 and empty stderr. Always
 await shell disposal. These exact 33 rows pass in the local preset tests; root

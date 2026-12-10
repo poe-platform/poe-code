@@ -4,10 +4,11 @@
 filesystem. Register it explicitly; `agentCommands()` does not include it.
 
 ```ts
-import { Shell, createMemoryFileSystem, yqCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, yqCommands } from "@poe-platform/safe-bash";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/config.toml", new TextEncoder().encode(
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/config.toml", new TextEncoder().encode(
   '[package]\nname = "demo"\n',
 ));
 const shell = new Shell({ fs }).use(yqCommands());

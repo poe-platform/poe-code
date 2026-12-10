@@ -68,10 +68,11 @@ delimiter. Grouped short flags consume separate following operands; attached
 numeric operands and `--key=value` are not admitted by the pinned grammar.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { wkhtmltopdfCommands } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(wkhtmltopdfCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(wkhtmltopdfCommands());
 try {
   const result = await shell.exec("wkhtmltopdf --help");
   console.log(result.stdout);
@@ -161,6 +162,10 @@ output records; output admission completes before records are retained.
 Cancellation preserves the original reason. No invocation resources are
 acquired. Renderer feature declarations are bounded admission data, not engine
 qualification evidence. The PDF AST static renderer profile is enabled by default.
+Its CSS declarations refer to the limited static block subset documented in the
+[package README](README.md), not browser layout parity. Unsupported layout values
+fail with `UNSUPPORTED_CAPABILITY` before PDF publication. The profile does not
+advertise flex, grid, font shaping, row spans or widow/orphan control.
 
 `withResources` requires an explicit cancellation signal and positive safe-integer
 limits for input, decoded and retained bytes, resource count and work. Reads are

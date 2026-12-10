@@ -89,14 +89,15 @@ Save this as `python-example.mjs` in the installation directory. Application pat
 are canonical memory paths, and the Python script uses ordinary `pathlib`:
 
 ```js
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { Shell, agentCommands } from '@poe-platform/safe-bash';
 import { pythonCommands } from '@poe-platform/safe-bash/commands/python';
 import { createNodePythonWorker } from '@poe-platform/safe-bash/commands/python/node';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
 
-const fs = new MemoryFileSystem();
-await fs.mkdir('/work', { recursive: true });
-await fs.writeFile('/work/report.py', new TextEncoder().encode(
+
+const fs = createMemoryFuseFileSystem();
+await mkdirFusePath(fs, '/work', { recursive: true });
+await writeFuseFile(fs, '/work/report.py', new TextEncoder().encode(
   'from pathlib import Path\n'
   + 'Path("report.txt").write_text("hello from Python\\n", encoding="utf-8")\n'
   + 'print(Path("report.txt").read_text(encoding="utf-8"), end="")\n'
@@ -1070,7 +1071,7 @@ The actual canonical quota wrapper, `withFileSystemQuota`, advertises
 Python open raises Emscripten ENOTSUP (138), preserving original bytes. This is
 truthful refusal, not Python descriptor support through that wrapper.
 
-A separate identity regression seeds two mounted `MemoryFileSystem` instances
+A separate identity regression seeds two mounted native memory filesystems
 with equal numeric `dev` and `ino` but distinct `identityScope` values. The initial
 RPC/stat mapping collapses these scopes and Python `os.path.samefile` incorrectly
 returns true. This is a demonstrated contract violation requiring stable scoped
@@ -1093,7 +1094,7 @@ npx --yes --package=node@24.21.0 node --experimental-wasm-stack-switching packag
 ```
 
 Both filesystem runs pass on Node **22.23.2**. Delay zero directly awaits canonical
-`MemoryFileSystem` methods; delay one inserts a one-millisecond timer before every
+native memory filesystem operations; delay one inserts a one-millisecond timer before every
 backend operation. A synchronous ordinary `/work/ordinary.py` is read from the
 injected filesystem and executed using `runpy.run_path`. It exercises `open`,
 `pathlib`, `os`, `zipfile`, `tempfile`, a local module import, seek/tell, positioned

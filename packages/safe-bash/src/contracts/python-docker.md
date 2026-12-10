@@ -11,7 +11,7 @@ of immunity to container-runtime/kernel vulnerabilities.
 import { Shell } from '@poe-platform/safe-bash';
 import { pythonCommands } from '@poe-platform/safe-bash/commands/python';
 import { createDockerPythonExecutorPool } from '@poe-platform/safe-bash/commands/python/docker';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 
 const pool = await createDockerPythonExecutorPool({
   socketPath: '/var/run/docker.sock',
@@ -21,13 +21,15 @@ const pool = await createDockerPythonExecutorPool({
   deadlineMs: 15_000,
   maxConcurrentExecutors: 2,
 });
-const shell = new Shell({ fs: new MemoryFileSystem() })
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs })
   .use(pythonCommands({ createExecutor: pool.createExecutor }));
 try {
   const result = await shell.exec('python -c "print(42)"');
 } finally {
   await shell.dispose();
   await pool.dispose();
+  await fs.destroy();
 }
 ```
 

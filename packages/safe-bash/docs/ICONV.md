@@ -169,7 +169,7 @@ is acquired only for cleanup, without advancing it.
 There is no native fallback, host filesystem access, subprocess, network, or new
 runtime dependency in command code. The lifecycle contract does not promise to
 preempt arbitrary uncooperative host JavaScript. Maintained test fixtures use
-MemoryFileSystem; native process/file captures are separate scratch evidence.
+the native memory filesystem; native process/file captures are separate scratch evidence.
 
 ## Transliteration Data Provenance
 

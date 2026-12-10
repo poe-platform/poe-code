@@ -5,11 +5,12 @@ line numbers and GNU basic regular expression boundaries. It never invokes a
 host utility, opens implicit host files, or enables network access.
 
 ```ts
-import { Shell, agentCommands, createMemoryFileSystem } from "poe-code/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "poe-code/safe-fs/core";
+import { Shell, agentCommands } from "poe-code/safe-bash";
 
-const fs = createMemoryFileSystem();
-await fs.mkdir("/work");
-await fs.writeFile("/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+const fs = createMemoryFuseFileSystem();
+await mkdirFusePath(fs, "/work");
+await writeFuseFile(fs, "/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
 const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({
   csplit: { limits: { maxFiles: 16 } },
 }));

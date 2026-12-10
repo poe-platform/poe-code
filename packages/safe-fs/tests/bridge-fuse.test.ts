@@ -213,3 +213,36 @@ for (const source of ['/file', '/directory', '/absent']) for (const mode of [0, 
     });
   }
 }
+
+it('validates directory copy destinations when the provider rejects directory file handles', async () => {
+  const core = createMemoryFuseFileSystem();
+  const bridge = createNodeFsBridge({
+    ...core,
+    async open(ino, options) {
+      if ((await core.getattr(ino)).type === 'directory') throw new FsError('EISDIR');
+      return core.open(ino, options);
+    },
+  });
+  try {
+    await mkdirFusePath(core, '/dir/child', { recursive: true });
+    await writeFuseFile(core, '/alpha', bytes('preserved'));
+    await expect(bridge.copyFile('/dir/child', '/alpha', 1)).rejects.toMatchObject({ code: 'EEXIST' });
+    await expect(bridge.copyFile('/dir/child', '/missing/child')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(bridge.copyFile('/dir/child', '/alpha/child')).rejects.toMatchObject({ code: 'ENOTDIR' });
+    await expect(bridge.copyFile('/dir/child', '/alpha/')).rejects.toMatchObject({ code: 'EISDIR' });
+    expect(await readFuseFile(core, '/alpha')).toEqual(bytes('preserved'));
+    expect((await bridge.readdir('/')).sort()).toEqual(['alpha', 'dir']);
+  } finally { await core.destroy(); }
+});
+
+it('preserves an EISDIR source-open failure when the source is a regular file', async () => {
+  const core = createMemoryFuseFileSystem();
+  const bridge = createNodeFsBridge({ ...core, async open() { throw new FsError('EISDIR'); } });
+  try {
+    await writeFuseFile(core, '/source', bytes('source'));
+    await writeFuseFile(core, '/destination', bytes('preserved'));
+    await expect(bridge.copyFile('/source', '/destination', 1)).rejects.toMatchObject({ code: 'EISDIR' });
+    expect(await readFuseFile(core, '/source')).toEqual(bytes('source'));
+    expect(await readFuseFile(core, '/destination')).toEqual(bytes('preserved'));
+  } finally { await core.destroy(); }
+});

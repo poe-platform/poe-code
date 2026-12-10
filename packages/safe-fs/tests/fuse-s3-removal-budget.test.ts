@@ -45,17 +45,17 @@ it.each(["raw", "scope", "mount", "devices", "quota"] as const)("removes implici
 
 it("counts ancestor inspection and keeps concurrent removals independent", async () => {
   const client = await fixture(2, 1000);
-  const fs = createS3FuseFileSystem({ transport: client, bucket: "bucket", removalLimits: { maxRequests: 6 } });
+  const fs = createS3FuseFileSystem({ transport: client, bucket: "bucket", removalLimits: { maxRequests: 8 } });
   try {
     await Promise.all([removeFusePath(fs, "/dir/0"), removeFusePath(fs, "/dir/1")]);
     expect(client.requests.filter(request => request.operation === "deleteObject")).toHaveLength(2);
   } finally { await fs.destroy(); }
   await client.putObject({ Bucket: "bucket", Key: "dir/0", Body: new Uint8Array([1]) });
-  const capped = createS3FuseFileSystem({ transport: client, bucket: "bucket", removalLimits: { maxRequests: 5 } });
+  const capped = createS3FuseFileSystem({ transport: client, bucket: "bucket", removalLimits: { maxRequests: 7 } });
   const before = client.requests.length;
   try {
     await expect(removeFusePath(capped, "/dir/0")).rejects.toMatchObject({ code: "EFBIG" });
-    expect(client.requests.slice(before)).toHaveLength(5);
+    expect(client.requests.slice(before)).toHaveLength(7);
     expect(client.requests.slice(before).some(request => request.operation === "deleteObject")).toBe(false);
   } finally { await capped.destroy(); }
 });

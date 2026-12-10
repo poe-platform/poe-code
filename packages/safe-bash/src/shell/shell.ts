@@ -2,7 +2,7 @@ import { tryExecFast } from "./sync-extra-evaluators.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { writeDiagnostic } from "../escaping.js";
 import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { builtInDirectContextExecutors, CommandRegistry, resolvePath, toByteSource } from "../contracts/index.js";
+import { builtInDirectContextExecutors, CommandRegistry, resolvePath } from "../contracts/index.js";
 import type {
   ByteSink, CommandDefinition, FileSystemFactory, Middleware, PluginHost,
   RegisterCommandOptions, VirtualShellPlugin,
@@ -13,7 +13,7 @@ import { defaultPortableTrapExtension } from "./trap.js";
 import { jobsExtension } from "./extensions/jobs/index.js";
 import { captureShellExtensions, extensionState } from "./extensions.js";
 import type { ShellExtensionSession } from "./extensions.js";
-import { prepareBytesInput, ShellInput } from "./input.js";
+import { ShellInput } from "./input.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { byteLocale } from "./locale.js";
 const verifiedBuiltInRegistries = new WeakSet<CommandRegistry>();
@@ -36,7 +36,6 @@ import type {
 const EMPTY_CAPTURED_EXTENSIONS = captureShellExtensions([]);
 const sharedUtf8Decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const sharedUtf8Encoder = new TextEncoder();
-const EMPTY_SHELL_BYTES = new Uint8Array(0);
 const SHARED_EMPTY_DONE = Promise.resolve({ done: true as const, value: undefined });
 const SHARED_EMPTY_ITERATOR: AsyncIterableIterator<Uint8Array> = {
   next() { return SHARED_EMPTY_DONE; },
@@ -51,13 +50,6 @@ const EMPTY_STDIN_OPTIONS = Object.freeze({
 });
 const EMPTY_EXEC_OPTIONS: ShellExecOptions = Object.freeze({});
 const EMPTY_STDOUT_BYTES = new Uint8Array(0);
-const EMPTY_EXEC_RESULT: ShellResult = {
-  stdout: "",
-  stderr: "",
-  stdoutBytes: EMPTY_STDOUT_BYTES,
-  stderrBytes: EMPTY_STDOUT_BYTES,
-  exitCode: 0,
-};
 interface WarmedInvocation {
   budget: Budget;
   scope: InvocationScope;
@@ -895,19 +887,15 @@ export class Shell implements PluginHost {
         if (!warm) {
           if (options.stdin === undefined || typeof options.stdin === "string" || options.stdin instanceof Uint8Array) {
             const value = options.stdin ?? "";
-            if (value instanceof Uint8Array) {
-              const prepared = prepareBytesInput(value, budget);
-              scope.registerFinalizer(prepared.close);
-              stdin = new ShellInput(prepared.source, budget, budget.signal, prepared.options);
-            } else {
-              const inlineBytes = value.length > 0 ? sharedUtf8Encoder.encode(value) : undefined;
-              stdin = inlineBytes ? new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, {
-                  provenance: "stream",
-                  initialChunk: inlineBytes,
-                  initialChunkOwned: true,
-                })
-              : new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, EMPTY_STDIN_OPTIONS);
-            }
+            const inlineBytes = typeof value === "string"
+              ? value.length > 0 ? sharedUtf8Encoder.encode(value) : undefined
+              : new Uint8Array(value);
+            stdin = inlineBytes?.length ? new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, {
+                provenance: "stream",
+                initialChunk: inlineBytes,
+                initialChunkOwned: true,
+              })
+            : new ShellInput(SHARED_EMPTY_SOURCE, budget, budget.signal, EMPTY_STDIN_OPTIONS);
             if (options.stdin !== undefined) scope.setActiveStdin(stdin);
           } else stdin = new ShellInput(options.stdin as ConstructorParameters<typeof ShellInput>[0], budget);
           io.stdin = stdin;

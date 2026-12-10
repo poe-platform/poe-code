@@ -11,8 +11,13 @@ for (const length of [0, 1]) {
     context.after(() => shell.dispose());
     const bytes = Uint8Array.of(65, 66, 67);
     Object.defineProperty(bytes, "byteLength", { value: length });
-    await assert.rejects(shell.exec("pass", { stdin: bytes, limits: { maxInputBytes: 2 } }), { code: "EFBIG" });
-    const result = await shell.exec("pass", { stdin: bytes, limits: { maxInputBytes: 3 } });
+    shell.register({ name: "bounded", async execute(command) {
+      const result = await command.stdinInput!.read(3, command.signal);
+      if (!result.done) await command.stdout.write(result.value);
+      return { exitCode: 0 };
+    } });
+    await assert.rejects(shell.exec("bounded", { stdin: bytes, limits: { maxInputBytes: 2 } }), { name: "ShellLimitError", limit: "maxInputBytes" });
+    const result = await shell.exec("bounded", { stdin: bytes, limits: { maxInputBytes: 3 } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(result.stdoutBytes, Uint8Array.of(65, 66, 67));
   });

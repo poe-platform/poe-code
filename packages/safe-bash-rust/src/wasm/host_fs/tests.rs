@@ -40,6 +40,35 @@ unsafe extern "C" fn publication(request: *const Request, reply: *mut Reply, _: 
     0
 }
 
+unsafe extern "C" fn commit_at_eof(request: *const Request, reply: *mut Reply, id: u32) -> i32 {
+    let data = unsafe { &(*request).data };
+    let mut input = Input(unsafe { std::slice::from_raw_parts(data.ptr, data.len) });
+    if input.text().unwrap() != "publishStep"
+        || input.u32().unwrap() != 42
+        || input.byte().unwrap() != 1
+    {
+        return unsafe { publication(request, reply, id) };
+    }
+    let mut out = Output::default();
+    out.byte(2);
+    let fs = crate::fs::MemoryVfs::new().fuse();
+    let mut stat = fs.getattr(fs.root(), None, &Default::default()).unwrap();
+    stat.metadata.identity = None;
+    stat.revision = None;
+    out.ino(FuseInode { scope: 1, id: 2 });
+    out.stat(&stat).unwrap();
+    out.flag(false);
+    out.flag(false);
+    let size = out.0.len();
+    unsafe {
+        reply.write(Reply {
+            ptr: Box::into_raw(out.0.into_boxed_slice()).cast::<u8>(),
+            len: size,
+        });
+    }
+    0
+}
+
 struct Source {
     polls: usize,
     closed: Arc<AtomicUsize>,
@@ -84,6 +113,26 @@ fn publication_closes_once_after_the_last_demand() {
         &Default::default(),
     ));
     assert_eq!(result.err().unwrap(), "EIO: publication rejected");
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn publication_can_commit_as_soon_as_the_source_reaches_eof() {
+    let mut fs = host();
+    fs.call = commit_at_eof;
+    let closed = Arc::new(AtomicUsize::new(0));
+    let entry = run_fuse_future(fs.publish(
+        fs.root(),
+        b"name",
+        Box::new(Source {
+            polls: 0,
+            closed: closed.clone(),
+            waiting: None,
+        }),
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(entry.entry.ino.id, 2);
     assert_eq!(closed.load(Ordering::SeqCst), 1);
 }
 

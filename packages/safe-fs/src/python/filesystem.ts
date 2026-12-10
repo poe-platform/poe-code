@@ -94,6 +94,12 @@ export class PythonFileSystem {
     return handle;
   }
 
+  #run<T>(handle: PythonOpenFile, action: () => T | Promise<T>): Promise<T> {
+    const operation = handle.tail.then(action);
+    handle.tail = operation.catch(() => {});
+    return operation;
+  }
+
   async #acquire(open: () => PythonOpenFile | PythonDirectory | Promise<PythonOpenFile | PythonDirectory>): Promise<number> {
     if (this.#handles.size + this.#acquiring >= this.#limit || !Number.isSafeInteger(this.#next)) throw new FsError("EMFILE", { syscall: "open" });
     this.#acquiring++;
@@ -179,28 +185,31 @@ export class PythonFileSystem {
       }
       case "fileInfo": {
         const handle = this.#handle(request.args[0]);
-        if (!fs.fileInfo) throw new FsError("ENOTSUP");
-        return fs.fileInfo(handle.ino, handle.fh, options);
+        return this.#run(handle, () => {
+          if (!fs.fileInfo) throw new FsError("ENOTSUP");
+          return fs.fileInfo(handle.ino, handle.fh, options);
+        });
       }
       case "fstat": {
         const directory = this.#handles.get(request.args[0]);
         if (directory instanceof PythonDirectory) return directory.stat();
         const handle = this.#handle(request.args[0]);
-        return { ino: handle.ino, attr: await fs.getattr(handle.ino, handle.fh, options) };
+        return this.#run(handle, async () => ({ ino: handle.ino, attr: await fs.getattr(handle.ino, handle.fh, options) }));
       }
       case "position": {
         const handle = this.#handle(request.args[0]);
-        await handle.tail;
-        if (handle.position === undefined) throw new FsError("ENOTSUP");
-        if (handle.position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EFBIG");
-        return Number(handle.position);
+        return this.#run(handle, () => {
+          if (handle.position === undefined) throw new FsError("ENOTSUP");
+          if (handle.position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EFBIG");
+          return Number(handle.position);
+        });
       }
       case "read": {
         const [id, length, position] = request.args;
         this.#size(length);
         const handle = this.#handle(id);
         if (handle.access === "write") throw new FsError("EBADF");
-        const operation = handle.tail.then(async () => {
+        return this.#run(handle, async () => {
           const offset = position === null ? handle.position : fileOffset(position);
           if (offset === undefined) throw new FsError("ENOTSUP");
           const bytes = await fs.read(handle.ino, handle.fh, offset, length, options);
@@ -208,8 +217,6 @@ export class PythonFileSystem {
           if (position === null) handle.position = offset + BigInt(bytes.length);
           return new Uint8Array(bytes);
         });
-        handle.tail = operation.catch(() => {});
-        return operation;
       }
       case "write": {
         const [id, data, position] = request.args;
@@ -218,7 +225,7 @@ export class PythonFileSystem {
         const owned = data.slice();
         const handle = this.#handle(id);
         if (handle.access === "read") throw new FsError("EBADF");
-        const operation = handle.tail.then(async () => {
+        return this.#run(handle, async () => {
           const perform = async () => {
             let count: number;
             if (handle.append) {
@@ -239,22 +246,21 @@ export class PythonFileSystem {
           };
           return this.#write ? this.#write(owned, perform) : perform();
         });
-        handle.tail = operation.catch(() => {});
-        return operation;
       }
       case "ftruncate": {
         const handle = this.#handle(request.args[0]);
         if (handle.access === "read") throw new FsError("EBADF");
-        await handle.tail;
-        if (!fs.setattr) throw new FsError("ENOTSUP");
-        await fs.setattr(handle.ino, { size: fileOffset(request.args[1]) }, handle.fh, options);
-        return;
+        return this.#run(handle, async () => {
+          if (!fs.setattr) throw new FsError("ENOTSUP");
+          await fs.setattr(handle.ino, { size: fileOffset(request.args[1]) }, handle.fh, options);
+        });
       }
       case "sync": {
         const handle = this.#handle(request.args[0]);
-        await handle.tail;
-        if (!fs.fsync) throw new FsError("ENOTSUP");
-        return fs.fsync(handle.ino, handle.fh, request.args[1], options);
+        return this.#run(handle, () => {
+          if (!fs.fsync) throw new FsError("ENOTSUP");
+          return fs.fsync(handle.ino, handle.fh, request.args[1], options);
+        });
       }
       case "stat":
       case "lstat": {

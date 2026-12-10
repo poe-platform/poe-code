@@ -4,7 +4,7 @@ import test from "node:test";
 import { createNodeRegexProvider } from "../../../src/node.js";
 import { createSearchCommands } from "../../../src/commands/search/index.js";
 import { toByteSource, type ByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { trace } from "../../stress/harness-timing-20260827/trace.js";
 import { withHarnessWatchdog } from "../../stress/harness-timing-20260827/watchdog.js";
 
@@ -15,7 +15,7 @@ const warning = 'binary file matches (found "\\0" byte around offset 4)\n';
 
 async function search(stdin: ByteSource, write: (chunk: Uint8Array) => Promise<void>, signal = new AbortController().signal) {
   return createSearchCommands({ regexExecutor: createNodeRegexProvider() })[0]!.execute({
-    command: "rg", args: ["foo", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal, stdin, stdinIsDefault: false,
+    command: "rg", args: ["foo", "-"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal, stdin, stdinIsDefault: false,
     stdout: { write }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   });
 }

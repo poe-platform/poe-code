@@ -909,3 +909,15 @@ support from import-only smoke tests or substitute APIs.
   Node support. Additional exploratory Node bundles pass PostCSS 8.5.23 CSS
   transforms with chained source maps loaded from virtual files, and jpeg-js
   0.4.4 JPEG encoding/decoding. These are probes, not baseline package additions.
+
+- Fast-glob support is verified on remote main as d7749f8678. Added a DOCX template
+  workflow covering placeholders split across text runs, detection, streamed
+  input/output, and SVG image replacement with PNG fallbacks in body/header/footer.
+  Independent ZIP/XML checks verify Unicode escaping, dimensions, relationships,
+  hyperlink retention and exact image bytes. Malformed input rejects and a later
+  valid template read still succeeds. Tiny 31-byte reads require 10,000 operations.
+- All 75 integrations and scoped lint/typecheck pass. Workerd runs the extracted
+  standalone artifact through the same template workflow alongside previous probes:
+  21,247,639 JS bytes, 6,575,954 compressed bytes, five WASM modules. Raw SVG strings
+  are not docx's image input format; byte buffers are used, matching its API.
+  No runtime changes in this checkpoint. No npm publication or deployed acceptance.

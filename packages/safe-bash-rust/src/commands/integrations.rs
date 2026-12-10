@@ -1,8 +1,20 @@
+use super::{collect_operand, operand_stat, write_operand};
+use crate::ExecutionBudget;
 use crate::commands::archive::{base64_decode, base64_encode, sha1_bytes, sha256_bytes};
 use crate::commands::structured::{JVal, cmd_jq_with_env, parse_json_stream};
 use crate::shell::builtins::BuiltinOutcome;
+use crate::vfs::fuse::{
+    FuseAttributes, FuseCreateFlag, FuseCreation, FuseFileSystem, FuseMutationOptions,
+    FuseSetattrOptions,
+};
+use crate::vfs::fuse_runtime::{
+    FuseMkdirPathOptions, FuseOutputStream, FuseRemovePathOptions, OpenFuseOutputOptions,
+    mkdir_fuse_path, remove_fuse_path, run_fuse_future,
+};
 use crate::vfs::{
-    SafeBashFs, bytes_to_stream_string, path::resolve_posix_path, stream_string_to_bytes,
+    bytes_to_stream_string,
+    path::{absolute_operand, resolve_posix_path},
+    stream_string_to_bytes,
 };
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
@@ -1399,7 +1411,8 @@ pub fn try_run_integration_command<F>(
     stdin: &str,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     mut exec_sub: F,
 ) -> Option<BuiltinOutcome>
 where
@@ -1412,11 +1425,78 @@ where
                 .filter(|(key, _)| crate::shell::is_exported_scalar(env, key))
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
-            Some(cmd_op(args, stdin, cwd, &exported, fs, &mut exec_sub))
+            Some(cmd_op(
+                args,
+                stdin,
+                cwd,
+                &exported,
+                fs,
+                budget,
+                &mut exec_sub,
+            ))
         }
-        "gh" => Some(cmd_gh(args, stdin, cwd, env, fs)),
+        "gh" => Some(cmd_gh(args, stdin, cwd, env, fs, budget)),
         _ => None,
     }
+}
+
+fn write_op_output(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    bytes: &[u8],
+    force: bool,
+    mode: Option<u32>,
+) -> Result<(), String> {
+    let resolution = budget.fuse_path_options(path)?;
+    budget.add_output_bytes(bytes.len())?;
+    let options = OpenFuseOutputOptions {
+        flag: if force {
+            FuseCreateFlag::Write
+        } else {
+            FuseCreateFlag::WriteExclusive
+        },
+        mode: mode.unwrap_or(0o666),
+        resolution: resolution.clone(),
+        ..Default::default()
+    };
+    run_fuse_future(async {
+        let mut output = FuseOutputStream::open(fs, &stream_string_to_bytes(path), options)
+            .await
+            .map_err(|error| {
+                if !force && error.starts_with("EEXIST") {
+                    "output file already exists".into()
+                } else {
+                    error
+                }
+            })?;
+        let result = async {
+            let file = output.file();
+            if let Some(mode) = mode
+                && file.creation != FuseCreation::Created
+            {
+                fs.setattr(
+                    file.path.entry.ino,
+                    &FuseAttributes {
+                        mode: Some(mode),
+                        ..Default::default()
+                    },
+                    Some(file.fh),
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: resolution.operation.clone(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            }
+            output.push(bytes)
+        }
+        .await;
+        output.finish(result).await
+    })
 }
 
 fn op_err(msg: &str) -> BuiltinOutcome {
@@ -1430,7 +1510,8 @@ fn op_err(msg: &str) -> BuiltinOutcome {
 fn apply_field_assignment(
     item: &mut OpItem,
     spec: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     cwd: &str,
     seq: &mut u64,
 ) -> Result<(), String> {
@@ -1526,9 +1607,8 @@ fn apply_field_assignment(
         .map(|t| t.eq_ignore_ascii_case("file"))
         .unwrap_or(false)
     {
-        let resolved = resolve_posix_path(cwd, val);
-        let bytes = fs
-            .read_file(&resolved)
+        let resolved = absolute_operand(cwd, val);
+        let bytes = collect_operand(fs, budget, &resolved)
             .map_err(|_| format!("cannot read file \"{val}\""))?;
         *seq += 1;
         item.files.push(OpFileAttachment {
@@ -1752,7 +1832,8 @@ fn cmd_op<F>(
     stdin: &str,
     cwd: &mut String,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     exec_sub: &mut F,
 ) -> BuiltinOutcome
 where
@@ -1784,7 +1865,7 @@ where
         return op_err("A vault is required");
     }
     let format_json = parsed.format_json;
-    let fs_id = fs.fs_id();
+    let fs_id = fs.root().scope;
     match first {
         "whoami" => {
             let pos_cnt = op_positional_args(args, 1).len();
@@ -2367,8 +2448,8 @@ where
                         let raw_tpl = if tp == "-" {
                             stdin.to_string()
                         } else {
-                            let resolved = resolve_posix_path(cwd, &tp);
-                            let Ok(bytes) = fs.read_file(&resolved) else {
+                            let resolved = absolute_operand(cwd, &tp);
+                            let Ok(bytes) = collect_operand(fs, budget, &resolved) else {
                                 return op_err(&format!("cannot read template \"{tp}\""));
                             };
                             String::from_utf8_lossy(&bytes).to_string()
@@ -2474,7 +2555,7 @@ where
 
                     for spec in &assignments {
                         if let Err(e) =
-                            apply_field_assignment(&mut item, spec, fs, cwd, &mut st.op_seq)
+                            apply_field_assignment(&mut item, spec, fs, budget, cwd, &mut st.op_seq)
                         {
                             return op_err(&e);
                         }
@@ -2871,9 +2952,14 @@ where
                         }
                     }
                     for spec in &assignments {
-                        if let Err(e) =
-                            apply_field_assignment(&mut st.op_items[idx], spec, fs, cwd, &mut seq)
-                        {
+                        if let Err(e) = apply_field_assignment(
+                            &mut st.op_items[idx],
+                            spec,
+                            fs,
+                            budget,
+                            cwd,
+                            &mut seq,
+                        ) {
                             st.op_seq = seq;
                             return op_err(&e);
                         }
@@ -3027,8 +3113,8 @@ where
                     let content = match src_file.as_deref() {
                         None | Some("-") => stream_string_to_bytes(stdin),
                         Some(p) => {
-                            let resolved = resolve_posix_path(cwd, p);
-                            let Ok(b) = fs.read_file(&resolved) else {
+                            let resolved = absolute_operand(cwd, p);
+                            let Ok(b) = collect_operand(fs, budget, &resolved) else {
                                 return op_err(&format!("cannot read \"{p}\""));
                             };
                             b
@@ -3139,16 +3225,19 @@ where
                         Err(error) => return op_err(error),
                     };
                     if let Some(of) = out_file {
-                        let resolved = resolve_posix_path(cwd, &of);
-                        if !force && fs.exists(&resolved) {
-                            return op_err("output file already exists");
+                        let resolved = absolute_operand(cwd, &of);
+                        if let Err(error) = write_op_output(
+                            fs,
+                            budget,
+                            &resolved,
+                            &doc.content,
+                            force,
+                            Some(file_mode.unwrap_or(0o600)),
+                        ) {
+                            return op_err(&error);
                         }
-                        if let Err(e) = fs.write_file(&resolved, &doc.content) {
-                            return op_err(&e);
-                        }
-                        let _ = fs.chmod(&resolved, file_mode.unwrap_or(0o600));
                         return BuiltinOutcome {
-                            stdout: format!("{resolved}\n"),
+                            stdout: format!("{}\n", resolve_posix_path(cwd, &of)),
                             stderr: String::new(),
                             exit_code: 0,
                         };
@@ -3205,8 +3294,8 @@ where
                             doc.content = stream_string_to_bytes(stdin);
                         }
                         Some(p) => {
-                            let resolved = resolve_posix_path(cwd, p);
-                            if let Ok(b) = fs.read_file(&resolved) {
+                            let resolved = absolute_operand(cwd, p);
+                            if let Ok(b) = collect_operand(fs, budget, &resolved) {
                                 doc.content = b;
                             }
                         }
@@ -3304,16 +3393,19 @@ where
                 format!("{val}\n")
             };
             if let Some(of) = out_file {
-                let resolved = resolve_posix_path(cwd, &of);
-                if !force && fs.exists(&resolved) {
-                    return op_err("output file already exists");
+                let resolved = absolute_operand(cwd, &of);
+                if let Err(error) = write_op_output(
+                    fs,
+                    budget,
+                    &resolved,
+                    output.as_bytes(),
+                    force,
+                    Some(file_mode.unwrap_or(0o600)),
+                ) {
+                    return op_err(&error);
                 }
-                if let Err(e) = fs.write_file(&resolved, output.as_bytes()) {
-                    return op_err(&e);
-                }
-                let _ = fs.chmod(&resolved, file_mode.unwrap_or(0o600));
                 return BuiltinOutcome {
-                    stdout: format!("{resolved}\n"),
+                    stdout: format!("{}\n", resolve_posix_path(cwd, &of)),
                     stderr: String::new(),
                     exit_code: 0,
                 };
@@ -3354,8 +3446,8 @@ where
                 }
             }
             let tpl = if let Some(inf) = in_file {
-                let resolved = resolve_posix_path(cwd, &inf);
-                let Ok(b) = fs.read_file(&resolved) else {
+                let resolved = absolute_operand(cwd, &inf);
+                let Ok(b) = collect_operand(fs, budget, &resolved) else {
                     return op_err(&format!("cannot read \"{inf}\""));
                 };
                 String::from_utf8_lossy(&b).to_string()
@@ -3372,18 +3464,14 @@ where
                 Err(e) => return op_err(&e),
             };
             if let Some(of) = out_file {
-                let resolved = resolve_posix_path(cwd, &of);
-                if !force && fs.exists(&resolved) {
-                    return op_err("output file already exists");
-                }
-                if let Err(e) = fs.write_file(&resolved, rendered.as_bytes()) {
-                    return op_err(&e);
-                }
-                if let Some(mode) = file_mode {
-                    let _ = fs.chmod(&resolved, mode);
+                let resolved = absolute_operand(cwd, &of);
+                if let Err(error) =
+                    write_op_output(fs, budget, &resolved, rendered.as_bytes(), force, file_mode)
+                {
+                    return op_err(&error);
                 }
                 return BuiltinOutcome {
-                    stdout: format!("{resolved}\n"),
+                    stdout: format!("{}\n", resolve_posix_path(cwd, &of)),
                     stderr: String::new(),
                     exit_code: 0,
                 };
@@ -3441,8 +3529,8 @@ where
             let mut secrets: Vec<String> = Vec::new();
 
             for ef in &env_files {
-                let resolved = resolve_posix_path(cwd, ef);
-                let Ok(b) = fs.read_file(&resolved) else {
+                let resolved = absolute_operand(cwd, ef);
+                let Ok(b) = collect_operand(fs, budget, &resolved) else {
                     return op_err(&format!("cannot read env-file \"{ef}\""));
                 };
                 let text = String::from_utf8_lossy(&b);
@@ -4474,13 +4562,14 @@ fn format_gh_json_output(
     jq_expr: Option<&str>,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let filtered = filter_json_fields(val, json_fields);
     let serialized = to_pretty_json(&filtered);
     if let Some(expr) = jq_expr {
         let jq_args = vec!["-r".to_string(), expr.to_string()];
-        return cmd_jq_with_env(&jq_args, &serialized, cwd, env, fs);
+        return cmd_jq_with_env(&jq_args, &serialized, cwd, env, fs, budget);
     }
     BuiltinOutcome {
         stdout: format!("{serialized}\n"),
@@ -4640,7 +4729,11 @@ fn resolve_gh_repo_key(
     full
 }
 
-fn find_git_root_in_vfs(cwd: &str, fs: &dyn SafeBashFs) -> Option<String> {
+fn find_git_root_in_vfs(
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> Option<String> {
     let mut current = if cwd.is_empty() {
         "/".to_string()
     } else {
@@ -4652,7 +4745,7 @@ fn find_git_root_in_vfs(cwd: &str, fs: &dyn SafeBashFs) -> Option<String> {
         } else {
             format!("{current}/.git")
         };
-        if fs.is_dir(&git_dir) || fs.exists(&git_dir) {
+        if operand_stat(fs, budget, &git_dir, true).is_ok() {
             return Some(current);
         }
         if current == "/" {
@@ -4710,7 +4803,8 @@ fn gh_clear_cache<'a>(
     args: impl Iterator<Item = &'a str>,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let error = |stderr| BuiltinOutcome {
         stdout: String::new(),
@@ -4807,11 +4901,19 @@ LEARN MORE
             format!("{}/.cache", home.trim_end_matches('/'))
         });
     let cache = format!("{}/gh", dir.trim_end_matches('/'));
-    let path = resolve_posix_path(cwd, &cache);
-    if let Err(e) = fs
-        .command_descriptor_op()
-        .and_then(|_| fs.remove_path(&path))
-        && !e.starts_with("ENOENT:")
+    let path = absolute_operand(cwd, &cache);
+    if let Err(e) = budget.fuse_path_options(&path).and_then(|resolution| {
+        run_fuse_future(remove_fuse_path(
+            fs,
+            &stream_string_to_bytes(&path),
+            &FuseRemovePathOptions {
+                resolution,
+                recursive: true,
+                force: true,
+                ..Default::default()
+            },
+        ))
+    }) && !e.starts_with("ENOENT:")
         && !e.ends_with("(os error 2)")
     {
         let reason = match e.split(':').next() {
@@ -4834,10 +4936,11 @@ fn cmd_gh(
     stdin: &str,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut visited = std::collections::BTreeSet::new();
-    cmd_gh_inner(args, stdin, cwd, env, fs, &mut visited, 0)
+    cmd_gh_inner(args, stdin, cwd, env, fs, budget, &mut visited, 0)
 }
 
 fn cmd_gh_inner(
@@ -4845,7 +4948,8 @@ fn cmd_gh_inner(
     stdin: &str,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     visited_aliases: &mut std::collections::BTreeSet<String>,
     depth: usize,
 ) -> BuiltinOutcome {
@@ -4857,7 +4961,7 @@ fn cmd_gh_inner(
         };
     }
 
-    let fs_id = fs.fs_id();
+    let fs_id = fs.root().scope;
     let (repo_flag, json_fields, jq_expr, filtered_args) = parse_gh_common_flags(args);
     let mut names = filtered_args
         .iter()
@@ -4870,7 +4974,7 @@ fn cmd_gh_inner(
             .iter()
             .map(String::as_str)
             .filter(|word| command.next_if_eq(word).is_none());
-        return gh_clear_cache(flags, cwd, env, fs);
+        return gh_clear_cache(flags, cwd, env, fs, budget);
     }
     if filtered_args.is_empty() {
         return BuiltinOutcome {
@@ -4992,7 +5096,16 @@ fn cmd_gh_inner(
             next_args.push("--jq".to_string());
             next_args.push(jq.clone());
         }
-        return cmd_gh_inner(&next_args, stdin, cwd, env, fs, visited_aliases, depth + 1);
+        return cmd_gh_inner(
+            &next_args,
+            stdin,
+            cwd,
+            env,
+            fs,
+            budget,
+            visited_aliases,
+            depth + 1,
+        );
     }
 
     match first {
@@ -5111,6 +5224,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut lines = Vec::new();
@@ -5233,7 +5347,17 @@ fn cmd_gh_inner(
                                 .unwrap_or_else(|| "/home/user".into())
                         )
                     });
-                    let _ = fs.mkdir_all(&cfg_dir);
+                    let _ = budget.fuse_path_options(&cfg_dir).and_then(|resolution| {
+                        run_fuse_future(mkdir_fuse_path(
+                            fs,
+                            &stream_string_to_bytes(&cfg_dir),
+                            &FuseMkdirPathOptions {
+                                resolution,
+                                recursive: true,
+                                ..Default::default()
+                            },
+                        ))
+                    });
                     let mut hosts_yml = String::new();
                     for (h, entries) in &st.gh_hosts {
                         if let Some(act) = entries
@@ -5247,7 +5371,13 @@ fn cmd_gh_inner(
                             ));
                         }
                     }
-                    let _ = fs.write_file(&format!("{cfg_dir}/hosts.yml"), hosts_yml.as_bytes());
+                    let _ = write_operand(
+                        fs,
+                        budget,
+                        &format!("{cfg_dir}/hosts.yml"),
+                        hosts_yml.as_bytes(),
+                        FuseCreateFlag::Write,
+                    );
                     BuiltinOutcome {
                         stdout: format!("✓ Logged in as {user} on {host}\n"),
                         stderr: String::new(),
@@ -5290,14 +5420,13 @@ fn cmd_gh_inner(
                 }
                 "setup-git" => {
                     let host = host_opt.unwrap_or_else(|| "github.com".into());
-                    if let Some(git_root) = find_git_root_in_vfs(cwd, fs) {
+                    if let Some(git_root) = find_git_root_in_vfs(cwd, fs, budget) {
                         let git_cfg = if git_root == "/" {
                             "/.git/config".to_string()
                         } else {
                             format!("{git_root}/.git/config")
                         };
-                        let mut existing = fs
-                            .read_file(&git_cfg)
+                        let mut existing = collect_operand(fs, budget, &git_cfg)
                             .map(|b| String::from_utf8_lossy(&b).into_owned())
                             .unwrap_or_default();
                         let helper = format!(
@@ -5305,7 +5434,13 @@ fn cmd_gh_inner(
                         );
                         if !existing.contains(&format!("credential \"https://{host}\"")) {
                             existing.push_str(&helper);
-                            let _ = fs.write_file(&git_cfg, existing.as_bytes());
+                            let _ = write_operand(
+                                fs,
+                                budget,
+                                &git_cfg,
+                                existing.as_bytes(),
+                                FuseCreateFlag::Write,
+                            );
                         }
                     }
                     BuiltinOutcome {
@@ -5401,7 +5536,7 @@ fn cmd_gh_inner(
             };
             let display_dir = gh_config_dir(env);
             let dir = resolve_posix_path(cwd, &display_dir);
-            let config = match super::gh_config::read(fs, cwd, &display_dir) {
+            let config = match super::gh_config::read(fs, budget, cwd, &display_dir) {
                 Ok(values) => values,
                 Err(e) => return error(format!("{e}\n")),
             };
@@ -5594,7 +5729,9 @@ fn cmd_gh_inner(
                         .get("\0umask")
                         .and_then(|s| u32::from_str_radix(s, 8).ok())
                         .unwrap_or(0o022);
-                    if let Err(e) = super::gh_config::write(fs, cwd, &display_dir, writes, umask) {
+                    if let Err(e) =
+                        super::gh_config::write(fs, budget, cwd, &display_dir, writes, umask)
+                    {
                         return error(format!("{stderr}{e}\n"));
                     }
                     if host.is_empty() {
@@ -5748,6 +5885,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -5799,6 +5937,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -6173,7 +6312,7 @@ fn cmd_gh_inner(
                     }
                 }
                 "set-default" => {
-                    let Some(git_root) = find_git_root_in_vfs(cwd, fs) else {
+                    let Some(git_root) = find_git_root_in_vfs(cwd, fs, budget) else {
                         return gh_err("gh repo set-default: not a git repository");
                     };
                     let git_cfg = if git_root == "/" {
@@ -6183,15 +6322,18 @@ fn cmd_gh_inner(
                     };
                     if args.iter().skip(2).any(|a| a == "-u" || a == "--unset") {
                         st.gh_default_repo = None;
-                        if let Ok(bytes) = fs.read_file(&git_cfg) {
+                        if let Ok(bytes) = collect_operand(fs, budget, &git_cfg) {
                             let content = String::from_utf8_lossy(&bytes);
                             let filtered: Vec<&str> = content
                                 .lines()
                                 .filter(|l| !l.trim().starts_with("gh-resolved ="))
                                 .collect();
-                            let _ = fs.write_file(
+                            let _ = write_operand(
+                                fs,
+                                budget,
                                 &git_cfg,
                                 format!("{}\n", filtered.join("\n")).as_bytes(),
+                                FuseCreateFlag::Write,
                             );
                         }
                         return BuiltinOutcome {
@@ -6221,14 +6363,19 @@ fn cmd_gh_inner(
                         .cloned()
                         .unwrap_or_else(|| "octocat/Hello-World".into());
                     st.gh_default_repo = Some(target.clone());
-                    let mut existing = fs
-                        .read_file(&git_cfg)
+                    let mut existing = collect_operand(fs, budget, &git_cfg)
                         .map(|b| String::from_utf8_lossy(&b).into_owned())
                         .unwrap_or_default();
                     existing.push_str(&format!(
                         "\n[remote \"origin\"]\n\tgh-resolved = {target}\n"
                     ));
-                    let _ = fs.write_file(&git_cfg, existing.as_bytes());
+                    let _ = write_operand(
+                        fs,
+                        budget,
+                        &git_cfg,
+                        existing.as_bytes(),
+                        FuseCreateFlag::Write,
+                    );
                     BuiltinOutcome {
                         stdout: format!(
                             "✓ Set {target} as the default repository for the current directory\n"
@@ -6265,6 +6412,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             let mut out = String::new();
@@ -6313,8 +6461,8 @@ fn cmd_gh_inner(
                             let key_content = match key_file.as_deref() {
                                 None | Some("-") => stdin.trim().to_string(),
                                 Some(p) => {
-                                    let resolved = resolve_posix_path(cwd, p);
-                                    match fs.read_file(&resolved) {
+                                    let resolved = absolute_operand(cwd, p);
+                                    match collect_operand(fs, budget, &resolved) {
                                         Ok(b) => String::from_utf8_lossy(&b).trim().to_string(),
                                         Err(_) => {
                                             return gh_err(&format!(
@@ -6392,6 +6540,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             let mut out = String::new();
@@ -6468,6 +6617,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             BuiltinOutcome {
@@ -6675,6 +6825,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -6717,6 +6868,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -7068,6 +7220,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let assigned_body = if assigned_open.is_empty() {
@@ -7275,6 +7428,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -7322,6 +7476,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -7614,14 +7769,14 @@ fn cmd_gh_inner(
                 "status" => {
                     let open: Vec<&GhPrRecord> =
                         repo.prs.iter().filter(|p| p.state == "OPEN").collect();
-                    let cur_branch = find_git_root_in_vfs(cwd, fs)
+                    let cur_branch = find_git_root_in_vfs(cwd, fs, budget)
                         .and_then(|root| {
                             let head_path = if root == "/" {
                                 "/.git/HEAD".to_string()
                             } else {
                                 format!("{root}/.git/HEAD")
                             };
-                            fs.read_file(&head_path).ok()
+                            collect_operand(fs, budget, &head_path).ok()
                         })
                         .map(|b| {
                             let s = String::from_utf8_lossy(&b).trim().to_string();
@@ -7674,6 +7829,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let body = if open.is_empty() {
@@ -7830,6 +7986,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -7914,8 +8071,8 @@ fn cmd_gh_inner(
                                 i += 2;
                             }
                             "-F" | "--notes-file" if i + 1 < args.len() => {
-                                let p = resolve_posix_path(cwd, &args[i + 1]);
-                                if let Ok(b) = fs.read_file(&p) {
+                                let p = absolute_operand(cwd, &args[i + 1]);
+                                if let Ok(b) = collect_operand(fs, budget, &p) {
                                     notes = String::from_utf8_lossy(&b).into_owned();
                                 }
                                 i += 2;
@@ -7939,8 +8096,8 @@ fn cmd_gh_inner(
                             .next()
                             .unwrap_or(path_part)
                             .to_string();
-                        let resolved = resolve_posix_path(cwd, path_part);
-                        let data = fs.read_file(&resolved).unwrap_or_default();
+                        let resolved = absolute_operand(cwd, path_part);
+                        let data = collect_operand(fs, budget, &resolved).unwrap_or_default();
                         let size = data.len();
                         assets.push((
                             name.clone(),
@@ -7992,6 +8149,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -8031,6 +8189,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -8071,8 +8230,8 @@ fn cmd_gh_inner(
                             .next()
                             .unwrap_or(path_part)
                             .to_string();
-                        let resolved = resolve_posix_path(cwd, path_part);
-                        let data = fs.read_file(&resolved).unwrap_or_default();
+                        let resolved = absolute_operand(cwd, path_part);
+                        let data = collect_operand(fs, budget, &resolved).unwrap_or_default();
                         let size = data.len();
                         rel.assets.retain(|(n, _, _, _)| n != &name);
                         rel.assets.push((
@@ -8121,20 +8280,36 @@ fn cmd_gh_inner(
                         return gh_err("release not found");
                     };
                     let dest_dir = dir_opt
-                        .map(|d| resolve_posix_path(cwd, &d))
+                        .map(|d| absolute_operand(cwd, &d))
                         .unwrap_or_else(|| cwd.to_string());
-                    let _ = fs.mkdir_all(&dest_dir);
+                    let _ = budget.fuse_path_options(&dest_dir).and_then(|resolution| {
+                        run_fuse_future(mkdir_fuse_path(
+                            fs,
+                            &stream_string_to_bytes(&dest_dir),
+                            &FuseMkdirPathOptions {
+                                resolution,
+                                recursive: true,
+                                ..Default::default()
+                            },
+                        ))
+                    });
                     if let Some(o) = out_opt {
-                        let target = resolve_posix_path(cwd, &o);
+                        let target = absolute_operand(cwd, &o);
                         let data = rel
                             .assets
                             .first()
                             .map(|(_, _, _, b)| b.clone())
                             .unwrap_or_else(|| format!("archive:{}\n", rel.tag_name).into_bytes());
-                        let _ = fs.write_file(&target, &data);
+                        let _ = write_operand(fs, budget, &target, &data, FuseCreateFlag::Write);
                     } else {
                         for (name, _, _, data) in &rel.assets {
-                            let _ = fs.write_file(&format!("{dest_dir}/{name}"), data);
+                            let _ = write_operand(
+                                fs,
+                                budget,
+                                &format!("{dest_dir}/{name}"),
+                                data,
+                                FuseCreateFlag::Write,
+                            );
                         }
                     }
                     BuiltinOutcome {
@@ -8327,7 +8502,7 @@ fn cmd_gh_inner(
             } else {
                 jval!({ "data": {} })
             };
-            format_gh_json_output(&payload, &[], jq_expr.as_deref(), cwd, env, fs)
+            format_gh_json_output(&payload, &[], jq_expr.as_deref(), cwd, env, fs, budget)
         }
         "label" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
@@ -8495,6 +8670,7 @@ fn cmd_gh_inner(
                     cwd,
                     env,
                     fs,
+                    budget,
                 );
             }
             BuiltinOutcome {
@@ -8566,7 +8742,15 @@ fn cmd_gh_inner(
                 drop(map);
                 if let Some(fields) = &json_fields {
                     let obj = jval!({ "name": k, "value": val });
-                    return format_gh_json_output(&obj, fields, jq_expr.as_deref(), cwd, env, fs);
+                    return format_gh_json_output(
+                        &obj,
+                        fields,
+                        jq_expr.as_deref(),
+                        cwd,
+                        env,
+                        fs,
+                        budget,
+                    );
                 }
                 return BuiltinOutcome {
                     stdout: format!("{val}\n"),
@@ -8610,6 +8794,7 @@ fn cmd_gh_inner(
                     cwd,
                     env,
                     fs,
+                    budget,
                 );
             }
             BuiltinOutcome {
@@ -8691,6 +8876,7 @@ fn cmd_gh_inner(
                     cwd,
                     env,
                     fs,
+                    budget,
                 );
             }
             BuiltinOutcome {
@@ -8740,6 +8926,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -8937,6 +9124,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -9000,6 +9188,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     if log_flag {
@@ -9143,8 +9332,8 @@ fn cmd_gh_inner(
                         });
                     } else {
                         for farg in pos_files {
-                            let resolved = resolve_posix_path(cwd, &farg);
-                            let Ok(bytes) = fs.read_file(&resolved) else {
+                            let resolved = absolute_operand(cwd, &farg);
+                            let Ok(bytes) = collect_operand(fs, budget, &resolved) else {
                                 return gh_err(&format!("{farg}: No such file or directory"));
                             };
                             let content = String::from_utf8_lossy(&bytes).into_owned();
@@ -9223,6 +9412,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -9347,8 +9537,8 @@ fn cmd_gh_inner(
                         g.description = d;
                     }
                     if let Some(af) = add_file {
-                        let resolved = resolve_posix_path(cwd, &af);
-                        if let Ok(bytes) = fs.read_file(&resolved) {
+                        let resolved = absolute_operand(cwd, &af);
+                        if let Ok(bytes) = collect_operand(fs, budget, &resolved) {
                             let content = String::from_utf8_lossy(&bytes).into_owned();
                             let size = content.len();
                             let fname = fn_flag.unwrap_or_else(|| {
@@ -9511,6 +9701,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -9560,6 +9751,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -9621,6 +9813,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -9638,6 +9831,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -9695,6 +9889,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -9767,6 +9962,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -9809,8 +10005,8 @@ fn cmd_gh_inner(
                     let key_content = if let Some(ref kf) = key_file
                         && kf != "-"
                     {
-                        let resolved = resolve_posix_path(cwd, kf);
-                        fs.read_file(&resolved)
+                        let resolved = absolute_operand(cwd, kf);
+                        collect_operand(fs, budget, &resolved)
                             .map(|b| String::from_utf8_lossy(&b).trim().to_string())
                             .unwrap_or_default()
                     } else {
@@ -9912,6 +10108,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -9946,8 +10143,8 @@ fn cmd_gh_inner(
                     let raw_key = if let Some(ref kf) = key_file
                         && kf != "-"
                     {
-                        let resolved = resolve_posix_path(cwd, kf);
-                        fs.read_file(&resolved)
+                        let resolved = absolute_operand(cwd, kf);
+                        collect_operand(fs, budget, &resolved)
                             .map(|b| String::from_utf8_lossy(&b).trim().to_string())
                             .unwrap_or_default()
                     } else {
@@ -10346,8 +10543,8 @@ fn cmd_gh_inner(
             let Some(farg) = file_arg else {
                 return gh_err("artifact path required for attestation verify");
             };
-            let resolved = resolve_posix_path(cwd, &farg);
-            let Ok(bytes) = fs.read_file(&resolved) else {
+            let resolved = absolute_operand(cwd, &farg);
+            let Ok(bytes) = collect_operand(fs, budget, &resolved) else {
                 return gh_err(&format!("{farg}: No such file or directory"));
             };
             let digest_bytes = sha256_bytes(&bytes);
@@ -10512,7 +10709,15 @@ fn cmd_gh_inner(
                             "owner": p.owner,
                             "url": p.url
                         });
-                        return format_gh_json_output(&val, &[], jq_expr.as_deref(), cwd, env, fs);
+                        return format_gh_json_output(
+                            &val,
+                            &[],
+                            jq_expr.as_deref(),
+                            cwd,
+                            env,
+                            fs,
+                            budget,
+                        );
                     }
                     BuiltinOutcome {
                         stdout: format!("{url}\n"),
@@ -10537,7 +10742,15 @@ fn cmd_gh_inner(
                             .collect();
                         let cnt = arr.len();
                         let val = jval!({ "projects": arr, "totalCount": cnt });
-                        return format_gh_json_output(&val, &[], jq_expr.as_deref(), cwd, env, fs);
+                        return format_gh_json_output(
+                            &val,
+                            &[],
+                            jq_expr.as_deref(),
+                            cwd,
+                            env,
+                            fs,
+                            budget,
+                        );
                     }
                     let mut out = String::new();
                     for p in &st.gh_projects {
@@ -10648,6 +10861,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             let st_str = if p.closed { "closed" } else { "open" };
@@ -10700,6 +10914,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             let mut out = String::new();
@@ -10767,6 +10982,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             BuiltinOutcome {
@@ -10799,6 +11015,7 @@ fn cmd_gh_inner(
                                     cwd,
                                     env,
                                     fs,
+                                    budget,
                                 );
                             }
                             let mut out = String::new();
@@ -10967,6 +11184,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     let mut out = String::new();
@@ -11009,6 +11227,7 @@ fn cmd_gh_inner(
                             cwd,
                             env,
                             fs,
+                            budget,
                         );
                     }
                     BuiltinOutcome {
@@ -11091,9 +11310,51 @@ mod tests {
     }
 
     #[test]
+    fn op_output_preserves_existing_files_and_updates_mode_on_force() {
+        let fs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        let path = "/out";
+        write_op_output(&fs, &budget, path, b"first", false, Some(0o600)).unwrap();
+        let first = operand_stat(&fs, &budget, path, true).unwrap().metadata;
+        assert_eq!(first.mode & 0o777, 0o600);
+        assert_eq!(
+            write_op_output(&fs, &budget, path, b"second", false, Some(0o640)),
+            Err("output file already exists".into())
+        );
+        assert_eq!(collect_operand(&fs, &budget, path).unwrap(), b"first");
+        assert_eq!(
+            operand_stat(&fs, &budget, path, true)
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o600
+        );
+        write_op_output(&fs, &budget, path, b"second", true, Some(0o640)).unwrap();
+        assert_eq!(collect_operand(&fs, &budget, path).unwrap(), b"second");
+        assert_eq!(
+            operand_stat(&fs, &budget, path, true)
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o640
+        );
+    }
+
+    #[test]
     fn op_vault_item_inject_and_run_masking_unit_suite() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        run_fuse_future(mkdir_fuse_path(
+            &vfs,
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let mut env = BTreeMap::new();
         env.insert("VAULT_NAME".into(), "SecOps".into());
         let mut cwd = "/work".to_string();
@@ -11106,19 +11367,28 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(bad.exit_code, 1);
         assert!(bad.stderr.contains("Invalid vault icon"));
 
         // Valid vault + item + file attachment
-        vfs.write_file("/work/cert.pem", b"CERT-DATA-123").unwrap();
+        write_operand(
+            &vfs,
+            &budget,
+            "/work/cert.pem",
+            b"CERT-DATA-123",
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
         let v_ok = cmd_op(
             &args(&["vault", "create", "SecOps", "--icon", "vault-door"]),
             "",
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(v_ok.exit_code, 0);
@@ -11141,6 +11411,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(it_ok.exit_code, 0);
@@ -11152,6 +11423,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(r_pw.stdout.trim(), "super_secret_pw");
@@ -11161,6 +11433,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(r_file.stdout.trim(), "CERT-DATA-123");
@@ -11172,6 +11445,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(inj.exit_code, 0);
@@ -11185,6 +11459,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(masked.stdout.trim(), "<concealed by 1Password>");
@@ -11195,6 +11470,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(unmasked.stdout.trim(), "super_secret_pw");
@@ -11202,7 +11478,8 @@ mod tests {
 
     #[test]
     fn gh_repo_issue_pr_release_and_state_filtering_unit_suite() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
         let mut env = BTreeMap::new();
 
         assert_eq!(
@@ -11211,7 +11488,8 @@ mod tests {
                 "",
                 "/",
                 &mut env,
-                &vfs
+                &vfs,
+                &budget
             )
             .exit_code,
             0
@@ -11222,6 +11500,7 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
         cmd_gh(
             &args(&["issue", "create", "-R", "acme/core", "-t", "Bug 2"]),
@@ -11229,6 +11508,7 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
         cmd_gh(
             &args(&["issue", "close", "1", "-R", "acme/core"]),
@@ -11236,6 +11516,7 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
 
         let open_only = cmd_gh(
@@ -11244,6 +11525,7 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(open_only.stdout.contains("2") && !open_only.stdout.contains("1"));
 
@@ -11262,15 +11544,32 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(all_issues.stdout.contains("1") && all_issues.stdout.contains("2"));
     }
 
     #[test]
     fn unit_op_document_template_and_escaped_file_field_suite() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/ca.pem", b"CERT-DATA").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        run_fuse_future(mkdir_fuse_path(
+            &vfs,
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        write_operand(
+            &vfs,
+            &budget,
+            "/work/ca.pem",
+            b"CERT-DATA",
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
         let mut env = BTreeMap::new();
         let mut cwd = "/work".to_string();
         let mut exec = dummy_exec;
@@ -11282,6 +11581,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 &vfs,
+                &budget,
                 &mut exec
             )
             .exit_code,
@@ -11305,6 +11605,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 &vfs,
+                &budget,
                 &mut exec,
             )
             .exit_code,
@@ -11316,6 +11617,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(r1.exit_code, 0);
@@ -11327,6 +11629,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(r2.exit_code, 0);
@@ -11338,6 +11641,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_ne!(tpl_err.exit_code, 0);
@@ -11356,6 +11660,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(esc_ok.exit_code, 0, "{}", esc_ok.stderr);
@@ -11365,6 +11670,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(r_dot.exit_code, 0, "{}", r_dot.stderr);
@@ -11379,6 +11685,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_eq!(r_eq_unsupported.exit_code, 1);
@@ -11394,6 +11701,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut exec,
         );
         assert_ne!(esc_bad.exit_code, 0);
@@ -11402,8 +11710,17 @@ mod tests {
 
     #[test]
     fn unit_gh_workflow_secret_variable_label_and_api_suite() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        run_fuse_future(mkdir_fuse_path(
+            &vfs,
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let mut env = BTreeMap::new();
         let mut cwd = "/work".to_string();
 
@@ -11413,7 +11730,8 @@ mod tests {
                 "",
                 &mut cwd,
                 &mut env,
-                &vfs
+                &vfs,
+                &budget
             )
             .exit_code,
             0
@@ -11433,6 +11751,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 &vfs,
+                &budget,
             )
             .exit_code,
             0
@@ -11443,6 +11762,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(v_get.stdout.trim(), "staging");
 
@@ -11453,6 +11773,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 &vfs,
+                &budget,
             )
             .exit_code,
             0
@@ -11463,14 +11784,24 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(lbls.stdout.contains("\"p0\""));
     }
 
     #[test]
     fn unit_op_vault_document_template_and_gh_release_workflow() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        run_fuse_future(mkdir_fuse_path(
+            &vfs,
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
 
@@ -11485,6 +11816,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(v_create.exit_code, 0);
@@ -11498,6 +11830,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(doc_create.exit_code, 0);
@@ -11508,6 +11841,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(doc_get.exit_code, 0);
@@ -11520,6 +11854,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 &vfs,
+                &budget,
             )
             .exit_code,
             0
@@ -11541,6 +11876,7 @@ mod tests {
                 &mut cwd,
                 &mut env,
                 &vfs,
+                &budget,
             )
             .exit_code,
             0
@@ -11559,6 +11895,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(rel_view.exit_code, 0);
         assert!(rel_view.stdout.contains("v2.0.0") && rel_view.stdout.contains("Release 2.0"));
@@ -11566,7 +11903,8 @@ mod tests {
 
     #[test]
     fn unit_op_group_and_gh_gist_search_cache_keys_parity() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
         let mut cwd = "/workspace".to_string();
         let mut env = BTreeMap::new();
         let mut noop = dummy_exec;
@@ -11585,6 +11923,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(grp_create.exit_code, 0);
@@ -11596,6 +11935,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(grp_list.exit_code, 0);
@@ -11617,6 +11957,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(gist_create.exit_code, 0);
         assert!(
@@ -11631,11 +11972,19 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(gist_view.exit_code, 0);
         assert_eq!(gist_view.stdout, "#!/bin/sh\necho ok\n");
 
-        let cache_ls = cmd_gh(&args(&["cache", "list"]), "", &mut cwd, &mut env, &vfs);
+        let cache_ls = cmd_gh(
+            &args(&["cache", "list"]),
+            "",
+            &mut cwd,
+            &mut env,
+            &vfs,
+            &budget,
+        );
         assert_eq!(cache_ls.exit_code, 0);
         assert!(cache_ls.stdout.contains("node-modules-main"));
 
@@ -11645,6 +11994,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(ssh_add.exit_code, 0);
         assert!(
@@ -11659,6 +12009,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(gpg_add.exit_code, 0);
         assert!(gpg_add.stdout.contains("✓ GPG key "));
@@ -11669,6 +12020,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(search_repos.exit_code, 0);
         assert!(search_repos.stdout.contains("octocat/Hello-World"));
@@ -11679,6 +12031,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         let vg_grant = cmd_op(
@@ -11697,6 +12050,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(vg_grant.exit_code, 0);
@@ -11706,6 +12060,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(vg_list.exit_code, 0);
@@ -11717,6 +12072,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(browse_out.exit_code, 0);
         assert_eq!(
@@ -11730,6 +12086,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(proj_create.exit_code, 0);
         assert!(proj_create.stdout.contains("/projects/1"));
@@ -11747,6 +12104,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(cs_create.exit_code, 0);
         assert_eq!(cs_create.stdout, "codespace-1\n");
@@ -11754,7 +12112,8 @@ mod tests {
 
     #[test]
     fn unit_op_environment_snapshot_plugin_and_completion_parity() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
         let mut cwd = "/workspace".to_string();
         let mut env = BTreeMap::new();
         env.insert("API_TOKEN".to_string(), "super-secret-token".to_string());
@@ -11784,6 +12143,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(snap_create.exit_code, 0);
@@ -11799,6 +12159,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(snap_get.exit_code, 0);
@@ -11819,6 +12180,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(snap_restore_sh.exit_code, 0);
@@ -11840,6 +12202,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(snap_restore_masked.exit_code, 0);
@@ -11854,6 +12217,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(plugin_ls.exit_code, 0);
@@ -11874,6 +12238,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(comp_bash.exit_code, 0);
@@ -11882,20 +12247,41 @@ mod tests {
 
     #[test]
     fn unit_gh_repo_issue_pr_release_run_auth_deep_parity() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/.git").unwrap();
-        vfs.write_file(
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        run_fuse_future(mkdir_fuse_path(
+            &vfs,
+            b"/work/.git",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        write_operand(
+            &vfs,
+            &budget,
             "/work/.git/config",
             b"[core]\n\trepositoryformatversion = 0\n",
+            FuseCreateFlag::Write,
         )
         .unwrap();
-        vfs.write_file(
+        write_operand(
+            &vfs,
+            &budget,
             "/work/id_ed25519.pub",
             b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDeployKey deploy@acme\n",
+            FuseCreateFlag::Write,
         )
         .unwrap();
-        vfs.write_file("/work/artifact.tar.gz", b"BINARY-ARTIFACT-BYTES")
-            .unwrap();
+        write_operand(
+            &vfs,
+            &budget,
+            "/work/artifact.tar.gz",
+            b"BINARY-ARTIFACT-BYTES",
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
         let mut env = BTreeMap::new();
 
         let login = cmd_gh(
@@ -11916,6 +12302,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert_eq!(login.exit_code, 0);
         assert!(login.stdout.contains("✓ Logged in as secbot"));
@@ -11925,6 +12312,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(
             setup_git
@@ -11947,7 +12335,8 @@ mod tests {
                 "",
                 "/work",
                 &mut env,
-                &vfs
+                &vfs,
+                &budget
             )
             .exit_code,
             0
@@ -11966,7 +12355,8 @@ mod tests {
                 "",
                 "/work",
                 &mut env,
-                &vfs
+                &vfs,
+                &budget
             )
             .exit_code,
             0
@@ -11987,6 +12377,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(dk.stdout.contains("✓ Deploy key added to acme/ops"));
         let al = cmd_gh(
@@ -12004,6 +12395,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(al.stdout.contains("✓ Created autolink "));
 
@@ -12022,6 +12414,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         let pin = cmd_gh(
             &args(&["issue", "pin", "1", "-R", "acme/ops"]),
@@ -12029,6 +12422,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(pin.stdout.contains("✓ Pinned issue #1"));
         let dev_create = cmd_gh(
@@ -12037,6 +12431,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(
             dev_create
@@ -12049,6 +12444,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(
             dev.stdout
@@ -12074,6 +12470,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         let checks = cmd_gh(
             &args(&[
@@ -12089,6 +12486,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(checks.stdout.contains("\"bucket\": \"pass\""));
         cmd_gh(
@@ -12097,6 +12495,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         let rev = cmd_gh(
             &args(&["pr", "revert", "2", "-R", "acme/ops"]),
@@ -12104,6 +12503,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(rev.stdout.contains("https://github.com/acme/ops/pull/3"));
 
@@ -12115,6 +12515,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         let up = cmd_gh(
             &args(&[
@@ -12129,6 +12530,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(up.stdout.contains("✓ Uploaded assets to v1.0.0"));
 
@@ -12138,6 +12540,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         let log_out = cmd_gh(
             &args(&["run", "view", "-R", "acme/ops", "--log"]),
@@ -12145,6 +12548,7 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(log_out.stdout.contains("Completed workflow_dispatch"));
         let rerun = cmd_gh(
@@ -12153,16 +12557,32 @@ mod tests {
             "/work",
             &mut env,
             &vfs,
+            &budget,
         );
         assert!(rerun.stdout.contains("✓ Requested rerun of run "));
     }
 
     #[test]
     fn unit_op_read_file_attachment_preserves_exact_bytes_without_extra_newline() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/tls.pem", b"CERT-RAW-NO-NEWLINE")
-            .unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        run_fuse_future(mkdir_fuse_path(
+            &vfs,
+            b"/work",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        write_operand(
+            &vfs,
+            &budget,
+            "/work/tls.pem",
+            b"CERT-RAW-NO-NEWLINE",
+            FuseCreateFlag::Write,
+        )
+        .unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         let mut noop = |_: &[String], _: &str, _: &mut String, _: &mut BTreeMap<String, String>| {
@@ -12178,6 +12598,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         cmd_op(
@@ -12197,6 +12618,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         let read_user = cmd_op(
@@ -12205,6 +12627,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(read_user.stdout, "admin\n");
@@ -12214,6 +12637,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(read_cert.stdout, "CERT-RAW-NO-NEWLINE");
@@ -12221,7 +12645,8 @@ mod tests {
 
     #[test]
     fn unit_op_and_gh_cli_diagnostics_flags_and_alias_expansion() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let mut noop = |_: &[String], _: &str, _: &mut String, _: &mut BTreeMap<String, String>| {
@@ -12240,6 +12665,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(bio_bad.exit_code, 1);
@@ -12256,6 +12682,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(fmt_bad.exit_code, 1);
@@ -12270,6 +12697,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(ver_sub.exit_code, 1);
@@ -12281,6 +12709,7 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(fm_bad.exit_code, 1);
@@ -12292,17 +12721,25 @@ mod tests {
             &mut cwd,
             &mut env,
             &vfs,
+            &budget,
             &mut noop,
         );
         assert_eq!(unk_op.exit_code, 1);
         assert_eq!(unk_op.stderr, "op: unknown command: unknowncmd\n");
 
         // gh unknown command, config validation, and alias expansion + loop detection
-        let unk_gh = cmd_gh(&args(&["unknowncmd"]), "", "/", &mut env, &vfs);
+        let unk_gh = cmd_gh(&args(&["unknowncmd"]), "", "/", &mut env, &vfs, &budget);
         assert_eq!(unk_gh.exit_code, 1);
         assert_eq!(unk_gh.stderr, "unknown command \"unknowncmd\" for \"gh\"\n");
 
-        let cfg_bad = cmd_gh(&args(&["config", "get", "badkey"]), "", "/", &mut env, &vfs);
+        let cfg_bad = cmd_gh(
+            &args(&["config", "get", "badkey"]),
+            "",
+            "/",
+            &mut env,
+            &vfs,
+            &budget,
+        );
         assert_eq!(cfg_bad.exit_code, 1);
         assert_eq!(cfg_bad.stderr, "could not find key \"badkey\"\n");
 
@@ -12312,6 +12749,7 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
         cmd_gh(
             &args(&["alias", "set", "loop2", "loop1"]),
@@ -12319,8 +12757,9 @@ mod tests {
             "/",
             &mut env,
             &vfs,
+            &budget,
         );
-        let loop_res = cmd_gh(&args(&["loop1"]), "", "/", &mut env, &vfs);
+        let loop_res = cmd_gh(&args(&["loop1"]), "", "/", &mut env, &vfs, &budget);
         assert_eq!(loop_res.exit_code, 1);
         assert_eq!(loop_res.stderr, "gh: alias expansion loop detected\n");
     }

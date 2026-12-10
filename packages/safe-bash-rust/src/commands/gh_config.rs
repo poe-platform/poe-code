@@ -1,5 +1,14 @@
+use super::operand_stat;
 use super::structured::{JVal, parse_json_stream};
-use crate::vfs::{SafeBashFs, VfsEntryKind, dirname_posix_path, resolve_posix_path};
+use crate::ExecutionBudget;
+use crate::vfs::fuse::FuseFileSystem;
+use crate::vfs::fuse_runtime::{
+    FuseMkdirPathOptions, FuseReadOptions, OpenFuseOutputOptions, mkdir_fuse_path, read_fuse_file,
+    run_fuse_future, write_fuse_file,
+};
+use crate::vfs::{
+    VfsEntryKind, dirname_posix_path, path::absolute_operand, stream_string_to_bytes,
+};
 use config_mutations_rust::yaml::document::{Document, Kind, mapping_slot, scan};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -46,7 +55,10 @@ fn decode_yaml(bytes: Vec<u8>) -> Option<String> {
         } else {
             u16::from_be_bytes
         };
-        let units: Vec<_> = chunks.iter().map(|pair| decode([pair[0], pair[1]])).collect();
+        let units: Vec<_> = chunks
+            .iter()
+            .map(|pair| decode([pair[0], pair[1]]))
+            .collect();
         String::from_utf16(&units).ok()?
     } else {
         let mut text = String::from_utf8(bytes).ok()?;
@@ -80,12 +92,17 @@ fn config_path(dir: &str, name: &str) -> String {
     }
 }
 
-pub(super) fn read(fs: &dyn SafeBashFs, cwd: &str, dir: &str) -> Result<Config, String> {
+pub(super) fn read(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    cwd: &str,
+    dir: &str,
+) -> Result<Config, String> {
     let mut config = Config::default();
-    let mut remaining = fs.max_input_bytes();
+    let mut remaining = budget.limits.max_input_bytes;
     for name in ["config.yml", "hosts.yml"] {
         let display = config_path(dir, name);
-        let path = resolve_posix_path(cwd, &display);
+        let path = absolute_operand(cwd, &display);
         let load_error = |msg: String| {
             format!(
                 "warning: failed to load config: {msg}\nfailed to create root command: failed to read configuration: {msg}\n"
@@ -107,16 +124,25 @@ pub(super) fn read(fs: &dyn SafeBashFs, cwd: &str, dir: &str) -> Result<Config, 
             };
             load_error(format!("{op} {display}: {reason}"))
         };
-        fs.command_descriptor_op()?;
-        let stat = match fs.stat(&path) {
-            Ok(stat) => stat,
-            Err(e) if e.starts_with("ENOENT") || e.ends_with("(os error 2)") => continue,
-            Err(e) => return Err(io_error(e)),
+        let options = FuseReadOptions {
+            resolution: budget.fuse_path_options(&path)?,
+            max_bytes: Some(remaining),
+            ..Default::default()
         };
-        if stat.size > remaining as u64 {
-            return Err("gh input byte limit exceeded".into());
-        }
-        let bytes = fs.read_file(&path).map_err(io_error)?;
+        let bytes =
+            match run_fuse_future(read_fuse_file(fs, &stream_string_to_bytes(&path), &options)) {
+                Ok(bytes) => bytes,
+                Err(error) if error.starts_with("ENOENT") || error.ends_with("(os error 2)") => {
+                    continue;
+                }
+                Err(error)
+                    if error.starts_with("EFBIG: file exceeds read byte limit")
+                        || error.starts_with("EFBIG: read byte limit exceeded") =>
+                {
+                    return Err("gh input byte limit exceeded".into());
+                }
+                Err(error) => return Err(io_error(error)),
+            };
         remaining = remaining
             .checked_sub(bytes.len())
             .ok_or("gh input byte limit exceeded")?;
@@ -195,7 +221,8 @@ pub(super) fn read(fs: &dyn SafeBashFs, cwd: &str, dir: &str) -> Result<Config, 
 }
 
 pub(super) fn write(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     cwd: &str,
     dir: &str,
     writes: Vec<(&str, String)>,
@@ -214,9 +241,8 @@ pub(super) fn write(
         format!("failed to write config to disk: {op} {at}: {reason}")
     };
     loop {
-        fs.command_descriptor_op()?;
-        match fs.stat(&resolve_posix_path(cwd, &display)) {
-            Ok(stat) if stat.kind == VfsEntryKind::Directory => break,
+        match operand_stat(fs, budget, &absolute_operand(cwd, &display), true) {
+            Ok(stat) if stat.metadata.kind == VfsEntryKind::Directory => break,
             Ok(_) => return Err(disk_error("mkdir", &display, "ENOTDIR".into())),
             Err(e) if e.starts_with("ENOENT") || e.ends_with("(os error 2)") => {
                 let parent = dirname_posix_path(&display);
@@ -230,11 +256,20 @@ pub(super) fn write(
         }
     }
     for display in missing.into_iter().rev() {
-        let path = resolve_posix_path(cwd, &display);
-        if let Err((code, _)) = fs.mkdir(&path, false, 0o771 & !umask) {
-            if code == "EEXIST" {
-                fs.command_descriptor_op()?;
-                if fs.lstat(&path)?.kind == VfsEntryKind::Directory {
+        let path = absolute_operand(cwd, &display);
+        let options = FuseMkdirPathOptions {
+            resolution: budget.fuse_path_options(&path)?,
+            mode: 0o771 & !umask,
+            ..Default::default()
+        };
+        if let Err(code) = run_fuse_future(mkdir_fuse_path(
+            fs,
+            &stream_string_to_bytes(&path),
+            &options,
+        )) {
+            if code.starts_with("EEXIST") {
+                if operand_stat(fs, budget, &path, false)?.metadata.kind == VfsEntryKind::Directory
+                {
                     continue;
                 }
             }
@@ -243,12 +278,19 @@ pub(super) fn write(
     }
     for (name, contents) in writes {
         let display = config_path(dir, name);
-        fs.write_command_path(
-            &resolve_posix_path(cwd, &display),
+        let path = absolute_operand(cwd, &display);
+        let options = OpenFuseOutputOptions {
+            resolution: budget.fuse_path_options(&path)?,
+            mode: 0o600 & !umask,
+            ..Default::default()
+        };
+        budget.add_output_bytes(contents.len())?;
+        run_fuse_future(write_fuse_file(
+            fs,
+            &stream_string_to_bytes(&path),
             contents.as_bytes(),
-            false,
-            0o600 & !umask,
-        )
+            &options,
+        ))
         .map_err(|e| disk_error("open", &display, e))?;
     }
     Ok(())

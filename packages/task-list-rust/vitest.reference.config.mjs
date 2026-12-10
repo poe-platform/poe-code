@@ -16,6 +16,7 @@ export default defineConfig({
         )
           return;
         const modules = new Map([
+          ["#task-list-host", "default-host"],
           ["./state.js", "state"],
           ["./schema/store.schema.json", "schema/store.schema.json"],
           ["./schema/task.schema.json", "schema/task.schema.json"],
@@ -45,11 +46,20 @@ export default defineConfig({
         const result = ts.transform(source, [
           (context) => (root) =>
             ts.visitNode(root, function visit(node) {
-              if (id.endsWith("/schema/ids.test.ts") && ts.isStringLiteral(node) && ["store.schema.json", "task.schema.json"].includes(node.text))
+              if (
+                id.endsWith("/schema/ids.test.ts") &&
+                ts.isStringLiteral(node) &&
+                ["store.schema.json", "task.schema.json"].includes(node.text)
+              )
                 return ts.factory.createStringLiteral(new URL("schema/" + node.text, own).href);
               if (ts.isStringLiteral(node) && modules.has(node.text))
                 return ts.factory.createStringLiteral(
-                  path(new URL(modules.get(node.text) + (node.text.endsWith(".json") ? "" : ".js"), own))
+                  path(
+                    new URL(
+                      modules.get(node.text) + (node.text.endsWith(".json") ? "" : ".js"),
+                      own
+                    )
+                  )
                 );
               return ts.visitEachChild(node, visit, context);
             })
@@ -73,6 +83,7 @@ export default defineConfig({
       "backends/markdown-dir.test.ts",
       "backends/yaml-file.test.ts",
       "open-task-list.test.ts",
+      "filesystem-lifetime.test.ts",
       "move-tasks.test.ts",
       "tasks.fire.test.ts",
       "backends/lock-concurrency.test.ts",

@@ -1,4 +1,4 @@
-import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
+import { openDefaultFileSystem } from "./default-host.js";
 import { ghIssuesBackend } from "./backends/gh-issues.js";
 import { resolveAuth, resolveEndpoint } from "./backends/gh-issues-client.js";
 import { markdownDirBackend } from "./backends/markdown-dir.js";

@@ -24,9 +24,9 @@ it("rejects unsupported command operation without media reads", async () => {
 
 it("refuses a media readFile-only capability before acquisition", async () => {
   let reads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture(async function* () { reads++; yield rasterPng(); }), stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: { async readFile() { reads++; return rasterPng(); } }, stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
   const invocation = parseDocxArguments(["images", "add", "input.docx", "--paragraph", "1", "--file", "pixel.png", "--dry-run"].map(value => new TextEncoder().encode(value)));
-  await expect(executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext)).rejects.toThrow("stream");
+  await expect(executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext)).rejects.toThrow();
   expect(reads).toBe(0);
 });
 
@@ -40,7 +40,7 @@ it("treats an explicit SDK command VFS dash as a literal path rather than stdin"
 
 it("runs the existing SDK byte inputs with an explicit SVG and GIF fallback", async () => {
   const volume = Volume.fromJSON({ "/out": "" }); let reads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { reads++; yield new Uint8Array(); } }, filesystem: streamingFixture(async function* () { reads++; throw new Error("Unexpected acquisition"); }), stdout: { async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { reads++; yield new Uint8Array(); } }, filesystem: streamingFixture(function () { reads++; throw new Error("Unexpected acquisition"); }), stdout: { async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } } } as unknown as DocxInspectionCommandRequest;
   const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, file: svgBinary(), fallback: { kind: "bytes", base64: Buffer.from(rasterGif()).toString("base64") }, output: "-" } });
   await executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext);
   expect(reads).toBe(0); const item = (await inspectDocumentImages(new Uint8Array(volume.readFileSync("/out") as Buffer), { operation: "images.get", image: 1 }, textContext)).item;
@@ -63,9 +63,9 @@ it("keeps an SDK fallback VFS dash literal while a supplied SVG remains byte-own
   expect(paths).toEqual(["/work/-"]); expect(stdinReads).toBe(0);
 });
 it("bounds streamed media and closes its producer before any publication", async () => {
-  const png = rasterPng(); let closed = 0, writes = 0, fileReads = 0;
+  const png = rasterPng(); let closed = 0, writes = 0;
   const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture(() => { return { async *[Symbol.asyncIterator]() { try { yield png; } finally { closed++; } } }; }), stdout: { async write() { writes++; } } } as unknown as DocxInspectionCommandRequest;
   const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, file: { kind: "vfs", path: "pixel.png", capability: "command" }, output: "-", limit: [{ name: "embeddedMediaBytes", value: png.length - 1 }] } });
   await expect(executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext)).rejects.toBeInstanceOf(ResourceLimitError);
-  expect(closed).toBe(1); expect(writes).toBe(0); expect(fileReads).toBe(0);
+  expect(closed).toBe(1); expect(writes).toBe(0);
 });

@@ -17,7 +17,7 @@ it("acquires image insertion document input through the declared capability", as
   let reads = 0, stdout = "";
   const result = await createDocxInspectionCommandEngine({ limits }).execute({
     args: ["images", "add", "input.docx", "--file", "pixel.png", "--paragraph", "1", "--dry-run", "--json"].map(value => encoder.encode(value)),
-    cwd: "/work", filesystem: streamingFixture(async function* () { reads++; throw new Error("declared refusal"); }),
+    cwd: "/work", filesystem: streamingFixture(function () { reads++; throw new Error("declared refusal"); }),
     stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("implicit stdin"); } }; } },
     stdout: { async write(value) { stdout += new TextDecoder().decode(value); } }, stderr: { async write() {} }, signal
   });
@@ -67,7 +67,7 @@ it("inspects and validates only explicit memfs input without mutation", async ()
 it("maps malformed document input to structured document failure", async () => {
   let stdout = "";
   const engine = createDocxInspectionCommandEngine({ limits });
-  const result = await engine.execute({ args: ["inspect", "-", "--json"].map(value => encoder.encode(value)), cwd: "/", filesystem: streamingFixture(async function* () { throw new Error("unexpected read"); }), stdin: { async *[Symbol.asyncIterator]() { yield encoder.encode("not an archive"); } }, stdout: { async write(value: Uint8Array) { stdout += new TextDecoder().decode(value); } }, stderr: { async write() {} }, signal });
+  const result = await engine.execute({ args: ["inspect", "-", "--json"].map(value => encoder.encode(value)), cwd: "/", filesystem: streamingFixture(function () { throw new Error("unexpected read"); }), stdin: { async *[Symbol.asyncIterator]() { yield encoder.encode("not an archive"); } }, stdout: { async write(value: Uint8Array) { stdout += new TextDecoder().decode(value); } }, stderr: { async write() {} }, signal });
   expect(result.exitCode).toBe(1);
   expect(JSON.parse(stdout)).toMatchObject({ operation: "inspect", ok: false, data: null, affected: 0 });
 });
@@ -84,14 +84,14 @@ it("returns source and sink statuses independently of document validity", async 
   const base = { args: ["inspect", "input.docx", "--json"].map(value => encoder.encode(value)), cwd: "/", filesystem: streamingFixture(async function* () { yield bytes; }), stdin: { async *[Symbol.asyncIterator]() { yield bytes; } }, stdout: { async write() { throw new Error("output denied"); } }, stderr: { async write() {} }, signal };
   expect((await engine.execute(base)).exitCode).toBe(3);
   let stdout = "";
-  expect((await engine.execute({ ...base, filesystem: streamingFixture(async function* () { throw new Error("input denied"); }), stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } } })).exitCode).toBe(3);
+  expect((await engine.execute({ ...base, filesystem: streamingFixture(function () { throw new Error("input denied"); }), stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } } })).exitCode).toBe(3);
   expect(JSON.parse(stdout).errors[0].code).toBe("source-failure");
 });
 it("honors inspection location selectors without narrowing package counts", async () => {
   const bytes = await fixture();
   const engine = createDocxInspectionCommandEngine({ limits });
   let stdout = "";
-  const result = await engine.execute({ args: ["inspect", "-", "--paragraph", "1", "--json"].map(value => encoder.encode(value)), cwd: "/", filesystem: streamingFixture(async function* () { throw new Error("unexpected read"); }), stdin: { async *[Symbol.asyncIterator]() { yield bytes; } }, stdout: { async write(value: Uint8Array) { stdout += new TextDecoder().decode(value); } }, stderr: { async write() {} }, signal });
+  const result = await engine.execute({ args: ["inspect", "-", "--paragraph", "1", "--json"].map(value => encoder.encode(value)), cwd: "/", filesystem: streamingFixture(function () { throw new Error("unexpected read"); }), stdin: { async *[Symbol.asyncIterator]() { yield bytes; } }, stdout: { async write(value: Uint8Array) { stdout += new TextDecoder().decode(value); } }, stderr: { async write() {} }, signal });
   expect(result.exitCode).toBe(0);
   expect(JSON.parse(stdout)).toMatchObject({ data: { counts: { paragraphs: 1 } }, locations: [{ kind: "paragraph", positions: { paragraph: 1 } }] });
 });

@@ -7,20 +7,20 @@ import { expect, it } from "vitest";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 it("returns the closed global package inventory result without acquiring external resources", async () => {
   const { executePackageResourcesCommand } = await import("../../src/ancillary-resources-command.js");
-  const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(async function* () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };
+  const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(function () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };
   const bytes = await executePackageResourcesCommand({ operation: "custom-xml.list", inputs: ["/input"], options: { json: true } }, await textFixture('<w:p/>'), request, textContext);
   expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual({ version: 1, operation: "custom-xml.list", ok: true, data: { items: [] }, warnings: [], errors: [], affected: 0, locations: [] });
 });
 it("warns on incomplete native building-block metadata without dumping stored content", async () => {
   const { executePackageResourcesCommand } = await import("../../src/ancillary-resources-command.js");
   const input = await textFixture('<w:p/>', { blocks: { kind: "document.glossary", xml: '<w:glossaryDocument xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docParts><w:docPart><w:docPartBody><w:p><w:r><w:t>Inert stored content</w:t></w:r></w:p></w:docPartBody></w:docPart></w:docParts></w:glossaryDocument>' } });
-  const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(async function* () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };
+  const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(function () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };
   const result = JSON.parse(new TextDecoder().decode(await executePackageResourcesCommand({ operation: "glossary.list", inputs: ["/input"], options: { json: true } }, input, request, textContext)));
   expect(result.warnings).toEqual([expect.objectContaining({ code: "unrecognized-resource-metadata" })]); expect(JSON.stringify(result)).not.toContain("Inert stored content");
 });
 it.each(['', '<w:docParts/><w:docParts/>'])("warns when the glossary metadata collection is missing or ambiguous: %s", async collection => {
   const { executePackageResourcesCommand } = await import("../../src/ancillary-resources-command.js"), input = await textFixture('<w:p/>', { blocks: { kind: "document.glossary", xml: `<w:glossaryDocument xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${collection}</w:glossaryDocument>` } });
-  const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(async function* () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } }, result = JSON.parse(new TextDecoder().decode(await executePackageResourcesCommand({ operation: "glossary.list", inputs: ["/input"], options: { json: true } }, input, request, textContext)));
+  const request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(function () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } }, result = JSON.parse(new TextDecoder().decode(await executePackageResourcesCommand({ operation: "glossary.list", inputs: ["/input"], options: { json: true } }, input, request, textContext)));
   expect(result.warnings).toEqual([expect.objectContaining({ code: "unrecognized-resource-metadata" })]);
 });
 
@@ -35,7 +35,7 @@ it("writes metadata warnings to the declared human diagnostic sink before invent
   expect(result.exitCode).toBe(0); expect(fs.readFileSync('/error','utf8')).toContain('unrecognized-resource-metadata'); expect(order).toEqual(['diagnostic','output']);
 });
 it("admits lowered diagnostic bytes before attempting a warning sink write", async () => {
-  const { executePackageResourcesCommand } = await import("../../src/ancillary-resources-command.js"), writes: Uint8Array[] = [], request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(async function* () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { writes.push(bytes); } } };
+  const { executePackageResourcesCommand } = await import("../../src/ancillary-resources-command.js"), writes: Uint8Array[] = [], request: Parameters<typeof executePackageResourcesCommand>[2] = { args: [], cwd: "/", signal: textContext.signal, filesystem: streamingFixture(function () { throw new Error("Unexpected resource acquisition"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { writes.push(bytes); } } };
   await expect(executePackageResourcesCommand({ operation: 'custom-xml.list', inputs: ['/input'], options: { limit: [{ name: 'diagnosticBytes', value: 1 }] } }, await untypedItemFixture(), request, textContext)).rejects.toMatchObject({ code: 'limit-exceeded' }); expect(writes).toEqual([]);
 });
 it.each(['failure','cancellation'])("keeps diagnostic %s from publishing inventory stdout", async scenario => {

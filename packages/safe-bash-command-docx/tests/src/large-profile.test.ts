@@ -64,7 +64,7 @@ it("reports only explicit XML settings without hidden default ceilings", async (
   let stdout = "";
   const result = await createDocxInspectionCommandEngine({ limits }).execute({
     args: ["capabilities", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", signal,
-    filesystem: streamingFixture(async function* () { throw new Error("Discovery must not acquire input"); }),
+    filesystem: streamingFixture(function () { throw new Error("Discovery must not acquire input"); }),
     stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
   });

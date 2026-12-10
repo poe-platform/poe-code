@@ -100,7 +100,7 @@ it("exposes the same resource inventory through CLI JSON and its closed schema",
   let output = "";
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["inspect", "-", "--json"].map(encode), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture(async function* () { throw new Error("Unexpected file read"); }), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
+    filesystem: streamingFixture(function () { throw new Error("Unexpected file read"); }), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
     stdout: { async write(b) { output += new TextDecoder().decode(b); } }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);

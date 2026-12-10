@@ -30,7 +30,7 @@ it.each([
     args: args.map((value) => new TextEncoder().encode(value)),
     cwd: "/",
     signal: textContext.signal,
-    filesystem: streamingFixture(async function* () {
+    filesystem: streamingFixture(function () {
         throw new Error("Unexpected filesystem read");
       }),
     stdin: {

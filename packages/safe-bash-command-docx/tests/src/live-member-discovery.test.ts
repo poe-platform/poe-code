@@ -237,7 +237,7 @@ it("rejects undeclared calls, extra arguments and forged receiver fields before 
       ].map((word) => new TextEncoder().encode(word)),
       cwd: "/",
       signal: context.signal,
-      filesystem: streamingFixture(async function* () {
+      filesystem: streamingFixture(function () {
           reads++;
           throw new Error("Input must not be acquired.");
         }),

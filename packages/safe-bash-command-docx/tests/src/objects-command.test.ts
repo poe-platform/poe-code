@@ -176,7 +176,7 @@ it("escapes declared resource types in human inventory output", async () => {
     {
       args: [],
       cwd: "/",
-      filesystem: streamingFixture(async function* () {
+      filesystem: streamingFixture(function () {
           throw new Error("Unexpected capability read");
         }),
       signal: chartContext.signal,

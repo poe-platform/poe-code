@@ -54,6 +54,6 @@ it("reads an empty diagram inventory once without publication or mutation", asyn
 it("rejects scoped diagram selection before capability reads", async () => {
   let reads = 0;
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["diagrams", "list", "input.docx", "--scope", "headers", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture(async function* () { reads++; throw new Error("Poisoned capability"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } });
+    filesystem: streamingFixture(function () { reads++; throw new Error("Poisoned capability"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(2); expect(reads).toBe(0);
 });

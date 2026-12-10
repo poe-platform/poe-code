@@ -40,7 +40,7 @@ it("reports invalid text views as JSON regardless of flag order without acquirin
     let stdout = "";
     const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: args.map(x => new TextEncoder().encode(x)), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture(async function* () { throw new Error("unexpected input read"); }),
+      filesystem: streamingFixture(function () { throw new Error("unexpected input read"); }),
       stdin: { async *[Symbol.asyncIterator]() { throw new Error("unexpected stdin"); yield new Uint8Array(); } },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
     });

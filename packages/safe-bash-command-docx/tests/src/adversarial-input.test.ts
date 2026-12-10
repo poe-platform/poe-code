@@ -215,7 +215,7 @@ it.each([
   const bytes = wire(parts(body)).bytes, chunks: Uint8Array[] = [], diagnostics: Uint8Array[] = [];
   const result = await createDocxInspectionCommandEngine({ limits: context.limits }).execute({
     args: ["validate", "-", "--json", ...flags].map(encode), cwd: "/", signal: context.signal,
-    filesystem: streamingFixture(async function* () { throw new Error("Implicit filesystem read"); }),
+    filesystem: streamingFixture(function () { throw new Error("Implicit filesystem read"); }),
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write(chunk) { diagnostics.push(chunk); } }
   });

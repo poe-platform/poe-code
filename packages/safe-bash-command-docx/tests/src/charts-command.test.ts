@@ -37,6 +37,6 @@ it("pairs CLI and SDK nested source/cache/binding snapshots without scalar coerc
 it("rejects scoped chart selectors before poisoned document capability I/O", async () => {
   let reads = 0;
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["charts", "list", "input.docx", "--scope", "headers", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture(async function* () { reads++; throw new Error("Poisoned capability must remain untouched"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } });
+    filesystem: streamingFixture(function () { reads++; throw new Error("Poisoned capability must remain untouched"); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(2); expect(reads).toBe(0);
 });

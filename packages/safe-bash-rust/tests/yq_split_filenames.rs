@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_split_filenames_matches_native() {
@@ -52,13 +53,21 @@ fn yq_split_filenames_matches_native() {
             for (path, expected) in files.iter() {
                 let path = String::from_utf16(path).unwrap();
                 assert_eq!(
-                    fs.read_file(&format!("/{path}")).unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        (&format!("/{path}")).as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     string(expected).as_bytes(),
                     "{command}"
                 );
             }
             if files.is_empty() {
-                assert!(fs.read_file("/a.yml").is_err());
+                assert!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/a.yml", &Default::default()))
+                        .is_err()
+                );
             }
         }
         assert!(!result.used_typescript_bridge);

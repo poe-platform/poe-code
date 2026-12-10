@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_fallback_precedence_matches_native() {
@@ -56,7 +57,13 @@ fn yq_fallback_precedence_matches_native() {
 #[test]
 fn yq_fallback_precedence_reaches_saved_files_without_changing_jq() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: null\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: null\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -s .a '.a |= . // 2' /data.yaml",
         "yq -i '.a |= . // 2' /data.yaml",
@@ -71,9 +78,20 @@ fn yq_fallback_precedence_reaches_saved_files_without_changing_jq() {
             (0, "", "")
         );
         assert!(!result.used_typescript_bridge);
-        assert_eq!(fs.read_file("/2.yml").unwrap(), b"a: 2\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/2.yml", &Default::default())).unwrap(),
+            b"a: 2\n"
+        );
     }
-    assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 2\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/data.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"a: 2\n"
+    );
     for (expression, expected) in [
         (".a |= . // 2", "{\"a\":null}\n"),
         (".a |= (. // 2)", "{\"a\":2}\n"),

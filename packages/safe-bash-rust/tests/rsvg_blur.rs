@@ -1,10 +1,17 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 fn render(source: &str) -> terminal_png_rust::image::DecodedImage {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -14,7 +21,11 @@ fn render(source: &str) -> terminal_png_rust::image::DecodedImage {
         .exec("rsvg-convert -f png /in.svg -o /out.png")
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 16 * 1024 * 1024).unwrap()
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        16 * 1024 * 1024,
+    )
+    .unwrap()
 }
 fn fixtures() -> [(&'static str, &'static [u8]); 6] {
     macro_rules! fixture {
@@ -89,7 +100,13 @@ fn chart_glow_colors_blurred_source_alpha_and_keeps_other_text_searchable() {
     assert!((14..=19).contains(&edge), "{edge}");
     assert!((3..=8).contains(&outside), "{outside}");
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
         .unwrap();
@@ -101,13 +118,22 @@ fn chart_glow_colors_blurred_source_alpha_and_keeps_other_text_searchable() {
 fn invalid_or_unbounded_filters_preserve_existing_output() {
     let (mut shell, fs) = Shell::with_memory_fs();
     for sigma in ["NaN", "inf", "1e999", "1 2 3", "-1"] {
-        fs.write_file("/in.svg",format!(r#"<svg width="100" height="80"><filter id="f"><feGaussianBlur stdDeviation="{sigma}"/></filter><rect width="50" height="50" filter="url(#f)"/></svg>"#).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="100" height="80"><filter id="f"><feGaussianBlur stdDeviation="{sigma}"/></filter><rect width="50" height="50" filter="url(#f)"/></svg>"#).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
             .unwrap();
         assert_ne!(result.exit_code, 0, "{sigma}");
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"original"
+        );
     }
     let source = r#"<svg width="100" height="80"><filter id="f" filterUnits="userSpaceOnUse" width="1000000" height="1000000"><feGaussianBlur stdDeviation="4"/></filter><rect width="50" height="50" filter="url(#f)"/></svg>"#;
     assert!(safe_bash_rust::document::svg_pages_to_pdf([Ok(source.into())], 64 * 1024).is_err());
@@ -182,12 +208,19 @@ fn independent_pdfium_matches_original_resvg_blur_fixtures() {
             1,
         );
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/in.svg", source.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let pdf = fs.read_file("/out.pdf").unwrap();
+        let pdf =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
         let mut child=Command::new("python3").args(["-c",r#"
 import io,sys,pypdfium2 as pdfium
 from PIL import Image,ImageChops,ImageStat

@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_boolean_dot_commands_require_one_argument_without_changing_settings() {
@@ -6,10 +7,12 @@ fn sqlite_boolean_dot_commands_require_one_argument_without_changing_settings() 
         for prior in ["on", "off"] {
             for argument in ["", "on off", "\"on\"off", "'on' off"] {
                 let (mut shell, fs) = Shell::with_memory_fs();
-                fs.write_file(
-                    "/input.sql",
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.sql",
                     format!("{command} {prior}\n{command} {argument}\nSELECT 1 AS a;\n").as_bytes(),
-                )
+                    &Default::default(),
+                ))
                 .unwrap();
                 let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
                 assert_eq!(result.exit_code, 1, "{command} {prior}: {argument:?}");

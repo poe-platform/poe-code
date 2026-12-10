@@ -1,5 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_hex_literals_match_native() {
@@ -32,8 +34,27 @@ fn yq_hex_literals_match_native() {
         if let Some(Value::Object(files)) = item.get("files") {
             for (path, content) in files.iter() {
                 let path = String::from_utf16(path).unwrap();
-                fs.write_file(&format!("/{path}"), string(content).as_bytes())
-                    .unwrap();
+                run_fuse_future(async {
+                    let fixture_fs = fs.fuse();
+                    let fixture_path = &format!("/{path}");
+                    mkdir_fuse_path(
+                        &fixture_fs,
+                        dirname_posix_path(fixture_path).as_bytes(),
+                        &FuseMkdirPathOptions {
+                            recursive: true,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                    write_fuse_file(
+                        &fixture_fs,
+                        fixture_path.as_bytes(),
+                        string(content).as_bytes(),
+                        &Default::default(),
+                    )
+                    .await
+                })
+                .unwrap();
             }
         }
         let result = shell
@@ -60,7 +81,12 @@ fn yq_hex_literals_match_native() {
             for (path, content) in files.iter() {
                 let path = String::from_utf16(path).unwrap();
                 assert_eq!(
-                    fs.read_file(&format!("/{path}")).unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        (&format!("/{path}")).as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     string(content).as_bytes(),
                     "{command}"
                 );
@@ -73,7 +99,13 @@ fn yq_hex_literals_match_native() {
 #[test]
 fn yq_hex_and_arithmetic_overflow_do_not_publish_files() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: old\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: old\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for (expression, message) in [
         (
             "0x8000000000000000",
@@ -97,7 +129,15 @@ fn yq_hex_and_arithmetic_overflow_do_not_publish_files() {
                 ),
                 (1, "", format!("Error: {message}\n").as_str())
             );
-            assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: old\n");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/data.yaml",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"a: old\n"
+            );
         }
     }
 }

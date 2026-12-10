@@ -1,5 +1,6 @@
 use safe_bash_rust::vfs::fuse::*;
-use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits};
 
 const READ: FuseOpenOptions = FuseOpenOptions {
     access: FuseAccess::Read,
@@ -26,8 +27,19 @@ fn root_requires_one_metadata_unit() {
         .is_err()
     );
     let storage = limited(1);
-    assert!(storage.mkdir_all("/a").unwrap_err().starts_with("ENOSPC:"));
-    assert!(!storage.exists("/a"));
+    assert!(
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/a",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            }
+        ))
+        .unwrap_err()
+        .starts_with("ENOSPC:")
+    );
+    assert!(!stat_fuse_path(&storage.fuse(), b"/a", &Default::default()).is_ok());
 }
 
 #[test]
@@ -35,46 +47,142 @@ fn names_and_retained_inodes_have_separate_metadata_lifetimes() {
     for kind in ["file", "directory", "symlink"] {
         let storage = limited(3);
         match kind {
-            "file" => storage.write_file("/a", b""),
-            "directory" => storage.mkdir_all("/a"),
-            _ => storage.symlink("x", "/a"),
+            "file" => run_fuse_future(write_fuse_file(
+                &storage.fuse(),
+                b"/a",
+                b"",
+                &Default::default(),
+            )),
+            "directory" => run_fuse_future(mkdir_fuse_path(
+                &storage.fuse(),
+                b"/a",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )),
+            _ => run_fuse_future(symlink_fuse_path(
+                &storage.fuse(),
+                b"x",
+                b"/a",
+                &Default::default(),
+            )),
         }
         .unwrap();
         let fs = storage.fuse();
         let entry = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
-        assert!(storage.mkdir_all("/b").unwrap_err().starts_with("ENOSPC:"));
+        assert!(
+            run_fuse_future(mkdir_fuse_path(
+                &storage.fuse(),
+                b"/b",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                }
+            ))
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+        );
         if kind == "directory" {
             fuse_async::block_on(fs.rmdir(fs.root(), b"a", &Default::default())).unwrap();
         } else {
             fuse_async::block_on(fs.unlink(fs.root(), b"a", &Default::default())).unwrap();
         }
-        assert!(storage.mkdir_all("/b").unwrap_err().starts_with("ENOSPC:"));
+        assert!(
+            run_fuse_future(mkdir_fuse_path(
+                &storage.fuse(),
+                b"/b",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                }
+            ))
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+        );
         fs.forget(entry.ino, 1).unwrap();
-        storage.mkdir_all("/b").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/b",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
     }
 }
 
 #[test]
 fn hardlinks_charge_only_a_name_and_rename_does_not_allocate_an_inode() {
     let storage = limited(4);
-    storage.write_file("/a", b"hello").unwrap();
-    storage.hard_link("/a", "/b").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"hello",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(link_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        b"/b",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(
-        storage
-            .hard_link("/a", "/c")
-            .unwrap_err()
-            .starts_with("ENOSPC:")
+        run_fuse_future(link_fuse_path(
+            &storage.fuse(),
+            b"/a",
+            b"/c",
+            false,
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("ENOSPC:")
     );
-    storage.rename("/b", "/c", false).unwrap();
-    assert_eq!(storage.read_file("/c").unwrap(), b"hello");
-    storage.remove_path("/a").unwrap();
-    storage.hard_link("/c", "/b").unwrap();
+    run_fuse_future(rename_fuse_path(
+        &storage.fuse(),
+        b"/b",
+        b"/c",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&storage.fuse(), b"/c", &Default::default())).unwrap(),
+        b"hello"
+    );
+    run_fuse_future(remove_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(link_fuse_path(
+        &storage.fuse(),
+        b"/c",
+        b"/b",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
 }
 
 #[test]
 fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects() {
     let storage = limited(4);
-    storage.write_file("/a", b"keep").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"keep",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let other = storage.fuse();
     let a = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
@@ -101,12 +209,15 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
         },
     ));
     assert!(result.err().unwrap().starts_with("ENOSPC:"));
-    assert_eq!(storage.read_file("/a").unwrap(), b"keep");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        b"keep"
+    );
     fs.release(a.ino, handle, &Default::default()).unwrap();
     let dir = other.opendir(other.root(), &Default::default()).unwrap();
-    assert!(storage.open_stream_reader("/a").is_err());
+    assert!(run_fuse_future(read_fuse_file_stream(&fs, b"/a", &Default::default())).is_err());
     other.releasedir(other.root(), dir).unwrap();
-    let stream = storage.open_stream_reader("/a").unwrap();
+    let stream = run_fuse_future(read_fuse_file_stream(&fs, b"/a", &Default::default())).unwrap();
     assert!(fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).is_err());
     drop(stream);
     let handle = fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).unwrap();
@@ -125,15 +236,22 @@ fn failed_creation_refunds_its_handle_reservation() {
             .unwrap()
             .starts_with("ENOSPC:")
     );
-    assert!(!storage.exists("/a"));
+    assert!(!stat_fuse_path(&storage.fuse(), b"/a", &Default::default()).is_ok());
     let file =
         fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
     assert!(fs.opendir(fs.root(), &Default::default()).is_err());
-    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default())
+        .unwrap();
     let dir = fs.opendir(fs.root(), &Default::default()).unwrap();
     fs.releasedir(fs.root(), dir).unwrap();
-    storage.write_file("/a", b"ok").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"ok",
+        &Default::default(),
+    ))
+    .unwrap();
 }
 
 #[path = "support/fuse_async.rs"]
@@ -164,7 +282,13 @@ impl FuseByteSource for Source {
 #[test]
 fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams() {
     let storage = limited(4);
-    storage.write_file("/a", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
     let options = FusePublicationOptions {
@@ -181,7 +305,10 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
         &options,
     ));
     assert!(result.err().unwrap().starts_with("ENOSPC:"));
-    assert_eq!(storage.read_file("/a").unwrap(), b"old");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        b"old"
+    );
     let options = FusePublicationOptions {
         preserve_identity: true,
         ..options
@@ -197,7 +324,10 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
     ))
     .unwrap();
     assert_eq!(published.entry.ino, entry.ino);
-    assert_eq!(storage.read_file("/a").unwrap(), b"new");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        b"new"
+    );
     let options = FusePublicationOptions {
         expected: published.entry.stat.revision,
         ..options
@@ -223,25 +353,38 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
 #[test]
 fn snapshot_replacement_admits_the_metadata_peak_without_discarding_current_entries() {
     let storage = limited(5);
-    storage.write_file("/a", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut entries = storage.export_entries().unwrap();
     entries
         .iter_mut()
         .find(|entry| entry.path == "/a")
         .unwrap()
         .data = b"new".as_slice().into();
-    let held = storage.open_stream_reader("/a").unwrap();
+    let fs = storage.fuse();
+    let held = run_fuse_future(read_fuse_file_stream(&fs, b"/a", &Default::default())).unwrap();
     assert!(
         storage
             .replace_entries(&entries)
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
-    assert_eq!(storage.read_file("/a").unwrap(), b"old");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        b"old"
+    );
     drop(held);
     storage.replace_entries(&entries).unwrap();
     storage.replace_entries(&entries).unwrap();
-    assert_eq!(storage.read_file("/a").unwrap(), b"new");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        b"new"
+    );
 }
 
 #[test]
@@ -259,22 +402,77 @@ fn session_destruction_refunds_active_handles_in_the_shared_ledger() {
 #[test]
 fn stream_permissions_precede_quota() {
     let storage = limited(3);
-    storage.write_file("/a", b"secret").unwrap();
-    storage.chmod("/a", 0).unwrap();
-    let error = storage.open_stream_reader("/a").err().unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"secret",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &storage.fuse(),
+        b"/a",
+        &FuseAttributes {
+            mode: Some(0),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
+    let fs = storage.fuse();
+    let error = run_fuse_future(read_fuse_file_stream(&fs, b"/a", &Default::default()))
+        .err()
+        .unwrap();
     assert!(error.starts_with("EACCES:"), "{error}");
 }
 
 #[test]
 fn device_streams_consume_units_and_refund_at_eof_or_drop() {
-    assert!(limited(1).open_chunks("/dev/zero").is_err());
+    assert!(
+        run_fuse_future(read_fuse_file_stream(
+            &limited(1).fuse(),
+            b"/dev/zero",
+            &Default::default()
+        ))
+        .is_err()
+    );
     let storage = limited(3);
-    let zero = storage.open_chunks("/dev/zero").unwrap();
-    let mut null = storage.open_chunks("/dev/null").unwrap();
-    assert!(storage.open_chunks("/dev/random").is_err());
-    null(&mut Vec::new()).unwrap();
-    let random = storage.open_chunks("/dev/random").unwrap();
+    let fs = storage.fuse();
+    let zero = run_fuse_future(read_fuse_file_stream(
+        &fs,
+        b"/dev/zero",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut null = run_fuse_future(read_fuse_file_stream(
+        &fs,
+        b"/dev/null",
+        &Default::default(),
+    ))
+    .unwrap();
+    assert!(
+        run_fuse_future(read_fuse_file_stream(
+            &fs,
+            b"/dev/random",
+            &Default::default()
+        ))
+        .is_err()
+    );
+    assert!(null.next().is_none());
+    let random = run_fuse_future(read_fuse_file_stream(
+        &fs,
+        b"/dev/random",
+        &Default::default(),
+    ))
+    .unwrap();
     drop(zero);
     drop(random);
-    storage.write_file("/a", b"ok").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/a",
+        b"ok",
+        &Default::default(),
+    ))
+    .unwrap();
 }

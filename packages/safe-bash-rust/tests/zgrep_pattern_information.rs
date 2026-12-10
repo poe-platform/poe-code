@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn zgrep_preserves_pattern_source_order_before_information() {
@@ -17,10 +18,36 @@ fn zgrep_preserves_pattern_source_order_before_information() {
         String::from_utf16(value).unwrap()
     };
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.mkdir_all("/dir").unwrap();
-    fs.write_file("/patterns", b"[\n").unwrap();
-    fs.write_file("/--help", b"[\n").unwrap();
-    fs.write_file("/input", b"--help\n[\n").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/dir",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/patterns",
+        b"[\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/--help",
+        b"[\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input",
+        b"--help\n[\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for item in cases {
         let Value::Array(args) = item.get("args").unwrap() else {
             panic!("args")

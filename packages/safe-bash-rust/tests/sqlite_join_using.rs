@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 fn run_sql(sql: &str) -> String {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -154,7 +154,7 @@ fn using_star_projects_matching_headers() {
 #[test]
 fn using_star_suppression_survives_json_each_join() {
     let result = run_sql(
-        "CREATE TABLE a(k,v); CREATE TABLE b(k,w); INSERT INTO a VALUES(1,'one'); INSERT INTO b VALUES(1,'two'); SELECT * FROM a JOIN b USING(k), json_each('[3]') AS j;"
+        "CREATE TABLE a(k,v); CREATE TABLE b(k,w); INSERT INTO a VALUES(1,'one'); INSERT INTO b VALUES(1,'two'); SELECT * FROM a JOIN b USING(k), json_each('[3]') AS j;",
     );
     let mut columns: Vec<_> = result.trim_end().split('|').collect();
     assert!(columns.remove(7).parse::<usize>().is_ok());

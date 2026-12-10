@@ -1,10 +1,23 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_scalar_literals_have_fresh_contexts_even_after_empty_filters() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/a.yml", b"a: 1\n---\na: 2\n").unwrap();
-    fs.write_file("/b.yml", b"a: 3\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.yml",
+        b"a: 1\n---\na: 2\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.yml",
+        b"a: 3\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for mode in ["eval", "eval-all"] {
         for (expression, per_document, together) in [
             ("select(false) | 1", "1\n1\n1\n", Some("1\n")),

@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -19,7 +20,13 @@ sys.stdout.buffer.write(db.serialize())
         String::from_utf8_lossy(&fixture.stderr)
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/queue.db", &fixture.stdout).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/queue.db",
+        &fixture.stdout,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("sqlite3 /queue.db 'DELETE FROM invoices WHERE id=9007199254740993;'")
         .unwrap();
@@ -44,7 +51,14 @@ assert db.execute('SELECT id,item FROM invoices').fetchall() == [(90071992547409
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/queue.db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/queue.db",
+                &Default::default(),
+            ))
+            .unwrap(),
+        )
         .unwrap();
     let output = oracle.wait_with_output().unwrap();
     assert!(

@@ -1,4 +1,5 @@
-use safe_bash_rust::{commands::archive::try_run_archive_command, MemoryVfs, SafeBashFs};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 const PDF: &[u8] = include_bytes!("fixtures/pdf-appearances.pdf");
 
 #[test]
@@ -7,15 +8,34 @@ fn visible_appearance_streams_match_pdfium_and_hidden_appearances_stay_hidden() 
     // reversed rectangles, opacity, BBox clipping, stacking and page rotation.
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", PDF).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            PDF,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "72", "/input.pdf", "/page"].map(String::from);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
         let mut pages = Vec::new();
         for page in 1..=10 {
-            let filename = fs
-                .list_dir("/")
+            let filename = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+                .map(|entries| {
+                    entries
+                        .into_iter()
+                        .map(|entry| String::from_utf8(entry.name).unwrap())
+                        .collect::<Vec<_>>()
+                })
                 .unwrap()
                 .into_iter()
                 .find(|name| {
@@ -26,11 +46,23 @@ fn visible_appearance_streams_match_pdfium_and_hidden_appearances_stay_hidden() 
                 })
                 .unwrap();
             let args = [format!("/{filename}"), "/decoded.ppm".into()];
-            let result =
-                try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let result = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let ppm = fs.read_file("/decoded.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/decoded.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             pages.push(
                 ppm.strip_prefix(b"P6\n100 100\n255\n")
                     .expect("100x100 RGB control")
@@ -51,7 +83,15 @@ fn visible_appearance_streams_match_pdfium_and_hidden_appearances_stay_hidden() 
                 );
             }
         }
-        assert_eq!(fs.read_file("/input.pdf").unwrap(), PDF);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            PDF
+        );
     }
 }
 
@@ -59,7 +99,13 @@ fn visible_appearance_streams_match_pdfium_and_hidden_appearances_stay_hidden() 
 fn hide_annotations_preserves_page_paint_without_appearance_artwork() {
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", PDF).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            PDF,
+            &Default::default(),
+        ))
+        .unwrap();
         for page in [1, 6] {
             let args = [
                 "-hide-annotations",
@@ -73,14 +119,35 @@ fn hide_annotations_preserves_page_paint_without_appearance_artwork() {
                 "/page",
             ]
             .map(String::from);
-            let out =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let out = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(out.exit_code, 0, "{}", out.stderr);
             let args = ["/page.png", "/decoded.ppm"].map(String::from);
-            let out = try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+            let out = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(out.exit_code, 0, "{}", out.stderr);
-            let bytes = fs.read_file("/decoded.ppm").unwrap();
+            let bytes = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/decoded.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = bytes.strip_prefix(b"P6\n100 100\n255\n").unwrap();
             assert!(pixels.as_chunks::<3>().0.iter().all(|p| *p
                 == if page == 1 {
@@ -101,10 +168,24 @@ fn null_annotation_array_is_an_empty_page_not_a_rendering_failure() {
     bytes[at..at + 4].copy_from_slice(b"null");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(String::from);
-        let out =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{}", out.stderr);
     }
 }

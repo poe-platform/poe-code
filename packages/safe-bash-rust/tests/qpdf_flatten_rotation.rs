@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::{fmt::Write, sync::Arc};
 
 fn pdf(x: i32, y: i32, rotation: u16, inherited: bool) -> Vec<u8> {
@@ -56,9 +57,15 @@ fn flatten_rotation_preserves_offset_sheet_and_printed_mark() {
             for inherited in [false, true] {
                 let fs = Arc::new(MemoryVfs::new());
                 let original = pdf(x, y, rotation, inherited);
-                fs.write_file("/original.pdf", &original).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/original.pdf",
+                    &original,
+                    &Default::default(),
+                ))
+                .unwrap();
                 let mut shell = Shell::new(
-                    fs.clone(),
+                    Arc::new(fs.fuse()),
                     ShellOptions {
                         mode: BackendMode::NativeOnly,
                         ..Default::default()
@@ -70,7 +77,12 @@ fn flatten_rotation_preserves_offset_sheet_and_printed_mark() {
                     )
                     .unwrap();
                 assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-                let output = fs.read_file("/result.pdf").unwrap();
+                let output = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/result.pdf",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let output = String::from_utf8_lossy(&output);
                 let (page, note) = match rotation {
                     90 => ([y, x, y + 100, x + 200], [y + 20, x + 15, y + 55, x + 40]),
@@ -88,7 +100,12 @@ fn flatten_rotation_preserves_offset_sheet_and_printed_mark() {
                 }
                 let result = shell.exec("pdftoppm -cropbox -r 72 -singlefile -png result.pdf page && convert page.png page.ppm").unwrap();
                 assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-                let ppm = fs.read_file("/page.ppm").unwrap();
+                let ppm = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.ppm",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let (w, h, expected) = match rotation {
                     90 => (100, 200, [20, 160, 55, 185]),
                     180 => (200, 100, [15, 20, 40, 55]),
@@ -114,7 +131,15 @@ fn flatten_rotation_preserves_offset_sheet_and_printed_mark() {
                     (875, expected),
                     "{x},{y} rotation {rotation} inherited {inherited}"
                 );
-                assert_eq!(fs.read_file("/original.pdf").unwrap(), original);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/original.pdf",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    original
+                );
             }
         }
     }

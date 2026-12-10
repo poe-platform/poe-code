@@ -1,14 +1,95 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse::FuseAttributes;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 fn run(sql: &str) -> safe_bash_rust::ExecOutput {
     let (mut shell, fs) = Shell::with_memory_fs();
     fs.mkdir("/work/data/sub", true, 0o755).unwrap();
-    fs.write_file("/work/data/row.txt", b"abc\n").unwrap();
-    fs.write_file("/work/data/sub/bin", &[0, 255, 128]).unwrap();
-    fs.write_file("/work/data/empty", &[]).unwrap();
-    fs.symlink("row.txt", "/work/data/link").unwrap();
-    fs.symlink(".", "/work/data/loop").unwrap();
-    fs.symlink("absent", "/work/data/dangling").unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/data/row.txt";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"abc\n",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/data/sub/bin";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            &[0, 255, 128],
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = "/work/data/empty";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            &[],
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"row.txt",
+        b"/work/data/link",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b".",
+        b"/work/data/loop",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"absent",
+        b"/work/data/dangling",
+        &Default::default(),
+    ))
+    .unwrap();
     shell
         .exec_with_options(
             "cd /work; sqlite3 :memory:",
@@ -111,7 +192,27 @@ fn fsdir_obeys_input_and_output_limits() {
     for (input, output, expected) in [(128, 4096, "maxInputBytes"), (4096, 2, "maxOutputBytes")] {
         let (mut shell, fs) = Shell::with_memory_fs();
         fs.mkdir("/data", true, 0o755).unwrap();
-        fs.write_file("/data/blob", &[0; 1024]).unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = "/data/blob";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                &[0; 1024],
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         shell.set_limits(safe_bash_rust::ShellLimits {
             max_input_bytes: input,
             max_output_bytes: output,
@@ -132,9 +233,35 @@ fn fsdir_obeys_input_and_output_limits() {
 #[test]
 fn fsdir_reports_filesystem_metadata() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/f", b"x").unwrap();
-    fs.chmod("/f", 0o640).unwrap();
-    fs.set_mtime("/f", 1_700_000_123_456).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/f",
+        b"x",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/f",
+        &FuseAttributes {
+            mode: Some(0o640),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/f",
+        &FuseAttributes {
+            mtime_ns: Some((1_700_000_123_456) as i128 * 1_000_000),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     let result = shell
         .exec("sqlite3 :memory: \"SELECT mode,mtime FROM fsdir('/f');\"")
         .unwrap();

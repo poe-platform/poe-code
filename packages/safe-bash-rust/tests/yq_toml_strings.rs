@@ -26,7 +26,7 @@ fn yq_decodes_toml_basic_strings_through_shell() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -50,7 +50,7 @@ fn yq_decodes_toml_basic_strings_through_shell() {
 #[test]
 fn yq_rejects_invalid_toml_basic_string_escapes() {
     for value in [r#""\q""#, r#""\uD800""#, r#""\U00110000""#, r#""\u123""#] {
-        let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+        let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
         let result = shell
             .exec_with_options(
                 &format!("printf %s 'message={value}' | yq -I 0 -p=toml -o=json ."),

@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn text(value: &Value) -> String {
@@ -24,7 +25,7 @@ fn matches_javascript(fixtures: &[u8]) {
         panic!("fixtures")
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -62,7 +63,7 @@ fn matches_javascript(fixtures: &[u8]) {
 fn smart_quotes_and_typography_reach_docx_and_pdf() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -80,7 +81,8 @@ fn smart_quotes_and_typography_reach_docx_and_pdf() {
             )
             .unwrap();
         assert_eq!(output.exit_code, 0, "{to}: {}", output.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let parts = safe_bash_rust::commands::codecs::parse_zip_archive(&bytes).unwrap();
             let xml = String::from_utf8(
@@ -127,9 +129,15 @@ fn smart_quotes_and_typography_reach_docx_and_pdf() {
 #[test]
 fn smart_extension_is_rejected_for_commonmark_without_overwriting_output() {
     let fs = MemoryVfs::new();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -147,7 +155,10 @@ fn smart_extension_is_rejected_for_commonmark_without_overwriting_output() {
             .unwrap();
         assert_ne!(output.exit_code, 0);
         assert!(output.stderr.contains("Unsupported extension: smart"));
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -157,14 +168,20 @@ fn deep_quotes_are_bounded_and_preserve_existing_output() {
     if std::env::var_os(CHILD).is_some() {
         let fs = MemoryVfs::new();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
             },
         );
         for count in [63, 50_000] {
-            fs.write_file("/saved", b"KEEP").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/saved",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
             let source = format!("{}CONTROL{}", "\"a ".repeat(count), " b\"".repeat(count));
             let output = shell
                 .exec_with_options(
@@ -179,7 +196,11 @@ fn deep_quotes_are_bounded_and_preserve_existing_output() {
                 assert_eq!(output.exit_code, 0, "{}", output.stderr);
             } else {
                 assert_ne!(output.exit_code, 0);
-                assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                        .unwrap(),
+                    b"KEEP"
+                );
             }
         }
         let output = shell

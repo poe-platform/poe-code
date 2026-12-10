@@ -1,13 +1,29 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 fn check(controls: bool) {
     let pdf = include_bytes!("fixtures/pdf-button-icons.pdf");
     let mut failures = Vec::new();
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", pdf).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            pdf,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for page in 1..=25 {
             let control = [1, 21, 22, 23, 24].contains(&page);
@@ -15,14 +31,36 @@ fn check(controls: bool) {
                 continue;
             }
             let args = [format!("/page-{page:02}.png"), "/pixels.ppm".into()];
-            let result =
-                try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let result = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0);
-            let ppm = fs.read_file("/pixels.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/pixels.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = ppm.strip_prefix(b"P6\n400 200\n255\n").unwrap();
-            let red = pixels.as_chunks::<3>().0.iter().filter(|v| **v == [255, 0, 0]).count();
-            let blue = pixels.as_chunks::<3>().0.iter().filter(|v| **v == [0, 0, 255]).count();
+            let red = pixels
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|v| **v == [255, 0, 0])
+                .count();
+            let blue = pixels
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|v| **v == [0, 0, 255])
+                .count();
             let magenta = pixels
                 .as_chunks::<3>()
                 .0
@@ -62,7 +100,15 @@ fn check(controls: bool) {
                 ));
             }
         }
-        assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            pdf
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -79,27 +125,71 @@ fn invalid_later_icons_preserve_all_outputs() {
         for command in ["pdftoppm", "pdftocairo"] {
             for existing in [false, true] {
                 let fs = MemoryVfs::new();
-                fs.write_file("/input.pdf", pdf).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    pdf,
+                    &Default::default(),
+                ))
+                .unwrap();
                 if existing {
                     for page in 1..=2 {
-                        fs.write_file(&format!("/page-{page}.png"), b"KEEP")
-                            .unwrap();
+                        run_fuse_future(async {
+                            let fixture_fs = fs.fuse();
+                            let fixture_path = &format!("/page-{page}.png");
+                            mkdir_fuse_path(
+                                &fixture_fs,
+                                dirname_posix_path(fixture_path).as_bytes(),
+                                &FuseMkdirPathOptions {
+                                    recursive: true,
+                                    ..Default::default()
+                                },
+                            )
+                            .await?;
+                            write_fuse_file(
+                                &fixture_fs,
+                                fixture_path.as_bytes(),
+                                b"KEEP",
+                                &Default::default(),
+                            )
+                            .await
+                        })
+                        .unwrap();
                     }
                 }
                 let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-                let result =
-                    try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
-                        .unwrap();
+                let result = try_run_archive_command(
+                    command,
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                )
+                .unwrap();
                 assert_ne!(result.exit_code, 0, "{command} accepted invalid icon");
                 for page in 1..=2 {
-                    let output = fs.read_file(&format!("/page-{page}.png"));
+                    let output = run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        (&format!("/page-{page}.png")).as_bytes(),
+                        &Default::default(),
+                    ));
                     if existing {
                         assert_eq!(output.unwrap(), b"KEEP", "{command} page {page}");
                     } else {
                         assert!(output.is_err(), "{command} published page {page}");
                     }
                 }
-                assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/input.pdf",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    pdf
+                );
             }
         }
     }
@@ -151,15 +241,20 @@ fn pixels(fs: &MemoryVfs, file: &str) -> Vec<u8> {
         "",
         "/",
         &Default::default(),
-        fs,
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
     )
     .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    fs.read_file("/pixels.ppm")
-        .unwrap()
-        .strip_prefix(b"P6\n400 200\n255\n")
-        .unwrap()
-        .to_vec()
+    run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/pixels.ppm",
+        &Default::default(),
+    ))
+    .unwrap()
+    .strip_prefix(b"P6\n400 200\n255\n")
+    .unwrap()
+    .to_vec()
 }
 #[test]
 fn icon_geometry_and_standard_alignment() {
@@ -183,35 +278,73 @@ fn icon_geometry_and_standard_alignment() {
         ] {
             let fs = MemoryVfs::new();
             let pdf = icon_pdf("", geometry, content, &child, rect);
-            fs.write_file("/input.pdf", &pdf).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &pdf,
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let p = pixels(&fs, "/page-1.png");
-            assert_eq!(p.as_chunks::<3>().0.iter().filter(|v| **v == [255, 0, 0]).count(), red);
+            assert_eq!(
+                p.as_chunks::<3>()
+                    .0
+                    .iter()
+                    .filter(|v| **v == [255, 0, 0])
+                    .count(),
+                red
+            );
             if red > 0 {
                 assert_eq!(&p[(80 * 400 + 160) * 3..][..3], &[255, 0, 0]);
             }
-            assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                pdf
+            );
         }
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", include_bytes!("fixtures/pdf-icon-forms.pdf"))
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            include_bytes!("fixtures/pdf-icon-forms.pdf"),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = try_run_archive_command(
             command,
             &["-png", "-r", "144", "/input.pdf", "/page"].map(String::from),
             "",
             "/",
             &Default::default(),
-            &fs,
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for i in 1..=3 {
             let p = pixels(&fs, &format!("/page-{i}.png"));
             for color in [[255, 0, 0], [0, 0, 255]] {
-                assert_eq!(p.as_chunks::<3>().0.iter().filter(|v| **v == color).count(), 6400);
+                assert_eq!(
+                    p.as_chunks::<3>().0.iter().filter(|v| **v == color).count(),
+                    6400
+                );
             }
         }
     }
@@ -253,14 +386,50 @@ fn invalid_cyclic_and_oversized_icons_preserve_outputs() {
         for (mk, geometry, content, child) in cases {
             let pdf = icon_pdf(mk, geometry, content, child, "20 20 180 80");
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", &pdf).unwrap();
-            fs.write_file("/out-1.png", b"sentinel").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &pdf,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out-1.png",
+                b"sentinel",
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "72", "/input.pdf", "/out"].map(String::from);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "accepted {mk} {geometry}");
-            assert_eq!(fs.read_file("/out-1.png").unwrap(), b"sentinel");
-            assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/out-1.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"sentinel"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                pdf
+            );
         }
     }
 }
@@ -271,13 +440,15 @@ fn aggregate_raster_limit_preserves_all_outputs() {
     use std::sync::Arc;
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.pdf",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
             include_bytes!("fixtures/pdf-button-icons.pdf"),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -287,11 +458,42 @@ fn aggregate_raster_limit_preserves_all_outputs() {
         let invocation = format!("{command} -png -r 72 -f 1 -l 2 /input.pdf /page");
         let result = shell.exec(&invocation).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let total = fs.read_file("/page-01.png").unwrap().len()
-            + fs.read_file("/page-02.png").unwrap().len();
+        let total = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page-01.png",
+            &Default::default(),
+        ))
+        .unwrap()
+        .len()
+            + run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page-02.png",
+                &Default::default(),
+            ))
+            .unwrap()
+            .len();
         for page in 1..=2 {
-            fs.write_file(&format!("/page-{page:02}.png"), b"KEEP")
-                .unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = &format!("/page-{page:02}.png");
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    b"KEEP",
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
         }
         shell.set_limits(ShellLimits {
             max_output_bytes: total - 1,
@@ -301,7 +503,12 @@ fn aggregate_raster_limit_preserves_all_outputs() {
         assert_ne!(result.exit_code, 0);
         for page in 1..=2 {
             assert_eq!(
-                fs.read_file(&format!("/page-{page:02}.png")).unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (&format!("/page-{page:02}.png")).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap(),
                 b"KEEP"
             );
         }
@@ -317,15 +524,42 @@ fn legacy_icons_inherit_page_resources_and_allow_form_overrides() {
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", pdf).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                pdf,
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-            let result = try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let p = pixels(&fs, "/page-1.png");
             for color in [[255, 0, 0], [0, 0, 255]] {
-                assert_eq!(p.as_chunks::<3>().0.iter().filter(|v| **v == color).count(), 1600, "{command}");
+                assert_eq!(
+                    p.as_chunks::<3>().0.iter().filter(|v| **v == color).count(),
+                    1600,
+                    "{command}"
+                );
             }
-            assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                pdf
+            );
         }
     }
 }

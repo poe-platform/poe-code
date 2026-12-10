@@ -1,14 +1,14 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
 fn run(source: &str, from: &str, to: &str) -> (safe_bash_rust::ExecOutput, MemoryVfs) {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -179,7 +179,8 @@ fn native_footnotes_reach_real_docx_and_pdf() {
     for to in ["docx", "pdf"] {
         let (result, fs) = run(source, "markdown", &format!("{to} -o /output"));
         assert_eq!(result.exit_code, 0, "{to}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let body = part(&bytes, "word/document.xml");
             assert_eq!(body.matches("<w:footnoteReference").count(), 2);
@@ -210,7 +211,7 @@ fn native_nested_footnotes_reject_invalid_docx_without_publishing() {
         "{}",
         result.stderr
     );
-    assert!(fs.read_file("/output").is_err());
+    assert!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).is_err());
 }
 
 #[test]
@@ -260,7 +261,8 @@ fn native_heading_ids_survive_json_and_canonical_binary_output() {
     for to in ["docx", "pdf"] {
         let (result, fs) = run(source, "markdown", &format!("{to} -o /output"));
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let body = part(&bytes, "word/document.xml");
             assert!(body.contains("w:name=\"heading\""));
@@ -281,7 +283,8 @@ fn canonical_markdown_writer_preserves_lists_tasks_code_tables_and_raw_styles() 
             &format!("{to} --shift-heading-level-by=1 --number-sections -o /output"),
         );
         assert_eq!(result.exit_code, 0, "{to}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let body = part(&bytes, "word/document.xml");
             for marker in [
@@ -354,9 +357,15 @@ fn canonical_markdown_writer_preserves_lists_tasks_code_tables_and_raw_styles() 
 fn canonical_markdown_embeds_typed_and_raw_images_in_notes_and_body() {
     let png = terminal_png_rust::png::encode(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]).unwrap();
     let fs = MemoryVfs::new();
-    fs.write_file("/pixel.png", &png).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
+        &png,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -375,7 +384,8 @@ fn canonical_markdown_embeds_typed_and_raw_images_in_notes_and_body() {
             )
             .unwrap();
         assert_eq!(result.exit_code, 0, "{to}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             assert_eq!(
                 part(&bytes, "word/document.xml")
@@ -405,7 +415,7 @@ fn canonical_markdown_embeds_typed_and_raw_images_in_notes_and_body() {
 fn note_expansion_is_bounded_and_generated_json_is_not_recharged_as_input() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -425,7 +435,7 @@ fn note_expansion_is_bounded_and_generated_json_is_not_recharged_as_input() {
         )
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert!(fs.read_file("/output").is_ok());
+    assert!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).is_ok());
 
     let mut source = "Ref[^0].\n\n".to_owned();
     for index in 0..16 {
@@ -451,16 +461,22 @@ fn note_expansion_is_bounded_and_generated_json_is_not_recharged_as_input() {
         )
         .unwrap();
     assert_ne!(result.exit_code, 0);
-    assert!(fs.read_file("/bounded").is_err());
+    assert!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/bounded", &Default::default())).is_err());
 }
 
 #[test]
 fn descriptive_image_notes_do_not_read_resources_or_emit_footnotes() {
     let fs = MemoryVfs::new();
     let png = terminal_png_rust::png::encode(1, 1, &[255, 0, 0, 255]).unwrap();
-    fs.write_file("/pixel.png", &png).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
+        &png,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -479,7 +495,8 @@ fn descriptive_image_notes_do_not_read_resources_or_emit_footnotes() {
             )
             .unwrap();
         assert_eq!(result.exit_code, 0, "{to}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             assert!(!part(&bytes, "word/document.xml").contains("footnoteReference"));
         }

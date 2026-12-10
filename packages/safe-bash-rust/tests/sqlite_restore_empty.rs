@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -6,9 +7,15 @@ use std::sync::Arc;
 #[test]
 fn restoring_empty_database_replaces_schema_and_metadata() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/empty.db", b"").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/empty.db",
+        b"",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -47,7 +54,9 @@ assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+        )
         .unwrap();
     assert!(reader.wait().unwrap().success());
 }

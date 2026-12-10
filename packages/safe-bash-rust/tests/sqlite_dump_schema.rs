@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -38,9 +39,15 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/db", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/db",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs,
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -77,9 +84,15 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/db", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/db",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs,
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -125,9 +138,15 @@ sys.stdout.buffer.write(c.serialize())
             &[],
         );
         let vfs = Arc::new(MemoryVfs::new());
-        vfs.write_file("/db", &source).unwrap();
+        run_fuse_future(write_fuse_file(
+            &vfs.fuse(),
+            b"/db",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            vfs,
+            Arc::new(vfs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -192,9 +211,15 @@ sys.stdout.buffer.write(c.serialize())
             &[],
         );
         let vfs = Arc::new(MemoryVfs::new());
-        vfs.write_file("/db", &source).unwrap();
+        run_fuse_future(write_fuse_file(
+            &vfs.fuse(),
+            b"/db",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            vfs,
+            Arc::new(vfs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -241,12 +266,21 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/db", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/db",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let dump = shell.exec("sqlite3 /db .dump").unwrap();
     assert_eq!(dump.exit_code, 0, "{dump:?}");
     assert_eq!(dump.stderr, "");
     assert!(!dump.used_typescript_bridge);
-    assert_eq!(fs.read_file("/db").unwrap(), source);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+        source
+    );
     let restored = python(
         r#"
 import sqlite3, sys

@@ -11,7 +11,7 @@ fn rtf_export_and_reimport_preserves_heading_levels() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -53,7 +53,7 @@ fn rtf_outline_levels_respect_paragraph_resets_and_group_scope() {
         (r"{\rtf1{\b Bold}\par}", "[null]\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),

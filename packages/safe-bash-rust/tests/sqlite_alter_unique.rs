@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -47,9 +48,15 @@ fn alter_preserves_unique_constraints_in_independent_sqlite() {
                 &[],
             );
             let vfs = Arc::new(MemoryVfs::new());
-            vfs.write_file("/ledger.db", &pristine).unwrap();
+            run_fuse_future(write_fuse_file(
+                &vfs.fuse(),
+                b"/ledger.db",
+                &pristine,
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                vfs.clone(),
+                Arc::new(vfs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     cwd: Some("/".into()),
@@ -67,7 +74,12 @@ fn alter_preserves_unique_constraints_in_independent_sqlite() {
                 &format!(
                     "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nc.execute('INSERT OR IGNORE INTO invoice({column}) VALUES(70)')\nassert c.execute('SELECT count(*) FROM invoice').fetchone()==(1,)\n"
                 ),
-                &vfs.read_file("/ledger.db").unwrap(),
+                &run_fuse_future(read_fuse_file(
+                    &vfs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
             );
             let result = shell.exec(&format!("sqlite3 /ledger.db 'INSERT OR IGNORE INTO invoice({column}) VALUES(70); SELECT count(*) FROM invoice;'")).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);

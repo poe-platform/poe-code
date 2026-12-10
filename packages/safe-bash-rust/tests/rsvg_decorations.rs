@@ -1,17 +1,20 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 fn render(body: &str) -> Vec<[u8; 4]> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         format!(
             r#"<svg width="300" height="120" font-family="monospace" font-size="20">{body}</svg>"#
         )
         .as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -20,9 +23,12 @@ fn render(body: &str) -> Vec<[u8; 4]> {
     );
     let result = shell.exec("rsvg-convert -f png in.svg -o out.png").unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024)
-        .unwrap()
-        .pixels
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap()
+    .pixels
 }
 #[test]
 fn spreadsheet_underlines_and_strikes_retain_font_metrics_and_color() {
@@ -156,7 +162,7 @@ fn fitted_multiline_hidden_and_clipped_decorations_follow_text_geometry() {
 fn unsupported_decoration_effects_preserve_existing_outputs() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -167,11 +173,20 @@ fn unsupported_decoration_effects_preserve_existing_outputs() {
         "text-decoration:underline wavy",
         "text-decoration-line:spelling-error",
     ] {
-        fs.write_file("/in.svg",format!(r#"<svg width="100" height="100"><text x="10" y="30" style="{style}">Test</text></svg>"#).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="100" height="100"><text x="10" y="30" style="{style}">Test</text></svg>"#).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
         assert_ne!(result.exit_code, 0, "{style}");
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"original"
+        );
     }
 }
 
@@ -179,9 +194,15 @@ fn unsupported_decoration_effects_preserve_existing_outputs() {
 fn captured_spreadsheet_decorations_keep_the_text_and_overflow_masks() {
     let source = include_str!("fixtures/spreadsheet-print-decorations.svg");
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -208,15 +229,32 @@ fn captured_spreadsheet_decorations_keep_the_text_and_overflow_masks() {
             "text-decoration-line:line-through",
             "text-decoration-line:none",
         );
-    fs.write_file("/plain.svg", plain.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/plain.svg",
+        plain.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert -f png plain.svg -o plain.png")
         .unwrap();
     assert_eq!(result.exit_code, 0);
-    let a =
-        terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024).unwrap();
-    let b =
-        terminal_png_rust::png::decode(&fs.read_file("/plain.png").unwrap(), 1024 * 1024).unwrap();
+    let a = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap();
+    let b = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/plain.png",
+            &Default::default(),
+        ))
+        .unwrap(),
+        1024 * 1024,
+    )
+    .unwrap();
     assert_eq!((a.width, a.height), (480, 140));
     for row in 0..3 {
         assert!(

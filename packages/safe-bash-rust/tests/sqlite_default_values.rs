@@ -23,7 +23,7 @@ fn sqlite_default_values_inserts_rows_through_the_shell() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -44,7 +44,7 @@ fn sqlite_default_values_inserts_rows_through_the_shell() {
 
 #[test]
 fn sqlite_default_values_checks_not_null_constraints() {
-    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
     let output = shell
         .exec_with_options(
             "sqlite3 :memory: 'CREATE TABLE requests(status TEXT NOT NULL); INSERT INTO requests DEFAULT VALUES;'",
@@ -70,7 +70,7 @@ fn sqlite_quoted_defaults_survive_separate_connections() {
         ("''", ""),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),

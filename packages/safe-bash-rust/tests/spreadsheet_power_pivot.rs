@@ -1,5 +1,6 @@
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const SOURCE: &[u8] = include_bytes!("../../xlsx-ast/src/fixtures/power-pivot-model.xlsx");
@@ -22,12 +23,24 @@ fn model_only_workbook_cannot_be_imported_as_an_empty_editable_workbook() {
 fn ssconvert_rejects_model_loss_without_publishing_or_replacing_files() {
     for destination in ["new", "existing", "input"] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/input.xlsx", SOURCE).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.xlsx",
+            SOURCE,
+            &Default::default(),
+        ))
+        .unwrap();
         if destination == "existing" {
-            fs.write_file("/saved.xlsx", b"existing workbook").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/saved.xlsx",
+                b"existing workbook",
+                &Default::default(),
+            ))
+            .unwrap();
         }
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -48,11 +61,34 @@ fn ssconvert_rejects_model_loss_without_publishing_or_replacing_files() {
             "{result:?}"
         );
         assert!(!result.used_typescript_bridge);
-        assert_eq!(fs.read_file("/input.xlsx").unwrap(), SOURCE);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.xlsx",
+                &Default::default()
+            ))
+            .unwrap(),
+            SOURCE
+        );
         if destination == "existing" {
-            assert_eq!(fs.read_file("/saved.xlsx").unwrap(), b"existing workbook");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/saved.xlsx",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing workbook"
+            );
         } else if destination == "new" {
-            assert!(fs.read_file("/saved.xlsx").is_err());
+            assert!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/saved.xlsx",
+                    &Default::default()
+                ))
+                .is_err()
+            );
         }
     }
 }

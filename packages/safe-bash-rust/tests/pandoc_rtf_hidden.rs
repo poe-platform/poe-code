@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn rtf_hidden_text_does_not_reach_pandoc_json() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -49,7 +49,7 @@ fn rtf_visibility_follows_character_formatting_and_group_scope() {
         (r"{\rtf1\v hidden}", ""),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

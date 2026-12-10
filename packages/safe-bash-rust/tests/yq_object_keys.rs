@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_object_keys_match_native() {
@@ -60,8 +61,20 @@ fn yq_object_keys_match_native() {
 #[test]
 fn invalid_yq_object_keys_preserve_files_and_jq_keys() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: 4\n").unwrap();
-    fs.write_file("/0.yml", b"old\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: 4\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/0.yml",
+        b"old\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -i '{value: 1}' /data.yaml",
         "yq -s '{value: 1}' . /data.yaml",
@@ -80,8 +93,19 @@ fn invalid_yq_object_keys_preserve_files_and_jq_keys() {
             )
         );
         assert!(!result.used_typescript_bridge);
-        assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 4\n");
-        assert_eq!(fs.read_file("/0.yml").unwrap(), b"old\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/data.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: 4\n"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/0.yml", &Default::default())).unwrap(),
+            b"old\n"
+        );
     }
     let result = shell.exec("jq -nc '{value: 1}'").unwrap();
     assert_eq!(

@@ -18,7 +18,7 @@ fn block_continuations_match_the_public_javascript_reader() {
         String::from_utf16(text).unwrap()
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

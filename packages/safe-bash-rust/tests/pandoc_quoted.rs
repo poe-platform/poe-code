@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json;
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const QUOTED: &str = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"outer"},{"t":"Space"},{"t":"Quoted","c":[{"t":"SingleQuote"},[{"t":"Strong","c":[{"t":"Str","c":"inner"}]}]]},{"t":"Space"},{"t":"Str","c":"end"}]]}]}]}"#;
@@ -7,7 +8,7 @@ const QUOTED: &str = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -89,7 +90,13 @@ fn invalid_quote_kinds_preserve_existing_output() {
         "{}",
         "null",
     ] {
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let source = QUOTED.replace(r#"{"t":"DoubleQuote"}"#, replacement);
         let output = shell
             .exec_with_options(
@@ -101,7 +108,10 @@ fn invalid_quote_kinds_preserve_existing_output() {
             )
             .unwrap();
         assert_ne!(output.exit_code, 0, "accepted {replacement}");
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -141,7 +151,13 @@ fn quoted_children_cannot_bypass_writer_or_raw_content_checks() {
             "-t markdown",
         ),
     ] {
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let source = QUOTED.replace(r#"{"t":"Str","c":"inner"}"#, replacement);
         let output = shell
             .exec_with_options(
@@ -153,6 +169,9 @@ fn quoted_children_cannot_bypass_writer_or_raw_content_checks() {
             )
             .unwrap();
         assert_ne!(output.exit_code, 0, "accepted {replacement}");
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }

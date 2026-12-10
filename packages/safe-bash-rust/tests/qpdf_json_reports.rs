@@ -1,6 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    MemoryVfs, SafeBashFs,
+    MemoryVfs,
     commands::archive::{base64_decode, sha256_bytes, try_run_archive_command},
 };
 fn text(value: &Value) -> String {
@@ -13,10 +14,12 @@ fn text(value: &Value) -> String {
 #[test]
 fn json_trailer_preserves_binary_document_identifiers() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/in.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
         include_bytes!("fixtures/qpdf-report-widgets.pdf"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let args = [
         "--json=2",
@@ -25,7 +28,16 @@ fn json_trailer_preserves_binary_document_identifiers() {
         "in.pdf",
     ]
     .map(str::to_owned);
-    let out = try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+    let out = try_run_archive_command(
+        "qpdf",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
     let report = json::parse(out.stdout.as_bytes(), Default::default()).unwrap();
     let Value::Array(qpdf) = report.get("qpdf").unwrap() else {
@@ -244,15 +256,29 @@ fn encrypted_json_matches_js_for_legacy_aes_and_mixed_methods() {
             .unwrap();
         let bytes = base64_decode(&text(case.get("pdf").unwrap())).unwrap();
         let fs = MemoryVfs::new();
-        fs.write_file("/in.pdf", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = vec![
             format!("--password={password}"),
             format!("--json={version}"),
             "--json-key=encrypt".into(),
             "in.pdf".into(),
         ];
-        let out =
-            try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "qpdf",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(
             out.exit_code, 0,
             "{name} {password} {version}: {}",
@@ -316,15 +342,29 @@ fn page_labels_and_widget_fields_match_both_json_schemas() {
             bytes[at..at + from.len()].copy_from_slice(to);
         }
         let fs = MemoryVfs::new();
-        fs.write_file("/in.pdf", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = vec![
             format!("--json={version}"),
             "--json-key=pagelabels".into(),
             "--json-key=acroform".into(),
             "in.pdf".into(),
         ];
-        let out =
-            try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "qpdf",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{mode} {version}: {}", out.stderr);
         assert_eq!(
             sha256_bytes(out.stdout.as_bytes())
@@ -363,15 +403,28 @@ fn externalized_images_are_in_page_summaries_and_respect_object_selection() {
         ),
     ] {
         let fs = MemoryVfs::new();
-        fs.write_file("/in", include_bytes!("fixtures/qpdf-inline-images.pdf"))
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in",
+            include_bytes!("fixtures/qpdf-inline-images.pdf"),
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["in", "--externalize-inline-images", "--ii-min-bytes=1"]
             .into_iter()
             .chain(flags.split_whitespace())
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        let out =
-            try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "qpdf",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{flags}: {}", out.stderr);
         let digest = sha256_bytes(out.stdout.as_bytes())
             .iter()

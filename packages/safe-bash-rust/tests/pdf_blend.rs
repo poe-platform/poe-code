@@ -1,5 +1,6 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    MemoryVfs, SafeBashFs,
+    MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
 const PDF: &[u8] = include_bytes!("fixtures/blend-modes.pdf");
@@ -16,13 +17,32 @@ fn blend_modes_cover_paints_alpha_and_scopes() {
     for (input, last) in [(PDF, [255, 0, 255]), (array.as_slice(), [0, 0, 0])] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", input).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                input,
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let png = fs.read_file("/page.png").unwrap();
+            let png = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default(),
+            ))
+            .unwrap();
             let mut compressed = Vec::new();
             let mut at = 8;
             while at < png.len() {
@@ -91,14 +111,42 @@ fn invalid_blend_preserves_output() {
         bytes[at..at + 9].copy_from_slice(value.as_bytes());
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", &bytes).unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "{command}: {value}");
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }

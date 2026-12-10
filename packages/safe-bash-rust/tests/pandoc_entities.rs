@@ -18,7 +18,7 @@ fn markdown_entities_public_command() {
         String::from_utf16(value).unwrap()
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

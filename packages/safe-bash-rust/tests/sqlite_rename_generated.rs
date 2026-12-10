@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -12,7 +13,13 @@ fn sqlite_reads_imported_database_after_generated_source_rename() {
             String::from_utf8_lossy(&fixture.stderr)
         );
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/ledger.db", &fixture.stdout).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &fixture.stdout,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("sqlite3 /ledger.db 'ALTER TABLE sale RENAME COLUMN net TO amount;'")
             .unwrap();
@@ -23,7 +30,14 @@ fn sqlite_reads_imported_database_after_generated_source_rename() {
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/ledger.db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            )
             .unwrap();
         let checked = reader.wait_with_output().unwrap();
         assert!(

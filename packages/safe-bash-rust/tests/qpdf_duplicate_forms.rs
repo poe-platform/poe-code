@@ -1,12 +1,19 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn duplicate(input: &[u8], range: &str) -> (Shell, Arc<MemoryVfs>) {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.pdf", input).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.pdf",
+        input,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -106,7 +113,14 @@ assert reopened[roots[1]]['/V'] == 'changed'
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/result.pdf").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/result.pdf",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            )
             .unwrap();
         let result = child.wait_with_output().unwrap();
         assert!(

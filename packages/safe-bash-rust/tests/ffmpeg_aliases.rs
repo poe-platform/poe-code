@@ -1,11 +1,12 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn adts_alias_uses_the_aac_encoder_and_demuxer() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -21,9 +22,18 @@ fn adts_alias_uses_the_aac_encoder_and_demuxer() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(!result.used_typescript_bridge);
     }
-    let encoded = fs.read_file("/aac.bin").unwrap();
+    let encoded =
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/aac.bin", &Default::default())).unwrap();
     assert!(!encoded.is_empty());
-    assert_eq!(fs.read_file("/adts.bin").unwrap(), encoded);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/adts.bin",
+            &Default::default()
+        ))
+        .unwrap(),
+        encoded
+    );
     let original = shell
         .exec("ffprobe -f aac -show_format -show_streams /aac.bin")
         .unwrap();

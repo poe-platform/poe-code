@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -40,7 +41,9 @@ assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+        )
         .unwrap();
     let output = reader.wait_with_output().unwrap();
     assert!(

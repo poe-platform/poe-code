@@ -1,13 +1,20 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 fn convert(source: &str, format: &str) -> Vec<u8> {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec(&format!("rsvg-convert -f {format} /in.svg -o /out"))
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    fs.read_file("/out").unwrap()
+    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap()
 }
 
 fn fixtures() -> Vec<(&'static str, &'static str, &'static [u8])> {
@@ -126,13 +133,28 @@ fn cyclic_external_and_excessive_patterns_fail_without_replacing_output() {
         let source = format!(
             r##"<svg width="100" height="100"><defs>{pattern}</defs><rect width="100" height="100" fill="url(#p)"/></svg>"##
         );
-        fs.write_file("/in.svg", source.as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"existing").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
             .unwrap();
         assert_ne!(result.exit_code, 0, "{pattern}");
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"existing"
+        );
     }
 }
 
@@ -240,14 +262,29 @@ fn deeply_nested_pattern_contents_are_bounded_without_stack_overflow() {
     }
     source.push_str(r##"<pattern id="p40" width="1" height="1"><rect width="100" height="100"/></pattern></defs><rect width="100" height="100" fill="url(#p0)"/></svg>"##);
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
-    fs.write_file("/out.pdf", b"existing").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.pdf",
+        b"existing",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
         .unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("nesting"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/out.pdf").unwrap(), b"existing");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        b"existing"
+    );
 }
 
 #[test]
@@ -258,7 +295,13 @@ fn round_strokes_visit_only_pattern_tiles_they_can_paint() {
         ..Default::default()
     });
     let source = r##"<svg width="792" height="612"><defs><mask id="m" maskUnits="userSpaceOnUse" x="194" y="194" width="204" height="132"><rect x="194" y="194" width="204" height="132" fill="white" fill-opacity=".5"/></mask><pattern id="p" patternUnits="userSpaceOnUse" x="194" y="194" width="204" height="132" viewBox="194 194 204 132"><g mask="url(#m)"><rect x="194" y="194" width="204" height="132" fill="blue"/></g></pattern></defs><rect x="200" y="200" width="192" height="120" fill="none" stroke="url(#p)" stroke-width="10" stroke-linejoin="round"/></svg>"##;
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert -f pdf /in.svg -o /in.pdf")
         .unwrap();
@@ -267,8 +310,11 @@ fn round_strokes_visit_only_pattern_tiles_they_can_paint() {
         .exec("pdftoppm -png -r 96 -singlefile /in.pdf /out")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 8 * 1024 * 1024)
-        .unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        8 * 1024 * 1024,
+    )
+    .unwrap();
     let pixel = image.pixels[250 * 792 + 200];
     assert!(
         pixel[0].abs_diff(127) <= 1 && pixel[1].abs_diff(127) <= 1 && pixel[2] == 255,

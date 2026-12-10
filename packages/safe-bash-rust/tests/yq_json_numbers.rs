@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_rejects_hexadecimal_json_input_before_publishing() {
@@ -26,7 +27,13 @@ fn yq_rejects_hexadecimal_json_input_before_publishing() {
             assert!(!result.used_typescript_bridge);
         }
     }
-    fs.write_file("/invalid.json", b"[0x10]").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/invalid.json",
+        b"[0x10]",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("yq -i . /invalid.json").unwrap();
     assert_eq!(
         (
@@ -40,9 +47,24 @@ fn yq_rejects_hexadecimal_json_input_before_publishing() {
             "Error: bad file '/invalid.json': invalid JSON input\n"
         )
     );
-    assert_eq!(fs.read_file("/invalid.json").unwrap(), b"[0x10]");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/invalid.json",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"[0x10]"
+    );
     let empty = shell.exec("yq -p=json -ojson -I0 .").unwrap();
-    assert_eq!((empty.exit_code, empty.stdout.as_str(), empty.stderr.as_str()), (0, "null\n", ""));
+    assert_eq!(
+        (
+            empty.exit_code,
+            empty.stdout.as_str(),
+            empty.stderr.as_str()
+        ),
+        (0, "null\n", "")
+    );
 }
 
 #[test]
@@ -62,7 +84,11 @@ fn yq_json_preserves_numeric_spelling() {
             "[1.20,-0.0,1e+03,9223372036854775807]",
         ),
         ("{\"value\": 1e+03}", "", "{\"value\":1e+03}"),
-        ("{\"value\": -1.20, \"zero\": -0.0}", "", "{\"value\":-1.20,\"zero\":-0.0}"),
+        (
+            "{\"value\": -1.20, \"zero\": -0.0}",
+            "",
+            "{\"value\":-1.20,\"zero\":-0.0}",
+        ),
         (
             ".",
             "a: 1.20\nb: 1e+03\nc: -0.0\n",
@@ -85,7 +111,13 @@ fn yq_json_preserves_numeric_spelling() {
         ),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/numbers.yml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/numbers.yml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let (option, operand) = if input.is_empty() {
             ("-n", "")
         } else {
@@ -138,7 +170,13 @@ fn yq_decodes_json_numbers_without_changing_yaml_spelling() {
             "[1e-07,1e-06,1e+20,1.2345678901234567,5e-324,0,0]",
         ),
     ] {
-        fs.write_file("/numbers.json", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/numbers.json",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         for command in [
             "yq -p=json -ojson -I0 .",
             "yq -p=j -ojson -I0 .",
@@ -163,7 +201,13 @@ fn yq_decodes_json_numbers_without_changing_yaml_spelling() {
         }
     }
     let input = "[1.20,1e+03,-0.0,9007199254740993]";
-    fs.write_file("/numbers.json", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/numbers.json",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -ojson -I0 .",
         "yq -p=yaml -ojson -I0 .",

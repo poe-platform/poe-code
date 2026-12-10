@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_branches_share_node_updates() {
@@ -66,10 +67,12 @@ fn yq_logical_rhs_observes_previous_mutations_and_writes_in_place() {
     ] {
         for inplace in [false, true] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file(
-                "/input.yml",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.yml",
                 b"flag: false\nb: 0\n---\nflag: false\nb: 10\n",
-            )
+                &Default::default(),
+            ))
             .unwrap();
             let command = if inplace {
                 format!("yq ea -i -ojson -I0 '{expression}' /input.yml; cat /input.yml")

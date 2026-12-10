@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 fn assert_trigger_output(sql: &str, expected: &str) {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

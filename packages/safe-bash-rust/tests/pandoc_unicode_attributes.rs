@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn text(value: &Value) -> String {
@@ -19,7 +20,7 @@ fn unicode_attribute_tokens_and_heading_boundaries_match_javascript() {
         panic!("fixtures")
     };
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -57,7 +58,7 @@ fn unicode_attribute_tokens_and_heading_boundaries_match_javascript() {
 fn encoded_unicode_attribute_targets_reach_docx_and_pdf() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -76,7 +77,8 @@ fn encoded_unicode_attribute_targets_reach_docx_and_pdf() {
             )
             .unwrap();
         assert_eq!(output.exit_code, 0, "{to}: {}", output.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if to == "docx" {
             let parts = safe_bash_rust::commands::codecs::parse_zip_archive(&bytes).unwrap();
             let xml = String::from_utf8(

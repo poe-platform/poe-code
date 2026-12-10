@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 fn blocks(source: &str, format: &str) -> Value {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

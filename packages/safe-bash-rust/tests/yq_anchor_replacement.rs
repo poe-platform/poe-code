@@ -1,4 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
@@ -59,10 +60,14 @@ fn yq_anchor_replacement_matches_native() {
 
 #[test]
 fn anchored_mapping_slice_survives_save_and_reload() {
-    use safe_bash_rust::SafeBashFs;
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/anchors.yaml", b"a: {b: 1, c: 2}\ntarget: &saved [old]\n")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/anchors.yaml",
+        b"a: {b: 1, c: 2}\ntarget: &saved [old]\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("yq -i '.target = .a[0:2]' /anchors.yaml && yq -ojson -I0 . /anchors.yaml")
         .unwrap();
@@ -75,7 +80,12 @@ fn anchored_mapping_slice_survives_save_and_reload() {
         (0, "{\"a\":{\"b\":1,\"c\":2},\"target\":[\"b\",1]}\n", "")
     );
     assert_eq!(
-        fs.read_file("/anchors.yaml").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/anchors.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
         b"a: {b: 1, c: 2}\ntarget: &saved !!map\n  - b\n  - 1\n"
     );
     assert!(!result.used_typescript_bridge);

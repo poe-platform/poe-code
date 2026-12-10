@@ -1,14 +1,50 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
+use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
 #[test]
 fn rename_moves_retained_directory_authority_without_retargeting_replaced_handles() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/from/sub").unwrap();
-    storage.write_file("/from/sub/file", b"source").unwrap();
-    storage.write_file("/destination", b"old").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/from/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/from/sub/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"source",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/destination",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let from = fs.lookup(fs.root(), b"from", &Default::default()).unwrap();
     let sub = fs.lookup(from.ino, b"sub", &Default::default()).unwrap();
@@ -48,7 +84,15 @@ fn rename_moves_retained_directory_authority_without_retargeting_replaced_handle
             .unwrap(),
         b"old"
     );
-    assert_eq!(storage.read_file("/destination").unwrap(), b"source");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/destination",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"source"
+    );
     assert_eq!(
         fs.getattr(old.ino, None, &Default::default())
             .unwrap()
@@ -56,14 +100,39 @@ fn rename_moves_retained_directory_authority_without_retargeting_replaced_handle
             .nlink,
         Some(0)
     );
-    assert!(storage.lstat("/moved/sub/file").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/moved/sub/file",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
 }
 
 #[test]
 fn rename_guards_types_and_cycles_are_checked_before_effects() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/dir/sub").unwrap();
-    storage.write_file("/file", b"data").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/dir/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"data",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
     let sub = fs.lookup(dir.ino, b"sub", &Default::default()).unwrap();
@@ -120,14 +189,39 @@ fn rename_guards_types_and_cycles_are_checked_before_effects() {
         .unwrap_err()
         .starts_with("EAGAIN:")
     );
-    assert!(storage.lstat("/dir/sub").is_ok());
-    assert_eq!(storage.read_file("/file").unwrap(), b"data");
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/dir/sub",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_ok()
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"data"
+    );
 }
 
 #[test]
 fn hardlinks_share_retained_inodes_and_never_resurrect_unlinked_entries() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"original").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"original",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let alias =
@@ -141,16 +235,45 @@ fn hardlinks_share_retained_inodes_and_never_resurrect_unlinked_entries() {
             .unwrap_err()
             .starts_with("ENOENT:")
     );
-    assert!(storage.lstat("/resurrect").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/resurrect",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     fs.forget(file.ino, 2).unwrap();
 }
 
 #[test]
 fn conditional_link_replacement_is_atomic_at_entry_limits() {
     let storage = MemoryVfs::new();
-    storage.write_file("/source", b"source").unwrap();
-    storage.write_file("/target", b"target").unwrap();
-    storage.write_file("/third", b"third").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/source",
+        b"source",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/target",
+        b"target",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/third",
+        b"third",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let source = fs
         .lookup(fs.root(), b"source", &Default::default())
@@ -166,7 +289,15 @@ fn conditional_link_replacement_is_atomic_at_entry_limits() {
     };
     let alias = fuse_async::block_on(fs.link(source.ino, fs.root(), b"target", &options)).unwrap();
     assert_eq!(alias.ino, source.ino);
-    assert_eq!(storage.read_file("/target").unwrap(), b"source");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/target",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"source"
+    );
     let current = fs
         .lookup(fs.root(), b"target", &Default::default())
         .unwrap();
@@ -184,7 +315,15 @@ fn conditional_link_replacement_is_atomic_at_entry_limits() {
         .unwrap_err()
         .starts_with("ENOSPC:")
     );
-    assert_eq!(storage.read_file("/source").unwrap(), b"source");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/source",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"source"
+    );
 }
 
 #[test]
@@ -194,9 +333,45 @@ fn namespace_moves_and_links_validate_every_derived_key_before_effects() {
         ..Default::default()
     })
     .unwrap();
-    storage.mkdir_all("/source/sub").unwrap();
-    storage.write_file("/source/sub/file", b"data").unwrap();
-    storage.mkdir_all("/a/b/c/d").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/source/sub",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = storage.fuse();
+        let fixture_path = "/source/sub/file";
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"data",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/a/b/c/d",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let a = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
     let b = fs.lookup(a.ino, b"b", &Default::default()).unwrap();
@@ -217,9 +392,39 @@ fn namespace_moves_and_links_validate_every_derived_key_before_effects() {
             .unwrap_err()
             .starts_with("ENAMETOOLONG:")
     );
-    assert_eq!(storage.read_file("/source/sub/file").unwrap(), b"data");
-    assert!(storage.lstat("/a/b/moved").is_err());
-    assert!(storage.lstat("/a/b/c/d/alias").is_err());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/source/sub/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"data"
+    );
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/a/b/moved",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/a/b/c/d/alias",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
 }
 
 #[test]
@@ -227,10 +432,38 @@ fn shared_rename_fixtures_preserve_entry_identity_and_type_rules() {
     for fixture in include_str!("fixtures/fuse-rename.tsv").lines() {
         let fields: Vec<_> = fixture.split('\t').collect();
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/dir/sub").unwrap();
-        storage.mkdir_all("/empty").unwrap();
-        storage.write_file("/file", b"data").unwrap();
-        storage.symlink("file", "/link").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/dir/sub",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/empty",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"data",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &storage.fuse(),
+            b"file",
+            b"/link",
+            &Default::default(),
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
         let sub = fs.lookup(dir.ino, b"sub", &Default::default()).unwrap();

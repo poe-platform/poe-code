@@ -2,6 +2,7 @@ use safe_bash_rust::commands::{
     codecs::{parse_zip_archive, serialize_zip_archive},
     spreadsheet::Spreadsheet,
 };
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 const LIMIT: usize = 50_000_000;
 const SOURCE: &[u8] = include_bytes!("fixtures/in-cell-image/embed_image01.xlsx");
@@ -88,10 +89,16 @@ fn supported_rich_errors_and_dynamic_arrays_still_round_trip() {
 
 #[test]
 fn read_only_cell_extraction_keeps_the_image_fallback_available() {
-    use safe_bash_rust::{MemoryVfs, SafeBashFs, Shell, ShellOptions};
+    use safe_bash_rust::{MemoryVfs, Shell, ShellOptions};
     let fs = MemoryVfs::new();
-    fs.write_file("/image.xlsx", SOURCE).unwrap();
-    let mut shell = Shell::new(std::sync::Arc::new(fs), ShellOptions::default());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/image.xlsx",
+        SOURCE,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(std::sync::Arc::new(fs.fuse()), ShellOptions::default());
     for command in ["in2csv /image.xlsx", "soffice --cat /image.xlsx"] {
         let result = shell.exec(command).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);

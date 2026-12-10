@@ -1,5 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn sqlite_once_matches_native_script_output() {
@@ -20,10 +22,26 @@ fn sqlite_once_matches_native_script_output() {
         let (mut shell, fs) = Shell::with_memory_fs();
         if let Some(Value::Object(inputs)) = item.get("inputs") {
             for (path, content) in inputs {
-                fs.write_file(
-                    &format!("/{}", String::from_utf16(path).unwrap()),
-                    string(content).as_bytes(),
-                )
+                run_fuse_future(async {
+                    let fixture_fs = fs.fuse();
+                    let fixture_path = &format!("/{}", String::from_utf16(path).unwrap());
+                    mkdir_fuse_path(
+                        &fixture_fs,
+                        dirname_posix_path(fixture_path).as_bytes(),
+                        &FuseMkdirPathOptions {
+                            recursive: true,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                    write_fuse_file(
+                        &fixture_fs,
+                        fixture_path.as_bytes(),
+                        string(content).as_bytes(),
+                        &Default::default(),
+                    )
+                    .await
+                })
                 .unwrap();
             }
         }
@@ -49,11 +67,19 @@ fn sqlite_once_matches_native_script_output() {
         for (path, expected) in files {
             let path = format!("/{}", String::from_utf16(path).unwrap());
             assert_eq!(
-                fs.read_file(&path).unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (&path).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap(),
                 string(expected).as_bytes(),
                 "{name}: {path}"
             );
         }
-        assert!(!fs.exists("/stdout"), "{name}");
+        assert!(
+            !stat_fuse_path(&fs.fuse(), b"/stdout", &Default::default()).is_ok(),
+            "{name}"
+        );
     }
 }

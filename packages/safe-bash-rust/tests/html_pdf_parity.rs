@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 fn pdf(content: &str, size: &str) -> Vec<u8> {
     let objects = [
@@ -34,13 +35,15 @@ fn pdf(content: &str, size: &str) -> Vec<u8> {
 #[test]
 fn html_default_zoom_and_text_bounds_match_font_metrics() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/in.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
         &pdf(
             "BT /F1 12 Tf 10 36 Td (First) Tj 0 100 Td (Second) Tj ET",
             "612 792",
         ),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for (flags, page, first, second) in [
         (
@@ -62,8 +65,16 @@ fn html_default_zoom_and_text_bounds_match_font_metrics() {
         }
         args.push("/in.pdf");
         let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        let out =
-            try_run_archive_command("pdftohtml", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "pdftohtml",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{}", out.stderr);
         for expected in [page, first, second] {
             assert!(
@@ -78,18 +89,28 @@ fn html_default_zoom_and_text_bounds_match_font_metrics() {
 #[test]
 fn hyphen_modes_preserve_hard_hyphens_selectively() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/in.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
         &pdf(
             "BT /F1 12 Tf 20 80 Td (hyphen-) Tj 0 -15 Td (ation) Tj ET",
             "612 792",
         ),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for mode in ["none", "soft", "all"] {
         let args = ["-remove-hyphens", mode, "/in.pdf", "-"].map(str::to_owned);
-        let out =
-            try_run_archive_command("pdftotext", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "pdftotext",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         let expected = if mode == "all" {
             "hyphenation\n\n\x0c"
         } else {
@@ -106,7 +127,13 @@ fn hyphen_modes_preserve_hard_hyphens_selectively() {
 #[test]
 fn invalid_hyphen_modes_honor_quiet_and_preserve_output() {
     let fs = MemoryVfs::new();
-    fs.write_file("/out.txt", b"keep").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.txt",
+        b"keep",
+        &Default::default(),
+    ))
+    .unwrap();
     for mode in ["yes", "no", "auto", "invalid"] {
         for quiet in [false, true] {
             let mut args = vec!["-remove-hyphens", mode, "/missing.pdf", "/out.txt"];
@@ -114,9 +141,16 @@ fn invalid_hyphen_modes_honor_quiet_and_preserve_output() {
                 args.push("-q");
             }
             let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-            let out =
-                try_run_archive_command("pdftotext", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let out = try_run_archive_command(
+                "pdftotext",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(
                 (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
                 (
@@ -130,13 +164,24 @@ fn invalid_hyphen_modes_honor_quiet_and_preserve_output() {
                 ),
                 "{mode}, quiet={quiet}"
             );
-            assert_eq!(fs.read_file("/out.txt").unwrap(), b"keep");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default()))
+                    .unwrap(),
+                b"keep"
+            );
         }
         for info in ["-h", "-v", "-listenc"] {
             let args = ["-remove-hyphens", mode, info].map(str::to_owned);
-            let out =
-                try_run_archive_command("pdftotext", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let out = try_run_archive_command(
+                "pdftotext",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(out.exit_code, 0, "{mode} {info}: {}", out.stderr);
         }
     }
@@ -146,7 +191,8 @@ fn invalid_hyphen_modes_honor_quiet_and_preserve_output() {
         "",
         "/",
         &Default::default(),
-        &fs,
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
     )
     .unwrap();
     assert_eq!(out.exit_code, 99);
@@ -159,13 +205,27 @@ fn invalid_hyphen_modes_honor_quiet_and_preserve_output() {
 #[test]
 fn html_pdf_embeds_explicit_base14_widths_for_body_headings_and_code() {
     let fs = MemoryVfs::new();
-    fs.write_file("/in.html", b"<h1>Heading</h1><p>Text</p><pre>Code</pre>")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.html",
+        b"<h1>Heading</h1><p>Text</p><pre>Code</pre>",
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["/in.html", "/out.pdf"].map(str::to_owned);
-    let out =
-        try_run_archive_command("wkhtmltopdf", &args, "", "/", &Default::default(), &fs).unwrap();
+    let out = try_run_archive_command(
+        "wkhtmltopdf",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
-    let bytes = fs.read_file("/out.pdf").unwrap();
+    let bytes =
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
     for family in ["Helvetica", "Helvetica-Bold", "Courier"] {
         let marker = format!("/BaseFont /{family}\n");
@@ -201,10 +261,12 @@ fn html_pdf_embeds_explicit_base14_widths_for_body_headings_and_code() {
 #[test]
 fn html_flow_mode_and_single_document_layout_are_distinct() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/in.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
         &pdf("BT /F1 12 Tf 10 36 Td (First) Tj ET", "612 792"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for (flags, expected) in [
         (
@@ -217,8 +279,16 @@ fn html_flow_mode_and_single_document_layout_are_distinct() {
         ),
     ] {
         let args = flags.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        let out =
-            try_run_archive_command("pdftohtml", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "pdftohtml",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{}", out.stderr);
         assert!(out.stdout.contains(expected), "{}", out.stdout);
     }
@@ -227,10 +297,24 @@ fn html_flow_mode_and_single_document_layout_are_distinct() {
 #[test]
 fn xml_font_names_strip_style_unless_full_names_are_requested() {
     let fs = MemoryVfs::new();
-    fs.write_file("/in.html", b"<h1>Heading</h1>").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.html",
+        b"<h1>Heading</h1>",
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["/in.html", "/in.pdf"].map(str::to_owned);
-    let out =
-        try_run_archive_command("wkhtmltopdf", &args, "", "/", &Default::default(), &fs).unwrap();
+    let out = try_run_archive_command(
+        "wkhtmltopdf",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
     for (full, family) in [(false, "Helvetica"), (true, "Helvetica-Bold")] {
         let mut args = vec!["-xml", "-stdout", "/in.pdf"];
@@ -238,8 +322,16 @@ fn xml_font_names_strip_style_unless_full_names_are_requested() {
             args.push("-fontfullname");
         }
         let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        let out =
-            try_run_archive_command("pdftohtml", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "pdftohtml",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{}", out.stderr);
         assert!(
             out.stdout
@@ -253,13 +345,15 @@ fn xml_font_names_strip_style_unless_full_names_are_requested() {
 #[test]
 fn html_truncates_fractional_page_dimensions() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/in.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
         &pdf(
             "BT /F1 12 Tf 20.5 700 Td (Page text) Tj ET",
             "595.28 841.89",
         ),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for (zoom, width, height, left) in [(None, 892, 1262, 31), (Some("1"), 595, 841, 21)] {
         for mode in ["-xml", "-s"] {
@@ -269,9 +363,16 @@ fn html_truncates_fractional_page_dimensions() {
             }
             args.push("/in.pdf");
             let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-            let out =
-                try_run_archive_command("pdftohtml", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let out = try_run_archive_command(
+                "pdftohtml",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(out.exit_code, 0, "{}", out.stderr);
             let expected = if mode == "-xml" {
                 format!("height=\"{height}\" width=\"{width}\"")

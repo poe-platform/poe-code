@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -13,11 +14,29 @@ fn resource_collisions_preserve_invoice_text_and_rendering() {
     }
     for layer in ["overlay", "underlay"] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/original.pdf", original).unwrap();
-        fs.write_file("/stamp.pdf", stamp).unwrap();
-        fs.write_file("/control.pdf", &control).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/original.pdf",
+            original,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/stamp.pdf",
+            stamp,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/control.pdf",
+            &control,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -50,11 +69,37 @@ fn resource_collisions_preserve_invoice_text_and_rendering() {
             assert_eq!((image.exit_code, image.stderr.as_str()), (0, ""));
         }
         assert_eq!(
-            fs.read_file("/result.png").unwrap(),
-            fs.read_file("/expected.png").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.png",
+                &Default::default()
+            ))
+            .unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/expected.png",
+                &Default::default()
+            ))
+            .unwrap(),
             "{layer}"
         );
-        assert_eq!(fs.read_file("/original.pdf").unwrap(), original);
-        assert_eq!(fs.read_file("/stamp.pdf").unwrap(), stamp);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/original.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            original
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/stamp.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            stamp
+        );
     }
 }

@@ -1,64 +1,72 @@
-#[path = "../../lua-rust/tests/utf8_validation.rs"]
-mod lua_utf8_validation;
-#[path = "../../lua-rust/tests/lexer.rs"]
-mod lua_lexer;
-#[path = "../../lua-rust/tests/dump.rs"]
-mod lua_dump;
-#[path = "../../lua-rust/tests/math_validation.rs"]
-mod lua_math_validation;
-#[path = "../../lua-rust/tests/string_validation.rs"]
-mod lua_string_validation;
-#[path = "../../lua-rust/tests/source_names.rs"]
-mod lua_source_names;
-#[path = "../../lua-rust/tests/table_frames.rs"]
-mod lua_table_frames;
-#[path = "../../lua-rust/tests/errors.rs"]
-mod lua_errors;
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[path = "../../lua-rust/tests/base.rs"]
 mod lua_base;
-#[path = "../../lua-rust/tests/iteration.rs"]
-mod lua_iteration;
-#[path = "../../lua-rust/tests/lengths.rs"]
-mod lua_lengths;
-#[path = "../../lua-rust/tests/tables.rs"]
-mod lua_tables;
-#[path = "../../lua-rust/tests/table_remove.rs"]
-mod lua_table_remove;
-#[path = "../../lua-rust/tests/varargs.rs"]
-mod lua_varargs;
-#[path = "../../lua-rust/tests/jumps.rs"]
-mod lua_jumps;
-#[path = "../../lua-rust/tests/environments.rs"]
-mod lua_environments;
-#[path = "../../lua-rust/tests/math.rs"]
-mod lua_math;
-#[path = "../../lua-rust/tests/packing.rs"]
-mod lua_packing;
 #[path = "../../lua-rust/tests/bytes.rs"]
 mod lua_bytes;
+#[path = "../../lua-rust/tests/dump.rs"]
+mod lua_dump;
+#[path = "../../lua-rust/tests/environments.rs"]
+mod lua_environments;
+#[path = "../../lua-rust/tests/errors.rs"]
+mod lua_errors;
 #[path = "../../lua-rust/tests/evaluation.rs"]
 mod lua_evaluation;
-#[path = "../../lua-rust/tests/patterns.rs"]
-mod lua_patterns;
-#[path = "../../lua-rust/tests/numbers.rs"]
-mod lua_numbers;
 #[path = "../../lua-rust/tests/format.rs"]
 mod lua_format;
-#[path = "../../lua-rust/tests/metatables.rs"]
-mod lua_metatables;
 #[path = "../../lua-rust/tests/interning.rs"]
 mod lua_interning;
+#[path = "../../lua-rust/tests/iteration.rs"]
+mod lua_iteration;
+#[path = "../../lua-rust/tests/jumps.rs"]
+mod lua_jumps;
+#[path = "../../lua-rust/tests/lengths.rs"]
+mod lua_lengths;
+#[path = "../../lua-rust/tests/lexer.rs"]
+mod lua_lexer;
+#[path = "../../lua-rust/tests/math.rs"]
+mod lua_math;
+#[path = "../../lua-rust/tests/math_validation.rs"]
+mod lua_math_validation;
+#[path = "../../lua-rust/tests/metatables.rs"]
+mod lua_metatables;
+#[path = "../../lua-rust/tests/numbers.rs"]
+mod lua_numbers;
+#[path = "../../lua-rust/tests/packing.rs"]
+mod lua_packing;
+#[path = "../../lua-rust/tests/patterns.rs"]
+mod lua_patterns;
+#[path = "../../lua-rust/tests/source_names.rs"]
+mod lua_source_names;
+#[path = "../../lua-rust/tests/string_validation.rs"]
+mod lua_string_validation;
+#[path = "../../lua-rust/tests/table_frames.rs"]
+mod lua_table_frames;
+#[path = "../../lua-rust/tests/table_remove.rs"]
+mod lua_table_remove;
+#[path = "../../lua-rust/tests/tables.rs"]
+mod lua_tables;
+#[path = "../../lua-rust/tests/utf8_validation.rs"]
+mod lua_utf8_validation;
+#[path = "../../lua-rust/tests/varargs.rs"]
+mod lua_varargs;
 
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn invalid_utf8_document_values_match_javascript_output_errors() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.md", b"a").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.md",
+        b"a",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -69,13 +77,25 @@ fn invalid_utf8_document_values_match_javascript_output_errors() {
         "function Str(el) return pandoc.Str(string.char(255)) end",
         "function Meta(m) m[string.char(255)]=pandoc.MetaString('value'); return m end",
     ] {
-        fs.write_file("/filter.lua", source.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/filter.lua",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         for (output, status, error) in [
             ("", 4, "E_AST: Invalid UTF-8 Lua string\n"),
             ("-o -", 4, "E_AST: Invalid UTF-8 Lua string\n"),
             ("-o /saved", 9, "E_IO: Capability failed\n"),
         ] {
-            fs.write_file("/saved", b"KEEP").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/saved",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec(&format!(
                     "pandoc -f markdown -t plain /a.md -L /filter.lua {output}"
@@ -84,7 +104,11 @@ fn invalid_utf8_document_values_match_javascript_output_errors() {
             assert_eq!(result.exit_code, status, "{source}: {result:?}");
             assert_eq!(result.stderr, error);
             assert!(result.stdout.is_empty());
-            assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
         }
     }
 }
@@ -106,13 +130,37 @@ fn lua_filters_match_javascript() {
     };
     for case in cases {
         let fs = Arc::new(MemoryVfs::new());
-        let path = case.get("path").map(text).unwrap_or_else(|| "/upper.lua".into());
+        let path = case
+            .get("path")
+            .map(text)
+            .unwrap_or_else(|| "/upper.lua".into());
         let cwd = case.get("cwd").map(text).unwrap_or_else(|| "/".into());
         let (parent, _) = path.rsplit_once('/').unwrap();
-        fs.mkdir_all(if parent.is_empty() { "/" } else { parent })
-            .unwrap();
-        fs.mkdir_all(&cwd).unwrap();
-        fs.write_file("/a.md", b"a").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            (if parent.is_empty() { "/" } else { parent }).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            (&cwd).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/a.md",
+            b"a",
+            &Default::default(),
+        ))
+        .unwrap();
         let script = match case.get("script").unwrap() {
             Value::Array(bytes) => bytes
                 .iter()
@@ -123,10 +171,36 @@ fn lua_filters_match_javascript() {
                 .collect(),
             value => text(value).into_bytes(),
         };
-        fs.write_file(&path, &script).unwrap();
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = &path;
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                &script,
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some(cwd),
                 mode: BackendMode::NativeOnly,
@@ -174,7 +248,8 @@ fn lua_filters_match_javascript() {
                 case.get("stderr").map(text).unwrap_or_default()
             );
             assert_eq!(
-                fs.read_file("/saved").unwrap(),
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                    .unwrap(),
                 if status == 0 && !output.is_empty() {
                     expected.as_bytes()
                 } else {
@@ -188,14 +263,22 @@ fn lua_filters_match_javascript() {
 #[test]
 fn filters_reach_text_and_binary_writers() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.md", b"hello").unwrap();
-    fs.write_file(
-        "/filter.lua",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.md",
+        b"hello",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/filter.lua",
         b"function Str(el) return pandoc.Str(el.text:upper()) end",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -209,7 +292,12 @@ fn filters_reach_text_and_binary_writers() {
             ))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{format}: {result:?}");
-        let bytes = fs.read_file(&format!("/result.{format}")).unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            (&format!("/result.{format}")).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         if matches!(format, "docx" | "pdf") {
             let command = if format == "pdf" {
                 "pdftotext /result.pdf -"
@@ -231,10 +319,10 @@ fn filters_reach_text_and_binary_writers() {
 #[test]
 fn filters_receive_and_update_json_metadata() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.json", br#"{"pandoc-api-version":[1,23,1,2],"meta":{"title":{"t":"MetaString","c":"Before"}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a"}]}]}"#).unwrap();
-    fs.write_file("/filter.lua", b"function Meta(meta) assert(meta.title=='Before'); meta.title='After'; meta.empty=pandoc.MetaMap({}); return meta end").unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/a.json", br#"{"pandoc-api-version":[1,23,1,2],"meta":{"title":{"t":"MetaString","c":"Before"}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a"}]}]}"#, &Default::default())).unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/filter.lua", b"function Meta(meta) assert(meta.title=='Before'); meta.title='After'; meta.empty=pandoc.MetaMap({}); return meta end", &Default::default())).unwrap();
     let mut shell = Shell::new(
-        fs,
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

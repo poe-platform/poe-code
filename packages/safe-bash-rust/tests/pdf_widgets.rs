@@ -1,22 +1,49 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 #[test]
 fn filled_text_and_choice_widgets_render_without_supplied_appearances() {
     let pdf = include_bytes!("fixtures/pdf-widgets.pdf");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", pdf).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            pdf,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for i in 1..=6 {
             let args = [format!("/page-{i}.png"), "/decoded.ppm".into()];
-            let result =
-                try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let result = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let ppm = fs.read_file("/decoded.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/decoded.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = ppm.strip_prefix(b"P6\n400 200\n255\n").unwrap();
             if i == 6 {
                 assert!(pixels.iter().all(|p| *p == 255));
@@ -35,7 +62,15 @@ fn filled_text_and_choice_widgets_render_without_supplied_appearances() {
                 "{command}: page {i} field text"
             );
         }
-        assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            pdf
+        );
     }
 }
 
@@ -43,28 +78,63 @@ fn filled_text_and_choice_widgets_render_without_supplied_appearances() {
 fn widget_layout_and_field_settings() {
     let fs = MemoryVfs::new();
     let pdf = include_bytes!("fixtures/pdf-widgets-extended.pdf");
-    fs.write_file("/input.pdf", pdf).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        pdf,
+        &Default::default(),
+    ))
+    .unwrap();
     for command in ["pdftoppm", "pdftocairo"] {
         let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
-            fs.read_file("/page-02.png").unwrap(),
-            fs.read_file("/page-03.png").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page-02.png",
+                &Default::default()
+            ))
+            .unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page-03.png",
+                &Default::default()
+            ))
+            .unwrap(),
             "password masking"
         );
         let pixels = |i: usize| {
             let args = [format!("/page-{i:02}.png"), "/decoded.ppm".into()];
-            let result =
-                try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let result = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            fs.read_file("/decoded.ppm")
-                .unwrap()
-                .strip_prefix(b"P6\n400 200\n255\n")
-                .unwrap()
-                .to_vec()
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/decoded.ppm",
+                &Default::default(),
+            ))
+            .unwrap()
+            .strip_prefix(b"P6\n400 200\n255\n")
+            .unwrap()
+            .to_vec()
         };
         assert!(pixels(5).iter().all(|v| *v == 255), "NoView");
         let supplied = pixels(7);
@@ -103,7 +173,15 @@ fn widget_layout_and_field_settings() {
             "vertical field text"
         );
         assert!(pixels(17)[(40 * 400 + 50) * 3] > 220, "legacy dash gap");
-        assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            pdf
+        );
     }
 }
 
@@ -153,24 +231,64 @@ fn invalid_widgets_fail_before_replacing_output_and_can_be_hidden() {
         for extra in &cases {
             let source = annotation_pdf(&format!("/Subtype /Widget /FT /Tx {extra}"));
             let fs = MemoryVfs::new();
-            fs.write_file("/in.pdf", &source).unwrap();
-            fs.write_file("/out-1.png", b"sentinel").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                &source,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out-1.png",
+                b"sentinel",
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "72", "/in.pdf", "/out"].map(String::from);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(
                 result.exit_code,
                 0,
                 "accepted {}",
                 &extra[..extra.len().min(80)]
             );
-            assert_eq!(fs.read_file("/out-1.png").unwrap(), b"sentinel");
-            assert_eq!(fs.read_file("/in.pdf").unwrap(), source);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/out-1.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"sentinel"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                source
+            );
             let args = [vec!["-hide-annotations".into()], args.to_vec()].concat();
             assert_eq!(
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
-                    .unwrap()
-                    .exit_code,
+                try_run_archive_command(
+                    command,
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None)
+                )
+                .unwrap()
+                .exit_code,
                 0
             );
         }
@@ -182,16 +300,39 @@ fn name_valued_text_fields_keep_their_visible_value() {
     let fs = MemoryVfs::new();
     for (name, value) in [("name", "/RESEARCH"), ("string", "(RESEARCH)")] {
         let pdf = annotation_pdf(&format!("/Subtype /Widget /FT /Tx /V {value}"));
-        fs.write_file("/input.pdf", &pdf).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &pdf,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "72", "/input.pdf", name].map(String::from);
-        let result =
-            try_run_archive_command("pdftocairo", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+        let result = try_run_archive_command(
+            "pdftocairo",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
     }
     assert_eq!(
-        fs.read_file("/name-1.png").unwrap(),
-        fs.read_file("/string-1.png").unwrap()
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/name-1.png",
+            &Default::default()
+        ))
+        .unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/string-1.png",
+            &Default::default()
+        ))
+        .unwrap()
     );
 }
 
@@ -209,19 +350,63 @@ fn malformed_buttons_preserve_existing_outputs() {
         for extra in &cases {
             let pdf = annotation_pdf(&format!("/Subtype /Widget /FT /Btn /Ff 65536 {extra}"));
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", &pdf).unwrap();
-            fs.write_file("/out-1.png", b"sentinel").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &pdf,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out-1.png",
+                b"sentinel",
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "72", "/input.pdf", "/out"].map(String::from);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "accepted malformed button");
-            assert_eq!(fs.read_file("/out-1.png").unwrap(), b"sentinel");
-            assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/out-1.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"sentinel"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                pdf
+            );
             let args = [vec!["-hide-annotations".into()], args.to_vec()].concat();
             assert_eq!(
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
-                    .unwrap()
-                    .exit_code,
+                try_run_archive_command(
+                    command,
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None)
+                )
+                .unwrap()
+                .exit_code,
                 0
             );
         }
@@ -236,16 +421,43 @@ fn solid_dashed_and_underline_borders_remain_distinct() {
             let pdf = annotation_pdf(&format!(
                 "/Subtype /Widget /FT /Tx /MK << /BG [.8 .85 .9] /BC [0] >> /BS << /S /{style} /W 3 /D [4 4] >>"
             ));
-            fs.write_file("/input.pdf", &pdf).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &pdf,
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-png", "-r", "72", "/input.pdf", "/page"].map(String::from);
-            let r =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let r = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             let args = ["/page-1.png", "/decoded.ppm"].map(String::from);
-            let r = try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+            let r = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(r.exit_code, 0);
-            let ppm = fs.read_file("/decoded.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/decoded.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = ppm.strip_prefix(b"P6\n100 100\n255\n").unwrap();
             let dark = (10..90).filter(|x| pixels[(100 + x) * 3] < 100).count();
             match style {

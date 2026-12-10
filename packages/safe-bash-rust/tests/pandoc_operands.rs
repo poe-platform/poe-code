@@ -1,12 +1,25 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell(a: &str, b: &str) -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
-    fs.write_file("/a.md", a.as_bytes()).unwrap();
-    fs.write_file("/b.md", b.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.md",
+        a.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.md",
+        b.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let sh = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -76,13 +89,22 @@ fn stdin_order_and_failed_reads_preserve_destination() {
             assert_eq!(result.stdout, expected);
         }
         let (mut sh, fs) = shell("a", "b");
-        fs.write_file("/out.txt", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.txt",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = sh
             .exec(&format!(
                 "pandoc -f markdown -t plain /a.md /missing.md -o /out.txt {flag}"
             ))
             .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/out.txt").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }

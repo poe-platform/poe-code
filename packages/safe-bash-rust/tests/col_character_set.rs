@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn col_preserves_character_sets_through_overstrikes_and_line_sorting() {
@@ -10,7 +11,13 @@ fn col_preserves_character_sets_through_overstrikes_and_line_sorting() {
         ("a\nb\u{e}c\u{f}\u{b}d\n", "a d\nb\u{e}c\u{f}\n"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("col -bx < /input").unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(result.stdout, expected);

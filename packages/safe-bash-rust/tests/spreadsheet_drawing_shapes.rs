@@ -1,4 +1,5 @@
 use safe_bash_rust::commands::spreadsheet::{DrawingCoordinates, Spreadsheet};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::collections::BTreeSet;
 
 const LIMIT: usize = 64 * 1024 * 1024;
@@ -2051,8 +2052,8 @@ fn invalid_circular_tiles_fail_locally_and_keep_original_excel_data() {
 
 #[test]
 fn circular_gradient_pixels_match_independent_powerpoint_samples() {
+    use safe_bash_rust::Shell;
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    use safe_bash_rust::{SafeBashFs, Shell};
     // RGB samples from the PowerPoint image accompanying Microsoft's focus
     // clarification. Reconstruct its 796 x 596 logical rectangle, not its UI.
     let gradient = circular_gradient(
@@ -2077,13 +2078,27 @@ fn circular_gradient_pixels_match_independent_powerpoint_samples() {
     let views = render(&book, 0);
     let svg = views[0].svg.as_ref().unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/drawing.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/drawing.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert /drawing.svg -o /drawing.png")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image =
-        terminal_png_rust::png::decode(&fs.read_file("/drawing.png").unwrap(), LIMIT).unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/drawing.png",
+            &Default::default(),
+        ))
+        .unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     for (x, y, expected) in [
         (390., 2., [86u8, 160, 127]),
         (390., 302., [160, 202, 71]),
@@ -2183,8 +2198,8 @@ fn automatic_print_bounds_do_not_resolve_grouped_images_or_chart_data() {
 
 #[test]
 fn rectangular_gradient_pixels_match_independent_powerpoint_samples() {
+    use safe_bash_rust::Shell;
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    use safe_bash_rust::{SafeBashFs, Shell};
     // RGB samples from the PowerPoint image accompanying Microsoft's focus
     // clarification. Reconstruct its 796 x 596 logical rectangle, not its UI.
     let gradient = circular_gradient(
@@ -2209,13 +2224,27 @@ fn rectangular_gradient_pixels_match_independent_powerpoint_samples() {
     let views = render(&book, 0);
     let svg = views[0].svg.as_ref().unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/drawing.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/drawing.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("rsvg-convert /drawing.svg -o /drawing.png")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image =
-        terminal_png_rust::png::decode(&fs.read_file("/drawing.png").unwrap(), LIMIT).unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/drawing.png",
+            &Default::default(),
+        ))
+        .unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     for (x, y, expected) in [
         (390., 248., [164u8, 204, 68]),
         (90., 248., [255, 0, 0]),
@@ -2242,16 +2271,26 @@ fn rectangular_gradient_pixels_match_independent_powerpoint_samples() {
 
 #[test]
 fn rectangular_gradients_keep_uniform_transparency_across_sector_boundaries() {
-    use safe_bash_rust::{SafeBashFs, Shell};
+    use safe_bash_rust::Shell;
     let gradient = r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="CC3300"><a:alpha val="50000"/></a:srgbClr></a:gs><a:gs pos="100000"><a:srgbClr val="CC3300"><a:alpha val="50000"/></a:srgbClr></a:gs></a:gsLst><a:path path="rect"><a:fillToRect l="25000" t="25000" r="25000" b="25000"/></a:path></a:gradFill>"#;
     let book = theme_shape(gradient, "");
     let views = render(&book, 0);
     let svg = views[0].svg.as_ref().unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("rsvg-convert /in.svg -o /out.png").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), LIMIT).unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     for y in 2..118 {
         for x in 2..190 {
             let pixel = image.pixels[y * image.width as usize + x];
@@ -2262,7 +2301,7 @@ fn rectangular_gradients_keep_uniform_transparency_across_sector_boundaries() {
 
 #[test]
 fn rectangular_corner_gradient_outlines_pad_instead_of_wrapping_and_keep_excel_data() {
-    use safe_bash_rust::{SafeBashFs, Shell};
+    use safe_bash_rust::Shell;
     let gradient = circular_gradient(
         r#"<a:fillToRect r="100000" b="100000"/>"#,
         r#"<a:tileRect l="-100000" t="-100000"/>"#,
@@ -2277,10 +2316,20 @@ fn rectangular_corner_gradient_outlines_pad_instead_of_wrapping_and_keep_excel_d
     let views = render(&book, 0);
     let svg = views[0].svg.as_ref().unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("rsvg-convert /in.svg -o /out.png").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), LIMIT).unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     for (x, y, t) in [
         (-5., 60., 0.5),
         (197., 60., 1.),
@@ -2333,16 +2382,25 @@ fn rectangular_gradients_keep_degenerate_focus_and_reject_unsupported_focus_with
 
 #[test]
 fn rectangular_full_focus_preserves_last_zero_stop_color_and_opacity() {
-    use safe_bash_rust::{SafeBashFs, Shell};
+    use safe_bash_rust::Shell;
     let gradient = r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="00FF00"/></a:gs><a:gs pos="-0"><a:srgbClr val="CC3300"><a:alpha val="50000"/></a:srgbClr></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:path path="rect"/></a:gradFill>"#;
     let book = theme_shape(gradient, "");
     let views = render(&book, 0);
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.svg", views[0].svg.as_ref().unwrap().as_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        views[0].svg.as_ref().unwrap().as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("rsvg-convert /in.svg -o /out.png").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), LIMIT).unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        LIMIT,
+    )
+    .unwrap();
     assert_eq!(
         image.pixels[60 * image.width as usize + 96],
         [204, 51, 0, 128]

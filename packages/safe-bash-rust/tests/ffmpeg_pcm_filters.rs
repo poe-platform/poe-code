@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -11,11 +12,16 @@ fn pcm_exports_reject_unsupported_filters_without_publishing_audio() {
     ] {
         for output in ["- | xxd -p", "output.raw"] {
             let fs = Arc::new(MemoryVfs::new());
-            fs.write_file("/data.txt", b"UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAADoA9AHuAugDxj8MPhI9GDwiBNwF1gbQB8AAAAAAAAAAA==").unwrap();
-            fs.write_file("/output.raw", b"preserve destination")
-                .unwrap();
+            run_fuse_future(write_fuse_file(&fs.fuse(), b"/data.txt", b"UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAADoA9AHuAugDxj8MPhI9GDwiBNwF1gbQB8AAAAAAAAAAA==", &Default::default())).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/output.raw",
+                b"preserve destination",
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -34,7 +40,12 @@ fn pcm_exports_reject_unsupported_filters_without_publishing_audio() {
             );
             assert_eq!(result.stdout, "", "{filter}: {output}");
             assert_eq!(
-                fs.read_file("/output.raw").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output.raw",
+                    &Default::default()
+                ))
+                .unwrap(),
                 b"preserve destination"
             );
             assert!(!result.used_typescript_bridge);

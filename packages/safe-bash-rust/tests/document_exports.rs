@@ -1,3 +1,4 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
     commands::codecs::parse_zip_archive,
     document::{self, Block, Inline},
@@ -157,16 +158,18 @@ fn callout_title_is_shared_once_by_both_writers() {
 
 #[test]
 fn pandoc_public_commands_use_complete_portable_files() {
-    use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+    use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/input.html",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.html",
         b"<h1 id='intro'>Portable</h1><p><u>Underlined</u> <mark>marked</mark></p>",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -180,7 +183,12 @@ fn pandoc_public_commands_use_complete_portable_files() {
             ))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file(&format!("/output.{format}")).unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            (&format!("/output.{format}")).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         if format == "docx" {
             let body = part(&bytes, "word/document.xml");
             assert!(body.contains("<w:u w:val=\"single\"/>"));
@@ -303,12 +311,12 @@ fn explicit_table_and_column_widths_are_kept() {
 
 #[test]
 fn pandoc_json_ordered_numbering_remains_compatible() {
-    use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+    use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
     let fs = MemoryVfs::new();
-    fs.write_file("/input.json",br#"{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[{"t":"OrderedList","c":[[4,{"t":"UpperRoman"},{"t":"TwoParens"}],[[{"t":"Plain","c":[{"t":"Str","c":"Four"}]}]]]}]}"#).unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/input.json", br#"{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[{"t":"OrderedList","c":[[4,{"t":"UpperRoman"},{"t":"TwoParens"}],[[{"t":"Plain","c":[{"t":"Str","c":"Four"}]}]]]}]}"#, &Default::default())).unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -319,7 +327,15 @@ fn pandoc_json_ordered_numbering_remains_compatible() {
         .exec("pandoc -f json -t docx /input.json -o /output.docx")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let numbering = part(&fs.read_file("/output.docx").unwrap(), "word/numbering.xml");
+    let numbering = part(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/output.docx",
+            &Default::default(),
+        ))
+        .unwrap(),
+        "word/numbering.xml",
+    );
     assert!(numbering.contains("<w:numFmt w:val=\"upperRoman\"/>"));
     assert!(numbering.contains("<w:lvlText w:val=\"(%1)\"/>"));
     assert!(numbering.contains("<w:start w:val=\"4\"/>"));

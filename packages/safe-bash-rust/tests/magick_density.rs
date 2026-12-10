@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use terminal_png_rust::png;
 
 fn input() -> Vec<u8> {
@@ -53,10 +54,18 @@ fn density_matches_native_imagemagick_units_and_axes() {
             format!("magick {options} /in.png /out.png"),
         ] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/in.png", &original).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.png",
+                &original,
+                &Default::default(),
+            ))
+            .unwrap();
             let output = shell.exec(&command).unwrap();
             assert_eq!(output.exit_code, 0, "{command}: {}", output.stderr);
-            let bytes = fs.read_file("/out.png").unwrap();
+            let bytes =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default()))
+                    .unwrap();
             assert_eq!(resolution(&bytes), Some(expected), "{command}");
             assert_eq!(
                 png::decode(&bytes, 1 << 20).unwrap().pixels,
@@ -71,19 +80,34 @@ fn density_matches_native_imagemagick_units_and_axes() {
 fn invalid_density_does_not_publish_output() {
     for options in ["-density nonsense", "-density", "-units nonsense", "-units"] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/in.png", &input()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.png",
+            &input(),
+            &Default::default(),
+        ))
+        .unwrap();
         let output = shell
             .exec(&format!("magick /in.png {options} /out.png"))
             .unwrap();
         assert_ne!(output.exit_code, 0, "{options}");
-        assert!(fs.read_file("/out.png").is_err(), "{options}");
-        fs.write_file("/out.png", b"existing output").unwrap();
+        assert!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).is_err(),
+            "{options}"
+        );
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.png",
+            b"existing output",
+            &Default::default(),
+        ))
+        .unwrap();
         let output = shell
             .exec(&format!("magick /in.png {options} /out.png"))
             .unwrap();
         assert_ne!(output.exit_code, 0, "{options}");
         assert_eq!(
-            fs.read_file("/out.png").unwrap(),
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
             b"existing output",
             "{options}"
         );
@@ -93,7 +117,13 @@ fn invalid_density_does_not_publish_output() {
 #[test]
 fn resolution_survives_roundtrips_and_density_reset() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &input()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &input(),
+        &Default::default(),
+    ))
+    .unwrap();
     for (command, expected) in [
         ("magick /in.png /out.png", Some((2834, 5669, 1))),
         (
@@ -117,7 +147,10 @@ fn resolution_survives_roundtrips_and_density_reset() {
         let output = shell.exec(command).unwrap();
         assert_eq!(output.exit_code, 0, "{command}: {}", output.stderr);
         assert_eq!(
-            resolution(&fs.read_file("/out.png").unwrap()),
+            resolution(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default()))
+                    .unwrap()
+            ),
             expected,
             "{command}"
         );
@@ -127,7 +160,13 @@ fn resolution_survives_roundtrips_and_density_reset() {
 #[test]
 fn density_applies_to_mogrify_and_stack_writes() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &input()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &input(),
+        &Default::default(),
+    ))
+    .unwrap();
     let command = "magick /in.png -density 300x150 -write /first.png -density 60x30 -write /second.png /out.png";
     let output = shell.exec(command).unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
@@ -137,7 +176,14 @@ fn density_applies_to_mogrify_and_stack_writes() {
         ("/out.png", (6000, 3000, 1)),
     ] {
         assert_eq!(
-            resolution(&fs.read_file(name).unwrap()),
+            resolution(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (name).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap()
+            ),
             Some(expected),
             "{name}"
         );
@@ -147,7 +193,9 @@ fn density_applies_to_mogrify_and_stack_writes() {
         .unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
     assert_eq!(
-        resolution(&fs.read_file("/in.png").unwrap()),
+        resolution(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.png", &Default::default())).unwrap()
+        ),
         Some((5905, 11811, 1))
     );
 }
@@ -155,7 +203,13 @@ fn density_applies_to_mogrify_and_stack_writes() {
 #[test]
 fn jpeg_and_tiff_keep_both_axes_and_units() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &input()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &input(),
+        &Default::default(),
+    ))
+    .unwrap();
     for ext in ["jpeg", "tiff"] {
         for (unit, x, y) in [("PixelsPerInch", 300, 150), ("PixelsPerCentimeter", 30, 60)] {
             let command = format!(
@@ -169,7 +223,14 @@ fn jpeg_and_tiff_keep_both_axes_and_units() {
                 (3000, 6000, 1)
             };
             assert_eq!(
-                resolution(&fs.read_file("/back.png").unwrap()),
+                resolution(
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/back.png",
+                        &Default::default()
+                    ))
+                    .unwrap()
+                ),
                 Some(expected),
                 "{command}"
             );
@@ -184,10 +245,19 @@ fn density_does_not_reinterpret_raw_pixel_bytes_as_metadata() {
     pixels.resize(pixels.len().next_multiple_of(4), 0);
     let source = png::encode(1, pixels.len() as u32 / 4, &pixels).unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let output = shell.exec("magick /in.png -density 300 rgba:/out").unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
-    assert_eq!(fs.read_file("/out").unwrap(), pixels);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+        pixels
+    );
 }
 
 #[test]
@@ -198,14 +268,23 @@ fn physical_png_resolution_does_not_drift_on_repeated_edits() {
     let crc = png::crc32(&source[at..at + 13]);
     source[at + 13..at + 17].copy_from_slice(&crc.to_be_bytes());
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     for options in ["", "-flip", "-rotate 90", "-extent 8x8", "-units Undefined"] {
         let output = shell
             .exec(&format!("magick /in.png {options} /in.png"))
             .unwrap();
         assert_eq!(output.exit_code, 0, "{options}: {}", output.stderr);
         assert_eq!(
-            resolution(&fs.read_file("/in.png").unwrap()),
+            resolution(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.png", &Default::default()))
+                    .unwrap()
+            ),
             Some((29, 5669, 1)),
             "{options}"
         );
@@ -215,7 +294,13 @@ fn physical_png_resolution_does_not_drift_on_repeated_edits() {
 #[test]
 fn tiff_pages_and_appends_keep_their_resolution() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &input()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &input(),
+        &Default::default(),
+    ))
+    .unwrap();
     let output=shell.exec("magick /in.png -density 300x150 /one.png; magick /in.png -density 60x30 /two.png; magick /one.png /two.png /pages.tiff; magick /pages.tiff /page-%d.png; magick /one.png /two.png +append /joined.png").unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
     for (path, expected) in [
@@ -224,7 +309,14 @@ fn tiff_pages_and_appends_keep_their_resolution() {
         ("/joined.png", (30000, 15000, 1)),
     ] {
         assert_eq!(
-            resolution(&fs.read_file(path).unwrap()),
+            resolution(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    (path).as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap()
+            ),
             Some(expected),
             "{path}"
         );
@@ -234,7 +326,13 @@ fn tiff_pages_and_appends_keep_their_resolution() {
 #[test]
 fn resolution_inspection_reports_both_axes_and_units() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/in.png", &input()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.png",
+        &input(),
+        &Default::default(),
+    ))
+    .unwrap();
     let output = shell
         .exec("magick /in.png -density 300x150 /out.png; identify -format '%x|%y|%U' /out.png")
         .unwrap();
@@ -253,16 +351,33 @@ fn resolution_inspection_reports_both_axes_and_units() {
     source[at + 4..at + 8].copy_from_slice(&1u32.to_be_bytes());
     let crc = png::crc32(&source[at..at + 13]);
     source[at + 13..at + 17].copy_from_slice(&crc.to_be_bytes());
-    fs.write_file("/small.png", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/small.png",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let output = shell.exec("sips -1 -g dpiWidth /small.png").unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
     assert_eq!(output.stdout, "/small.png|dpiWidth: 1.000|\n");
     let output = shell.exec("magick -size 3x2 xc:red /plain.jpeg").unwrap();
     assert_eq!(output.exit_code, 0, "{}", output.stderr);
-    let mut jpeg = fs.read_file("/plain.jpeg").unwrap();
+    let mut jpeg = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/plain.jpeg",
+        &Default::default(),
+    ))
+    .unwrap();
     let at = jpeg.windows(5).position(|s| s == b"JFIF\0").unwrap();
     jpeg[at + 7..at + 12].copy_from_slice(&[0, 0, 1, 0, 1]);
-    fs.write_file("/plain.jpeg", &jpeg).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/plain.jpeg",
+        &jpeg,
+        &Default::default(),
+    ))
+    .unwrap();
     let output = shell
         .exec("identify -format '%x|%y|%U' /plain.jpeg")
         .unwrap();

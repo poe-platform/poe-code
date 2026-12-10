@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 // Pillow/libpng-compatible 8x6 RGBA fixture, every pixel (230,40,80,255).
 const PNG: &[u8] = &[
@@ -23,28 +24,71 @@ fn damaged_critical_png_checksums_do_not_publish_output() {
         }
         for existing in [false, true] {
             let fs = MemoryVfs::new();
-            fs.write_file("/source.png", &bytes).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/source.png",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
             if existing {
-                fs.write_file("/result.png", b"existing output").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/result.png",
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             let args = ["/source.png", "/result.png"].map(String::from);
-            let out = try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+            let out = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(out.exit_code, 0, "accepted damaged {:?}", chunk);
             assert!(out.stderr.contains("CRC"), "{}", out.stderr);
             if existing {
-                assert_eq!(fs.read_file("/result.png").unwrap(), b"existing output");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/result.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"existing output"
+                );
             } else {
-                assert!(!fs.exists("/result.png"));
+                assert!(!stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_ok());
             }
         }
     }
     let fs = MemoryVfs::new();
-    fs.write_file("/source.png", PNG).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.png",
+        PNG,
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["/source.png", "/result.png"].map(String::from);
-    let out = try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs).unwrap();
+    let out = try_run_archive_command(
+        "convert",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
-    assert!(fs.exists("/result.png"));
+    assert!(stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_ok());
 }
 
 #[test]
@@ -52,23 +96,50 @@ fn incomplete_iend_checksums_do_not_publish_output() {
     for missing in 1..=4 {
         for existing in [false, true] {
             let fs = MemoryVfs::new();
-            fs.write_file("/source.png", &PNG[..PNG.len() - missing])
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/source.png",
+                &PNG[..PNG.len() - missing],
+                &Default::default(),
+            ))
+            .unwrap();
             if existing {
-                fs.write_file("/result.png", b"existing output").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/result.png",
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
             }
             let args = ["/source.png", "/result.png"].map(String::from);
-            let out = try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+            let out = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(
                 out.exit_code, 0,
                 "accepted IEND missing {missing} CRC bytes"
             );
             assert!(out.stderr.contains("Truncated"), "{}", out.stderr);
             if existing {
-                assert_eq!(fs.read_file("/result.png").unwrap(), b"existing output");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/result.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"existing output"
+                );
             } else {
-                assert!(!fs.exists("/result.png"));
+                assert!(!stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_ok());
             }
         }
     }
@@ -88,17 +159,44 @@ fn ancillary_crc_errors_skip_metadata_but_keep_pixels() {
         }
         bytes.extend_from_slice(&PNG[33..]);
         let fs = MemoryVfs::new();
-        fs.write_file("/source.png", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-format", "%w %h %x", "/source.png"].map(String::from);
-        let info =
-            try_run_archive_command("identify", &args, "", "/", &Default::default(), &fs).unwrap();
+        let info = try_run_archive_command(
+            "identify",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(info.exit_code, 0, "{}", info.stderr);
         assert_eq!(info.stdout, if corrupt { "8 6 72" } else { "8 6 56.69" });
         let args = ["/source.png", "/result.ppm"].map(String::from);
-        let out =
-            try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs).unwrap();
+        let out = try_run_archive_command(
+            "convert",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, 0, "{}", out.stderr);
-        let ppm = fs.read_file("/result.ppm").unwrap();
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
         let header = b"P6\n8 6\n255\n";
         assert!(ppm.starts_with(header));
         assert_eq!(&ppm[header.len()..], [230, 40, 80].repeat(8 * 6));

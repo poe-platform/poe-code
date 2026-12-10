@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 // Expected outputs were captured with Mike yq 4.54.3.
 #[test]
@@ -36,7 +37,13 @@ fn yq_slice_assignments_match_native_and_survive_saving() {
             failures.push(format!("{expression}: {result:?}, expected {expected:?}"));
         }
         assert!(!result.used_typescript_bridge);
-        fs.write_file("/data.yaml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/data.yaml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let saved = shell
             .exec(&format!("yq -i '{expression}' /data.yaml"))
             .unwrap();
@@ -49,7 +56,14 @@ fn yq_slice_assignments_match_native_and_survive_saving() {
             (0, "", ""),
             "{expression}"
         );
-        if fs.read_file("/data.yaml").unwrap() != expected.as_bytes() {
+        if run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/data.yaml",
+            &Default::default(),
+        ))
+        .unwrap()
+            != expected.as_bytes()
+        {
             failures.push(format!("{expression}: saved output differs"));
         }
         assert!(!saved.used_typescript_bridge);

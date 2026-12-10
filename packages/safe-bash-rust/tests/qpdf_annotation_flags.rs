@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::{fmt::Write, sync::Arc};
 
 fn invoice(flags: &str) -> Vec<u8> {
@@ -48,9 +49,15 @@ fn flattening_respects_annotation_flags_including_the_default_zero() {
         for (mode, visible) in ["print", "screen", "all"].into_iter().zip(visible) {
             let input = invoice(flags);
             let fs = Arc::new(MemoryVfs::new());
-            fs.write_file("/invoice.pdf", &input).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/invoice.pdf",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     mode: BackendMode::NativeOnly,
@@ -83,7 +90,15 @@ fn flattening_respects_annotation_flags_including_the_default_zero() {
             let report = shell.exec("qpdf out.pdf --json --json-key=qpdf").unwrap();
             assert_eq!((report.exit_code, report.stderr.as_str()), (0, ""));
             assert!(!report.stdout.contains("/Annots"), "{mode} {flags}");
-            assert_eq!(fs.read_file("/invoice.pdf").unwrap(), input);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/invoice.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                input
+            );
         }
     }
 }

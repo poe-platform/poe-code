@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -20,7 +21,13 @@ sys.stdout.buffer.write(connection.serialize())
     );
     for (operator, expected) in [("NOT IN", "1|0009\n"), ("IN", "2|pending\n")] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/db", &fixture.stdout).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/db",
+            &fixture.stdout,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!(
                 "sqlite3 /db 'DELETE FROM orders WHERE sku {operator} (SELECT sku FROM receipts);'"
@@ -49,7 +56,9 @@ for row in connection.execute('SELECT id,sku FROM orders ORDER BY id'):
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+            )
             .unwrap();
         let output = child.wait_with_output().unwrap();
         assert!(

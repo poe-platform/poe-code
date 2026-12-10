@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_preserves_float_types_and_spelling() {
@@ -88,7 +89,13 @@ fn jq_keeps_its_numeric_output() {
 #[test]
 fn yq_json_overflow_preserves_inplace_source() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: 1e308\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: 1e308\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("yq -i -ojson '1, (.a *= .a)' /data.yaml")
         .unwrap();
@@ -101,14 +108,28 @@ fn yq_json_overflow_preserves_inplace_source() {
             "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(2)
         )
     );
-    assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 1e308\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/data.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"a: 1e308\n"
+    );
     assert!(!result.used_typescript_bridge);
 }
 
 #[test]
 fn yq_computed_float_spelling_reaches_saved_files_and_split_names() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/float.yaml", b"a: 1.0\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/float.yaml",
+        b"a: 1.0\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -i '.a *= 1000000' /float.yaml",
         "yq -s '1 / 100000' .a /float.yaml",
@@ -124,6 +145,22 @@ fn yq_computed_float_spelling_reaches_saved_files_and_split_names() {
         );
         assert!(!result.used_typescript_bridge);
     }
-    assert_eq!(fs.read_file("/float.yaml").unwrap(), b"a: 1e+06\n");
-    assert_eq!(fs.read_file("/1e-05.yml").unwrap(), b"1e+06\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/float.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"a: 1e+06\n"
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/1e-05.yml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"1e+06\n"
+    );
 }

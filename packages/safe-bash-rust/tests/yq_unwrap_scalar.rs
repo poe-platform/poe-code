@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_scalar_unwrapping_defaults_to_yaml_and_respects_explicit_flags() {
@@ -83,7 +84,13 @@ fn yq_unwrapped_nul_cannot_be_used_with_nul_separated_output() {
 #[test]
 fn yq_inferred_json_output_keeps_quotes_unless_yaml_is_requested() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/doc.json", b"{\"a\":\"true\"}").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc.json",
+        b"{\"a\":\"true\"}",
+        &Default::default(),
+    ))
+    .unwrap();
     for (command, expected) in [
         ("yq .a /doc.json", "\"true\"\n"),
         ("yq -oyaml .a /doc.json", "true\n"),
@@ -98,17 +105,34 @@ fn yq_inferred_json_output_keeps_quotes_unless_yaml_is_requested() {
 fn yq_scalar_unwrapping_applies_to_inplace_and_split_output() {
     for (flags, expected) in [("", "true\n"), ("--unwrapScalar=false", "\"true\"\n")] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/doc.yml", b"a: \"true\"\n").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/doc.yml",
+            b"a: \"true\"\n",
+            &Default::default(),
+        ))
+        .unwrap();
         let split = shell
             .exec(&format!("yq {flags} -s '\"piece\"' .a /doc.yml"))
             .unwrap();
         assert_eq!(split.exit_code, 0, "{split:?}");
         assert_eq!(split.stdout, "");
-        assert_eq!(fs.read_file("/piece.yml").unwrap(), expected.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/piece.yml",
+                &Default::default()
+            ))
+            .unwrap(),
+            expected.as_bytes()
+        );
         let inplace = shell.exec(&format!("yq {flags} -i .a /doc.yml")).unwrap();
         assert_eq!(inplace.exit_code, 0, "{inplace:?}");
         assert_eq!(inplace.stdout, "");
-        assert_eq!(fs.read_file("/doc.yml").unwrap(), expected.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/doc.yml", &Default::default())).unwrap(),
+            expected.as_bytes()
+        );
     }
 }
 
@@ -116,7 +140,13 @@ fn yq_scalar_unwrapping_applies_to_inplace_and_split_output() {
 fn yq_nul_output_failure_preserves_the_inplace_source() {
     let source = b"- ok\n- \"a\\0b\"\n- after\n";
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/doc.yml", source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc.yml",
+        source,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("yq -i -0 '.[]' /doc.yml").unwrap();
     assert_eq!(result.exit_code, 1);
     assert_eq!(result.stdout, "");
@@ -124,5 +154,8 @@ fn yq_nul_output_failure_preserves_the_inplace_source() {
         result.stderr,
         "Error: can't serialise value because it contains NUL char and you are using NUL separated output\n"
     );
-    assert_eq!(fs.read_file("/doc.yml").unwrap(), source);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/doc.yml", &Default::default())).unwrap(),
+        source
+    );
 }

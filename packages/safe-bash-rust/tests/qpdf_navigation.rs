@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn array(value: &Value) -> &[Value] {
@@ -24,9 +25,15 @@ fn selection_preserves_primary_attachments_and_page_destinations() {
     ] {
         let fs = Arc::new(MemoryVfs::new());
         let input = include_bytes!("fixtures/qpdf-navigation.pdf");
-        fs.write_file("/a.pdf", input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/a.pdf",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -80,6 +87,9 @@ fn selection_preserves_primary_attachments_and_page_destinations() {
                 .get("object")
                 .unwrap()
         );
-        assert_eq!(fs.read_file("/a.pdf").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/a.pdf", &Default::default())).unwrap(),
+            input
+        );
     }
 }

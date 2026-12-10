@@ -1,9 +1,10 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn archive_shell(fs: &MemoryVfs, prefix: &str) -> Shell {
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -49,11 +50,31 @@ fn tar_delete_preserves_descendants_when_recursion_is_disabled() {
                     .exec("mkdir restored && tar -xf accounts.tar -C restored")
                     .unwrap();
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                assert_eq!(fs.read_file("/restored/old/paid.csv").unwrap(), b"OLD");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/restored/old/paid.csv",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"OLD"
+                );
                 if retained {
-                    assert_eq!(fs.read_file("/restored/billing/paid.csv").unwrap(), b"PAID");
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/restored/billing/paid.csv",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        b"PAID"
+                    );
                 } else {
-                    assert!(fs.stat("/restored/billing").is_err());
+                    assert!(
+                        stat_fuse_path(&fs.fuse(), b"/restored/billing", &Default::default())
+                            .map(|stat| stat.metadata)
+                            .is_err()
+                    );
                 }
             }
         }
@@ -71,7 +92,13 @@ fn tar_delete_applies_recursion_to_each_operand_including_file_lists() {
     ] {
         let fs = MemoryVfs::new();
         let mut shell = archive_shell(&fs, "");
-        fs.write_file("/names", b"billing\n").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/names",
+            b"billing\n",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!(
                 "tar --delete -f accounts.tar --no-recursion {operands} --recursion old"
@@ -100,8 +127,20 @@ fn tar_read_operations_do_not_select_descendants_without_recursion() {
         .exec("mkdir restored && tar -xf accounts.tar -C restored --no-recursion billing")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert!(fs.stat("/restored/billing").is_ok());
-    assert!(fs.stat("/restored/billing/paid.csv").is_err());
+    assert!(
+        stat_fuse_path(&fs.fuse(), b"/restored/billing", &Default::default())
+            .map(|stat| stat.metadata)
+            .is_ok()
+    );
+    assert!(
+        stat_fuse_path(
+            &fs.fuse(),
+            b"/restored/billing/paid.csv",
+            &Default::default()
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     let result = shell
         .exec("printf CHANGED > billing/paid.csv && tar -df accounts.tar --no-recursion billing")
         .unwrap();
@@ -114,12 +153,38 @@ fn tar_read_operations_do_not_select_descendants_without_recursion() {
 fn tar_creation_preserves_the_recursion_setting_of_file_lists() {
     let fs = MemoryVfs::new();
     let mut shell = archive_shell(&fs, "");
-    fs.write_file("/names", b"billing\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/names",
+        b"billing\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("tar -cf selected.tar --no-recursion -T names --recursion old && mkdir restored && tar -xf selected.tar -C restored")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
-    assert!(fs.stat("/restored/billing").is_ok());
-    assert!(fs.stat("/restored/billing/paid.csv").is_err());
-    assert_eq!(fs.read_file("/restored/old/paid.csv").unwrap(), b"OLD");
+    assert!(
+        stat_fuse_path(&fs.fuse(), b"/restored/billing", &Default::default())
+            .map(|stat| stat.metadata)
+            .is_ok()
+    );
+    assert!(
+        stat_fuse_path(
+            &fs.fuse(),
+            b"/restored/billing/paid.csv",
+            &Default::default()
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/restored/old/paid.csv",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"OLD"
+    );
 }

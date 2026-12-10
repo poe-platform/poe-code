@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -33,7 +34,13 @@ fn renamed_invoice_key_accepts_payment_in_independent_sqlite() {
                     "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
                     setup.as_bytes(),
                 );
-                fs.write_file("/ledger.db", &database).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &database,
+                    &Default::default(),
+                ))
+                .unwrap();
             } else {
                 let result = shell
                     .exec(&format!("sqlite3 /ledger.db '{setup}'"))
@@ -75,7 +82,12 @@ else:
 c.execute('INSERT INTO invoice DEFAULT VALUES')
 assert c.execute('SELECT rowid,number FROM invoice ORDER BY number').fetchall()==[(7,7),(8,8)]
 "#,
-                &fs.read_file("/ledger.db").unwrap(),
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
             );
             let valid = shell.exec("sqlite3 /ledger.db 'PRAGMA foreign_keys=ON; INSERT INTO payment VALUES(7); SELECT invoice_id FROM payment; PRAGMA foreign_key_check;'").unwrap();
             assert_eq!(
@@ -132,7 +144,12 @@ assert c.execute('SELECT id FROM payment').fetchall()==[(8,)]
 c.execute('DELETE FROM invoice')
 assert c.execute('SELECT * FROM payment').fetchall()==[]
 "#,
-        &fs.read_file("/ledger.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -154,7 +171,7 @@ c.execute('PRAGMA foreign_keys=ON')
 c.execute('INSERT INTO invoice VALUES(9,8)')
 c.execute('INSERT INTO payment VALUES(9)')
 "#,
-        &fs.read_file("/db").unwrap(),
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
     );
 }
 
@@ -178,7 +195,7 @@ assert c.execute('PRAGMA foreign_key_list(payment)').fetchone()[4]=='id'
 c.execute('PRAGMA foreign_keys=ON')
 c.execute('INSERT INTO payment VALUES(7)')
 "#,
-            &fs.read_file("/db").unwrap(),
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
         );
     }
 }
@@ -210,7 +227,7 @@ c.execute('PRAGMA foreign_keys=ON')
 c.execute('INSERT INTO payment(id) VALUES(7)')
 assert c.execute('SELECT * FROM payment').fetchall()==[(7,'id')]
 "#,
-        &fs.read_file("/db").unwrap(),
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
     );
 }
 
@@ -224,7 +241,13 @@ sys.stdout.buffer.write(c.serialize())"#,
         &[],
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/ledger.db", &database).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/ledger.db",
+        &database,
+        &Default::default(),
+    ))
+    .unwrap();
     let migration = shell
         .exec("sqlite3 /ledger.db 'ALTER TABLE invoice RENAME COLUMN id TO number;'")
         .unwrap();
@@ -244,15 +267,25 @@ assert c.execute('PRAGMA table_info(invoice)').fetchone()[5]==1
 c.execute('PRAGMA foreign_keys=ON')
 c.execute('INSERT INTO payment VALUES(7)')
 "#,
-        &fs.read_file("/ledger.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
 #[test]
 fn renamed_csv_column_keeps_numeric_looking_text() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.csv", b"id,label\n0012,invoice\n")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.csv",
+        b"id,label\n0012,invoice\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("sqlite3 /db <<'SQL'\n.mode csv\n.import /data.csv invoice\nALTER TABLE invoice RENAME COLUMN id TO number;\n.mode json\nSELECT number,label FROM invoice;\nSQL").unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
     assert_eq!(
@@ -266,6 +299,6 @@ c=sqlite3.connect(':memory:')
 c.deserialize(sys.stdin.buffer.read())
 assert c.execute('SELECT number,typeof(number),label FROM invoice').fetchall()==[('0012','text','invoice')]
 "#,
-        &fs.read_file("/db").unwrap(),
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
     );
 }

@@ -114,7 +114,7 @@ fn sqlite_delete_set_default_checks_persisted_references() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -146,7 +146,7 @@ fn sqlite_delete_set_default_checks_persisted_references() {
 #[test]
 fn sqlite_delete_set_default_rolls_back_composite_cascade_and_triggers() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

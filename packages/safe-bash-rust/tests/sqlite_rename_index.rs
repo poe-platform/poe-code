@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -71,7 +72,7 @@ fn renamed_indexed_table_or_column_remains_readable_by_independent_sqlite() {
         for imported in [true, false] {
             let fs = Arc::new(MemoryVfs::new());
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     cwd: Some("/".into()),
@@ -79,7 +80,13 @@ fn renamed_indexed_table_or_column_remains_readable_by_independent_sqlite() {
                 },
             );
             if imported {
-                fs.write_file("/ledger.db", &pristine).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &pristine,
+                    &Default::default(),
+                ))
+                .unwrap();
             } else {
                 let result = shell
                     .exec(&format!("sqlite3 /ledger.db <<'SQL'\n{setup}\nSQL"))
@@ -96,7 +103,12 @@ fn renamed_indexed_table_or_column_remains_readable_by_independent_sqlite() {
                     &format!(
                         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{inspect}"
                     ),
-                    &fs.read_file("/ledger.db").unwrap(),
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/ledger.db",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                 ),
                 expected,
                 "{setup} imported={imported}"
@@ -111,7 +123,12 @@ fn renamed_indexed_table_or_column_remains_readable_by_independent_sqlite() {
                     &format!(
                         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{inspect}"
                     ),
-                    &fs.read_file("/ledger.db").unwrap(),
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/ledger.db",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                 ),
                 expected,
             );
@@ -145,7 +162,12 @@ fn renamed_unique_index_enforces_new_column_before_and_after_reopening() {
         );
         python(
             "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nassert c.execute('SELECT gross FROM invoice INDEXED BY by_amount ORDER BY gross').fetchall()==[(40,),(50,)]",
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }
@@ -171,7 +193,12 @@ fn table_rename_keeps_trigger_and_unique_index_after_reopening_and_rollback() {
         assert_eq!(reopened.exit_code, 19, "{reopened:?}");
         python(
             "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nc.execute('INSERT INTO bill VALUES(43)')\nassert c.execute('SELECT amount FROM history ORDER BY amount').fetchall()==[(41,),(42,),(43,)]",
-            &fs.read_file("/ledger.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/ledger.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }

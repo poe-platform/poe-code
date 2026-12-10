@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -43,7 +44,13 @@ fn dump_options_restore_selected_data_and_schema() {
                 "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
                 source.as_bytes(),
             );
-            fs.write_file("/source.db", &bytes).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/source.db",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
             source.clear();
             "/source.db"
         } else {

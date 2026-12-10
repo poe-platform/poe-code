@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn basenc_encodings_match_gnu_and_round_trip_binary() {
@@ -72,7 +73,13 @@ fn basenc_reports_partial_invalid_input_and_requires_an_encoding() {
 fn z85_rejects_incomplete_final_blocks_without_emitting_them() {
     let (mut shell, fs) = Shell::with_memory_fs();
     for size in [4, 5, 30719, 30720, 30721, 30724, 61439, 61440, 61441] {
-        fs.write_file("/data", &vec![b'a'; size]).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/data",
+            &vec![b'a'; size],
+            &Default::default(),
+        ))
+        .unwrap();
         for wrap in [0, 1, 76] {
             let result = shell.exec(&format!("basenc --z85 -w{wrap} /data")).unwrap();
             let valid = size % 4 == 0;
@@ -105,7 +112,13 @@ fn z85_rejects_incomplete_final_blocks_without_emitting_them() {
 #[test]
 fn basenc_files_information_and_limits() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data", b"abcd").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data",
+        b"abcd",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("basenc --base16 /data").unwrap();
     assert_eq!(
         (result.exit_code, result.stdout.as_str()),
@@ -116,7 +129,13 @@ fn basenc_files_information_and_limits() {
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert!(result.stdout.contains("basenc"));
     }
-    fs.write_file("/garbage", b"~~~").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/garbage",
+        b"~~~",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_input_bytes: 2,
         ..Default::default()
@@ -154,7 +173,13 @@ fn z85_decode_rejects_nul_even_when_ignoring_garbage() {
     let (mut shell, fs) = Shell::with_memory_fs();
     for case in cases {
         let input = bytes(case.get("input").unwrap());
-        fs.write_file("/encoded", &input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/encoded",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
         let flags = if case.get("ignore") == Some(&Value::Bool(true)) {
             "-di"
         } else {
@@ -222,15 +247,26 @@ fn base_long_option_prefixes() {
 #[test]
 fn checksum_base64_verification_keeps_canonical_padding_rules() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     for (encoded, valid) in [
         ("kAFQmDzST7DWlj99KOF/cg==", true),
         ("kAFQmDzST7DWlj99KOF/cg", false),
         ("kAFQmDzST7DWlj99KOF/ch==", false),
         ("kAFQmDzST7DWlj99KOF/cg===", false),
     ] {
-        fs.write_file("/sums", format!("MD5 (/input) = {encoded}\n").as_bytes())
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/sums",
+            format!("MD5 (/input) = {encoded}\n").as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("cksum --check /sums").unwrap();
         assert_eq!(result.exit_code, if valid { 0 } else { 1 }, "{result:?}");
         assert_eq!(result.stdout, if valid { "/input: OK\n" } else { "" });

@@ -1,10 +1,11 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let sh = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -18,12 +19,23 @@ fn shell() -> (Shell, MemoryVfs) {
 fn portable_search_document_preserves_symbols_and_emoticons() {
     let (mut sh, fs) = shell();
     let source = include_bytes!("../../safe-bash/docs/PORTABLE_SEARCH.md");
-    fs.write_file("/source.md", source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
+        source,
+        &Default::default(),
+    ))
+    .unwrap();
     let generated = sh
         .exec("pandoc -f gfm -t pdf /source.md -o /source.pdf")
         .unwrap();
     assert_eq!(generated.exit_code, 0, "{}", generated.stderr);
-    let bytes = fs.read_file("/source.pdf").unwrap();
+    let bytes = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/source.pdf",
+        &Default::default(),
+    ))
+    .unwrap();
     let objects = String::from_utf8_lossy(&bytes);
     assert!(objects.contains("<26BD>"), "soccer ToUnicode mapping");
     assert!(
@@ -50,10 +62,12 @@ fn portable_search_document_preserves_symbols_and_emoticons() {
 fn native_generated_pdf_roundtrips_unicode_through_all_pdftotext_modes() {
     let (mut sh, fs) = shell();
     // Expected text/order independently checked against PDFium on this writer.
-    fs.write_file(
-        "/source.md",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
         "# Café Łódź\n\nZażółć gęślą jaźń.\n\n**Ωμέγα** and _Жук_.\n".as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let generated = sh
         .exec("pandoc -f markdown -t pdf /source.md -o /source.pdf")
@@ -88,14 +102,25 @@ fn native_generated_pdf_roundtrips_unicode_through_all_pdftotext_modes() {
 #[test]
 fn malformed_or_unsupported_composite_maps_fail_without_publishing_raw_codes() {
     let (mut sh, fs) = shell();
-    fs.write_file("/source.md", b"A B\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
+        b"A B\n",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
         sh.exec("pandoc -t pdf /source.md -o /source.pdf")
             .unwrap()
             .exit_code,
         0
     );
-    let original = fs.read_file("/source.pdf").unwrap();
+    let original = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/source.pdf",
+        &Default::default(),
+    ))
+    .unwrap();
     for (from, to) in [
         (b"<0041>".as_slice(), b"<D800>".as_slice()),
         (b"<0041>".as_slice(), b"<DC00>".as_slice()),
@@ -106,9 +131,21 @@ fn malformed_or_unsupported_composite_maps_fail_without_publishing_raw_codes() {
         let mut bytes = original.clone();
         let at = bytes.windows(from.len()).position(|s| s == from).unwrap();
         bytes[at..at + from.len()].copy_from_slice(to);
-        fs.write_file("/bad.pdf", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/bad.pdf",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         for mode in ["", "-raw", "-layout", "-bbox", "-tsv"] {
-            fs.write_file("/out.txt", b"KEEP").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out.txt",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = sh
                 .exec(&format!("pdftotext {mode} /bad.pdf /out.txt"))
                 .unwrap();
@@ -119,7 +156,11 @@ fn malformed_or_unsupported_composite_maps_fail_without_publishing_raw_codes() {
                 String::from_utf8_lossy(to)
             );
             assert!(result.stdout.is_empty());
-            assert_eq!(fs.read_file("/out.txt").unwrap(), b"KEEP");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
         }
     }
 }
@@ -177,10 +218,12 @@ fn classic_pdf(objects: &[Vec<u8>]) -> Vec<u8> {
 #[test]
 fn bfchar_sequences_and_surrogates_reach_plain_and_spatial_output() {
     let (mut sh, fs) = shell();
-    fs.write_file(
-        "/input.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
         &composite_pdf("3 beginbfchar <0001> <00660069> <0100> <D83DDE00> <FFFF> <03A9> endbfchar"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for mode in ["", "-raw", "-layout", "-bbox", "-tsv"] {
         let result = sh.exec(&format!("pdftotext {mode} /input.pdf -")).unwrap();
@@ -191,10 +234,12 @@ fn bfchar_sequences_and_surrogates_reach_plain_and_spatial_output() {
             result.stdout
         );
     }
-    fs.write_file(
-        "/input.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
         &composite_pdf("2 beginbfchar <0001> <0041> <0100> <0042> endbfchar"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     for mode in ["", "-raw", "-layout", "-bbox", "-tsv"] {
         let result = sh.exec(&format!("pdftotext {mode} /input.pdf -")).unwrap();
@@ -206,17 +251,30 @@ fn bfchar_sequences_and_surrogates_reach_plain_and_spatial_output() {
 #[test]
 fn unicode_mapping_changes_extraction_without_changing_raster_glyph_ids() {
     let (mut sh, fs) = shell();
-    fs.write_file("/source.md", b"A\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
+        b"A\n",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
         sh.exec("pandoc -t pdf /source.md -o /one.pdf")
             .unwrap()
             .exit_code,
         0
     );
-    let mut bytes = fs.read_file("/one.pdf").unwrap();
+    let mut bytes =
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/one.pdf", &Default::default())).unwrap();
     let at = bytes.windows(6).position(|v| v == b"<0041>").unwrap();
     bytes[at..at + 6].copy_from_slice(b"<0042>");
-    fs.write_file("/two.pdf", &bytes).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/two.pdf",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     for name in ["one", "two"] {
         let result = sh
             .exec(&format!("pdftoppm -scale-to 80 -png /{name}.pdf /{name}"))
@@ -224,8 +282,18 @@ fn unicode_mapping_changes_extraction_without_changing_raster_glyph_ids() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
     }
     assert_eq!(
-        fs.read_file("/one-1.png").unwrap(),
-        fs.read_file("/two-1.png").unwrap()
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/one-1.png",
+            &Default::default()
+        ))
+        .unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/two-1.png",
+            &Default::default()
+        ))
+        .unwrap()
     );
     assert_eq!(sh.exec("pdftotext /one.pdf -").unwrap().stdout.trim(), "A");
     assert_eq!(sh.exec("pdftotext /two.pdf -").unwrap().stdout.trim(), "B");
@@ -241,7 +309,13 @@ fn supported_simple_fonts_keep_unicode_and_layout_line_breaks() {
         stream(b"BT /F1 12 Tf 1 0 0 1 20 150 Tm (legacy-) Tj 0 -12 Td (word) Tj 0 -12 Td (Caf\\351) Tj ET"),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
     ]);
-    fs.write_file("/simple.pdf", &bytes).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/simple.pdf",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     for mode in ["", "-raw", "-layout", "-bbox", "-tsv"] {
         let result = sh.exec(&format!("pdftotext {mode} /simple.pdf -")).unwrap();
         assert_eq!(result.exit_code, 0, "{mode}: {}", result.stderr);
@@ -263,19 +337,30 @@ fn supported_simple_fonts_keep_unicode_and_layout_line_breaks() {
 #[test]
 fn expanded_unicode_obeys_output_limits_before_publication() {
     let (mut sh, fs) = shell();
-    fs.write_file(
-        "/input.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
         &composite_pdf("3 beginbfchar <0001> <00660069> <0100> <D83DDE00> <FFFF> <03A9> endbfchar"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/out.txt", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.txt",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     sh.set_limits(safe_bash_rust::ShellLimits {
         max_output_bytes: 8,
         ..Default::default()
     });
     let result = sh.exec("pdftotext /input.pdf /out.txt");
     assert!(result.is_err() || result.unwrap().exit_code != 0);
-    assert_eq!(fs.read_file("/out.txt").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -288,12 +373,23 @@ fn shared_fonts_are_admitted_once_across_a_long_generated_pdf() {
             )
         })
         .collect::<String>();
-    fs.write_file("/source.md", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.md",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = sh
         .exec("pandoc -f markdown -t pdf /source.md -o /long.pdf")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let pdf = fs.read_file("/long.pdf").unwrap();
+    let pdf = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/long.pdf",
+        &Default::default(),
+    ))
+    .unwrap();
     assert!(pdf.windows(12).filter(|s| *s == b"/Type /Page ").count() >= 12);
     for mode in ["", "-raw", "-layout", "-bbox", "-tsv"] {
         let result = sh.exec(&format!("pdftotext {mode} /long.pdf -")).unwrap();
@@ -310,8 +406,18 @@ fn shared_fonts_are_admitted_once_across_a_long_generated_pdf() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
     }
     assert_eq!(
-        fs.read_file("/all-12.png").unwrap(),
-        fs.read_file("/last-12.png").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/all-12.png",
+            &Default::default()
+        ))
+        .unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/last-12.png",
+            &Default::default()
+        ))
+        .unwrap(),
         "font reuse changed rendering after previous pages"
     );
 }
@@ -319,7 +425,7 @@ fn shared_fonts_are_admitted_once_across_a_long_generated_pdf() {
 #[test]
 fn default_four_column_reading_order_matches_the_public_javascript_reader() {
     let (mut sh, fs) = shell();
-    fs.write_file("/source.md",b"| Case | Family | Light | Dark |\n| --- | --- | --- | --- |\n| diagram-003-flowchart | flowchart | Approved | Approved |\n| diagram-004-flowchart | flowchart | Approved | Approved |\n").unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/source.md", b"| Case | Family | Light | Dark |\n| --- | --- | --- | --- |\n| diagram-003-flowchart | flowchart | Approved | Approved |\n| diagram-004-flowchart | flowchart | Approved | Approved |\n", &Default::default())).unwrap();
     assert_eq!(
         sh.exec("pandoc -f gfm -t pdf /source.md -o /table.pdf")
             .unwrap()
@@ -333,7 +439,7 @@ fn default_four_column_reading_order_matches_the_public_javascript_reader() {
 #[test]
 fn layout_preserves_table_columns_like_the_public_javascript_reader() {
     let (mut sh, fs) = shell();
-    fs.write_file("/source.md",b"| Name | Trigger | Description |\n| --- | --- | --- |\n| `github-pull-request-synchronized` | PR updated | Re-reviews the PR after new commits are pushed |\n").unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/source.md", b"| Name | Trigger | Description |\n| --- | --- | --- |\n| `github-pull-request-synchronized` | PR updated | Re-reviews the PR after new commits are pushed |\n", &Default::default())).unwrap();
     assert_eq!(
         sh.exec("pandoc -f gfm -t pdf /source.md -o /table.pdf")
             .unwrap()

@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_multiline_keys_match_native() {
@@ -46,12 +47,17 @@ fn yq_multiline_keys_match_native() {
             ));
         }
         assert!(!result.used_typescript_bridge);
-        fs.write_file("/doc.yml", string(case.get("input").unwrap()).as_bytes())
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/doc.yml",
+            string(case.get("input").unwrap()).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let saved = shell.exec("yq -i . /doc.yml").unwrap();
         assert_eq!(saved.exit_code, 0, "{saved:?}");
         assert_eq!(
-            fs.read_file("/doc.yml").unwrap(),
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/doc.yml", &Default::default())).unwrap(),
             string(&expected[1]).as_bytes()
         );
         let reparsed = shell.exec("yq -ojson -I0 . /doc.yml").unwrap();

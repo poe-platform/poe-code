@@ -1,14 +1,54 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn fixture(literal: &str, sibling: &str) -> Shell {
     let fs = MemoryVfs::new();
-    fs.write_file(&format!("/{literal}"), b"Selected invoice")
-        .unwrap();
-    fs.write_file(&format!("/{sibling}"), b"Different invoice")
-        .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = &format!("/{literal}");
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"Selected invoice",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
+    run_fuse_future(async {
+        let fixture_fs = fs.fuse();
+        let fixture_path = &format!("/{sibling}");
+        mkdir_fuse_path(
+            &fixture_fs,
+            dirname_posix_path(fixture_path).as_bytes(),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+        write_fuse_file(
+            &fixture_fs,
+            fixture_path.as_bytes(),
+            b"Different invoice",
+            &Default::default(),
+        )
+        .await
+    })
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -91,15 +131,61 @@ fn tar_delete_preserves_distinct_dot_prefixed_members() {
             } else {
                 "receipts/receipt.txt"
             };
-            fs.mkdir_all("/receipts").unwrap();
-            fs.write_file(&format!("/{name}"), b"Archived receipt")
-                .unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/receipts",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = &format!("/{name}");
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    b"Archived receipt",
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
             let result = shell
                 .exec(&format!("tar cf accounts.tar ./{name}"))
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
-            fs.write_file(&format!("/{name}"), b"Current receipt")
-                .unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = &format!("/{name}");
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    b"Current receipt",
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
             let result = shell.exec(&format!("tar rf accounts.tar {name}")).unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
             let operand = if options == "--wildcards" && !selected.ends_with(".txt") {

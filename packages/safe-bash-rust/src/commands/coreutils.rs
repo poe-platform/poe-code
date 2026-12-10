@@ -18158,34 +18158,24 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
 fn shuf_file<'a>(
     name: &str,
     cwd: &str,
-    fs: &'a dyn SafeBashFs,
-) -> Result<(usize, crate::vfs::ChunkReader<'a>), String> {
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
+) -> Result<(u64, crate::vfs::ChunkReader<'a>), String> {
+    use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, run_fuse_future};
     let path = absolute_operand(cwd, name);
-    if path.is_empty() {
-        return Err("ENOENT: empty path".into());
-    }
-    let (entry, st) = fs.inspect_command_entry(&path, true, "capabilitiesFor")?;
-    if st.kind == crate::vfs::VfsEntryKind::Directory {
+    let options = FuseReadOptions { resolution: budget.fuse_path_options(&path)?, ..Default::default() };
+    let mut stream = run_fuse_future(read_fuse_file_stream(fs, &stream_string_to_bytes(&path), &options))?;
+    if stream.stat().metadata.kind == crate::vfs::VfsEntryKind::Directory {
+        stream.close()?;
         return Err("EISDIR: is a directory".into());
     }
-    match fs.open_read_file(&entry, false) {
-        Ok(handle) => {
-            fs.command_descriptor_op()?;
-            let size = handle.stat()?.size;
-            let mut pos = 0;
-            Ok((
-                size,
-                Box::new(move |chunk| {
-                    fs.command_descriptor_op()?;
-                    *chunk = handle.read(pos, 65536)?;
-                    pos += chunk.len() as u64;
-                    Ok(())
-                }),
-            ))
-        }
-        Err(e) if e.starts_with("ENOTSUP") => Ok((st.size, fs.open_chunks(&entry)?)),
-        Err(e) => Err(e),
-    }
+    let size = stream.stat().metadata.size as u64;
+    stream.limit_to_open_size();
+    Ok((size, Box::new(move |chunk| {
+        budget.tick_fs_op()?;
+        *chunk = stream.next().transpose()?.unwrap_or_default();
+        Ok(())
+    })))
 }
 
 struct ShufRng<'a> {
@@ -18257,7 +18247,8 @@ fn cmd_shuf<'a>(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut echo_mode = false;
@@ -18508,7 +18499,7 @@ fn cmd_shuf<'a>(
         source: None,
     };
     let open_random = |rng: &mut ShufRng<'a>, name: &str| -> Result<(), BuiltinOutcome> {
-        let (_, reader) = shuf_file(name, cwd, fs).map_err(|e| fail_open(name, &e))?;
+        let (_, reader) = shuf_file(name, cwd, fs, budget).map_err(|e| fail_open(name, &e))?;
         rng.source = Some((fmt_quote::quote(name, false, unicode), reader));
         Ok(())
     };
@@ -18529,7 +18520,7 @@ fn cmd_shuf<'a>(
     } else {
         let name = operands.first().filter(|s| count != 0 && s.as_str() != "-");
         let mut file = match name {
-            Some(f) => match shuf_file(f, cwd, fs) {
+            Some(f) => match shuf_file(f, cwd, fs, budget) {
                 Ok(input) => Some(input),
                 Err(e) => return fail_open(f, &e),
             },
@@ -18572,7 +18563,7 @@ fn cmd_shuf<'a>(
             true
         };
         let mut pending = Vec::new();
-        let mut available = fs.max_input_bytes();
+        let mut available = budget.limits.max_input_bytes;
         let mut exceeded = false;
         let mut consume = |chunk: &[u8]| {
             let Some(left) = available.checked_sub(chunk.len()) else {
@@ -18596,7 +18587,7 @@ fn cmd_shuf<'a>(
             stdin.read_stdin(consume)
         };
         if exceeded {
-            return err_out(&fs.limit_error("maxInputBytes", fs.max_input_bytes()), 1);
+            return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
         }
         if let Err(e) = read {
             return err_out(&format!("shuf: read error: {}\n", file_error_reason(&e)), 1);
@@ -18654,7 +18645,14 @@ fn cmd_shuf<'a>(
                 .get("\0umask")
                 .and_then(|s| u32::from_str_radix(s, 8).ok())
                 .unwrap_or(0o022);
-        match fs.open_command_stream(&absolute_operand(cwd, name), false, false, mode, None) {
+        let path = absolute_operand(cwd, name);
+        let opened = budget.fuse_path_options(&path).and_then(|resolution| {
+            crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::FuseOutputStream::open(
+                fs, &stream_string_to_bytes(&path),
+                crate::vfs::fuse_runtime::OpenFuseOutputOptions { mode, resolution, ..Default::default() },
+            ))
+        });
+        match opened {
             Ok(sink) => Some(sink),
             Err(e)
                 if !name.is_empty()
@@ -18674,10 +18672,10 @@ fn cmd_shuf<'a>(
 
     let mut out = ok_out("");
     let mut emitted = 0usize;
-    let limit = fs.shell_limits().max_output_bytes;
+    let limit = budget.limits.max_output_bytes;
     let mut flush = |bytes: &[u8], out: &mut BuiltinOutcome| {
         if let Some(sink) = &mut target {
-            if let Err(e) = sink(Some(bytes)) {
+            if let Err(e) = budget.add_output_bytes(bytes.len()).and_then(|()| sink.push(bytes)) {
                 out.exit_code = 1;
                 out.stderr
                     .push_str(&format!("shuf: write error: {}\n", file_error_reason(&e)));
@@ -18742,8 +18740,8 @@ fn cmd_shuf<'a>(
     if !batch.is_empty() && !flush(&batch, &mut out) {
         return out;
     }
-    if let Some(mut sink) = target
-        && let Err(e) = sink(None)
+    if let Some(sink) = target
+        && let Err(e) = crate::vfs::fuse_runtime::run_fuse_future(sink.finish(Ok(())))
     {
         out.exit_code = 1;
         out.stderr
@@ -22374,10 +22372,32 @@ fn cmd_dos2unix(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     to_dos: bool,
 ) -> BuiltinOutcome {
     let direction = if to_dos { "unix2dos" } else { "dos2unix" };
+    let output = |path: &str, bytes: &[u8], mtime_ns: Option<i128>| -> Result<(), String> {
+        use crate::vfs::fuse::{FuseAttributes, FuseMutationOptions, FuseSetattrOptions};
+        use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, run_fuse_future};
+        let resolution = budget.fuse_path_options(path)?;
+        budget.add_output_bytes(bytes.len())?;
+        let operation = resolution.operation.clone();
+        let mut stream = run_fuse_future(FuseOutputStream::open(
+            fs, &stream_string_to_bytes(path), OpenFuseOutputOptions { resolution, ..Default::default() },
+        ))?;
+        let result = stream.push(bytes).and_then(|()| {
+            if mtime_ns.is_some() {
+                let file = stream.file();
+                run_fuse_future(fs.setattr(
+                    file.path.entry.ino, &FuseAttributes { mtime_ns, ..Default::default() }, Some(file.fh),
+                    &FuseSetattrOptions { mutation: FuseMutationOptions { operation, ..Default::default() }, ..Default::default() },
+                ))?;
+            }
+            Ok(())
+        });
+        run_fuse_future(stream.finish(result))
+    };
     let mut keep_bom = to_dos;
     let mut add_bom = false;
     let mut force = false;
@@ -22572,8 +22592,8 @@ fn cmd_dos2unix(
         let mut out = String::new();
         let mut header_done = false;
         for f in &files {
-            let p = resolve_posix_path(cwd, f);
-            let Ok(raw) = fs.read_file(&p) else {
+            let p = absolute_operand(cwd, f);
+            let Ok(raw) = super::collect_operand(fs, budget, &p) else {
                 continue;
             };
             let (bom_label, body) = if raw.starts_with(b"\xEF\xBB\xBF") {
@@ -22740,8 +22760,8 @@ fn cmd_dos2unix(
     if to_stdout {
         let mut out_all: Vec<u8> = Vec::new();
         for f in &files {
-            let p = resolve_posix_path(cwd, f);
-            if let Ok(bytes) = fs.read_file(&p)
+            let p = absolute_operand(cwd, f);
+            if let Ok(bytes) = super::collect_operand(fs, budget, &p)
                 && let Some(conv) = convert_bytes(&bytes)
             {
                 out_all.extend_from_slice(&conv);
@@ -22759,16 +22779,13 @@ fn cmd_dos2unix(
         }
         for pair in files.chunks(2) {
             if pair.len() == 2 {
-                let in_p = resolve_posix_path(cwd, &pair[0]);
-                let out_p = resolve_posix_path(cwd, &pair[1]);
-                let orig_mtime = fs.stat(&in_p).ok().map(|st| st.mtime_ms);
-                if let Ok(bytes) = fs.read_file(&in_p)
+                let in_p = absolute_operand(cwd, &pair[0]);
+                let out_p = absolute_operand(cwd, &pair[1]);
+                let orig_mtime = super::operand_stat(fs, budget, &in_p, true).ok().and_then(|stat| stat.mtime_ns);
+                if let Ok(bytes) = super::collect_operand(fs, budget, &in_p)
                     && let Some(conv) = convert_bytes(&bytes)
                 {
-                    let _ = fs.write_file(&out_p, &conv);
-                    if keep_date && let Some(ms) = orig_mtime {
-                        let _ = fs.set_times(&out_p, None, Some(ms));
-                    }
+                    let _ = output(&out_p, &conv, keep_date.then_some(orig_mtime).flatten());
                 }
             }
         }
@@ -22777,9 +22794,9 @@ fn cmd_dos2unix(
     let mut stderr = String::new();
     let mut exit_code = 0;
     for f in &files {
-        let p = resolve_posix_path(cwd, f);
-        let orig_mtime = match fs.stat(&p) {
-            Ok(st) => Some(st.mtime_ms),
+        let p = absolute_operand(cwd, f);
+        let orig_mtime = match super::operand_stat(fs, budget, &p, true) {
+            Ok(stat) => stat.mtime_ns,
             Err(_) => {
                 if !quiet {
                     stderr.push_str(&format!(
@@ -22790,13 +22807,10 @@ fn cmd_dos2unix(
                 continue;
             }
         };
-        if let Ok(bytes) = fs.read_file(&p)
+        if let Ok(bytes) = super::collect_operand(fs, budget, &p)
             && let Some(conv) = convert_bytes(&bytes)
         {
-            let _ = fs.write_file(&p, &conv);
-            if keep_date && let Some(ms) = orig_mtime {
-                let _ = fs.set_times(&p, None, Some(ms));
-            }
+            let _ = output(&p, &conv, keep_date.then_some(orig_mtime).flatten());
         }
     }
     BuiltinOutcome {
@@ -23597,8 +23611,11 @@ fn cmd_truncate(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseOpenOptions, FuseSetattrOptions};
+    use crate::vfs::fuse_runtime::{OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
     let mut has_size = false;
     let mut op = '=';
     let mut delta = 0u64;
@@ -23805,29 +23822,31 @@ fn cmd_truncate(
     }
 
     let ref_len = if let Some(rf) = &ref_file {
-        let stat = super::fs::command_operand(cwd, rf)
-            .map_err(str::to_owned)
-            .and_then(|path| fs.inspect_command_entry(&path, true, "stat"));
-        match stat {
-            Ok((path, st)) if st.kind == crate::vfs::VfsEntryKind::Directory => {
-                match fs
-                    .open_read_file(&path, true)
-                    .and_then(|handle| handle.seek_end())
-                {
+        let inspected = super::fs::command_operand(cwd, rf).map_err(str::to_owned).and_then(|path| {
+            let options = budget.fuse_path_options(&path)?;
+            let entry = resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options)?;
+            Ok((entry, options))
+        });
+        match inspected {
+            Ok((entry, options)) if entry.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory => {
+                let size = (|| {
+                    let mut file = run_fuse_future(open_resolved(fs, entry, &FuseOpenOptions {
+                        access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
+                    }, &options.operation))?;
+                    let end = fs.seek_end(file.path.entry.ino, file.fh, &options.operation);
+                    let release = file.release(&Default::default());
+                    end.and_then(|end| release.map(|()| end))
+                })();
+                match size {
                     Ok(end) => Some(end),
-                    Err(e) => {
-                        return err_out(
-                            &format!(
-                                "truncate: cannot get the size of {}: {}\n",
-                                fmt_quote::quote(rf, true, unicode),
-                                file_error_reason(&e)
-                            ),
-                            1,
-                        );
-                    }
+                    Err(error) => return err_out(&format!("truncate: cannot get the size of {}: {}\n", fmt_quote::quote(rf, true, unicode), file_error_reason(&error)), 1),
                 }
             }
-            Ok((_, st)) => Some(st.size as u64),
+            Ok((mut entry, _)) => {
+                let size = entry.entry.stat.metadata.size as u64;
+                if let Err(error) = entry.forget() { return err_out(&format!("truncate: {error}\n"), 1); }
+                Some(size)
+            }
             Err(e) => {
                 return err_out(
                     &format!(
@@ -23853,51 +23872,27 @@ fn cmd_truncate(
     for f in files {
         let label = fmt_quote::quote(&f, true, unicode);
         let result = (|| -> Result<(), String> {
-            let open = super::fs::command_operand(cwd, &f)
-                .map_err(str::to_owned)
-                .and_then(|path| {
-                    let entry = path.trim_end_matches('/');
-                    if !no_create
-                        && entry.len() < path.len()
-                        && !matches!(entry.rsplit('/').next(), Some("" | "." | ".."))
-                    {
-                        fs.access_path(entry, false)?;
-                        return Err("EISDIR: illegal operation on a directory".into());
-                    }
-                    fs.access_path(&path, true)
-                })
-                .and_then(|path| {
-                    fs.open_redirect_file(
-                        &path,
-                        crate::vfs::RedirectAccess::Write,
-                        (!no_create).then_some(mode),
-                    )
-                });
-            let handle = match open {
-                Ok(file) => file,
-                Err(e) if no_create && file_error_reason(&e) == "No such file or directory" => {
-                    return Ok(());
-                }
-                Err(e) => {
-                    return Err(format!(
-                        "cannot open {label} for writing: {}",
-                        file_error_reason(&e)
-                    ));
-                }
-            };
-            let stat =
-                if io_blocks || op != '=' && ref_len.is_none() {
-                    match &handle {
-                        Some(file) => Some(file.stat().map_err(|e| {
-                            format!("cannot fstat {label}: {}", file_error_reason(&e))
-                        })?),
-                        None => Some(fs.stat(&absolute_operand(cwd, &f)).map_err(|e| {
-                            format!("cannot fstat {label}: {}", file_error_reason(&e))
-                        })?),
-                    }
+            let open = super::fs::command_operand(cwd, &f).map_err(str::to_owned).and_then(|path| {
+                let resolution = budget.fuse_path_options(&path)?;
+                let bytes = stream_string_to_bytes(&path);
+                let file = if no_create {
+                    run_fuse_future(open_fuse_file(fs, &bytes, &FuseOpenOptions {
+                        access: FuseAccess::Write, synchronization: None, write_operation: None, special: None,
+                    }, &resolution))?
                 } else {
-                    None
+                    run_fuse_future(open_fuse_output(fs, &bytes, &OpenFuseOutputOptions {
+                        flag: FuseCreateFlag::Append, mode, resolution: resolution.clone(), ..Default::default()
+                    }))?
                 };
+                Ok((file, resolution))
+            });
+            let (mut file, options) = match open {
+                Ok(opened) => opened,
+                Err(e) if no_create && e.starts_with("ENOENT:") => return Ok(()),
+                Err(e) => return Err(format!("cannot open {label} for writing: {}", file_error_reason(&e))),
+            };
+            let operation = &options.operation;
+            let stat = Some(&file.path.entry.stat.metadata);
             let base = ref_len.unwrap_or_else(|| stat.as_ref().map_or(0, |s| s.size as u64));
             let mut size = if has_size { delta } else { base };
             if io_blocks {
@@ -23938,16 +23933,16 @@ fn cmd_truncate(
                     .ok_or_else(|| format!("overflow rounding up size of file {label}"))?,
                 _ => size,
             };
-            let resized = usize::try_from(target)
-                .ok()
-                .filter(|_| target < 1 << 53)
-                .ok_or_else(|| "EFBIG: file too large".to_owned())
-                .and_then(|len| {
-                    handle
-                        .as_ref()
-                        .ok_or_else(|| "EINVAL: invalid argument".to_owned())?
-                        .truncate_to(len)
-                });
+            let resize = run_fuse_future(fs.setattr(
+                file.path.entry.ino, &FuseAttributes { size: Some(target), ..Default::default() }, Some(file.fh),
+                &FuseSetattrOptions { mutation: crate::vfs::fuse::FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() },
+            )).and_then(|_| fs.flush(file.path.entry.ino, file.fh, operation));
+            let release = file.release(&crate::vfs::fuse::FuseReleaseOptions { discard: resize.is_err() });
+            let resized = match (resize, release) {
+                (Err(error), Err(cleanup)) => Err(format!("{error}; file cleanup failed: {cleanup}")),
+                (Err(error), _) => Err(error),
+                (Ok(()), release) => release,
+            };
             resized.map_err(|e| {
                 format!(
                     "failed to truncate {label} at {target} bytes: {}",

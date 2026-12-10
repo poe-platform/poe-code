@@ -1008,7 +1008,6 @@ export interface State extends DynamicVariableState {
   commandString?: boolean;
   isolated?: boolean;
   _readOnlyStage?: boolean | undefined;
-  redirectAssignments?: ReadonlyMap<string, ShellValue>;
   lastArgument?: string;
   functionNames?: string[];
   sourceNames?: string[];
@@ -6116,9 +6115,7 @@ export class Runtime {
         if (stateMonitor(state)?.lazyPipeStatus !== undefined) stateMonitor(state)!.activate(true);
         const redirectState = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
         const variables = redirectState.variables;
-        const redirectAssignments = new Map<string, ShellValue>();
         for (const [name, saved] of previous) {
-          redirectAssignments.set(name, stateMonitor(state)!.values.get(name, state.variables[name]!));
           if (saved.exported) redirectState.exported.add(name);
           else redirectState.exported.delete(name);
           if (saved.value === undefined) delete variables[name];
@@ -6132,7 +6129,6 @@ export class Runtime {
             finally { tickets.release(); }
           }
         }
-        redirectState.redirectAssignments = redirectAssignments;
         const savedIndex = previous.get("OPTIND");
         if (savedIndex?.getopts) redirectState.getopts = { cursor: cloneGetoptsState(savedIndex.getopts.cursor) };
         const parentStore = arrayStore(state);
@@ -10248,7 +10244,6 @@ export class Runtime {
         child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
         child.extensions = forkExtensions(state.extensions, "substitution");
         if (state.profile !== "sh") child.errexit = false;
-        delete child.redirectAssignments;
         child.depth++;
         const references = new PipeDescriptorFrame(io[invocationScope]);
         const lifetime = new DescriptorLifetime();
@@ -10305,7 +10300,6 @@ export class Runtime {
       child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
       child.extensions = forkExtensions(state.extensions, "substitution");
       if (state.profile !== "sh") child.errexit = false;
-      delete child.redirectAssignments;
       child.depth++;
       // Exec can retain this substitution after the creating function returns.
       const references = new PipeDescriptorFrame(owner);
@@ -10360,11 +10354,6 @@ export class Runtime {
       child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
       child.extensions = forkExtensions(state.extensions, "substitution");
       if (state.profile !== "sh" && !state.inherit_errexit) child.errexit = false;
-      for (const [name, value] of state.redirectAssignments ?? []) {
-        await this.writeVariable(child, name, value, io);
-        child.exported.add(name);
-      }
-      delete child.redirectAssignments;
       child.depth++;
       const pipeline = part.script.lists.length === 1 && part.script.lists[0]!.pipelines.length === 1 ? part.script.lists[0]!.pipelines[0] : undefined;
       const command = pipeline && !pipeline.negate && pipeline.commands.length === 1 ? pipeline.commands[0] : undefined;

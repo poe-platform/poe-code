@@ -2,9 +2,46 @@ import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core"
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { basicCommands } from "../../src/commands/basic.js";
+import { streamCommands } from "../../src/commands/streams.js";
 import { ShellLimitError } from "../../src/shell/index.js";
 import { runVirtualScript } from "../shell-stress/helpers.js";
 import { setup } from "./helpers.js";
+
+// GNU Bash 5.3 uses the pre-command state throughout redirection expansion.
+// macOS /bin/bash 3.2 differs and is not the oracle for these expectations.
+for (const [initial, value] of [["A=outer", "outer"], ["unset A", "unset"], ["export A=outer", "outer"]] as const) {
+  for (const [input, expected] of [
+    ['cat <<< "$A:$(echo "${A-unset}")"', `${value === "unset" ? "" : value}:${value}\n`],
+    ['cat <<EOF\n$A:$(echo "${A-unset}")\nEOF', `${value === "unset" ? "" : value}:${value}\n`],
+    ['cat <<< "$(echo "$(echo "${A-unset}")")"', `${value}\n`],
+    ['cat <<EOF\n$(echo "$(echo "${A-unset}")")\nEOF', `${value}\n`],
+    ['echo "$(echo "${A-unset}")"', `${value}\n`],
+    ['cat <<< "${A-unset}"', `${value}\n`],
+    ['cat <<< ignored < <(echo "${A-unset}")', `${value}\n`],
+    ['cat <<< payload > >(cat; echo "${A-unset}")', `payload\n${value}\n`],
+  ] as const) {
+    for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
+      test(`inline input prefix scope: ${initial}; ${input}; ${JSON.stringify(limits)}`, async () => {
+        const { shell, fs, commands } = setup();
+        for (const command of [...basicCommands(), ...streamCommands()]) commands.register(command);
+        try {
+          const result = await shell.exec(`${initial}\nA=inner ${input}\necho "after=\${A-unset}"`, { limits });
+          assert.equal(result.exitCode, 0);
+          assert.equal(result.stderr, "");
+          assert.equal(result.stdout, `${expected}after=${value}\n`);
+          const environment = await shell.exec(`${initial}\nA=inner envget A <<< "$(echo "\${A-unset}")"\nenvget A`, { limits });
+          assert.equal(environment.exitCode, 0);
+          assert.equal(environment.stderr, "");
+          assert.equal(environment.stdout, `inner${initial === "export A=outer" ? "outer" : "<unset>"}`);
+        } finally {
+          await shell.dispose();
+          await fs.destroy();
+        }
+      });
+    }
+  }
+}
 
 test("nested heredoc punctuation is literal, not Bash 3.2 parser syntax", async () => {
   const fixture = { name: "nested punctuation", script: "printf '<%s>' \"$(cat <<'EOF'\n) ; \"\nEOF\n)\"" };

@@ -270,7 +270,7 @@ describe("obscure FD duplication/moves, <> read-write offsets, noclobber, heredo
     });
   });
 
-  it("13) prefix assignments before a command with <<< or << apply inside subshells of the redirect but not direct parameter expansion", async () => {
+  it("13) prefix assignments before a command with <<< or << leave all redirect expansion in the pre-command state (GNU Bash 5.3)", async () => {
     await withE2EHarness(async (h) => {
       const res = await h.exec(
         [
@@ -285,7 +285,7 @@ describe("obscure FD duplication/moves, <> read-write offsets, noclobber, heredo
       );
       assert.equal(res.exitCode, 0);
       assert.equal(res.stderr, "");
-      assert.equal(res.stdout, "hs=outer:inner|hd=outer:inner|after=outer\n");
+      assert.equal(res.stdout, "hs=outer:outer|hd=outer:outer|after=outer\n");
     });
   });
 

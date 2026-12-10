@@ -78,3 +78,23 @@ it("does not reuse earlier ownership when a retained inode is looked up through 
     } finally { await first.forget(); await target.forget(); }
   } finally { await remote.destroy(); await memory.destroy(); }
 });
+
+for (const replacement of ["overwrite", "recreate"] as const) {
+  it(`does not equate a retained S3 object with its same-byte ${replacement}`, async () => {
+    const service = new MockS3Client({ buckets: ["bucket"], now: () => new Date(0) });
+    const object = { Bucket: "bucket", Key: "file", Body: Uint8Array.of(1) };
+    await service.putObject(object);
+    const first = createS3FuseFileSystem({ bucket: "bucket", transport: service });
+    const second = createS3FuseFileSystem({ bucket: "bucket", transport: service });
+    const source = await resolveFusePath(first, "/file"), alias = await resolveFusePath(second, "/file");
+    try {
+      expect(await compareFuseInodes(first, source.ino, second, alias.ino, {})).toBe(true);
+      await expect(first.getattr(alias.ino)).rejects.toMatchObject({ code: "EBADF" });
+      if (replacement === "recreate") await service.deleteObject(object);
+      await service.putObject(object);
+      const changed = await resolveFusePath(second, "/file");
+      try { expect(await compareFuseInodes(first, source.ino, second, changed.ino, {})).toBe(false); }
+      finally { await changed.forget(); }
+    } finally { await source.forget(); await alias.forget(); await first.destroy(); await second.destroy(); }
+  });
+}

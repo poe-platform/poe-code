@@ -3,7 +3,7 @@ import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
-import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat, FuseReleaseOptions } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FusePublicationBackup, FuseMutationOptions, FuseStat, FuseReleaseOptions } from "../../contracts/fuse.js";
 import { BytePath, fileOffset, type ExactFileStat } from "../../contracts/object.js";
 
 interface Mount {
@@ -436,6 +436,13 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     guard();
     return { ...options, ancestors, [fuseCommitGuard]: guard };
   };
+  const backupOptions = <Options extends FuseMutationOptions & { readonly backup?: FusePublicationBackup }>(options: Options, mount: Mount): Options => {
+    const controls = mutationOptions(options, mount), backup = options.backup;
+    if (!backup) return controls;
+    if (inode(backup.parent).mount !== mount) throw new FsError("EXDEV");
+    const { node, name } = mutationParent(backup.parent, backup.name);
+    return { ...controls, backup: { ...mutationOptions(backup, mount), parent: node.backing!, name } };
+  };
   const operations: Omit<FuseFileSystem, "destroy"> = {
     root: root.token,
     lookup(parent, input, options = {}) {
@@ -520,15 +527,11 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.publish) fail("ENOTSUP");
-          const backup = options.backup;
-          if (backup && inode(backup.parent).mount !== node.mount) throw new FsError("EXDEV");
           for (const binding of options.remove ?? []) mutationParent(binding.parent, binding.name);
-          const controls = {...mutationOptions(options, node.mount), ...(options.remove === undefined ? {} : {
+          const controls = {...backupOptions(options, node.mount), ...(options.remove === undefined ? {} : {
             remove: mutationOptions({entries: options.remove}, node.mount).entries!,
           })};
-          const acquired = await dispatchMutation(node.mount.core, node.mount.core.publish!, options, node.backing!, name, source, backup ? {
-            ...controls, backup: { ...mutationOptions(backup, node.mount), parent: mutationParent(backup.parent, backup.name).node.backing!, name: component(backup.name) },
-          } : controls);
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.publish!, options, node.backing!, name, source, controls);
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
             return acquired.cleanup ? { ...entry, cleanup: acquired.cleanup } : entry;
@@ -581,7 +584,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.publishSymlink) fail("ENOTSUP");
-          const acquired = await dispatchMutation(node.mount.core, node.mount.core.publishSymlink!, options, node.backing!, name, target, mutationOptions(options, node.mount));
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.publishSymlink!, options, node.backing!, name, target, backupOptions(options, node.mount));
           try { return publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired)); }
           catch (error) { await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error); throw error; }
         }, node);
@@ -778,7 +781,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         if (source.backing === undefined) throw new FsError("EPERM");
         return invoke(() => invoke(async () => {
           if (!node.mount.core.link) fail("ENOTSUP");
-          const entry = await dispatchMutation(node.mount.core, node.mount.core.link!, options, source.backing!, node.backing!, name, mutationOptions(options, node.mount));
+          const entry = await dispatchMutation(node.mount.core, node.mount.core.link!, options, source.backing!, node.backing!, name, backupOptions(options, node.mount));
           try { return publish(node.mount, entry.ino, undefined, entry.attr, true, boundaryOf(node, entry)); }
           catch (error) { await cleanAcquired(() => node.mount.core.forget(entry.ino, 1), error); throw error; }
         }, node), source);

@@ -55,7 +55,8 @@
     "jose": "^6.1.2",
     "tiny-stdio-mcp-server": "^0.1.29",
     "@noble/hashes": "2.4.0",
-    "saxes": "6.0.0"
+    "saxes": "6.0.0",
+    "tiny-oauth-test-server": "*"
   },
   "bundleDependencies": [
     "mcp-oauth",

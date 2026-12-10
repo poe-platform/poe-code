@@ -2,7 +2,7 @@ import http from "node:http";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalJWKSet, jwtVerify } from "jose";
-import { installInMemoryHttp, nodeFetch } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp, nodeFetch } from "./test-support.js";
 import { createOAuthTestServer } from "./index.js";
 
 installInMemoryHttp();

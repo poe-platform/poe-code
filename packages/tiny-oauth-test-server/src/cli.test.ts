@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { installInMemoryHttp } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp } from "./test-support.js";
 import { runCli } from "./cli.js";
 
 installInMemoryHttp();

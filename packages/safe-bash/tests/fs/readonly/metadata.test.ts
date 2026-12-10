@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DirectoryEntry } from "../../../src/contracts/index.js";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
-import { createFixture } from "./fixture.js";
+import { type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
+import { createFixture, metadata as readMetadata } from "./fixture.js";
 
 type Mutable<Value> = { -readonly [Key in keyof Value]: Value[Key] };
 type Representation = "prototype-accessors" | "nonenumerable-own";
 
-const optionalFields = ["allocatedBytes", "ioBlockSize", "preferredIoBlockSize", "birthtimeMs", "ino", "dev", "rdevMajor", "rdevMinor", "nlink", "uid", "gid"] as const;
+const optionalFields = ["allocatedBytes", "ioBlockSize", "preferredIoBlockSize", "birthtimeNs", "ino", "dev", "rdevMajor", "rdevMinor", "nlink", "uid", "gid"] as const;
 
 function metadata<Value extends object>(values: Value, representation: Representation) {
   class MetadataView {}
@@ -38,26 +37,30 @@ function metadata<Value extends object>(values: Value, representation: Represent
   };
 }
 
-function requiredStat(): Mutable<FileStat> {
-  return { type: "file", size: 4, mode: 0o100755, mtimeMs: 11, atimeMs: 12, ctimeMs: 13 };
+function requiredStat(): Mutable<FuseStat> {
+  return { type: "file", size: 4n, mode: 0o100755, mtimeNs: 11n, atimeNs: 12n, ctimeNs: 13n };
 }
 
-// Read receipts are opaque optional capabilities, covered by retained-read tests.
-function fullStat(): Mutable<Required<Omit<FileStat, "readSnapshot">>> {
-  return { ...requiredStat(), filesystemType: "fixture", revision: 7, allocatedBytes: 4096, ioBlockSize: 1024, preferredIoBlockSize: 4096, birthtimeMs: 10, identityScope: Symbol(), opaqueIdentity: "file-identity", opaqueVersion: "file-version", ino: 21, dev: 22, rdevMajor: 0, rdevMinor: 0, nlink: 2, uid: 0, gid: 0 };
+const readonlyAdmission = { conditionalRemoval: false, treeRemoval: false, recursiveRemoval: false, snapshotRmdir: false,
+  treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false };
+
+function fullStat(): Mutable<FuseStat> {
+  return { ...requiredStat(), filesystemType: "fixture", changeVersion: 7n, allocatedBytes: 4096n, ioBlockSize: 1024n,
+    preferredIoBlockSize: 4096n, birthtimeNs: 10n, identityDomain: {}, ino: 21n, dev: 22n, rdevMajor: 0n,
+    rdevMinor: 0n, nlink: 2n, uid: 0, gid: 0 };
 }
 
 for (const representation of ["prototype-accessors", "nonenumerable-own"] as const) {
-  for (const method of ["stat", "lstat"] as const) {
+  for (const method of ["lookup", "getattr"] as const) {
     test(`${method} snapshots all named fields from ${representation} without aliases`, async () => {
-      const fixture = createFixture();
+      const fixture = await createFixture();
       const values = fullStat();
       const expected = { ...values };
       const delegate = metadata(values, representation);
-      fixture.state[method] = delegate.view;
-      const filesystem = createReadOnlyFileSystem(fixture.filesystem);
-      const snapshot = await filesystem[method]("/file");
-      assert.deepEqual(snapshot, expected);
+      fixture.state.attr = delegate.view;
+      const filesystem = createReadOnlyFuseFileSystem(fixture.filesystem);
+      const snapshot = await readMetadata(filesystem, method);
+      assert.deepEqual(snapshot, { ...expected, ...readonlyAdmission });
       assert.equal(Object.getPrototypeOf(snapshot), Object.prototype);
       assert.equal(Object.hasOwn(snapshot, "adapterState"), false);
       for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
@@ -69,47 +72,52 @@ for (const representation of ["prototype-accessors", "nonenumerable-own"] as con
       }
       delegate.change("type", "directory");
       delegate.change("filesystemType", "changed-fixture");
-      delegate.change("size", 99);
+      delegate.change("size", 99n);
       delegate.change("mode", 0);
-      delegate.change("mtimeMs", 100);
-      delegate.change("atimeMs", 101);
-      delegate.change("ctimeMs", 102);
-      for (const key of optionalFields) delegate.change(key, 103);
-      delegate.change("identityScope", Symbol());
-      delegate.change("opaqueIdentity", "changed-identity");
-      delegate.change("opaqueVersion", "changed-version");
-      assert.deepEqual(snapshot, expected);
-      assert.deepEqual(await filesystem[method]("/file"), values);
-      const mutable = snapshot as Mutable<FileStat>;
+      delegate.change("mtimeNs", 100n);
+      delegate.change("atimeNs", 101n);
+      delegate.change("ctimeNs", 102n);
+      for (const key of optionalFields) {
+        if (key === "uid" || key === "gid") delegate.change(key, 103);
+        else delegate.change(key, 103n);
+      }
+      delegate.change("identityDomain", {});
+      delegate.change("changeVersion", 8n);
+      assert.deepEqual(snapshot, { ...expected, ...readonlyAdmission });
+      assert.deepEqual(await readMetadata(filesystem, method), { ...values, ...readonlyAdmission });
+      const mutable = snapshot as Mutable<FuseStat>;
       mutable.mode = 0o777;
-      mutable.ino = 999;
+      mutable.ino = 999n;
       assert.equal(delegate.view.mode, 0);
-      assert.equal(delegate.view.ino, 103);
+      assert.equal(delegate.view.ino, 103n);
       for (const key of ["ioBlockSize", "rdevMajor", "rdevMinor"] as const) {
-        mutable[key] = 999;
-        assert.equal(delegate.view[key], 103);
+        mutable[key] = 999n;
+        assert.equal(delegate.view[key], 103n);
       }
     });
 
     test(`${method} preserves optional absence for ${representation}`, async () => {
-      const fixture = createFixture();
+      const fixture = await createFixture();
       const expected = requiredStat();
-      fixture.state[method] = metadata(expected, representation).view;
-      const snapshot = await createReadOnlyFileSystem(fixture.filesystem)[method]("/file");
-      assert.deepEqual(snapshot, expected);
-      for (const key of [...optionalFields, "filesystemType", "opaqueIdentity", "opaqueVersion"] as const) assert.equal(Object.hasOwn(snapshot, key), false);
+      fixture.state.attr = metadata(expected, representation).view;
+      const snapshot = await readMetadata(createReadOnlyFuseFileSystem(fixture.filesystem), method);
+      assert.deepEqual(snapshot, { ...expected, ...readonlyAdmission });
+      for (const key of [...optionalFields, "filesystemType", "identityDomain", "changeVersion"] as const) assert.equal(Object.hasOwn(snapshot, key), false);
     });
 
     test(`${method} preserves all ${2 ** optionalFields.length} optional-field permutations for ${representation}`, async () => {
+      const fixture = await createFixture();
+      const filesystem = createReadOnlyFuseFileSystem(fixture.filesystem);
       for (let mask = 0; mask < 2 ** optionalFields.length; mask++) {
-        const fixture = createFixture();
         const expected = requiredStat();
         optionalFields.forEach((key, index) => {
-          if ((mask & (1 << index)) !== 0) expected[key] = 0;
+          if ((mask & (1 << index)) === 0) return;
+          if (key === "uid" || key === "gid") expected[key] = 0;
+          else expected[key] = 0n;
         });
-        fixture.state[method] = metadata(expected, representation).view;
-        const snapshot = await createReadOnlyFileSystem(fixture.filesystem)[method]("/file");
-        assert.deepEqual(snapshot, expected);
+        fixture.state.attr = metadata(expected, representation).view;
+        const snapshot = await readMetadata(filesystem, method);
+        assert.deepEqual(snapshot, { ...expected, ...readonlyAdmission });
         for (const key of optionalFields) {
           assert.equal(Object.hasOwn(snapshot, key), Object.hasOwn(expected, key));
         }
@@ -118,29 +126,32 @@ for (const representation of ["prototype-accessors", "nonenumerable-own"] as con
   }
 
   test(`readdir snapshots named fields from ${representation} without aliases`, async () => {
-    const fixture = createFixture();
-    const values: Mutable<DirectoryEntry> = { name: "file", type: "file" };
+    const fixture = await createFixture();
+    const values: Mutable<FuseDirectoryEntry> = { name: Uint8Array.of(102), type: "file", nextOffset: 1n };
     const delegate = metadata(values, representation);
-    fixture.state.entries = [delegate.view];
-    const filesystem = createReadOnlyFileSystem(fixture.filesystem);
-    const snapshots = await filesystem.readdir("/directory");
-    assert.deepEqual(snapshots, [{ name: "file", type: "file" }]);
-    const snapshot = snapshots[0]!;
-    assert.equal(Object.getPrototypeOf(snapshot), Object.prototype);
-    assert.equal(Object.hasOwn(snapshot, "adapterState"), false);
-    for (const key of ["name", "type"] as const) {
-      const descriptor = Object.getOwnPropertyDescriptor(snapshot, key);
-      assert.ok(descriptor);
-      assert.equal(descriptor.get, undefined);
-      if (representation === "prototype-accessors") assert.equal(delegate.reads.get(key), 1);
-    }
-    delegate.change("name", "renamed");
-    delegate.change("type", "symlink");
-    assert.deepEqual(snapshot, { name: "file", type: "file" });
-    assert.deepEqual(await filesystem.readdir("/directory"), [{ name: "renamed", type: "symlink" }]);
-    (snapshot as Mutable<DirectoryEntry>).name = "local";
-    snapshots.pop();
-    assert.equal(delegate.view.name, "renamed");
-    assert.equal(fixture.state.entries.length, 1);
+    fixture.filesystem.readdir = async () => ({ entries: [delegate.view], eof: true });
+    const filesystem = createReadOnlyFuseFileSystem(fixture.filesystem);
+    const dh = await filesystem.opendir(filesystem.root);
+    try {
+      const snapshots = (await filesystem.readdir(filesystem.root, dh, 0n, 1)).entries;
+      const snapshot = snapshots[0]!;
+      assert.deepEqual(snapshot, { name: Uint8Array.of(102), type: "file", nextOffset: 1n });
+      assert.equal(Object.getPrototypeOf(snapshot), Object.prototype);
+      assert.equal(Object.hasOwn(snapshot, "adapterState"), false);
+      for (const key of ["name", "type", "nextOffset"] as const) {
+        const descriptor = Object.getOwnPropertyDescriptor(snapshot, key);
+        assert.ok(descriptor);
+        assert.equal(descriptor.get, undefined);
+        if (representation === "prototype-accessors") assert.equal(delegate.reads.get(key), 1);
+      }
+      values.name.fill(1);
+      delegate.change("name", Uint8Array.of(114));
+      delegate.change("type", "symlink");
+      assert.deepEqual(snapshot, { name: Uint8Array.of(102), type: "file", nextOffset: 1n });
+      const next = await filesystem.readdir(filesystem.root, dh, 0n, 1);
+      assert.deepEqual(next.entries, [{ name: Uint8Array.of(114), type: "symlink", nextOffset: 1n }]);
+      snapshot.name.fill(0);
+      assert.deepEqual(delegate.view.name, Uint8Array.of(114));
+    } finally { await filesystem.releasedir(filesystem.root, dh); }
   });
 }

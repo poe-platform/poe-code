@@ -8,6 +8,7 @@ import { isPathWithin } from "../../contracts/virtual-path.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { resolveFusePath, resolveOwningLayerOperand } from "../fuse-runtime.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
+import { copyFuseStat } from "../fuse-stat.js";
 import { budgetKey } from "../../platform/transport-budget.js";
 
 interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry }
@@ -177,6 +178,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) return undefined; throw error; }
   };
   const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
+    stat = copyFuseStat(stat);
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
     const admission = { treeRemoval: false, recursiveRemoval: false, snapshotRmdir: false,
       conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true
@@ -636,6 +638,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const retained = new Set([entry, ...(options.ancestors ?? []).flatMap(binding => [node(binding.parent), node(binding.ino)])]);
       options = guarded(options);
       const operation = async () => {
+        if (!upper.setattr) return fail("ENOTSUP");
         if (held?.side.core === lower && changes.size !== undefined) fail("EBADF");
         const expected = options.expected === undefined ? undefined : revisions.get(options.expected);
         if (options.expected !== undefined && (!expected || expected.side.core !== selected(entry).core
@@ -1226,7 +1229,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           guard();
           options = { ...options, [fuseCommitGuard]: guard } as typeof options;
         }
-        const side = await ensureUpper(parentNode, options); if (!upper.symlink) return fail("ENOTSUP");
+        if (!upper.symlink) return fail("ENOTSUP");
+        const side = await ensureUpper(parentNode, options);
         const created = await upper.symlink(side.ino, bytes, ownedTarget, options);
         const entry = adoptUpper(parentNode, bytes, name, created); invalidate(); return describe(entry, qualify(entry, entry.upper!, created.attr));
       }); } finally { for (const retainedNode of retained) await cleanupAfterFailure(() => forget(retainedNode, 1)); }

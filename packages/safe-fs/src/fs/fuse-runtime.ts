@@ -348,6 +348,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
+  if (mode !== undefined && (!Number.isSafeInteger(mode) || mode < 0 || mode > 0o7777)) throw new FsError("EINVAL");
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
   if (flag !== "r" && !fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");
@@ -591,7 +592,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
         if (length > maxBytes - total) fail("EFBIG", "readFile", path);
         total += length;
         position += BigInt(length);
-        yield chunk;
+        yield wholeFile ? chunk : new Uint8Array(chunk);
       }
     } catch (error) {
       if (stopping?.signal.aborted && signal?.reason === stopping.signal.reason && error === signal?.reason) return;
@@ -613,14 +614,16 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
     }
   })();
   if (stopping) {
-    const originalReturn = generator.return.bind(generator);
-    generator.return = async value => {
+    const stream = readBytes(generator, options.signal);
+    const originalReturn = stream.return.bind(stream);
+    stream.return = async value => {
       const active = !finished;
       stopping.abort();
       const result = await originalReturn(value);
       if (active) await cleanup;
       return result;
     };
+    return stream;
   }
   return generator;
 }
